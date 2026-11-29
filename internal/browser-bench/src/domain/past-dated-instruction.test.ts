@@ -14,6 +14,16 @@ describe("findPastDatedYears", () => {
     expect(findPastDatedYears("repositories created after 2023-12-29", RUN_YEAR)).toEqual([2023]);
   });
 
+  it("reads a year closing a numeric date range", () => {
+    expect(
+      findPastDatedYears("free cancelation in Chennai for 20/12/2023 - 21/12/2023.", RUN_YEAR),
+    ).toEqual([2023]);
+  });
+
+  it("does not read a fraction or score as a date", () => {
+    expect(findPastDatedYears("rated 4/5 by 2024 reviewers", RUN_YEAR)).toEqual([]);
+  });
+
   it("leaves a month and day carrying no year alone", () => {
     // "Dec. 26th" means the next one, which is how the person writing the task meant it.
     expect(findPastDatedYears("one-way flights on Dec. 26th", RUN_YEAR)).toEqual([]);

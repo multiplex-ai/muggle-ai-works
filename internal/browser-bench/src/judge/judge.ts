@@ -22,9 +22,15 @@ const buildJudgePrompt = ({
   `"${JUDGE_VERDICT_LINE_PREFIX} ${JudgeVerdictToken.Blocked}" — the site never let the agent ` +
   `reach its content, because it served an automated-access check: a security or bot ` +
   `verification interstitial, a "checking your browser" hold, or an outright access ` +
-  `denial. Choose this only when the screenshots show that barrier standing between the ` +
-  `agent and the content it needed. An agent that reached the content and then got the ` +
-  `task wrong is ${JudgeVerdictToken.NotSuccess}.`;
+  `denial. It is also ${JudgeVerdictToken.Blocked} when the agent submitted a correctly ` +
+  `formed request and the site answered with a generic failure in place of results — ` +
+  `"Oops, something went wrong", "something went wrong, try again", a service error, or ` +
+  `an empty or "doesn't understand" result for a query that plainly has answers — and ` +
+  `that failure persists in the last screenshots. Choose ${JudgeVerdictToken.Blocked} only ` +
+  `when the screenshots show that barrier standing between the agent and the content it ` +
+  `needed. An agent that reached the content and then got the task wrong, or whose own ` +
+  `request was malformed (wrong place, wrong dates, wrong query), is ` +
+  `${JudgeVerdictToken.NotSuccess}.`;
 
 /**
  * Scores one task attempt by WebVoyager's judge protocol: the judge model reads

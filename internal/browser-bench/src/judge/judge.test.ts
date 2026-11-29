@@ -65,6 +65,35 @@ describe("judgeTaskAsync", () => {
     expect(seenPrompt).toContain("Status: BLOCKED");
   });
 
+  it("counts a generic failure page answering a correct request as blocked, not a malformed request", async () => {
+    let seenPrompt = "";
+
+    await judgeTaskAsync({
+      instruction: "q",
+      finalAnswer: "a",
+      screenshotPaths: [],
+      invokeJudgeAsync: async (prompt) => {
+        seenPrompt = prompt;
+        return "Status: SUCCESS";
+      },
+    });
+
+    expect(seenPrompt).toContain("Oops, something went wrong");
+    expect(seenPrompt).toMatch(/correctly formed request/);
+    expect(seenPrompt).toMatch(/request was malformed[^]*NOT SUCCESS/);
+  });
+
+  it("scores a BLOCKED verdict as Blocked", async () => {
+    const verdict = await judgeTaskAsync({
+      instruction: "q",
+      finalAnswer: "a",
+      screenshotPaths: [],
+      invokeJudgeAsync: async () => "The site showed a service error after a valid search.\nStatus: BLOCKED",
+    });
+
+    expect(verdict.outcome).toBe(BenchmarkOutcome.Blocked);
+  });
+
   it("treats an unparseable judge response as Fail, never Error", async () => {
     const verdict = await judgeTaskAsync({
       instruction: "q",

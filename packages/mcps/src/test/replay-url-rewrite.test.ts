@@ -137,6 +137,52 @@ describe("rewriteActionScriptUrls", () => {
     expect(result[1]!.operation["domainUrl"]).toBe("api.staging.muggle-ai.com");
   });
 
+  it("replaces a recorded port with localUrl's port instead of appending a second one", () => {
+    const steps = [
+      makeStep({ action: "navigate", url: "http://localhost:3999/u/login?state=abc" }),
+      makeStep({
+        action: "navigate",
+        url: "http://localhost:3999/muggleTestV0/dashboard/organization/capacity",
+      }),
+    ];
+    const result = rewriteActionScriptUrls({
+      actionScript: steps,
+      originalUrl: "http://localhost:3999",
+      localUrl: LOCAL,
+    }) as Array<{ operation: Record<string, unknown> }>;
+
+    expect(result[1]!.operation["url"]).toBe(`${LOCAL}/muggleTestV0/dashboard/organization/capacity`);
+    expect(JSON.stringify(result)).not.toContain("3999:3999");
+  });
+
+  it("moves a recorded port to a different local port", () => {
+    const steps = [
+      makeStep({ action: "navigate", url: "http://localhost:3000/start" }),
+      makeStep({ action: "navigate", url: "http://localhost:3000/settings" }),
+    ];
+    const result = rewriteActionScriptUrls({
+      actionScript: steps,
+      originalUrl: "http://localhost:3000",
+      localUrl: LOCAL,
+    }) as Array<{ operation: Record<string, unknown> }>;
+
+    expect(result[1]!.operation["url"]).toBe(`${LOCAL}/settings`);
+  });
+
+  it("leaves another port on the recorded host untouched", () => {
+    const steps = [
+      makeStep({ action: "navigate", url: "http://localhost:3999/start" }),
+      makeStep({ action: "navigate", url: "http://localhost:5050/api/health" }),
+    ];
+    const result = rewriteActionScriptUrls({
+      actionScript: steps,
+      originalUrl: "http://localhost:3999",
+      localUrl: "http://localhost:4100",
+    }) as Array<{ operation: Record<string, unknown> }>;
+
+    expect(result[1]!.operation["url"]).toBe("http://localhost:5050/api/health");
+  });
+
   it("falls back to a literal-string substitution when originalUrl is not a parseable URL", () => {
     const literal = "not a url at all 123";
     const steps = [

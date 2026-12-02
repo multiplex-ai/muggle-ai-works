@@ -2,8 +2,8 @@
 
 /**
  * Rewrite URLs in an action script for local replay: any URL whose host
- * equals or is a subdomain of `originalUrl`'s host swaps to `localUrl`'s
- * origin, and the first `navigate` step is forced to `localUrl` (the
+ * equals or is a subdomain of `originalUrl`'s host, on `originalUrl`'s port,
+ * swaps to `localUrl`'s origin, and the first `navigate` step is forced to `localUrl` (the
  * recorded value is usually a stateful auth redirect that can't replay).
  */
 export function rewriteActionScriptUrls(params: {
@@ -18,9 +18,12 @@ export function rewriteActionScriptUrls(params: {
   }
 
   let originalHost: string;
+  let originalPort: string;
   let localOrigin: string;
   try {
-    originalHost = new URL(originalUrl).hostname;
+    const parsedOriginalUrl = new URL(originalUrl);
+    originalHost = parsedOriginalUrl.hostname;
+    originalPort = parsedOriginalUrl.port;
     localOrigin = new URL(localUrl).origin;
   } catch {
     const serialized = JSON.stringify(actionScript);
@@ -28,17 +31,20 @@ export function rewriteActionScriptUrls(params: {
     return JSON.parse(rewritten) as unknown[];
   }
 
+  // The recorded port is part of the match: left behind, it would follow localUrl's own port, and
+  // another port on the same host is a different service that must keep its URL.
+  const portPattern = originalPort ? `:${originalPort}` : "";
   const hostPattern = new RegExp(
-    `https?://(?:[a-z0-9-]+\\.)*${escapeRegex(originalHost)}(?=[/?#:"'\\\\]|$)`,
+    `https?://(?:[a-z0-9-]+\\.)*${escapeRegex(originalHost)}${portPattern}(?=[/?#"'\\\\]|$)`,
     "gi",
   );
 
   const serialized = JSON.stringify(actionScript);
   const rewritten = serialized.replace(hostPattern, localOrigin);
-  const result = JSON.parse(rewritten) as unknown[];
+  const rewrittenActionScript = JSON.parse(rewritten) as unknown[];
 
-  forceFirstNavigateUrl({ steps: result, localUrl: localUrl });
-  return result;
+  forceFirstNavigateUrl({ steps: rewrittenActionScript, localUrl: localUrl });
+  return rewrittenActionScript;
 }
 
 function forceFirstNavigateUrl(params: { steps: unknown[]; localUrl: string }): void {

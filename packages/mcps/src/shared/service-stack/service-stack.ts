@@ -432,26 +432,40 @@ function planPort(params: { need: IStackNeed; services: ITrackedService[] }): IS
  * port actually serves: a process prepare never recorded, or nothing at all,
  * cannot be shown to serve the claim. A port whose listener cannot be read is
  * judged on tracking alone, so a machine without the platform tool still runs.
+ *
+ * Several tracking files can name one port: a dead job's file stays behind, and
+ * its process id reads alive once the system hands it to another process. The
+ * listener picks the file that is the port's service, so a leftover never
+ * stands in for it.
  */
 async function findPortMismatch(params: {
   need: IStackNeed;
   services: ITrackedService[];
   readListener: PortListenerReader;
 }): Promise<IStackMismatch | null> {
-  const tracked = trackedServiceOnPort({ services: params.services, port: params.need.port });
-  if (tracked !== null && !servesNeed({ service: tracked, need: params.need })) {
-    return { need: params.need, kind: StackMismatchKind.OtherCode, actual: tracked, listener: null };
-  }
+  const trackedOnPort = params.services.filter((service) => service.port === params.need.port);
+  const trackedServingNeed = trackedOnPort.find((service) => servesNeed({ service: service, need: params.need }));
+  const trackedForReport = trackedServingNeed ?? trackedOnPort[0] ?? null;
 
   const reading = await params.readListener(params.need.port);
-  if (!reading.isReadable) return null;
-  if (reading.listener === null) {
-    return { need: params.need, kind: StackMismatchKind.NothingListening, actual: tracked, listener: null };
+  if (!reading.isReadable) {
+    if (trackedServingNeed !== undefined || trackedForReport === null) return null;
+    return { need: params.need, kind: StackMismatchKind.OtherCode, actual: trackedForReport, listener: null };
   }
-  const isTrackedListener =
-    tracked !== null && (reading.listener.pid === tracked.pid || reading.listener.ancestorPids.includes(tracked.pid));
-  if (isTrackedListener) return null;
-  return { need: params.need, kind: StackMismatchKind.UntrackedListener, actual: tracked, listener: reading.listener };
+  const portListener = reading.listener;
+  if (portListener === null) {
+    return { need: params.need, kind: StackMismatchKind.NothingListening, actual: trackedForReport, listener: null };
+  }
+  const trackedListener = trackedOnPort.find(
+    (service) => portListener.pid === service.pid || portListener.ancestorPids.includes(service.pid),
+  );
+  if (trackedListener === undefined) {
+    return { need: params.need, kind: StackMismatchKind.UntrackedListener, actual: trackedForReport, listener: portListener };
+  }
+  if (!servesNeed({ service: trackedListener, need: params.need })) {
+    return { need: params.need, kind: StackMismatchKind.OtherCode, actual: trackedListener, listener: null };
+  }
+  return null;
 }
 
 // A read-only verdict must not report a lease ended whose stack is executing a backend run right now.
@@ -461,8 +475,10 @@ async function withBackendActivity(record: IStackRecord): Promise<IStackRecord> 
 
 function servedSinceFrom(services: ITrackedService[]): StackServedSince {
   return (need) => {
-    const service = trackedServiceOnPort({ services: services, port: need.port });
-    return service !== null && servesNeed({ service: service, need: need }) ? service.startedAt : null;
+    const trackedServingNeed = services.find(
+      (service) => service.port === need.port && servesNeed({ service: service, need: need }),
+    );
+    return trackedServingNeed?.startedAt ?? null;
   };
 }
 

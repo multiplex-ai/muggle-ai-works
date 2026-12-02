@@ -58,7 +58,10 @@ function fakeGit(headByDir: Record<string, string>): GitCommandRunner {
   };
 }
 
-function writeTracking(source: string, services: Array<{ name: string; dir: string; port: number; headSha: string; pid?: number }>): void {
+function writeTracking(
+  source: string,
+  services: Array<{ name: string; dir: string; port: number; headSha: string; pid?: number; startedAt?: string }>,
+): void {
   const directory = path.join(tempHome, ".muggle-ai", "prepare", "running");
   fs.mkdirSync(directory, { recursive: true });
   const key = source.replace(/[^a-zA-Z0-9]/g, "-");
@@ -274,6 +277,23 @@ describe("checkServiceStack", () => {
     expect(report.mismatches[0].actual?.pid).toBe(process.pid);
   });
 
+  it("is valid when a dead job's record names the port with a process id something else reused", async () => {
+    const { checkServiceStack, claimServiceStack, StackCheckVerdict } = await loadStack();
+    writeTracking("/dead-job", [{ name: "web", dir: "/wt/b/web", port: 3000, headSha: SHA_B, pid: process.ppid }]);
+    writeTracking("/wt/a", [{ name: "web", dir: "/wt/a/web", port: 3000, headSha: SHA_A }]);
+    await claimServiceStack({ cwd: "/wt/a", needs: [{ port: 3000, runDir: "/wt/a/web" }], runGit: git });
+
+    const report = await checkServiceStack({
+      cwd: "/wt/a",
+      port: 3000,
+      runGit: git,
+      readListener: trackedProcessListening,
+    });
+
+    expect(report.verdict).toBe(StackCheckVerdict.Valid);
+    expect(report.mismatches).toEqual([]);
+  });
+
   it("is stale when nothing listens on a claimed port", async () => {
     const { checkServiceStack, claimServiceStack, StackCheckVerdict, StackMismatchKind } = await loadStack();
     await claimServiceStack({ cwd: "/wt/a", needs: [{ port: 3000, runDir: "/wt/a/web" }], runGit: git });
@@ -326,6 +346,25 @@ describe("checkServiceStack", () => {
     await checkServiceStack({ cwd: "/wt/a", port: 3000, runGit: git, readListener: trackedProcessListening });
 
     expect((await readServiceStackStatus()).leases[0].lastSeenAt).toBe(grantedSeenAt);
+  });
+
+  it("counts the claimed code as served though a dead job's record names the same port", async () => {
+    const { checkServiceStack, claimServiceStack } = await loadStack();
+    const { SERVE_WINDOW_MS } = await loadConstants();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await claimServiceStack({ cwd: "/wt/a", needs: [{ port: 3000, runDir: "/wt/a/web" }], runGit: git });
+      vi.setSystemTime(Date.now() + SERVE_WINDOW_MS + 1);
+      const servedAt = new Date().toISOString();
+      writeTracking("/dead-job", [{ name: "web", dir: "/wt/b/web", port: 3000, headSha: SHA_B, pid: process.ppid }]);
+      writeTracking("/wt/a", [{ name: "web", dir: "/wt/a/web", port: 3000, headSha: SHA_A, startedAt: servedAt }]);
+
+      const report = await checkServiceStack({ cwd: "/wt/a", port: 3000, runGit: git, readListener: trackedProcessListening });
+
+      expect(report.reason ?? "").not.toContain("did not serve the claimed code");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports a lease the ledger ended for going unused until its checkout claims again", async () => {

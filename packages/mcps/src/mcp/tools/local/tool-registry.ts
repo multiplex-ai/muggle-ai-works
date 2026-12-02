@@ -86,8 +86,10 @@ import {
   collectBugReportClientContext,
   executeReplay,
   executeTestGeneration,
+  findRegeneratingTestCaseAsync,
   findRunCheckoutRefusal,
   getAuthService,
+  REGENERATES_EACH_RUN_EXPLANATIONS,
   getStorageService,
   getRunResultStorageService,
   recordTelemetryEvent,
@@ -536,27 +538,46 @@ const executeReplayTool: ILocalMcpTool = {
       return { content: formatRunStackRefusal(stackRefusal, input.cwd), isError: true, data: stackRefusal };
     }
 
+    // The backend decides which test cases cannot be replayed; such a replay request generates instead.
+    const regeneratingTestCase = await findRegeneratingTestCaseAsync({
+      testCaseId: input.testScript.testCaseId,
+      correlationId: ctx.correlationId,
+    });
     const servedStack = await readServedStack({ cwd: input.cwd, localUrl: input.localUrl });
     try {
       const replayRun = await runUnderStackLease({
         cwd: input.cwd,
         localUrl: input.localUrl,
         execute: () =>
-          executeReplay({
-            testScript: input.testScript,
-            actionScript: input.actionScript,
-            testCaseDescription: input.testCaseDescription,
-            localUrl: input.localUrl,
-            cwd: input.cwd,
-            mutations: input.mutations,
-            timeoutMs: input.timeoutMs,
-            showUi: browserVisibility.isBrowserShown,
-            freshSession: input.freshSession,
-            pinnedAccount: input.pinnedAccount,
-            displayResolution: input.displayResolution,
-            isLightMode: input.lightMode,
-            priority: input.priority,
-          }),
+          regeneratingTestCase
+            ? executeTestGeneration({
+                testCase: regeneratingTestCase.testCase,
+                localUrl: input.localUrl,
+                cwd: input.cwd,
+                mutations: input.mutations,
+                timeoutMs: input.timeoutMs,
+                showUi: browserVisibility.isBrowserShown,
+                freshSession: input.freshSession,
+                displayResolution: input.displayResolution,
+                runSettingsId: input.testScript.runSettingsId,
+                isLightMode: input.lightMode,
+                priority: input.priority,
+              })
+            : executeReplay({
+                testScript: input.testScript,
+                actionScript: input.actionScript,
+                testCaseDescription: input.testCaseDescription,
+                localUrl: input.localUrl,
+                cwd: input.cwd,
+                mutations: input.mutations,
+                timeoutMs: input.timeoutMs,
+                showUi: browserVisibility.isBrowserShown,
+                freshSession: input.freshSession,
+                pinnedAccount: input.pinnedAccount,
+                displayResolution: input.displayResolution,
+                isLightMode: input.lightMode,
+                priority: input.priority,
+              })
       });
 
       const content = [
@@ -565,6 +586,9 @@ const executeReplayTool: ILocalMcpTool = {
         `**Run ID:** ${replayRun.id}`,
         `**Test Script ID:** ${replayRun.testScriptId}`,
         `**Status:** ${replayRun.status}`,
+        regeneratingTestCase
+          ? `**Run method:** generation — ${REGENERATES_EACH_RUN_EXPLANATIONS[regeneratingTestCase.regeneratesEachRunReason]}`
+          : "",
         `**Duration:** ${replayRun.executionTimeMs}ms`,
         formatLlmTierLine(input.lightMode),
         formatRunViewUrlLine(replayRun.id),

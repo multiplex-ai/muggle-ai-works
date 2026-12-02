@@ -69,7 +69,7 @@ describe.skipIf(!hasBash)("pr-watch-arm.sh contract", () => {
   // separately, because performing them separately is how the watermark got
   // dropped and the watch became a silent no-op.
   it("seeds every watermark key the loop reads", () => {
-    ["REV=", "COM=", "CONV=", "THREADS=", "CIRED=", "REBASED=", "BLOCKED_CIDIGEST=", "REBASE_HELD=", "CI_RETRY_AT="].forEach((key) => {
+    ["REV=", "COM=", "CONV=", "THREADS=", "CIRED=", "REBASED=", "BLOCKED_CIDIGEST=", "REBASE_HELD=", "CI_RETRY_AT=", "FORWARD_HOLD=", "DECISIONS="].forEach((key) => {
       expect(body).toContain(key);
     });
   });
@@ -1327,5 +1327,338 @@ describe.skipIf(!hasBash)("watch QoS records from the arm and the loop", () => {
     }
     expect(stdout).toContain("WATCH-FAIL pr=1");
     expect(watchQosLedgerOf(home).map((record) => record.signal)).toEqual([WatchQosSignal.WatcherDown]);
+  }, 60_000);
+});
+
+const HELD_DRAIN_LINE = "DRAIN held for forward stages — ci red and branch standing not dispatched; reviews still wake";
+
+// A watermark as arming seeds it for a PR whose forward stages still own it.
+const HELD_WATERMARK = `${ZERO_FLOOR_WATERMARK}CONV=0\nFORWARD_HOLD="1"\n`;
+
+// A held PR's state line: only the walkthrough settled red, `mergeable` as given, `latestConversation` the newest
+// human comment.
+const heldStateLine = (mergeable = "MERGEABLE", latestConversation = 0, prState = "OPEN", headSha = "HEAD1"): string =>
+  `${prState}\t${headSha}\tBASE1\t${mergeable}\t0\t0\t\t0\t1\tmuggle-walkthrough:FAILURE\tmuggle-walkthrough#1\t${latestConversation}\n`;
+
+// Runs the loop over a slot seeded with `watermark` while the PR reads `stateLine`, until it reports or the stub
+// supersedes it. Returns the slot, what the loop printed, and how many state reads it made.
+function loopOverHeldSlot(stateLine: string, watermark = HELD_WATERMARK): { slot: string; stdout: string; stateReads: number } {
+  const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+  writeFileSync(join(slot, "watch-watermark.env"), watermark);
+  const stubDir = stubGhDir("OPEN", "", 0, slot);
+  writeFileSync(join(stubDir, "state.tsv"), stateLine);
+  const stdout = runLoopOverSlot(slot, stubDir);
+  return { slot: slot, stdout: stdout, stateReads: stateReadsServed(stubDir) };
+}
+
+// A held PR (forward Stages 5.5-8 in flight) expects its walkthrough red: Stage 6 is about to run it. The tick already
+// defers every cycle there, so a CI-red or rebase wake only spent a turn per head deferring it again.
+describe.skipIf(!hasBash)("pr-watch arm and loop honor the forward-stages hold", () => {
+  it("prints the held drain line instead of dispatching fix-ci, and seeds the hold", () => {
+    const { slot, stdout } = armOverFeedback(
+      { forward_stages_in_flight: true },
+      heldStateLine(),
+      undefined,
+      {},
+      { MUGGLE_PR_WATCH_MAX_LIFETIME: "1" },
+    );
+    expect(drainLines(stdout)).toContain(HELD_DRAIN_LINE);
+    expect(stdout).not.toContain("dispatch fix-ci");
+    expect(readSlotFile(slot, "watch-watermark.env")).toContain('FORWARD_HOLD="1"\n');
+    expect(eventLines(stdout)).toEqual([]);
+  }, 60_000);
+
+  it("dispatches no rebase for a held branch that conflicts with its base", () => {
+    const { stdout } = armOverFeedback({ forward_stages_in_flight: true }, heldStateLine("CONFLICTING"));
+    expect(drainLines(stdout)).toContain(HELD_DRAIN_LINE);
+    expect(stdout).not.toContain("dispatch rebase");
+    expect(eventLines(stdout)).toEqual([]);
+  }, 60_000);
+
+  it("seeds no hold once the forward stages hand off", () => {
+    const { slot, stdout } = armOverFeedback({ forward_stages_in_flight: false }, heldStateLine(), undefined, {}, {
+      MUGGLE_PR_WATCH_MAX_LIFETIME: "1",
+    });
+    expect(readSlotFile(slot, "watch-watermark.env")).toContain('FORWARD_HOLD=""\n');
+    expect(stdout).toMatch(/not floored: dispatch fix-ci$/m);
+  }, 60_000);
+
+  it("raises no settled-red and no rebase wake while held", () => {
+    const { stdout, stateReads } = loopOverHeldSlot(heldStateLine("CONFLICTING"));
+    expect(eventLines(stdout)).toEqual([]);
+    expect(stateReads).toBe(STATE_READS_BEFORE_SUPERSEDE);
+  }, 60_000);
+
+  it("still wakes on a new conversation comment while held", () => {
+    expect(eventLines(loopOverHeldSlot(heldStateLine("CONFLICTING", 9)).stdout)).toEqual([
+      "EVENT pr=1 new conversation comment id=9",
+    ]);
+  }, 60_000);
+
+  it("still reports the PR merging while held", () => {
+    expect(loopOverHeldSlot(heldStateLine("MERGEABLE", 0, "MERGED")).stdout).toMatch(/^TERMINAL pr=1 state=MERGED/m);
+  }, 60_000);
+});
+
+// A base merged into a held branch from outside the cycle moves the head under a test run about to start. Stages 6
+// and 7 test the live head, so the move is recorded for them and wakes nobody.
+describe.skipIf(!hasBash)("pr-watch-loop.sh head move while held", () => {
+  it("records the moved head without waking", () => {
+    const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+    writeFileSync(join(slot, "watch-watermark.env"), HELD_WATERMARK);
+    writeFileSync(join(slot, "watch-due.env"), 'HEAD="HEAD1"\nREBASE_DUE=""\nCI_RED_HEAD="HEAD1"\n');
+    const stubDir = stubGhDir("OPEN", "", 0, slot);
+    writeFileSync(join(stubDir, "state.tsv"), heldStateLine("MERGEABLE", 0, "OPEN", "HEAD2"));
+    expect(eventLines(runLoopOverSlot(slot, stubDir))).toEqual([]);
+    expect(readSlotFile(slot, "watch-due.env")).toContain('HELD_HEAD_MOVED="HEAD2"\n');
+  }, 60_000);
+
+  it("records nothing while the head holds still", () => {
+    const { slot } = loopOverHeldSlot(heldStateLine());
+    expect(readSlotFile(slot, "watch-due.env")).not.toContain("HELD_HEAD_MOVED");
+  }, 60_000);
+
+  it("records no head move for an unheld PR", () => {
+    const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+    writeFileSync(join(slot, "watch-watermark.env"), `${ZERO_FLOOR_WATERMARK}CONV=0\n`);
+    writeFileSync(join(slot, "watch-due.env"), 'HEAD="HEAD1"\nREBASE_DUE=""\nCI_RED_HEAD="HEAD1"\n');
+    const stubDir = stubGhDir("OPEN", "", 0, slot);
+    writeFileSync(join(stubDir, "state.tsv"), "OPEN\tHEAD2\tBASE1\tMERGEABLE\t0\t0\t\t0\t0\t\t\t0\n");
+    runLoopOverSlot(slot, stubDir);
+    expect(readSlotFile(slot, "watch-due.env")).not.toContain("HELD_HEAD_MOVED");
+  }, 60_000);
+});
+
+const RATE_LIMIT_FILE = "rate-limit.json";
+const DUE_WHILE_BLIND_FILE = "due-while-blind.env";
+
+// A gh whose first `blindReads` state reads fail with `limitMessage` on stderr, the way gh reports HTTP 403, and whose
+// reads after that serve `stateLine`. Its first good read snapshots the slot's watch-due.env into the stub dir, and
+// the read after that hands the slot's lease to another PID. `gh api rate_limit` answers from `rateLimit` through the
+// caller's `--jq`.
+function stubRateLimitedGh(slot: string, blindReads: number, limitMessage: string, rateLimit: object, stateLine: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "pr-watch-gh-"));
+  writeFileSync(join(dir, "state.tsv"), stateLine);
+  writeFileSync(join(dir, RATE_LIMIT_FILE), JSON.stringify(rateLimit));
+  const counterPath = toBash(join(dir, STATE_READS_FILE));
+  const gh = join(dir, "gh");
+  writeFileSync(
+    gh,
+    [
+      "#!/usr/bin/env bash",
+      'if [ "$1" = "auth" ]; then echo stub-token; exit 0; fi',
+      'while [ $# -gt 0 ]; do case "$1" in graphql|rate_limit) endpoint="$1" ;; --jq) projection="$2" ;; esac; shift; done',
+      'if [ "${endpoint-}" = "rate_limit" ]; then',
+      `  jq -r "$projection" "${toBash(join(dir, RATE_LIMIT_FILE))}" | tr -d '\\r'`,
+      "  exit 0",
+      "fi",
+      'if [ "${endpoint-}" = "graphql" ]; then',
+      `  reads=$(( $(cat "${counterPath}" 2>/dev/null || echo 0) + 1 ))`,
+      `  echo "$reads" > "${counterPath}"`,
+      `  if [ "$reads" -le ${blindReads} ]; then echo "${limitMessage}" >&2; exit 1; fi`,
+      `  [ "$reads" -eq ${blindReads + 1} ] && cp "${toBash(join(slot, "watch-due.env"))}" "${toBash(join(dir, DUE_WHILE_BLIND_FILE))}"`,
+      `  [ "$reads" -ge ${blindReads + 2} ] && echo 0 > "${toBash(join(slot, "watch.pid"))}"`,
+      `  cat "${toBash(join(dir, "state.tsv"))}"`,
+      "  exit 0",
+      "fi",
+      "echo 0",
+      "",
+    ].join("\n"),
+  );
+  chmodSync(gh, 0o755);
+  return dir;
+}
+
+const PRIMARY_LIMIT_MESSAGE = "gh: API rate limit exceeded for user ID 1. (HTTP 403)";
+const SECONDARY_LIMIT_MESSAGE = "gh: You have exceeded a secondary rate limit. Please wait a few minutes. (HTTP 403)";
+const spentGraphqlQuota = (): object => ({
+  resources: {
+    core: { remaining: 4000, reset: Math.floor(Date.now() / 1000) + 3000 },
+    graphql: { remaining: 0, reset: Math.floor(Date.now() / 1000) - 5 },
+  },
+});
+
+// Runs the loop over a zero-floor slot through `blindReads` rate-limited reads, then a read whose only news is
+// conversation comment 9, with a failure budget a single counted failure would spend.
+function loopThroughRateLimit(limitMessage: string, rateLimit: object, blindReads = 2): { slot: string; stubDir: string; stdout: string } {
+  const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+  writeFileSync(join(slot, "watch-watermark.env"), `${ZERO_FLOOR_WATERMARK}CONV=0\n`);
+  const stubDir = stubRateLimitedGh(slot, blindReads, limitMessage, rateLimit, conversationStateLine(9));
+  const stdout = runLoopOverSlot(slot, stubDir, {
+    MUGGLE_PR_WATCH_MAX_FETCH_FAILURES: "1",
+    MUGGLE_PR_WATCH_SECONDARY_LIMIT_WAIT: "1",
+  });
+  return { slot: slot, stubDir: stubDir, stdout: stdout };
+}
+
+// A spent rate limit fails every poll until its reset. Polling on through it burned the quota meant to recover and
+// counted each poll toward the give-up budget, so an hour's limit could end the watch.
+describe.skipIf(!hasBash || !hasJq)("pr-watch-loop.sh rate limit", () => {
+  it("sleeps through a spent quota without counting a failure, then reports what landed while blind", () => {
+    const { slot, stubDir, stdout } = loopThroughRateLimit(PRIMARY_LIMIT_MESSAGE, spentGraphqlQuota());
+    expect(stdout).not.toContain("WATCH-FAIL");
+    expect(eventLines(stdout)).toEqual(["EVENT pr=1 new conversation comment id=9"]);
+    const fetchLog = readSlotFile(slot, "watch-fetch.log");
+    expect(fetchLog).not.toContain("fetch empty");
+    expect(fetchLog).toMatch(/^BLIND pr=1 from=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ to=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/m);
+    const dueWhileBlind = readFileSync(join(stubDir, DUE_WHILE_BLIND_FILE), "utf8");
+    expect(dueWhileBlind).toMatch(/^BLIND_SINCE="\d+"$/m);
+    expect(dueWhileBlind).toMatch(/^BLIND_UNTIL="\d+"$/m);
+    expect(readSlotFile(slot, "watch-due.env")).not.toContain("BLIND_");
+  }, 60_000);
+
+  it("waits out a secondary limit the same way", () => {
+    const quotaLeft = { resources: { core: { remaining: 4000, reset: 0 }, graphql: { remaining: 4000, reset: 0 } } };
+    const { slot, stdout } = loopThroughRateLimit(SECONDARY_LIMIT_MESSAGE, quotaLeft, 1);
+    expect(stdout).not.toContain("WATCH-FAIL");
+    expect(eventLines(stdout)).toEqual(["EVENT pr=1 new conversation comment id=9"]);
+    expect(readSlotFile(slot, "watch-fetch.log")).toMatch(/^BLIND pr=1 /m);
+  }, 60_000);
+
+  // Two failed reads: the loop retries once before it counts a failure.
+  it("still counts a failure that is not a rate limit", () => {
+    let stdout = "";
+    try {
+      loopThroughRateLimit("gh: Bad credentials (HTTP 401)", spentGraphqlQuota());
+    } catch (error: unknown) {
+      stdout = String((error as { stdout?: string }).stdout ?? "");
+    }
+    expect(stdout).toContain("WATCH-FAIL pr=1");
+  }, 60_000);
+});
+
+// A quiet PR's state line whose decision fields carry `decisionTicks` and `decisionReplies`.
+const decisionStateLine = (decisionTicks: string, decisionReplies = ""): string =>
+  `OPEN\tHEAD1\tBASE1\tMERGEABLE\t0\t0\t\t0\t0\t\t\t0\t\t\t\t${decisionTicks}\t${decisionReplies}\n`;
+
+// A decision only the user can make waits on the PR; its answer must reach the session without anyone at the terminal.
+describe.skipIf(!hasBash)("pr-watch decision answers", () => {
+  it("seeds the open decisions arm-floors names into the watermark", () => {
+    const { slot } = armOverFeedback(
+      { decisions: { "e2e-repair": { state: "open", commentId: 500 }, "fix-ci": { state: "answered", commentId: 400 } } },
+      decisionStateLine(""),
+    );
+    expect(readSlotFile(slot, "watch-watermark.env")).toContain('DECISIONS="e2e-repair:500"\n');
+  }, 60_000);
+
+  it("wakes once on a ticked answer, however many loops follow", () => {
+    const watermark = `${ZERO_FLOOR_WATERMARK}CONV=0\nDECISIONS="e2e-repair:500"\n`;
+    const { slot, stdout } = loopOverHeldSlot(decisionStateLine("e2e-repair:2:100"), watermark);
+    expect(eventLines(stdout)).toEqual(["EVENT pr=1 decision answered id=e2e-repair choice=2"]);
+    expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="e2e-repair"\n');
+    const stubDir = stubGhDir("OPEN", "", 0, slot);
+    writeFileSync(join(stubDir, "state.tsv"), decisionStateLine("e2e-repair:2:100"));
+    expect(eventLines(runLoopOverSlot(slot, stubDir))).toEqual([]);
+  }, 60_000);
+
+  it("wakes on a /muggle reply while the PR is held", () => {
+    const watermark = `${HELD_WATERMARK}DECISIONS="e2e-repair:500"\n`;
+    expect(eventLines(loopOverHeldSlot(decisionStateLine("", "501:other:200"), watermark).stdout)).toEqual([
+      "EVENT pr=1 decision answered id=e2e-repair choice=other",
+    ]);
+  }, 60_000);
+
+  it("stays quiet on a decision nobody answered", () => {
+    const watermark = `${ZERO_FLOOR_WATERMARK}CONV=0\nDECISIONS="e2e-repair:500"\n`;
+    expect(eventLines(loopOverHeldSlot(decisionStateLine(""), watermark).stdout)).toEqual([]);
+  }, 60_000);
+});
+
+// A gh answering the state query by running the caller's projection over a PR whose only conversation comments are
+// the decision comment 500 and `replyBody` (comment 501, by a repo OWNER). `watchedSlot` ends a loop as stubGhDir's does.
+function stubGhWithDecisionReply(replyBody: string, watchedSlot: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "pr-watch-gh-"));
+  const snapshotPath = join(dir, "pr.json");
+  const comment = (databaseId: number, body: string) => ({
+    databaseId: databaseId,
+    body: body,
+    createdAt: "2026-12-01T02:00:00Z",
+    lastEditedAt: null,
+    authorAssociation: "OWNER",
+    author: { __typename: "User", login: "owner" },
+  });
+  writeFileSync(
+    snapshotPath,
+    JSON.stringify({
+      data: {
+        repository: {
+          pullRequest: {
+            state: "OPEN",
+            headRefOid: "HEAD1",
+            baseRef: { target: { oid: "BASE1" } },
+            mergeable: "MERGEABLE",
+            author: { login: "owner" },
+            commits: { nodes: [] },
+            reviews: { nodes: [] },
+            reviewThreads: { nodes: [] },
+            comments: {
+              nodes: [
+                comment(500, "<!-- muggle-decision:v1 id=e2e-repair slot=s1 -->\n### Muggle AI needs a decision\n- [ ] 1. repair\n- [ ] 2. waive"),
+                comment(501, replyBody),
+              ],
+            },
+          },
+        },
+      },
+    }),
+  );
+  const gh = join(dir, "gh");
+  writeFileSync(
+    gh,
+    [
+      "#!/usr/bin/env bash",
+      'if [ "$1" = "auth" ]; then echo stub-token; exit 0; fi',
+      'if [ "$1" = "api" ] && [ "$2" = "graphql" ]; then',
+      '  while [ $# -gt 0 ]; do [ "$1" = "--jq" ] && projection="$2"; shift; done',
+      ...supersedeAfterStateReads(dir, watchedSlot),
+      `  jq -r "$projection" "${toBash(snapshotPath)}" | tr -d '\r'`,
+      "  exit 0",
+      "fi",
+      "echo 0",
+      "",
+    ].join("\n"),
+  );
+  chmodSync(gh, 0o755);
+  return dir;
+}
+
+// Arms o/n#1 over `lastSeenEntry` while the PR carries an OWNER's `/muggle 2` reply, then lets the loop poll.
+function armOverDecisionReply(lastSeenEntry: object): string {
+  const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+  writeFileSync(join(slot, "last_seen.json"), JSON.stringify({ "o/n#1": lastSeenEntry }));
+  return execFileSync("bash", [armPath, "--slot", toBash(slot), "--repo", "o/n", "--pr", "1", "--base", "master"], {
+    env: {
+      ...process.env,
+      PATH: `${stubGhWithDecisionReply("/muggle 2", slot)}${delimiter}${process.env.PATH ?? ""}`,
+      ...UNWINDOWED_LOOP_ENV,
+    },
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+}
+
+// A `/muggle` reply chooses an option; it is not feedback to address, so it must never wake as a conversation comment
+// or dispatch address-reviews.
+describe.skipIf(!hasBash || !hasJq)("pr-watch /muggle replies are decision answers only", () => {
+  it("wakes only as the decision answer while the decision is watched", () => {
+    const stdout = armOverDecisionReply({
+      lastBodyReviewId: 0,
+      lastConversationCommentId: 0,
+      decisions: { "e2e-repair": { state: "open", commentId: 500 } },
+    });
+    expect(stdout).not.toContain("dispatch address-reviews");
+    expect(eventLines(stdout)).toEqual(["EVENT pr=1 decision answered id=e2e-repair choice=2"]);
+  }, 60_000);
+
+  it("raises no wake at all when no decision is watched", () => {
+    const stdout = armOverDecisionReply({ lastBodyReviewId: 0, lastConversationCommentId: 0 });
+    expect(stdout).not.toContain("dispatch address-reviews");
+    expect(eventLines(stdout)).toEqual([]);
+  }, 60_000);
+
+  it("raises no conversation wake for a reply landing after the arm", () => {
+    const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+    writeFileSync(join(slot, "watch-watermark.env"), `${ZERO_FLOOR_WATERMARK}CONV=0\n`);
+    expect(eventLines(runLoopOverSlot(slot, stubGhWithDecisionReply("/muggle 2", slot)))).toEqual([]);
   }, 60_000);
 });

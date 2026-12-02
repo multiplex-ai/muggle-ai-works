@@ -44,6 +44,8 @@ Build a candidate list from the Step 1 URLs, plus — if the current working dir
 - Empty selection → exit with a one-line note (`No PRs selected; nothing to track.`). Write nothing.
 - One or more selected → use them as the track list and go to Step 4.
 
+While this session already watches an open PR, no picker: print the candidates, each with `/muggle-pr-followup <pr-url>` to track it, and end the turn without a question ([`../_shared/never-block.md`](../_shared/never-block.md)).
+
 ### Step 4 — Seed one poll-only watcher per PR
 
 For each PR URL in the track list, run the [`bootstrap.md`](bootstrap.md) procedure with these auto-track overrides:

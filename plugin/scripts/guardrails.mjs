@@ -1,5 +1,5 @@
 import { spawnSync, execFileSync, spawn } from 'child_process';
-import { readFileSync, rmSync, existsSync, readdirSync, mkdirSync, openSync, fstatSync, readSync, closeSync, writeFileSync, renameSync, statSync, writeSync, unlinkSync, appendFileSync } from 'fs';
+import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, renameSync, statSync, writeSync, unlinkSync, appendFileSync } from 'fs';
 import * as path from 'path';
 import { join, isAbsolute, resolve, basename, dirname } from 'path';
 import * as os from 'os';
@@ -160,6 +160,19 @@ var UNDO_FLAG = /(?:^|\s)--undo(?=\s|$)/;
 var GITLAB_DRAFT_TITLE = /\bglab\s+mr\s+(?:create|update)\b[^;&|\n]*?(?:--title|-t)(?:=|\s+)["']?\s*(?:draft\s*:|\[draft\]|\(draft\)|wip\s*:)/i;
 var GITHUB_CONVERT_TO_DRAFT_MUTATION = /\bconvertPullRequestToDraft\b/;
 var GITHUB_REST_DRAFT_FIELD = /\bgh\s+api\b[^;&|\n]*\bpulls\b[^;&|\n]*\bdraft=true\b/i;
+var SLOT_STATE_FILE_NAME = "state.md";
+var SLOT_ITERATIONS_DIR_NAME = "iterations";
+var STAGE_8_DONE_MARKER = /\bStage 8 done\b/;
+var SLOT_WORKING_TREE_LINE = /^\s*[-*]?\s*(?:\*\*)?(?:Working tree|Worktree)(?:\*\*)?:\s*(.+)$/gim;
+var ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()]*|\/[^\s,()]+)/;
+var FORWARD_CYCLE_ACTIVE_WINDOW_MS = 24 * 60 * 6e4;
+var ASK_QUESTION_DENY_REASON = "Muggle: questions go on the PR. Post one with `muggle decision post ...` and end the turn; the watcher resumes when it is answered.";
+var NEEDS_INPUT_LINE = /^needs input:/i;
+var TRAILING_MARKDOWN = /[*_`\s]+$/;
+var DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+) comment=(\d+)/g;
+var MAX_QUESTION_GATE_BLOCKS = 3;
+var NUMBERED_OPTION_LINE = /^\s*(?:[-*]\s+)?\d+[.)]\s+\S/;
+var MIN_OFFERED_OPTIONS = 2;
 
 // src/guardrails/store/fileLock.ts
 function isProcessAlive(pid) {
@@ -1100,27 +1113,6 @@ function isTerminalSlot(evidence) {
   const recordedState = evidence.recordedPrState?.toLowerCase() ?? "";
   return evidence.isFinalized || TERMINAL_SLOT_PR_STATES.includes(recordedState);
 }
-function ownsOpenWatchSlot(sessionId2, sessionsDirOverride) {
-  if (sessionId2 === "") return false;
-  const sessionsDir = join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
-  let slugs;
-  try {
-    slugs = readdirSync(sessionsDir);
-  } catch {
-    return false;
-  }
-  return slugs.some((slug) => {
-    const slotPath = join(sessionsDir, slug);
-    if (readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id !== sessionId2) return false;
-    const slotPr = readSlotPr(slotPath);
-    if (typeof slotPr?.url !== "string") return false;
-    return !isTerminalSlot({
-      isStopped: slug.endsWith(STOPPED_SLOT_SUFFIX),
-      isFinalized: existsSync(join(slotPath, RESULT_FILE_NAME)),
-      recordedPrState: typeof slotPr.state === "string" ? slotPr.state : void 0
-    });
-  });
-}
 function readHeartbeatMtimeMs(slotPath) {
   try {
     return statSync(join(slotPath, "watch-heartbeat")).mtimeMs;
@@ -2000,6 +1992,11 @@ function applyNextOptionsOffered(state) {
 function closingMessageAsksUser(closingMessage) {
   return typeof closingMessage === "string" && closingMessage.includes("?");
 }
+function closingMessageOffersNextOptions(closingMessage) {
+  if (typeof closingMessage !== "string") return false;
+  const offeredOptionCount = closingMessage.split(/\r?\n/).filter((line) => NUMBERED_OPTION_LINE.test(line)).length;
+  return offeredOptionCount >= MIN_OFFERED_OPTIONS || closingMessageAsksUser(closingMessage);
+}
 function prTerminalGateDecision(state, maxBlocks = MAX_PR_TERMINAL_BLOCKS) {
   const blockCount = state.terminalBlockCount ?? 0;
   if ((state.terminalPending ?? []).length === 0) {
@@ -2137,6 +2134,169 @@ function detectPrOpened(input2) {
 ${input2.tool_response?.output ?? ""}`;
   const m = out.match(GITHUB_PR_URL) ?? out.match(GITLAB_MR_URL);
   return m ? m[0] : null;
+}
+function comparablePath(path2) {
+  const forwardSlashed = path2.replace(/\\/g, "/").replace(/\/+$/, "");
+  return /^[A-Za-z]:/.test(forwardSlashed) ? forwardSlashed.toLowerCase() : forwardSlashed;
+}
+function slotWorkingTrees(stateText) {
+  return [...stateText.matchAll(SLOT_WORKING_TREE_LINE)].map((lineMatch) => ABSOLUTE_PATH_IN_TEXT.exec(lineMatch[1])?.[1]).filter((path2) => path2 !== void 0);
+}
+function isCwdInsideWorkingTree(cwd, workingTrees) {
+  const comparableCwd = comparablePath(cwd);
+  return workingTrees.some((workingTree) => {
+    const comparableTree = comparablePath(workingTree);
+    return comparableCwd === comparableTree || comparableCwd.startsWith(`${comparableTree}/`);
+  });
+}
+function hasOpenPr(slotPath) {
+  const slotPr = readSlotPr(slotPath);
+  if (typeof slotPr?.url !== "string") return false;
+  const recordedState = typeof slotPr.state === "string" ? slotPr.state.toLowerCase() : "";
+  return !TERMINAL_SLOT_PR_STATES.includes(recordedState);
+}
+function iterationFiles(slotPath) {
+  try {
+    return readdirSync(join(slotPath, SLOT_ITERATIONS_DIR_NAME)).map(
+      (fileName) => join(slotPath, SLOT_ITERATIONS_DIR_NAME, fileName)
+    );
+  } catch {
+    return [];
+  }
+}
+function lastTouchedMs(filePaths) {
+  return Math.max(
+    0,
+    ...filePaths.map((filePath) => {
+      try {
+        return statSync(filePath).mtimeMs;
+      } catch {
+        return 0;
+      }
+    })
+  );
+}
+function isForwardCycleInFlight(slotPath, stateText, nowMs) {
+  if (stateText === "") return false;
+  const stageLogs = iterationFiles(slotPath);
+  if (STAGE_8_DONE_MARKER.test(stateText)) return false;
+  if (stageLogs.some((stageLog) => STAGE_8_DONE_MARKER.test(readSlotText(stageLog)))) return false;
+  return nowMs - lastTouchedMs([join(slotPath, SLOT_STATE_FILE_NAME), ...stageLogs]) <= FORWARD_CYCLE_ACTIVE_WINDOW_MS;
+}
+function findActiveMuggleSlots(sessionId2, cwd, nowMs = Date.now(), sessionsDirOverride) {
+  const sessionsDir = join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+  let slugs;
+  try {
+    slugs = readdirSync(sessionsDir);
+  } catch {
+    return [];
+  }
+  const activeSlots = [];
+  for (const slug of slugs) {
+    if (slug.endsWith(STOPPED_SLOT_SUFFIX)) continue;
+    const slotPath = join(sessionsDir, slug);
+    if (existsSync(join(slotPath, RESULT_FILE_NAME))) continue;
+    const stateText = readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
+    const isOwnedBySession = sessionId2 !== "" && readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id === sessionId2;
+    const isOwnedByCwd = cwd !== void 0 && cwd !== "" && isCwdInsideWorkingTree(cwd, slotWorkingTrees(stateText));
+    if (!isOwnedBySession && !isOwnedByCwd) continue;
+    if (hasOpenPr(slotPath) || isForwardCycleInFlight(slotPath, stateText, nowMs)) activeSlots.push(slotPath);
+  }
+  return activeSlots;
+}
+
+// src/pr-decision/types.ts
+var DecisionState = /* @__PURE__ */ ((DecisionState2) => {
+  DecisionState2["Open"] = "open";
+  DecisionState2["Answered"] = "answered";
+  DecisionState2["Defaulted"] = "defaulted";
+  return DecisionState2;
+})(DecisionState || {});
+
+// src/pr-decision/decisionStore.ts
+function nullableNumber(candidate) {
+  return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : null;
+}
+function nullableString(candidate) {
+  return typeof candidate === "string" ? candidate : null;
+}
+function toDecisionRecord(candidate) {
+  const fields = asRecord(candidate);
+  const state = Object.values(DecisionState).find((decisionState) => decisionState === fields.state);
+  const commentId = nullableNumber(fields.commentId);
+  if (!state || commentId === null) return null;
+  return {
+    state,
+    question: nullableString(fields.question) ?? "",
+    options: Array.isArray(fields.options) ? fields.options.filter((option) => typeof option === "string") : [],
+    defaultOption: nullableNumber(fields.defaultOption),
+    defaultAfterEpochSeconds: nullableNumber(fields.defaultAfterEpochSeconds),
+    commentId,
+    choice: nullableNumber(fields.choice),
+    choiceText: nullableString(fields.choiceText),
+    answeredBy: nullableString(fields.answeredBy),
+    answeredAtEpochSeconds: nullableNumber(fields.answeredAtEpochSeconds),
+    blocks: nullableString(fields.blocks) ?? ""
+  };
+}
+function decisionRecordsIn(prEntry) {
+  const records = {};
+  for (const [decisionId, candidate] of Object.entries(asRecord(asRecord(prEntry).decisions))) {
+    const record = toDecisionRecord(candidate);
+    if (record) records[decisionId] = record;
+  }
+  return records;
+}
+function readAllDecisionRecords(slotPath) {
+  const lastSeen = readJsonRecord(join(slotPath, LAST_SEEN_FILE_NAME));
+  return Object.values(lastSeen).flatMap((prEntry) => Object.values(decisionRecordsIn(prEntry)));
+}
+
+// src/guardrails/questionGate.ts
+function closingMessageEndsOnQuestion(closingMessage) {
+  const lastLine = closingMessage.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "").pop();
+  if (lastLine === void 0) return false;
+  return lastLine.replace(TRAILING_MARKDOWN, "").endsWith("?") || NEEDS_INPUT_LINE.test(lastLine);
+}
+function isTurnOpening(entry) {
+  if (entry.type !== USER_ENTRY_TYPE || entry.toolUseResult !== void 0) return false;
+  const content = entry.message?.content;
+  if (!Array.isArray(content)) return true;
+  return !content.some((part) => part?.type === TOOL_RESULT_CONTENT_PART_TYPE);
+}
+function decisionCommentIdsPostedThisTurn(transcriptTail) {
+  const lines = transcriptTail.split("\n");
+  let turnStartIndex = 0;
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index]?.trim();
+    if (!line) continue;
+    try {
+      if (isTurnOpening(JSON.parse(line))) {
+        turnStartIndex = index;
+        break;
+      }
+    } catch {
+      continue;
+    }
+  }
+  const turnText = lines.slice(turnStartIndex + 1).join("\n");
+  return [...turnText.matchAll(DECISION_POSTED_LINE)].map((postedMatch) => Number(postedMatch[2]));
+}
+function hasOpenDecisionAmong(slotPaths, commentIds) {
+  if (commentIds.length === 0) return false;
+  return slotPaths.some(
+    (slotPath) => readAllDecisionRecords(slotPath).some(
+      (record) => record.state === "open" /* Open */ && commentIds.includes(record.commentId)
+    )
+  );
+}
+function questionGateDecision(state, evidence, maxBlocks = MAX_QUESTION_GATE_BLOCKS) {
+  const blockCount = state.questionGateBlockCount ?? 0;
+  if (!evidence.isSlotActive || !evidence.isQuestionEnding || evidence.isDecisionPostedThisTurn) {
+    return { action: "none" /* None */, blockCount: 0 };
+  }
+  if (blockCount >= maxBlocks) return { action: "release" /* Release */, blockCount };
+  return { action: "block" /* Block */, blockCount: blockCount + 1 };
 }
 
 // src/guardrails/capabilityClaim.ts
@@ -3638,12 +3798,18 @@ function recordGateBlock(field, blockCount) {
 function muggleSkill(slashCommand) {
   return skillInvocation(slashCommand, host);
 }
+function isMuggleSlotActive() {
+  return findActiveMuggleSlots(sessionId, input.cwd).length > 0;
+}
 function isOfferAskedInClosingMessage() {
-  return host === "codex" || ownsOpenWatchSlot(sessionId);
+  return host === "codex" || isMuggleSlotActive();
 }
 function nextOptionsOfferMethod(isAskedInClosingMessage) {
   if (host === "codex") return "by asking them in your closing message (request_user_input where it is available)";
-  return isAskedInClosingMessage ? "as text in your closing message, numbered and ending on the question \u2014 this session still watches an open PR, and an AskUserQuestion would hold the turn while its watcher goes unanswered" : "via AskUserQuestion";
+  return isAskedInClosingMessage ? "as a numbered list in your closing message, posted on the PR as its closing comment too \u2014 not as a question: a muggle-do slot is active, so the session asks nothing and an AskUserQuestion is denied" : "via AskUserQuestion";
+}
+function closingMessageCarriesOffer(closingMessage) {
+  return host === "codex" ? closingMessageAsksUser(closingMessage) : closingMessageOffersNextOptions(closingMessage);
 }
 function prOpened() {
   const url = detectPrOpened(input);
@@ -3689,13 +3855,14 @@ function prTerminal() {
 }
 function offerRan() {
   if (!NEXT_OPTIONS_OFFER_TOOL_NAMES.includes(input.tool_name ?? "")) return "{}";
+  if (host !== "codex" && isMuggleSlotActive()) return "{}";
   commitStateMutation(sessionId, { kind: "next-options-offered" /* NextOptionsOffered */ }, readState(sessionId));
   return "{}";
 }
 function terminalGate() {
   const pendingState = readState(sessionId);
   const isAskedInClosingMessage = isOfferAskedInClosingMessage();
-  const state = isAskedInClosingMessage && closingMessageAsksUser(closingAssistantText()) ? commitStateMutation(sessionId, { kind: "next-options-offered" /* NextOptionsOffered */ }, pendingState) : pendingState;
+  const state = isAskedInClosingMessage && closingMessageCarriesOffer(closingAssistantText()) ? commitStateMutation(sessionId, { kind: "next-options-offered" /* NextOptionsOffered */ }, pendingState) : pendingState;
   const decision = prTerminalGateDecision(state);
   if (decision.action === "release" /* Release */) return releaseGate("terminalReleased");
   if (decision.action !== "block" /* Block */) return "{}";
@@ -4110,6 +4277,31 @@ function capabilityClaimGate() {
   const reason = `Do not end the turn yet. This turn tells the user that a login- or code-gated flow cannot be tested, reached, or verified \u2014 the one class of blocker Muggle clears. Every managed login profile owns a live inbox, so magic-link and sign-in-link logins, emailed OTPs, email-based 2FA, verification mail, and password resets run end to end with no mail stub and no test-only backdoor. An SMS code is read from the profile's provisioned number, an authenticator code is derived offline from its stored TOTP secret, and stored credentials and CAPTCHA solving are covered too. Re-read plugin/skills/_shared/identity-and-inbox.md, then correct the claim or run the flow. Genuine limits stay sayable: a voice call, an OAuth-only provider, or an account with no phone number provisioned (the runner cannot mint one) \u2014 name the one that applies and move on.`;
   return blockStop(reason, host);
 }
+function askQuestionGate() {
+  if (!NEXT_OPTIONS_OFFER_TOOL_NAMES.includes(input.tool_name ?? "")) return "{}";
+  if (!isMuggleSlotActive()) return "{}";
+  return denyTool(ASK_QUESTION_DENY_REASON, host);
+}
+function questionGate() {
+  const state = readState(sessionId);
+  const activeSlots = findActiveMuggleSlots(sessionId, input.cwd);
+  const isQuestionEnding = activeSlots.length > 0 && closingMessageEndsOnQuestion(closingAssistantText());
+  const transcriptTail = isQuestionEnding && input.transcript_path ? readFileTail(input.transcript_path, REWAKE_TRANSCRIPT_TAIL_BYTES) : null;
+  const decision = questionGateDecision(state, {
+    isSlotActive: activeSlots.length > 0,
+    isQuestionEnding,
+    isDecisionPostedThisTurn: hasOpenDecisionAmong(activeSlots, decisionCommentIdsPostedThisTurn(transcriptTail ?? ""))
+  });
+  if (decision.action === "none" /* None */) {
+    if ((state.questionGateBlockCount ?? 0) > 0) recordGateBlock("questionGateBlockCount", 0);
+    return "{}";
+  }
+  if (decision.action !== "block" /* Block */) return "{}";
+  recordGateBlock("questionGateBlockCount", decision.blockCount);
+  const postCommand = `muggle decision post --slot ${activeSlots[0]} --repo <owner/repo> --pr <n> --id <decisionId> --question "<one line>" --option "<option 1>" --option "<option 2>" [--default <n> --default-after 24h] --blocks <directive>`;
+  const reason = decision.blockCount === 1 ? `Do not end the turn on a question. A muggle-do slot is active, so nobody is at the terminal to answer and the watch service never wakes a session waiting on its user: the PR would idle. Put the question on the PR with \`${postCommand}\`, keep working on everything it does not block, and end the turn with a report. The watcher resumes the blocked work when the decision is answered on the PR.` : `Closing question still in the session (reminder ${decision.blockCount}/${MAX_QUESTION_GATE_BLOCKS}): post it with \`muggle decision post\` and end on a report.`;
+  return blockStop(reason, host);
+}
 function runFiringGates() {
   const gateOutputs = process.argv.slice(3).map((firingSubcommand) => {
     try {
@@ -4149,7 +4341,9 @@ var handlers = {
   "walkthrough-rerun-notice": walkthroughRerunNotice,
   "walkthrough-progress-update": walkthroughProgressUpdate,
   "stage-gate": stageGate,
-  "debug-path-gate": debugPathGate
+  "debug-path-gate": debugPathGate,
+  "ask-question-gate": askQuestionGate,
+  "question-gate": questionGate
 };
 var jobArgs = process.argv.slice(3);
 function scanWalkthroughsJob() {

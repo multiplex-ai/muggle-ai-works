@@ -74,7 +74,7 @@ If `state` is `MERGED` or `CLOSED`:
 
 Only when `last_seen.blocked` is present (the watcher is awaiting the owner on a durable human-block, flagged in Step 7). When absent, skip straight to Step 3.
 
-Run the resume gate per [`blocked-tick.md`](blocked-tick.md): recompute the fingerprint; while it holds, stay blocked **silently** — the single owner reminder went out when the block was flagged — and clear the block and fall through to Step 3 the moment it moves. The block never changes the poll; it only mutes dispatch until the state the user must act on moves. A held block still exits through Step 7.5 — a cron-delivered blocked tick must not stay on a model-turn cadence either.
+Run the resume gate per [`blocked-tick.md`](blocked-tick.md): recompute the fingerprint; while it holds, run Step 3.6 — an answered decision is the owner's act most blocks wait on — and when it dispatched nothing, stay blocked **silently** — the single owner reminder went out when the block was flagged. Clear the block and fall through to Step 3 the moment the fingerprint moves. The block never changes the poll; it only mutes dispatch until the state the user must act on moves. A held block still exits through Step 7.5 — a cron-delivered blocked tick must not stay on a model-turn cadence either.
 
 ### Step 3 — Compute the actionable set from live thread state
 
@@ -95,6 +95,29 @@ The watcher's dispatch trigger is **derived from current provider state**, not a
 ### Step 3.5 — Forward-stage hold
 
 When `last_seen[<pr>].forward_stages_in_flight` is `true` ([`state-schemas.md`](state-schemas.md#last_seenjson)), the pipeline that opened this PR still owns it: it set the flag when it opened the PR and armed this watch, and clears it at its handoff, which then runs this tick with `--wake=stage-handoff`. Dispatch nothing, reviews included: that pipeline is still testing the head a cycle would push over, and it alone decides when the watch may act. Append a `deferred` line to `followup.log` naming what the tick would have dispatched (review ids, conversation comment ids), skip Steps 4–6 and exit as transient idle through Step 7.5, so the loop keeps watching. Nothing is lost: the review and conversation watermarks are not advanced, so the handoff's tick finds the same actionable set. A terminal PR still finalizes in Step 2.
+
+### Step 3.6 — Decisions answered on the PR
+
+Only when `last_seen[<pr>].decisions` is present ([`state-schemas.md`](state-schemas.md#last_seenjson)). An unanswered decision blocks only its own work: Steps 4–6 still run, so reviews, rebases and CI keep moving while it waits.
+
+1. Read the answers — this records each one in `last_seen.decisions` and posts its receipt on the PR:
+   ```sh
+   muggle decision read --slot <abs slot> --repo <owner/repo> --pr <n>
+   ```
+   It prints one `DECISION id=<id> state=<open|answered|defaulted> choice=<n|other|none> blocks=<directive>` line per decision. A non-zero exit is a broken install: report it and go on to Step 4.
+2. A decision is **due** when its state is `answered` or `defaulted` and `followup.log` has no `decision-dispatched id=<id>` line. None due → Step 4.
+3. Handle each due decision by its `blocks`, oldest first, appending `decision-dispatched id=<id> choice=<choice>` to `followup.log` for each one handled:
+   - `preflight` — nothing to dispatch: the build reads the answer when the design PR merges. Continue.
+   - `bootstrap-context` — the watcher's own: record the chosen validation context per [`bootstrap.md`](bootstrap.md#context-decision-answered). Continue.
+   - Any other directive (`e2e-decision`, `fix-ci`, `rebase`, `replies`) — the first one dispatches, and the tick ends there:
+     1. Reset `last_seen.idle_tick_count` to 0. When `last_seen.blocked` is set, clear it and the watch-watermark's `BLOCKED_CIDIGEST` — the answer is the owner's act the block waited on ([`blocked-tick.md`](blocked-tick.md)).
+     2. **Stop this watcher (single-thread):** cancel its cron exactly as in Step 4.
+     3. Dispatch `/muggle-do` with a *decision* directive; `choice` is the number, or `other: <choiceText>`:
+        ```
+        /muggle-do decision <id> choice=<choice> blocks=<directive> on <pr-url> slug=<slug>
+        ```
+     4. Emit a `tick` event with `dispatched_decision: <id>`, and exit. Reviews that waited, and any further due decision, reach the cycle's respawn drain.
+4. Nothing dispatched → Step 4.
 
 ### Step 4 — If the actionable set is non-empty → dispatch (reviews preempt CI)
 
@@ -155,7 +178,7 @@ It prints one line, `VERDICT=<verdict>`. A non-zero exit is a broken install: re
 
 **An escalation counts only with an attempt behind it.** An entry in `conflict_escalated_keys` suppresses a rebase only when `conflict_resolve_attempts[rebase_key] >= 1`, and an entry in `ci_escalated_shas` suppresses fix-ci only when `ci_fix_attempts[head_sha] >= 1`: a cycle ran and gave up. An entry with no attempt is ignored, and the work dispatches. Those fields are the executor's record of what its cycles did — never write an escalation entry or an attempt counter by hand.
 
-**The verdict is binding.** The watch exists to drive the PR to merge-ready, and `autoRebase=always` means rebase without asking. How long a CI run or an eval takes is never a reason to hold a dispatch, and neither is a guess that the work is not worth it. The only hold is the user's own: a message they typed containing `HOLD WATCH #<pr-number>` for this PR. Asking them is allowed; answering a wake with a question instead of the dispatch is not. A Stop gate holds the turn open while work the watch recorded as due has no attempt behind it ([`../../hooks/README.md`](../../hooks/README.md)).
+**The verdict is binding.** The watch exists to drive the PR to merge-ready, and `autoRebase=always` means rebase without asking. How long a CI run or an eval takes is never a reason to hold a dispatch, and neither is a guess that the work is not worth it. The only hold is the user's own: a message they typed containing `HOLD WATCH #<pr-number>` for this PR. A question for them goes on the PR as a decision comment ([`../_shared/never-block.md`](../_shared/never-block.md)); answering a wake with a question instead of the dispatch is not allowed. A Stop gate holds the turn open while work the watch recorded as due has no attempt behind it ([`../../hooks/README.md`](../../hooks/README.md)).
 
 Act on the verdict:
 
@@ -214,4 +237,4 @@ Either way exactly one poller remains — the loop — and this tick was the onl
 
 ## Output
 
-The watcher stays invisible to the **GitHub reviewer** — it never posts to the PR from a tick. To the **loop owner** in the session it emits: the turn preamble, the one-line blocked reminder while awaiting the owner (Steps 2.5 / 7), and (when a dispatch fires) the `/muggle-do` invocation it made through the Skill tool. Nothing else.
+On the PR, a tick posts only the receipt `muggle decision read` writes for an answered decision (Step 3.6) and a block's one reminder when no decision comment stands in for it ([`blocked-tick.md`](blocked-tick.md)). To the **loop owner** in the session it emits: the turn preamble, the one-line blocked reminder when the block is flagged (Step 7), and (when a dispatch fires) the `/muggle-do` invocation it made through the Skill tool. Nothing else — never a question ([`../_shared/never-block.md`](../_shared/never-block.md)).

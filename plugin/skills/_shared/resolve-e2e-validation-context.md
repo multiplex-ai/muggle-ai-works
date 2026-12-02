@@ -2,9 +2,9 @@
 
 **How-to procedure.** Followed by any seeder that prepares a session for unattended Stage 6 (E2E acceptance) runs.
 
-**Goal:** resolve — once, while the user is present — everything Stage 6 needs to run without further prompts (validation strategy, local URL, backend status, Muggle Test project, test credentials, auth), and persist it to `state.md` so every later non-interactive run reads it instead of asking.
+**Goal:** resolve once everything Stage 6 needs to run without further prompts (validation strategy, local URL, backend status, Muggle Test project, test credentials, auth), and persist it to `state.md` so every later non-interactive run reads it instead of asking.
 
-The sections below are the steps in order: reuse an existing context if one is on disk, else detect what's resolvable silently, ask the rest in one question, and write the result. The final [`## Persisted fields`](#persisted-fields) section doubles as the schema the cycle reads back.
+The sections below are the steps in order: reuse an existing context if one is on disk, else detect what's resolvable silently, put the rest to the user once, and write the result. The final [`## Persisted fields`](#persisted-fields) section doubles as the schema the cycle reads back.
 
 ## Reuse an existing context
 
@@ -12,7 +12,7 @@ If a `## Pre-flight answers` block already exists for this working tree — the 
 
 - `always` → copy the existing block into this session; skip the questionnaire.
 - `never` → ignore it; run the full gather below.
-- `ask` → prompt reuse-vs-re-gather.
+- `ask` → prompt reuse-vs-re-gather; a caller with a PR in play reuses without asking.
 
 Run the gather only when no block exists or the user chose to re-gather.
 
@@ -29,16 +29,18 @@ Resolve without prompting; use as questionnaire defaults:
 
 ## Questions
 
-One `AskUserQuestion` for the validation subset, detected values as defaults. Ask each with the same intent the interactive pre-flight uses; the caller supplies the exact option wording:
+The validation subset, detected values as defaults, with the same intent as the matching pre-flight item; the caller supplies the exact option wording:
 
-- Validation strategy — pre-flight Q4
-- Local URL — pre-flight Q5 (defers to [`autoSelectLocalHost`](../muggle-preferences/preference-gates/autoSelectLocalHost.md))
-- Backend reachable — pre-flight Q6
-- Muggle Test project — pre-flight Q7 (defers to [`autoSelectProject`](../muggle-preferences/preference-gates/autoSelectProject.md))
-- Test-user credentials — pre-flight Q8
-- Re-auth Muggle Test MCP — pre-flight Q10
+- Validation strategy — pre-flight item 4
+- Local URL — pre-flight item 5 (defers to [`autoSelectLocalHost`](../muggle-preferences/preference-gates/autoSelectLocalHost.md))
+- Backend reachable — pre-flight item 6
+- Muggle Test project — pre-flight item 7 (defers to [`autoSelectProject`](../muggle-preferences/preference-gates/autoSelectProject.md))
+- Test-user credentials — pre-flight item 8
+- Re-auth Muggle Test MCP — pre-flight item 10
 
-The chosen **validation strategy is the standing decision for every cycle** — no per-tick re-prompt. It subsumes the [`autoE2ETest`](../muggle-preferences/preference-gates/autoE2ETest.md) gate (pre-flight Q13), meaningless in a loop: `local-e2e` runs Stage 6 each cycle; `unit-only` / `skip` stands down. The gate's `always` default makes `local-e2e` the default when a dev server is detected.
+An interactive caller with no PR in play asks them in one `AskUserQuestion`. A caller with a PR in play — a watch being seeded, a cycle — never asks in the session ([`never-block.md`](never-block.md)): it takes what detection settles and puts what remains in one decision comment on the PR.
+
+The chosen **validation strategy is the standing decision for every cycle** — no per-tick re-prompt. It subsumes the [`autoE2ETest`](../muggle-preferences/preference-gates/autoE2ETest.md) gate (pre-flight item 13), meaningless in a loop: `local-e2e` runs Stage 6 each cycle; `unit-only` / `skip` stands down. The gate's `always` default makes `local-e2e` the default when a dev server is detected.
 
 Skip the forward-only questions (task scope, repo, branch, PR target, worktree, rebase) — the targeted repo and head branch are already checked out.
 

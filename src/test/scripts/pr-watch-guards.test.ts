@@ -185,6 +185,25 @@ describe.skipIf(!hasBash)("pr-watch-guards.sh watcher_fetch_backoff", () => {
   });
 });
 
+describe.skipIf(!hasBash)("pr-watch-guards.sh watcher_rate_limit_wait", () => {
+  it("sleeps until a second past the quota's reset", () => {
+    expect(runGuard('[ "$(watcher_rate_limit_wait 1000 1100)" = "101" ]')).toBe(0);
+  });
+
+  it("caps a far reset at an hour", () => {
+    expect(runGuard('[ "$(watcher_rate_limit_wait 1000 99999)" = "3600" ]')).toBe(0);
+  });
+
+  it("waits a second on a reset already past", () => {
+    expect(runGuard('[ "$(watcher_rate_limit_wait 1000 900)" = "1" ]')).toBe(0);
+  });
+
+  // A secondary limit spends no quota, so no reset names its end.
+  it("takes the secondary-limit wait when no reset is known", () => {
+    expect(runGuard('[ "$(watcher_rate_limit_wait 1000 "")" = "120" ]')).toBe(0);
+  });
+});
+
 describe.skipIf(!hasBash)("pr-watch-guards.sh watcher_unseeded_too_long", () => {
   // A slot with no watch-watermark.env cannot evaluate a single wake condition,
   // so the loop reports nothing and never reaches its terminal check — while

@@ -9,6 +9,8 @@ import {
   MAX_PR_TERMINAL_BLOCKS,
   FORGE_TERMINAL_CMD,
   WATCH_TERMINAL_CMD,
+  MIN_OFFERED_OPTIONS,
+  NUMBERED_OPTION_LINE,
 } from "./constants.js";
 
 // A forge success line is only evidence when *this call* is the one that
@@ -135,6 +137,17 @@ export function applyNextOptionsOffered(state: GuardrailState): GuardrailState {
  */
 export function closingMessageAsksUser(closingMessage: string | undefined): boolean {
   return typeof closingMessage === "string" && closingMessage.includes("?");
+}
+
+/**
+ * Whether a turn's closing message offers the next options without asking for them: a numbered list of at least
+ * two options. While a muggle-do slot is active the session asks nothing, so there the offer is that list (posted on
+ * the PR as its closing comment too) and a closing question counts as well.
+ */
+export function closingMessageOffersNextOptions(closingMessage: string | undefined): boolean {
+  if (typeof closingMessage !== "string") return false;
+  const offeredOptionCount = closingMessage.split(/\r?\n/).filter((line) => NUMBERED_OPTION_LINE.test(line)).length;
+  return offeredOptionCount >= MIN_OFFERED_OPTIONS || closingMessageAsksUser(closingMessage);
 }
 
 // Decide what the Stop hook does when a terminal PR's handoff is still owed.

@@ -140,10 +140,12 @@ describe("audit trail", () => {
     expect(AUDIT_TRAIL.split("\n")[2]).toMatch(/^\*\*Arm first\.\*\*.*written after the arm, never instead of it/);
   });
 
-  it("prints before the ending selector", () => {
+  it("prints before the closing comment", () => {
     const auditIndex = nextStepProcedure.indexOf("[audit trail](audit-trail.md)");
+    const closingCommentIndex = nextStepProcedure.indexOf("[closing comment](#closing-comment)");
     expect(auditIndex).toBeGreaterThan(-1);
-    expect(auditIndex).toBeLessThan(nextStepProcedure.indexOf("[selector](#selector)"));
+    expect(closingCommentIndex).toBeGreaterThan(-1);
+    expect(auditIndex).toBeLessThan(closingCommentIndex);
   });
 
   it("survives teardown in the terminal record", () => {

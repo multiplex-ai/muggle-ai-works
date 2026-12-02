@@ -27,7 +27,7 @@ Read the Stage 6 run-level verdict, defined in [`../_shared/failure-mode-handlin
 
 - `PASS` or `SKIPPED` → nothing to repair. Append `e2e-repair: clear (<verdict>)` to the iteration log and hand to Stage 8.
 - A verdict the user waived earlier in this session → clear on the recorded waiver; never re-ask.
-- An entry whose run failed because the app did not answer — connection refused, page never loaded — is the readiness halt of [`e2e-acceptance.md`](e2e-acceptance.md) Step 0.5 arriving late. Nothing ran, so there is nothing to repair and nothing to waive, attended or not: re-check readiness there, and if the app is still down, stop as Step 4's **Stop here** and report the halt. A run the runner lost while the app answers — an Electron, MCP or Studio crash, even before the first step — is not this: it is an `infra` failure and takes the loop below.
+- An entry whose run failed because the app did not answer — connection refused, page never loaded — is the readiness halt of [`e2e-acceptance.md`](e2e-acceptance.md) Step 0.5 arriving late. Nothing ran, so there is nothing to repair and nothing to waive, attended or not: re-check readiness there, and if the app is still down, stop as Step 4's `stop` and report the halt. A run the runner lost while the app answers — an Electron, MCP or Studio crash, even before the first step — is not this: it is an `infra` failure and takes the loop below.
 - `FAIL`, `PARTIAL`, `INCONCLUSIVE`, or `BLOCKED` → the loop runs over every entry in the Failed and Inconclusive blocks, and every non-`PASS` entry in the Deliverables block.
 
 ## Step 1: Root-cause each failure
@@ -76,43 +76,52 @@ Process dispositions in order — `retry`, then `regenerate`, then `repair-test`
 - **`repair-test`** — update the test case with `muggle-remote-test-case-update` so it produces the state it asserts on: a setup step that creates the record, a seeded precondition, or a prerequisite test case it chains after. Keep the assertion as written — an edit that stops checking the behavior is not a repair. Then regenerate its script and re-run. No product code changes, so nothing is pushed.
 - **`repair`** — re-enter [`build.md`](build.md) with the named defects as this iteration's requirements amendment, then run [`unit-tests.md`](unit-tests.md) and refresh the PR through [`open-prs/update.md`](open-prs/update.md). Impact analysis does not re-run; the change is scoped to a known defect.
 - **`wait`** — nothing this pass; the case goes to [Unrepaired cases](#unrepaired-cases).
-- **`ask`** — collect every `ask` failure and present **one** `AskUserQuestion` (Step 4). Never one picker per failure.
+- **`ask`** — collect every `ask` failure into **one** decision (Step 4). Never one per failure.
 
 ## Step 4: The user decision
 
-One question, listing each unrepairable failure with its bucket, failing step, and dashboard link. Options — the same four in every form the decision takes:
+One decision comment on the PR — never an in-session question ([`../_shared/never-block.md`](../_shared/never-block.md)) — listing each unrepairable failure with its bucket, failing step, and dashboard link. Its options are these four exact values:
 
-1. **Repair anyway** — the user names what the fix should be; the loop treats it as a `repair` disposition and re-enters Step 3.
-2. **Give feedback and rerun** — invoke `muggle-feedback` for the run, then re-execute in regen mode. The right answer for `agent-course`.
-3. **Waive and ship** — record `E2E waived: <test case ids> — <the user's words>` in `state.md`, retitle the PR `[E2E FAILING]`, and clear to Stage 8. Only the user's own pick or words waive. The walkthrough check stays red on the posted run; merging past it is the user's call.
-4. **Stop here** — leave the PR open and unwatched; the user takes it from there.
+1. **`repair`** — fix it anyway. The user's direction comes as `/muggle other: repair <direction>`; a bare pick repairs toward the diagnosis Step 1 recorded. The loop treats it as a `repair` disposition and re-enters Step 3.
+2. **`feedback`** — invoke `muggle-feedback` for the run, then re-execute in regen mode. The right answer for `agent-course`.
+3. **`waive`** — record `E2E waived: <test case ids> — <the user's words, or "waived on the PR by <login>">` in `state.md`, retitle the PR `[E2E FAILING]`, and clear to Stage 8. Only the user's own pick waives. The walkthrough check stays red on the posted run; merging past it is the user's call.
+4. **`stop`** — leave the PR open and unwatched; the user takes it from there.
 
-A case `state.md` already records as waived never reaches the question again.
+A case `state.md` already records as waived never reaches the decision again.
 
-**Unattended runs.** When the cycle was started autonomously there is nobody to ask, and nobody's waiver to record. Do not skip the loop — run Steps 1–3 in full, then leave a surviving `ask` as an **open decision**, never a waiver, and every unrepaired case on the PR per [Unrepaired cases](#unrepaired-cases):
+**Unattended runs.** Every run of this stage is one: nobody is asked in the session. Run Steps 1–3 in full first, then leave a surviving `ask` as an **open decision**, never a waiver, and every unrepaired case on the PR per [Unrepaired cases](#unrepaired-cases):
 
-1. Write the decision into `state.md`, replacing any earlier one:
+1. Post the decision. No default: a waiver takes the user's own pick, and nothing else is safe to take for them.
+   ```bash
+   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id e2e-<short head sha>      --question "E2E on <short sha>: <case> (<bucket>, step <n>: <what failed>, <run link>); … — how should the cycle proceed?"      --option repair --option feedback --option waive --option stop --blocks e2e-decision
+   ```
+2. Write the decision into `state.md`, replacing any earlier one:
    ```
    ## E2E decision
    - Head: <head sha>
+   - Decision: e2e-<short head sha> — <comment url>
    - <test case name> (<test case id>) — <bucket> — step <n>: <what failed> — <run link>
-   - Options: repair with direction | feedback and rerun | waive | stop
+   - Options: repair | feedback | waive | stop
    ```
-2. Retitle the PR `[E2E FAILING]` and emit the escalation event.
-3. End the turn's final message with the decision request — one line per case naming its bucket, then the four options.
-4. Clear to Stage 8 as `decision-pending` — or `waiting` when every unrepaired case is a `wait`, which writes no decision. The armed watcher sees the walkthrough check red, fix-ci finds this decision or wait for the head and escalates without repeating the repair, and the watcher's blocked reminder carries the cases and options until the user answers.
+3. Retitle the PR `[E2E FAILING]` and emit the escalation event.
+4. Clear to Stage 8 as `decision-pending` — or `waiting` when every unrepaired case is a `wait`, which posts and writes no decision. The armed watcher sees the walkthrough check red, fix-ci finds this decision or wait for the head and escalates without repeating the repair, and the watcher resumes the cycle when the decision is answered.
+5. End the turn. The final message names the decision comment's URL and asks nothing.
 
 A readiness halt (Step 0) is not an `ask` and never becomes a decision. Silently arming the watcher on a red run, or waiving one nobody looked at, is the failure this stage exists to prevent.
 
-Entered from fix-ci, Step 4 always takes the unattended form, and fix-ci's escalation ([`fix-ci.md`](fix-ci.md) Step 6) stands in for the Stage 8 clearance.
+Entered from fix-ci, fix-ci's escalation ([`fix-ci.md`](fix-ci.md) Step 6) stands in for the Stage 8 clearance.
 
-The user's answer — to the question, or to the decision request after it was printed — runs that option over the listed cases and removes the `## E2E decision` block.
+### Resuming on the answer
+
+The watcher reads the answer from the PR and dispatches `/muggle-do decision e2e-<sha> choice=<n|other: text> blocks=e2e-decision on <pr-url> slug=<slug>` ([`input-routing.md`](input-routing.md)). Run the chosen option over the listed cases, remove the `## E2E decision` block, and respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md) on every exit but `stop`. An answer whose decision id matches no `## E2E decision` block is stale — the head moved, or the answer already ran: do nothing but respawn.
+
+An answer the user volunteers in the session, unasked, is the fallback channel: act on it the same way. Never prompt for one.
 
 ## Step 5: Close the loop
 
 After a `repair`, `repair-test`, `regenerate`, or `retry` pass, re-run [`e2e-acceptance.md`](e2e-acceptance.md) over the affected test cases only, increment `repairIteration`, and return to Step 0. A change whose `state.md` records `E2E lane: background` re-runs through that lane ([`background-e2e.md`](background-e2e.md)), queued behind any local run in flight, with this PR's URL in the brief.
 
-The loop is bounded at **3** repair iterations, the same bound the cycle guardrail already applies to E2E failures. On the third exhausted iteration, the surviving failures go to Step 4 as `ask`, each with its last bucket — the question when attended, the open decision when not.
+The loop is bounded at **3** repair iterations, the same bound the cycle guardrail already applies to E2E failures. On the third exhausted iteration, the surviving failures go to Step 4 as `ask`, each with its last bucket.
 
 ## Unrepaired cases
 
@@ -153,8 +162,8 @@ Every waive the user picked, and every open decision left for them, also emits `
 
 - Stage 8 is unreachable while clearance is unresolved — the only exits are green, waived by the user, decision-pending, or waiting.
 - No case is left unrepaired without one of the three reasons in [Unrepaired cases](#unrepaired-cases), stated on the PR's walkthrough.
-- No waiver without the user's own pick or words; an unattended run or a spent iteration budget leaves a decision, never a waiver.
+- No waiver without the user's own pick or words; a spent iteration budget leaves a decision, never a waiver.
 - No bucket auto-repairs without a named defect; `repair-test` changes the test case, never product code.
-- One `AskUserQuestion` per stage run, never one per failure.
-- An unattended run still executes Steps 1–3; only Step 4 collapses.
+- One decision comment per stage run, never one per failure, and never an in-session question.
+- Steps 1–3 always run in full before Step 4.
 - Re-runs are scoped to the affected test cases, except when entered from fix-ci: the walkthrough is replaced wholesale, so that re-run covers the whole suite.

@@ -248,9 +248,25 @@ describe("Step 4 — after addressing, reply per comment", () => {
     expect(contract).toMatch(/marker rule makes echo intrinsic/i);
   });
 
-  it("the watcher itself never posts to the PR — replies are strictly /muggle-do's", () => {
+  it("a tick posts only decision receipts and a block's one reminder — replies are strictly /muggle-do's", () => {
     const output = contract.slice(contract.indexOf("## Output"));
-    expect(output).toMatch(/never posts to the PR from a tick/);
+    expect(output).toMatch(/On the PR, a tick posts only the receipt `muggle decision read` writes for an answered decision \(Step 3\.6\) and a block's one reminder when no decision comment stands in for it/);
+    expect(output).toMatch(/Nothing else — never a question/);
+  });
+
+  it("Step 3.6 reads PR decisions and dispatches the blocks directive", () => {
+    const decisionStep = contract.slice(
+      contract.indexOf("### Step 3.6 — Decisions answered on the PR"),
+      contract.indexOf("### Step 4 —"),
+    );
+    expect(decisionStep).toMatch(/muggle decision read --slot <abs slot> --repo <owner\/repo> --pr <n>/);
+    expect(decisionStep).toMatch(/An unanswered decision blocks only its own work/);
+    expect(decisionStep).toMatch(/\*\*due\*\* when its state is `answered` or `defaulted` and `followup\.log` has no `decision-dispatched id=<id>` line/);
+    expect(decisionStep).toMatch(/`preflight` — nothing to dispatch/);
+    expect(decisionStep).toMatch(/`bootstrap-context` — the watcher's own/);
+    expect(decisionStep).toMatch(/\(`e2e-decision`, `fix-ci`, `rebase`, `replies`\) — the first one dispatches, and the tick ends there/);
+    expect(decisionStep).toMatch(/\/muggle-do decision <id> choice=<choice> blocks=<directive> on <pr-url> slug=<slug>/);
+    expect(decisionStep).toMatch(/cancel its cron exactly as in Step 4/);
   });
 });
 
@@ -315,11 +331,29 @@ describe("Init states — the tracker seeds correctly across bootstrap variants"
     expect(watermarkStep).toMatch(/always picked up from thread state/i);
   });
 
-  it("a poll-only seed (no testable surface / declined) is a clean E2E skip, never an abort", () => {
-    // Declining the one prompt or having no web surface must NOT kill the watcher.
-    expect(bootstrap).toMatch(/[Cc]ancelling or declining/);
-    expect(bootstrap).toMatch(/fall back to a poll-only watcher/i);
+  it("a poll-only seed (no testable surface / unsettled context) is a clean E2E skip, never an abort", () => {
+    // No web surface, or a context detection cannot settle, must NOT kill the watcher.
+    const contextStep = bootstrap.slice(
+      bootstrap.indexOf("### Step 6.5"),
+      bootstrap.indexOf("### Step 7 —"),
+    );
+    expect(contextStep).toMatch(/No prompt, ever\./);
+    expect(contextStep).toMatch(/seed poll-only and owe the context decision \(Step 7\.5\)/);
+    expect(contextStep).toMatch(/Never abort the watcher over validation/);
     expect(bootstrap).toMatch(/missing block is a clean E2E skip/i);
+    expect(bootstrap).not.toMatch(/AskUserQuestion/);
+  });
+
+  it("an unsettled context becomes a bootstrap-context decision posted before arming", () => {
+    const decisionStep = bootstrap.slice(
+      bootstrap.indexOf("### Step 7.5"),
+      bootstrap.indexOf("### Step 8"),
+    );
+    expect(decisionStep).toMatch(/Post it before arming, so the arm watches it/);
+    expect(decisionStep).toMatch(/muggle decision post .*--id bootstrap-context .*--option local-e2e --option staging-replay --option unit-only --option skip --default 4 --blocks bootstrap-context/s);
+    expect(decisionStep).toMatch(/The watcher runs poll-only until it is answered/);
+    const invariants = bootstrap.slice(bootstrap.indexOf("## Invariants"));
+    expect(invariants).toMatch(/Bootstrap never prompts in the session/);
   });
 
   it("the terminal/slot-conflict/malformed aborts seed nothing on disk", () => {

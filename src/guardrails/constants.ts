@@ -490,3 +490,46 @@ export const GITLAB_DRAFT_TITLE =
 export const GITHUB_CONVERT_TO_DRAFT_MUTATION = /\bconvertPullRequestToDraft\b/;
 // REST create/update of a pull with a draft field set: `gh api repos/o/r/pulls -F draft=true`.
 export const GITHUB_REST_DRAFT_FIELD = /\bgh\s+api\b[^;&|\n]*\bpulls\b[^;&|\n]*\bdraft=true\b/i;
+
+/** A muggle-do slot's free-form state file, which names the cycle's working tree. */
+export const SLOT_STATE_FILE_NAME = "state.md";
+
+/** The slot dir holding each iteration's stage markers. */
+export const SLOT_ITERATIONS_DIR_NAME = "iterations";
+
+/** The stage marker the forward pipeline writes once Stage 8 hands the PR to its watcher. */
+export const STAGE_8_DONE_MARKER = /\bStage 8 done\b/;
+
+/** A `state.md` line naming the cycle's working tree: `- Working tree: C:\repo\.claude\worktrees\x` or `- Worktree: /repo/x`. */
+export const SLOT_WORKING_TREE_LINE = /^\s*[-*]?\s*(?:\*\*)?(?:Working tree|Worktree)(?:\*\*)?:\s*(.+)$/gim;
+
+/** An absolute path inside a `state.md` working-tree line, Windows or POSIX. */
+export const ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()]*|\/[^\s,()]+)/;
+
+/**
+ * How recently a pre-handoff slot must have been touched to count as a forward cycle in flight. A cycle abandoned
+ * before Stage 8 would otherwise keep denying questions in its worktree forever.
+ */
+export const FORWARD_CYCLE_ACTIVE_WINDOW_MS = 24 * 60 * 60_000;
+
+/** Why an in-session question is denied while a muggle-do slot is active. */
+export const ASK_QUESTION_DENY_REASON =
+  "Muggle: questions go on the PR. Post one with `muggle decision post ...` and end the turn; the watcher resumes when it is answered.";
+
+/** A closing line that hands the turn to the user without a question mark. */
+export const NEEDS_INPUT_LINE = /^needs input:/i;
+
+/** Markdown emphasis or code that may trail a closing question: `**Which one?**`. */
+export const TRAILING_MARKDOWN = /[*_`\s]+$/;
+
+/** `muggle decision post`'s output line, as a tool result carries it into the transcript. */
+export const DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+) comment=(\d+)/g;
+
+/** How many times the question gate blocks a closing question before letting the turn end. */
+export const MAX_QUESTION_GATE_BLOCKS = 3;
+
+/** One numbered option of a closing message's list: `1. Release`, `2) Queued work`, `- 3. Deferred items`. */
+export const NUMBERED_OPTION_LINE = /^\s*(?:[-*]\s+)?\d+[.)]\s+\S/;
+
+/** How many numbered options make a closing message's list an offer of next options. */
+export const MIN_OFFERED_OPTIONS = 2;

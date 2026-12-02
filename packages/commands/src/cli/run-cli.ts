@@ -14,6 +14,8 @@ import {
   pricingCommand,
   runViewCommand,
   cleanupCommand,
+  decisionPostCommand,
+  decisionReadCommand,
   doctorCommand,
   generateCommand,
   helpCommand,
@@ -320,6 +322,38 @@ function createProgram (): Command {
     .description("Withdraw a PR-watch slot from recovery (it is still reported on)")
     .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions")
     .action(watchUnregisterCommand);
+
+  const decision = program
+    .command("decision")
+    .description("Questions for the user, posted on the PR and answered there");
+
+  decision
+    .command("post")
+    .description("Post a decision comment on a PR and record it open in the slot")
+    .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
+    .requiredOption("--repo <owner/repo>", "The PR's repository")
+    .requiredOption("--pr <n>", "The PR number")
+    .requiredOption("--id <decisionId>", "The decision's id, unique within the PR")
+    .requiredOption("--question <text>", "The question, one line")
+    .requiredOption(
+      "--option <text>",
+      "One option, repeated in order",
+      (option: string, previousOptions: string[]) => [...previousOptions, option],
+      [] as string[],
+    )
+    .option("--default <n>", "The option taken when nobody answers")
+    .option("--default-after <duration>", "How long to wait before taking the default, e.g. 24h")
+    .requiredOption("--blocks <directive>", "The directive dispatched once answered")
+    .action((flags) => decisionPostCommand(flags));
+
+  decision
+    .command("read")
+    .description("Read the PR's answers, settle answered or defaulted decisions, and post their receipts")
+    .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
+    .requiredOption("--repo <owner/repo>", "The PR's repository")
+    .requiredOption("--pr <n>", "The PR number")
+    .option("--id <decisionId>", "Read only this decision")
+    .action((flags) => decisionReadCommand(flags));
 
   program.action(() => {
     helpCommand();

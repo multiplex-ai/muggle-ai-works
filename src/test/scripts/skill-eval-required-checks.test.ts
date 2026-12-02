@@ -8,7 +8,7 @@ const workflowPath = fileURLToPath(
 
 // Mirrors master's branch protection. Renaming one of these jobs without
 // updating the protection leaves the old check pending and blocks every PR.
-const requiredEvalChecks = ["skill-gate-eval", "agent-gate-eval", "skill-routing-eval"];
+const requiredEvalChecks = ["skill-gate-eval", "agent-gate-eval", "skill-routing-eval", "never-block-eval"];
 
 // LLM eval jobs that report without blocking a merge yet.
 const advisoryEvalChecks = ["muggle-do-eval"];
@@ -82,6 +82,15 @@ describe("skill-eval required checks", () => {
   // A scoped-out run that printed nothing would read exactly like a clean pass.
   it("has muggle-do-eval say how many runs it skipped when scoped out", () => {
     expect(jobBodies.get("muggle-do-eval")?.some((line) => line.includes("MUGGLE_DO_RUNS_SCOPED:"))).toBe(true);
+  });
+
+  // A never-block path changed alone must still run that tier, and its behavioral scenarios.
+  it.each(["never-block-eval", "agent-gate-eval", "muggle-do-eval"])("scopes %s by NEVER_BLOCK_PATH_PREFIXES", (jobId) => {
+    expect(jobBodies.get(jobId)?.some((line) => line.includes("$NEVER_BLOCK_PATH_PREFIXES"))).toBe(true);
+  });
+
+  it("declares the never-block paths once, for every job", () => {
+    expect(topLevelBlock("env").some((line) => /^ {2}NEVER_BLOCK_PATH_PREFIXES: .*plugin\/scripts\/pr-watch- /.test(line))).toBe(true);
   });
 
   // The agent loop names each suite with --agent, which refuses a skill target.

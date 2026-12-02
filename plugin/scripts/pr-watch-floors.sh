@@ -51,11 +51,11 @@ watch_slot_has_key() {
 # every one of them either reported or already floored — and the red head,
 # rebase key and blocked digest it reported, with the block (`blocked_for`, that
 # block's watermark digest) the digest was reported under, and the repair-wait
-# retry time it reported elapsed.
+# retry time it reported elapsed, and the decisions it reported answered.
 watch_record_reported() {
-    local slot="$1" review="$2" comment="$3" conversation="$4" threads="$5" ci_red="$6" rebase="$7" blocked_digest="$8" blocked_for="$9" ci_retry_at="${10-}"
-    printf 'REV=%s\nCOM=%s\nCONV=%s\nTHREADS="%s"\nCIRED="%s"\nREBASED="%s"\nBLOCKED_CIDIGEST="%s"\nBLOCKED_FOR="%s"\nCI_RETRY_AT="%s"\n' \
-        "$review" "$comment" "$conversation" "$threads" "$ci_red" "$rebase" "$blocked_digest" "$blocked_for" "$ci_retry_at" \
+    local slot="$1" review="$2" comment="$3" conversation="$4" threads="$5" ci_red="$6" rebase="$7" blocked_digest="$8" blocked_for="$9" ci_retry_at="${10-}" decisions_answered="${11-}"
+    printf 'REV=%s\nCOM=%s\nCONV=%s\nTHREADS="%s"\nCIRED="%s"\nREBASED="%s"\nBLOCKED_CIDIGEST="%s"\nBLOCKED_FOR="%s"\nCI_RETRY_AT="%s"\nDECISIONS_ANSWERED="%s"\n' \
+        "$review" "$comment" "$conversation" "$threads" "$ci_red" "$rebase" "$blocked_digest" "$blocked_for" "$ci_retry_at" "$decisions_answered" \
         > "${slot}/${MUGGLE_PR_WATCH_REPORTED_FILE}"
 }
 

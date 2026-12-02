@@ -40,7 +40,7 @@ Run the rebase from [`../_shared/sync-branch-with-base.md`](../_shared/sync-bran
 
 - **Clean replay** — a behind-only branch (and any rebase that hits no conflicts) replays without intervention. Proceed to Step 3.
 - **Conflicts** — handle per [`autoResolveConflicts`](../muggle-preferences/preference-gates/autoResolveConflicts.md):
-  - `never` → abort and escalate per Step 5 (`kind: "rebase-conflict"`). The watcher keeps polling; the user resolves on GitHub.
+  - `never` → abort and escalate per Step 5 (`kind: "rebase-conflict"`). The watcher keeps polling; the user answers on the PR.
   - `always` → resolve via [`../_shared/resolve-rebase-conflicts.md`](../_shared/resolve-rebase-conflicts.md); Steps 3 and 5 below are this mode's instance of the [`../_shared/verify-or-rollback-gate.md`](../_shared/verify-or-rollback-gate.md).
 
 ### Step 3 — Verify the resolution
@@ -65,7 +65,10 @@ When that E2E cannot start — a peer holds the shared stack's lease, a readines
 When `autoResolveConflicts=never`, the resolution failed verification, or this is the key's second attempt (`conflict_resolve_attempts[rebase_key]` reached 2 in Step 1) and it did not push:
 
 1. Add `rebase_key` to `last_seen.conflict_escalated_keys` so the watcher does not re-dispatch this head against this base. Step 1's attempt is what makes the entry count. If the base later moves, the key changes and the branch re-arms on its own — a conflict the user resolved upstream stops being this watcher's dead end.
-2. Emit one terminal escalation naming the PR and the conflicting files (or the failing verification, for a behind-only rebase that didn't verify).
+2. Post one decision comment naming the conflicting files (or the failing verification, for a behind-only rebase that didn't verify) — never an in-session question ([`../_shared/never-block.md`](../_shared/never-block.md)):
+   ```bash
+   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id rebase-<short head>-<short base tip>      --question "Rebase of <short head> onto <base>@<short base tip> stopped: <conflicting files | failing check>. How should the cycle proceed?"      --option resolve --option fix-myself --option stop --default 2 --blocks rebase
+   ```
 3. Respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md) — it keeps polling for the user's manual resolution or any new reviews.
 
 ### Step 5a — Escalate (per-PR catch-up budget spent)
@@ -73,8 +76,20 @@ When `autoResolveConflicts=never`, the resolution failed verification, or this i
 When `catch_up_rebases` has reached [`maxCatchUpRebases`](../muggle-preferences/preference-gates/maxCatchUpRebases.md) (20 unless the user changed it), the PR is out of catch-up budget for good — a different escalation from Step 5, which retires one `rebase_key` and re-arms the moment the base moves.
 
 1. Set `last_seen.rebase_budget_exhausted` to `true`. The watcher stops dispatching rebases for this PR outright, so no base advance re-arms it.
-2. Emit one terminal escalation, and post it on the PR, naming the count, the cap, and `maxCatchUpRebases` as the way to raise it. Say what the owner has to decide — rebase onto a different base, split the branch, or close it — because the harness has stopped trying and silence here reads as a healthy watcher.
+2. Post one decision comment naming the count, the cap, and `maxCatchUpRebases` as the standing way to raise it. Say what the owner has to decide — keep rebasing, rebase onto a different base, split the branch, or close it — because the harness has stopped trying and silence here reads as a healthy watcher:
+   ```bash
+   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id rebase-budget-<catch_up_rebases>      --question "This PR spent its catch-up budget (<count> of <cap> rebases, maxCatchUpRebases). How should it proceed?"      --option continue --option fix-myself --option stop --default 2 --blocks rebase
+   ```
 3. Respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md); it keeps polling reviews and CI, and blocks with reason `rebase_budget_exhausted`.
+
+### Answers
+
+Dispatched as `/muggle-do decision <id> choice=<n|other: text> blocks=rebase on <pr-url> slug=<slug>` once a Step 5 or 5a decision is answered on the PR. A Step 5 decision whose head or base tip no longer matches the PR is stale: respawn only.
+
+- `resolve` (Step 5, or `other: resolve <direction>`) — drop `rebase_key` from `conflict_escalated_keys`, set `conflict_resolve_attempts[rebase_key]` to 0 (one whole-file rewrite), then run this procedure from Step 1, resolving conflicts as `autoResolveConflicts=always` for this run only, steered by the direction when given.
+- `continue` (Step 5a) — set `catch_up_rebases` to 0 and `rebase_budget_exhausted` to `false` (one whole-file rewrite), then run this procedure from Step 1.
+- `fix-myself` — nothing to run; respawn. The watch picks up the user's push.
+- `stop` — stop the watch with `/muggle-pr-followup stop <slug>`.
 
 ### Step 6 — Telemetry
 

@@ -21,6 +21,20 @@ export interface LastSeenPrEntry {
   ci_wait?: CiRepairWait;
   /** Set from forward Stage 5.5 until the Stage 8 handoff: the PR is watched, but every cycle waits for that handoff. */
   forward_stages_in_flight?: boolean;
+  /** Decisions posted on the PR as decision comments, by decision id. */
+  decisions?: Record<string, LastSeenDecision>;
+}
+
+/** One decision comment as `last_seen.json` records it, narrowed to the fields the watch reads. */
+export interface LastSeenDecision {
+  state?: unknown;
+  commentId?: unknown;
+}
+
+/** A decision comment awaiting its answer, as the loop watches it. */
+export interface OpenDecision {
+  decisionId: string;
+  commentId: number;
 }
 
 /**
@@ -98,6 +112,10 @@ export interface ArmFloorEvidence {
   ciRetryAt: string;
   /** Review feedback outstanding at arm time that nothing recorded as handled. */
   unhandledFeedback: UnhandledFeedback;
+  /** The forward stages still own the PR, so the watch raises no CI-red or rebase wake until the Stage 8 handoff. */
+  isForwardHold: boolean;
+  /** Open decisions whose id and comment id can travel in a watermark line, in decision-id order. */
+  openDecisions: OpenDecision[];
 }
 
 /** The newest comment of one unresolved thread muggle has not answered, with the review that owns it. */

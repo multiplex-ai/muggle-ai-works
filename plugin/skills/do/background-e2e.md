@@ -46,7 +46,7 @@ Dispatch it as `subagent_type: "muggle:acceptance-tester"` (bare `acceptance-tes
 ## The agent's run
 
 1. Start the stack from the change's worktree: [`muggle-test-prepare`](../muggle-test-prepare/SKILL.md) with the worktree as the directory override for the repo's services — for a wave, every member's worktree for its own repo's services, per [`wave-e2e.md`](wave-e2e.md) Stage 6. Confirm by process cwd that each service runs its worktree — a port that answers may be serving another change's branch.
-2. Execute `e2e-acceptance.md` from Step 0.5 through Step 7 over the brief's scope, in its own context. A wave runs each case once against the combined stack and names each failure's `implicatedRepo`.
+2. Execute `e2e-acceptance.md` from Step 0.5 through Step 7 over the brief's scope, in its own context. A stack-lease wait shows on the PR's walkthrough comment as `queued, position N`, through the run's [PR progress](../_shared/dev-loop/run.md#pr-progress), never as a message to the session ([`../_shared/never-block.md`](../_shared/never-block.md)). A wave runs each case once against the combined stack and names each failure's `implicatedRepo`.
 3. Append the Stage 6 marker to the change's `iterations/<NNN>.md`: that file's report, plus `Tested: <owner/repo>@<sha>` — one line per member for a wave.
 4. Return the same report as its final message.
 
@@ -59,7 +59,7 @@ Dispatch it as `subagent_type: "muggle:acceptance-tester"` (bare `acceptance-tes
 
 ## When the report returns
 
-On the agent's completion notification, the main session:
+An interim notice from the agent — waiting on its own work, a queue position — is progress, not a result: no reply, and nothing to act on. On the agent's completion notification, the main session:
 
 1. **Checks freshness.** Every `Tested:` line must name its branch's current head. A branch that moved since dispatch — any member's, for a wave — makes the report stale: queue the change again and post nothing.
 2. **Records it** — `E2E dispatch: reported — …` in `state.md`.

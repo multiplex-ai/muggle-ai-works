@@ -97,11 +97,23 @@ Respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md). CI on the ne
 When the failing checks are all out of scope, a non-deterministic check is red again after its re-run on this head (Step 2.6), Step 2.5 left a walkthrough case it could not repair (an `ask`, a `wait`, an open decision on this head, or only waived cases), this is the head's third cycle (`ci_fix_attempts[red_sha]` reached 3 in Step 1) and it could not push a fix, or Step 1 found the budget already spent:
 
 1. Add `red_sha` to `last_seen.ci_escalated_shas` so the SHA is not re-fixed. This cycle's Step 1 attempt is what makes the entry count.
-2. Emit one terminal message naming the unresolved checks. When `muggle-walkthrough` is among them with `ask` cases not waived, the message is the E2E decision request instead — per [`e2e-repair.md`](e2e-repair.md) Step 4's unattended form: each case with its bucket and failing step, then the four options (repair with direction, feedback and rerun, waive, stop). Write that decision to `state.md`'s `## E2E decision` block, and the same cases to `last_seen.e2e_decision` (`head_sha` plus one `{name, testCaseId, bucket, failedStep}` per case, whole-file rewrite) — the watcher's blocked reminder reads it to put the decision in front of the owner. Only waived cases left → `last_seen.e2e_decision` lists them with `waived: true`, and no question is asked again.
-3. **Waiting cases** — a temporary blocker stopped them, so write `last_seen.ci_wait` per [`e2e-repair.md`](e2e-repair.md#unrepaired-cases) in the same whole-file rewrite, and no decision. The terminal message names the blocker and when the repair resumes; with only waiting cases it asks nothing.
+2. Post one decision comment on the PR naming the unresolved checks — never an in-session question ([`../_shared/never-block.md`](../_shared/never-block.md)):
+   ```bash
+   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id fix-ci-<short red_sha>      --question "CI on <short sha> is still red after <n> fix cycle(s): <check> — <why it was not fixed>; … How should the cycle proceed?"      --option retry --option fix-myself --option stop --default 2 --blocks fix-ci
+   ```
+   `retry` runs one more fix cycle on this head, steered by `/muggle other: retry <direction>` when given; `fix-myself` leaves the fix to the user, whose push the watch picks up; `stop` ends the watch. When `muggle-walkthrough` is among them with `ask` cases not waived, post the E2E decision request of [`e2e-repair.md`](e2e-repair.md) Step 4 instead — each case with its bucket and failing step, then the four options (repair with direction, feedback and rerun, waive, stop), `--blocks e2e-decision`. Write that decision to `state.md`'s `## E2E decision` block, and the same cases to `last_seen.e2e_decision` (`head_sha` plus one `{name, testCaseId, bucket, failedStep}` per case, whole-file rewrite) — the watcher's blocked reminder reads it. Only waived cases left → `last_seen.e2e_decision` lists them with `waived: true`, and no decision is posted again.
+3. **Waiting cases** — a temporary blocker stopped them, so write `last_seen.ci_wait` per [`e2e-repair.md`](e2e-repair.md#unrepaired-cases) in the same whole-file rewrite, and no decision. The terminal message names the blocker and when the repair resumes.
 4. **Settle the walkthrough** whenever `muggle-walkthrough` stays red, the spent-budget path included: every unrepaired case carries its `repairHold` per [`e2e-repair.md`](e2e-repair.md#unrepaired-cases) — `temporary-blocker` for a wait, `owner-decision` for an `ask`, `budget-spent` for a head whose budget ran out.
 5. Emit the cycle event with `outcome: "ci-escalated"` (Step 7).
 6. **Respawn the watcher** per [`respawn-watcher.md`](respawn-watcher.md). Escalation stops fix-ci from re-dispatching this SHA — but the poller must keep running: it reminds on the `ci_escalated` block and catches a new push, a new review, or the user's own fix. Skipping respawn here is the silent-stop bug the helper exists to prevent.
+
+### Answers
+
+Dispatched as `/muggle-do decision fix-ci-<sha> choice=<n|other: text> blocks=fix-ci on <pr-url> slug=<slug>` once the decision is answered on the PR. A decision whose sha is not the PR's current head is stale: respawn only.
+
+- `retry` (or `other: retry <direction>`) — in one whole-file rewrite drop `red_sha` from `ci_escalated_shas` and set `ci_fix_attempts[red_sha]` to 0, then run this procedure from Step 1 with the direction as the fix's requirement.
+- `fix-myself` — nothing to run; respawn.
+- `stop` — stop the watch with `/muggle-pr-followup stop <slug>`.
 
 ### Step 7 — Telemetry
 

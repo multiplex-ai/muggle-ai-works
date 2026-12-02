@@ -1,5 +1,6 @@
 import { ciRepairWaitRetryAt, isCiHeadSettled, isRebaseBudgetExhausted, isRebaseKeyAttempted } from "./attempts.js";
 import { LINE_BREAK } from "./constants.js";
+import { resolveOpenDecisions } from "./openDecisions.js";
 import type { ArmFeedbackObservation, ArmFloorEvidence, LastSeenPrEntry } from "./types.js";
 import { resolveUnhandledFeedback } from "./unhandledFeedback.js";
 
@@ -17,6 +18,9 @@ import { resolveUnhandledFeedback } from "./unhandledFeedback.js";
  *
  * Review feedback is judged against the handled watermarks rather than the arm's read (see
  * {@link resolveUnhandledFeedback}), so a comment that predates the slot is reported, never floored unseen.
+ *
+ * While the forward stages own the PR the watch holds every CI-red and rebase wake, as the tick already defers every
+ * cycle there; reviews, open decisions and a terminal PR still wake.
  */
 export function resolveArmFloorEvidence(
   lastSeenEntry: LastSeenPrEntry,
@@ -35,5 +39,7 @@ export function resolveArmFloorEvidence(
     blockedCiDigest: typeof blockedCiDigest === "string" && !LINE_BREAK.test(blockedCiDigest) ? blockedCiDigest : "",
     ciRetryAt: ciRetryAt === undefined ? "" : String(ciRetryAt),
     unhandledFeedback: resolveUnhandledFeedback(lastSeenEntry, feedbackObservation),
+    isForwardHold: lastSeenEntry.forward_stages_in_flight === true,
+    openDecisions: resolveOpenDecisions(lastSeenEntry),
   };
 }

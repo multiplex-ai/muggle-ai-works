@@ -17,13 +17,28 @@ import {
 import { isBackgroundJob, startBackgroundJob } from "./backgroundJob.js";
 import { commitDeferredSessionState, commitStateMutation } from "./stateCommit.js";
 import { detectPrOpened } from "./prOpened.js";
-import { detectPrTerminal, detectPrReopened, closingMessageAsksUser, prTerminalGateDecision } from "./prTerminal.js";
 import {
+  detectPrTerminal,
+  detectPrReopened,
+  closingMessageAsksUser,
+  closingMessageOffersNextOptions,
+  prTerminalGateDecision,
+} from "./prTerminal.js";
+import { findActiveMuggleSlots } from "./muggleSlotActivity.js";
+import {
+  closingMessageEndsOnQuestion,
+  decisionCommentIdsPostedThisTurn,
+  hasOpenDecisionAmong,
+  questionGateDecision,
+} from "./questionGate.js";
+import {
+  ASK_QUESTION_DENY_REASON,
   AUTO_E2E_TEST_PREFERENCE_KEY,
   CAPABILITY_CLAIM_TRANSCRIPT_TAIL_BYTES,
   POST_PR_VISUAL_WALKTHROUGH_PREFERENCE_KEY,
   MAX_DEBUG_BLOCKS,
   MAX_PR_TERMINAL_BLOCKS,
+  MAX_QUESTION_GATE_BLOCKS,
   MAX_REPLY_BLOCKS,
   MAX_STAGE_BLOCKS,
   MAX_WALKTHROUGH_BLOCKS,
@@ -71,7 +86,6 @@ import { e2eGateDecision, E2eGateAction, isEnvironmentSkip, MAX_E2E_BLOCKS, shou
 import { buildE2eOwedReason } from "./e2eOwedReason.js";
 import {
   findUnwatchedHandledPrs,
-  ownsOpenWatchSlot,
   prsAwaitingStateScan,
   resolveOwedWatchPrs,
   scanProviderPrStates,
@@ -155,6 +169,7 @@ import {
   CommentReplyGateAction,
   DebugGateAction,
   PrTerminalGateAction,
+  QuestionGateAction,
   StageGateAction,
   WalkthroughGateAction,
   WatchGateAction,
@@ -221,21 +236,30 @@ function muggleSkill(slashCommand: string): string {
   return skillInvocation(slashCommand, host);
 }
 
+/** Whether a muggle-do slot is active for this session or its working tree: questions then go on the PR. */
+function isMuggleSlotActive(): boolean {
+  return findActiveMuggleSlots(sessionId, input.cwd).length > 0;
+}
+
 // Codex offers its structured question tool only in some modes, so there the
-// next-options offer is the question the turn closes on. Claude Code asks it the
-// same way while the session still owns an open PR's watch: a pending
-// AskUserQuestion holds the turn, so that watcher's rollover goes unanswered
-// until the user replies.
+// next-options offer is the question the turn closes on. While a muggle-do slot
+// is active the session asks nothing at all — an AskUserQuestion is denied, and a
+// pending one would hold the turn while the watcher goes unanswered — so there
+// the offer is a numbered list in the closing message, which is the only exit.
 function isOfferAskedInClosingMessage(): boolean {
-  return host === "codex" || ownsOpenWatchSlot(sessionId);
+  return host === "codex" || isMuggleSlotActive();
 }
 
 function nextOptionsOfferMethod(isAskedInClosingMessage: boolean): string {
   if (host === "codex") return "by asking them in your closing message (request_user_input where it is available)";
   return isAskedInClosingMessage
-    ? "as text in your closing message, numbered and ending on the question — this session still watches an open " +
-        "PR, and an AskUserQuestion would hold the turn while its watcher goes unanswered"
+    ? "as a numbered list in your closing message, posted on the PR as its closing comment too — not as a question: " +
+        "a muggle-do slot is active, so the session asks nothing and an AskUserQuestion is denied"
     : "via AskUserQuestion";
+}
+
+function closingMessageCarriesOffer(closingMessage: string): boolean {
+  return host === "codex" ? closingMessageAsksUser(closingMessage) : closingMessageOffersNextOptions(closingMessage);
 }
 
 function prOpened(): string {
@@ -310,6 +334,8 @@ function prTerminal(): string {
 
 function offerRan(): string {
   if (!(NEXT_OPTIONS_OFFER_TOOL_NAMES as readonly string[]).includes(input.tool_name ?? "")) return "{}";
+  // Under an active slot the closing message is the only offer; a question tool that got through is not one.
+  if (host !== "codex" && isMuggleSlotActive()) return "{}";
   commitStateMutation(sessionId, { kind: StateMutationKind.NextOptionsOffered }, readState(sessionId));
   return "{}";
 }
@@ -320,7 +346,7 @@ function terminalGate(): string {
   // Where the offer is the closing question rather than a tool call, the turn
   // that asks it is the offer: the gate's only exit, applied at the turn end.
   const state =
-    isAskedInClosingMessage && closingMessageAsksUser(closingAssistantText())
+    isAskedInClosingMessage && closingMessageCarriesOffer(closingAssistantText())
       ? commitStateMutation(sessionId, { kind: StateMutationKind.NextOptionsOffered }, pendingState)
       : pendingState;
   const decision = prTerminalGateDecision(state);
@@ -1010,6 +1036,49 @@ function capabilityClaimGate(): string {
   return blockStop(reason, host);
 }
 
+// While a muggle-do slot is active nobody is at the terminal to answer, and the
+// watch service never wakes a session waiting on its user, so one question would
+// idle the PR and silence every watch the session owns.
+function askQuestionGate(): string {
+  if (!(NEXT_OPTIONS_OFFER_TOOL_NAMES as readonly string[]).includes(input.tool_name ?? "")) return "{}";
+  if (!isMuggleSlotActive()) return "{}";
+  return denyTool(ASK_QUESTION_DENY_REASON, host);
+}
+
+function questionGate(): string {
+  const state = readState(sessionId);
+  const activeSlots = findActiveMuggleSlots(sessionId, input.cwd);
+  const isQuestionEnding = activeSlots.length > 0 && closingMessageEndsOnQuestion(closingAssistantText());
+  const transcriptTail =
+    isQuestionEnding && input.transcript_path ? readFileTail(input.transcript_path, REWAKE_TRANSCRIPT_TAIL_BYTES) : null;
+  const decision = questionGateDecision(state, {
+    isSlotActive: activeSlots.length > 0,
+    isQuestionEnding: isQuestionEnding,
+    isDecisionPostedThisTurn: hasOpenDecisionAmong(activeSlots, decisionCommentIdsPostedThisTurn(transcriptTail ?? "")),
+  });
+  if (decision.action === QuestionGateAction.None) {
+    if ((state.questionGateBlockCount ?? 0) > 0) recordGateBlock("questionGateBlockCount", 0);
+    return "{}";
+  }
+  // A release stamps nothing: the count resets on the next turn that ends without a question, re-arming the gate.
+  if (decision.action !== QuestionGateAction.Block) return "{}";
+  recordGateBlock("questionGateBlockCount", decision.blockCount);
+  const postCommand =
+    `muggle decision post --slot ${activeSlots[0]} --repo <owner/repo> --pr <n> --id <decisionId> ` +
+    `--question "<one line>" --option "<option 1>" --option "<option 2>" [--default <n> --default-after 24h] ` +
+    `--blocks <directive>`;
+  // Full instruction once; repeats are one line (same rationale as e2eGate).
+  const reason =
+    decision.blockCount === 1
+      ? `Do not end the turn on a question. A muggle-do slot is active, so nobody is at the terminal to answer and ` +
+        `the watch service never wakes a session waiting on its user: the PR would idle. Put the question on the PR ` +
+        `with \`${postCommand}\`, keep working on everything it does not block, and end the turn with a report. The ` +
+        `watcher resumes the blocked work when the decision is answered on the PR.`
+      : `Closing question still in the session (reminder ${decision.blockCount}/${MAX_QUESTION_GATE_BLOCKS}): post it ` +
+        `with \`muggle decision post\` and end on a report.`;
+  return blockStop(reason, host);
+}
+
 /**
  * `run <subcommand...>`: every gate guardrail-dispatch.sh's pre-filters let through, in one
  * process, merged into one response. Each gate is isolated so a throwing handler cannot
@@ -1056,6 +1125,8 @@ const handlers: Record<string, () => string> = {
   "walkthrough-progress-update": walkthroughProgressUpdate,
   "stage-gate": stageGate,
   "debug-path-gate": debugPathGate,
+  "ask-question-gate": askQuestionGate,
+  "question-gate": questionGate,
 };
 
 const jobArgs = process.argv.slice(3);

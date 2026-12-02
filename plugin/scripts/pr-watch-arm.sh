@@ -130,6 +130,8 @@ unhandled_conversation_ids=""
 review_floor_ceiling=""
 comment_floor_ceiling=""
 conversation_floor_ceiling=""
+forward_hold=0
+open_decisions=""
 while IFS= read -r evidence_line; do
     evidence_line="${evidence_line%$'\r'}"
     case "$evidence_line" in
@@ -143,6 +145,8 @@ while IFS= read -r evidence_line; do
         REVIEW_FLOOR_CEILING=*) review_floor_ceiling="${evidence_line#REVIEW_FLOOR_CEILING=}" ;;
         COMMENT_FLOOR_CEILING=*) comment_floor_ceiling="${evidence_line#COMMENT_FLOOR_CEILING=}" ;;
         CONVERSATION_FLOOR_CEILING=*) conversation_floor_ceiling="${evidence_line#CONVERSATION_FLOOR_CEILING=}" ;;
+        FORWARD_HOLD=*) forward_hold="${evidence_line#FORWARD_HOLD=}" ;;
+        OPEN_DECISIONS=*) open_decisions="${evidence_line#OPEN_DECISIONS=}" ;;
     esac
 done < <(node "${script_dir}/pr-watch-verdict.mjs" arm-floors --pr-key "${repo}#${pr_number}" \
     --head "$head_sha" --rebase-key "$rebase_key" \
@@ -183,14 +187,21 @@ echo "DRAIN checks pending=${pending_checks:-0} failed=${failed_checks:-0} behin
 if [ -n "$has_unhandled_feedback" ]; then
     echo "DRAIN review feedback unhandled at arm time — reviews=[${unhandled_review_ids}] conversation=[${unhandled_conversation_ids}] not recorded handled in last_seen.json, not floored: dispatch address-reviews"
 fi
-if [ -n "$ci_red_head" ]; then
+# While the forward stages own the PR the tick defers every cycle, so a red head
+# or a stale branch is not work to dispatch: Stage 6 is about to run the expected
+# red walkthrough, and the Stage 8 handoff re-arms, which re-seeds these floors.
+forward_hold_flag=""
+[ "$forward_hold" = "1" ] && forward_hold_flag="1"
+if [ -n "$forward_hold_flag" ] && { [ -n "$ci_red_head" ] || [ -n "$rebase_due_key" ]; }; then
+    echo "DRAIN held for forward stages — ci red and branch standing not dispatched; reviews still wake"
+elif [ -n "$ci_red_head" ]; then
     if [ -n "$ci_red_floor" ]; then
         echo "DRAIN ci red at arm time — fix-ci escalated or spent its attempts on head ${head_sha:0:8}, floored"
     else
         echo "DRAIN ci red at arm time — fix-ci not finished with head ${head_sha:0:8}, not floored: dispatch fix-ci${after_feedback}"
     fi
 fi
-if [ -n "$rebase_due_key" ]; then
+if [ -z "$forward_hold_flag" ] && [ -n "$rebase_due_key" ]; then
     if [ -n "$rebase_held" ]; then
         echo "DRAIN branch stale at arm time — catch-up rebase budget spent (maxCatchUpRebases), held for the owner: no rebase to dispatch"
     elif [ -n "$rebase_floor" ]; then
@@ -240,6 +251,8 @@ conversation_floor="$(floor_capped_at "$conversation_floor" "$conversation_floor
     printf 'BLOCKED_CIDIGEST="%s"\n' "$blocked_digest_floor"
     printf 'REBASE_HELD="%s"\n' "$rebase_held"
     printf 'CI_RETRY_AT="%s"\n' "$ci_retry_at"
+    printf 'FORWARD_HOLD="%s"\n' "$forward_hold_flag"
+    printf 'DECISIONS="%s"\n' "$open_decisions"
 } > "${slot}/watch-watermark.env"
 
 # The loop fires only above both this watermark and watch-reported.env, so a
@@ -261,7 +274,8 @@ if [ -f "${slot}/${MUGGLE_PR_WATCH_REPORTED_FILE}" ] && [ -n "$has_unhandled_fee
         "$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_REPORTED_FILE" REBASED)" \
         "$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_REPORTED_FILE" BLOCKED_CIDIGEST)" \
         "$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_REPORTED_FILE" BLOCKED_FOR)" \
-        "$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_REPORTED_FILE" CI_RETRY_AT)"
+        "$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_REPORTED_FILE" CI_RETRY_AT)" \
+        "$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_REPORTED_FILE" DECISIONS_ANSWERED)"
 fi
 
 # Unhandled feedback goes on the due record with the arm read's lists, so the

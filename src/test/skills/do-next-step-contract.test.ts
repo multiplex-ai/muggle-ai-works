@@ -1,11 +1,12 @@
 /**
  * Layer 1 of the skill-gate eval: static contract lint.
  *
- * Pins muggle-do's ending selector (`do/next-step.md`) to the chat that ran it.
- * The sessions directory holds every chat's slots, so a selector drawn from the
- * whole directory surfaces work this chat never touched while saying nothing
+ * Pins muggle-do's ending step (`do/next-step.md`) to the chat that ran it.
+ * The sessions directory holds every chat's slots, so next steps drawn from the
+ * whole directory surface work this chat never touched while saying nothing
  * about the work it did. The step reports this chat's work first, offers only
  * follow-ups that report shows, and keeps other chats behind one explicit option.
+ * The next steps go on the PR as a closing comment; the session asks nothing.
  *
  * Teardown deletes the terminal slug's slot before this step runs, so that
  * slug's line comes from the record `do/cleanup.md` captured beforehand and
@@ -28,7 +29,7 @@ const INPUT = sectionBody(NEXT_STEP, /^## Input$/m);
 const SCOPE = sectionBody(NEXT_STEP, /^## This chat's work$/m);
 const PROCEDURE = sectionBody(NEXT_STEP, /^## Procedure$/m);
 const STATUS_BLOCK = sectionBody(NEXT_STEP, /^## Status block$/m);
-const SELECTOR = sectionBody(NEXT_STEP, /^## Selector$/m);
+const CLOSING_COMMENT = sectionBody(NEXT_STEP, /^## Closing comment$/m);
 
 describe("do/next-step.md — the terminal slug comes from a record, not its slot", () => {
   it("takes the terminal record alongside the slug and whether teardown ran", () => {
@@ -83,10 +84,12 @@ describe("do/next-step.md — scope is this chat", () => {
   });
 });
 
-describe("do/next-step.md — status before the question", () => {
-  it("prints the status block before asking", () => {
-    expect(PROCEDURE).toMatch(/print the \[status block\].*then ask/i);
-    expect(PROCEDURE).toMatch(/status block always comes first/i);
+describe("do/next-step.md — status before the next steps", () => {
+  it("prints the status block, then posts the closing comment", () => {
+    const statusIndex = PROCEDURE.indexOf("[status block](#status-block)");
+    expect(statusIndex).toBeGreaterThan(-1);
+    expect(statusIndex).toBeLessThan(PROCEDURE.indexOf("[closing comment](#closing-comment)"));
+    expect(CLOSING_COMMENT).toMatch(/the status block first — options without it ask the user to decide blind/);
   });
 
   it("reports every PR of this chat's work, the terminal slug first", () => {
@@ -106,40 +109,65 @@ describe("do/next-step.md — status before the question", () => {
   });
 });
 
-describe("do/next-step.md — selector", () => {
-  it("stays within AskUserQuestion's four-option cap", () => {
-    expect(SELECTOR).toMatch(/at most four options, in this order/i);
+describe("do/next-step.md — never asks in the session", () => {
+  it("links the never-block rule", () => {
+    expect(NEXT_STEP).toMatch(/never asks in the session \(\[`\.\.\/_shared\/never-block\.md`\]/);
+  });
+
+  it("ends the turn on no question", () => {
+    expect(PROCEDURE).toMatch(/post the \[closing comment\]\(#closing-comment\) on `<slug>`'s PR and print its link\. The turn ends there, on no question/);
+  });
+
+  it("asks nothing through AskUserQuestion or as text", () => {
+    expect(CLOSING_COMMENT).toMatch(/it asks nothing, through `AskUserQuestion` or as text/);
+    expect(CLOSING_COMMENT).toMatch(/The user's next message, whenever it comes, is a new instruction/);
+    expect(NEXT_STEP).not.toMatch(/^## Selector$/m);
+    expect(NEXT_STEP).not.toMatch(/ask with one `AskUserQuestion`/);
+  });
+});
+
+describe("do/next-step.md — closing comment", () => {
+  it("is one signed top-level comment on the terminal slug's PR", () => {
+    expect(CLOSING_COMMENT).toMatch(/One top-level comment on `<slug>`'s PR, signed with `--mode loop`/);
+    expect(CLOSING_COMMENT).toMatch(/top-level-comment\.md/);
+    expect(CLOSING_COMMENT).toMatch(/mr-note\.md/);
+  });
+
+  it("gives every next step the command that runs it", () => {
+    expect(CLOSING_COMMENT).toMatch(/then the next steps, each with the command that runs it/);
+    expect(CLOSING_COMMENT).toMatch(/`\/muggle-do cleanup slug=<slug>`/);
+    expect(CLOSING_COMMENT).toMatch(/`\/muggle-pr-followup <pr-url> --resume`/);
+    expect(CLOSING_COMMENT).toMatch(/`\/muggle-pr-followup adopt <slug>`/);
+    expect(CLOSING_COMMENT).toMatch(/`\/muggle-do <task>` starts a fresh forward run/);
   });
 
   it("offers only follow-ups the status block shows", () => {
-    expect(SELECTOR).toMatch(/each naming the status-block line it acts on/i);
-    expect(SELECTOR).toMatch(/no generic suggestion, no other chat's PR/i);
+    expect(CLOSING_COMMENT).toMatch(/each naming the status-block line it acts on/i);
+    expect(CLOSING_COMMENT).toMatch(/no generic suggestion, no other chat's PR/i);
+  });
+
+  it("links a blocked PR's open decision", () => {
+    expect(CLOSING_COMMENT).toMatch(/unblock a `blocked` PR \(link its open decision\)/);
   });
 
   it("offers Clean up now only when teardown did not run", () => {
-    expect(SELECTOR).toMatch(/\*\*Clean up now\*\*.*when `teardownRan` is false/i);
+    expect(CLOSING_COMMENT).toMatch(/\*\*Clean up now\*\*.*when `teardownRan` is false/i);
   });
 
-  it("always offers the shift to other chats' work, without adopting implicitly", () => {
-    expect(SELECTOR).toMatch(/\*\*Other chats' work\*\* — always present/i);
-    expect(SELECTOR).toMatch(/adopt\.md/);
-    expect(SELECTOR).toMatch(/listing adopts nothing/i);
+  it("lists other chats' work without adopting implicitly", () => {
+    expect(CLOSING_COMMENT).toMatch(/\*\*Other chats' work\*\* — every unfinalized slot of another chat/);
+    expect(CLOSING_COMMENT).toMatch(/No other chat has open work\./);
+    expect(CLOSING_COMMENT).toMatch(/adopt\.md/);
+    expect(CLOSING_COMMENT).toMatch(/listing adopts nothing/i);
   });
 
-  it("prints the selector as text while this chat still watches an open PR", () => {
-    expect(PROCEDURE).toMatch(/or as text while this chat still watches an open PR/);
-    expect(SELECTOR).toMatch(/holds an `open` or `blocked` line, print the selector as text/);
-    expect(SELECTOR).toMatch(/pending `AskUserQuestion` holds the turn, and every watcher this chat runs with it/);
-    expect(SELECTOR).toMatch(/With no such line, ask with one `AskUserQuestion`/);
-  });
-
-  it("orders this chat, then other chats, then done", () => {
-    const thisChat = SELECTOR.indexOf("**This chat's follow-ups**");
-    const otherChats = SELECTOR.indexOf("**Other chats' work**");
-    const done = SELECTOR.indexOf("**Done — stop here**");
+  it("orders this chat, then other chats, then a new task", () => {
+    const thisChat = CLOSING_COMMENT.indexOf("**This chat's follow-ups**");
+    const otherChats = CLOSING_COMMENT.indexOf("**Other chats' work**");
+    const newTask = CLOSING_COMMENT.indexOf("**A new task**");
     expect(thisChat).toBeGreaterThan(-1);
     expect(otherChats).toBeGreaterThan(thisChat);
-    expect(done).toBeGreaterThan(otherChats);
+    expect(newTask).toBeGreaterThan(otherChats);
   });
 });
 
@@ -148,8 +176,8 @@ describe("do/next-step.md — preserved behavior", () => {
     expect(PROCEDURE).toMatch(/pending items remain\*\* → do not prompt/i);
   });
 
-  it("still logs the chosen outcome", () => {
-    expect(PROCEDURE).toMatch(/append the chosen outcome to `followup\.log`/i);
+  it("logs the closing comment it posted", () => {
+    expect(PROCEDURE).toMatch(/append `next-step: closing comment <url>` to `followup\.log`/i);
   });
 });
 

@@ -174,3 +174,53 @@ watch_wake_ci_retry_due() {
     [ "$now" -ge "$retry_at" ] 2>/dev/null || return 1
     echo "EVENT pr=$pr repair wait elapsed — retry the E2E repair"
 }
+
+# Prints the answer to decision `decision_id`, posted as comment `comment_id`,
+# from the state line's decision-ticks and decision-replies; returns 1 when it
+# has none. `watched` is the watermark's DECISIONS (`<id>:<comment-id>,...`).
+#
+# A `/muggle` reply names no decision, so it answers the newest watched
+# decision posted before it: one posted after another decision is that one's.
+# Between a tick and a reply the newer wins.
+watch_decision_choice() {
+    local decision_id="$1" comment_id="$2" ticks="$3" replies="$4" watched="$5"
+    local choice="" chosen_at=-1 entry entry_key entry_choice entry_at rest watched_entry other_comment is_newer_decision
+    local -a entries watched_entries
+    IFS=',' read -ra entries <<< "$ticks"
+    for entry in "${entries[@]}"; do
+        entry_key="${entry%%:*}"; rest="${entry#*:}"; entry_choice="${rest%%:*}"; entry_at="${rest#*:}"
+        [ "$entry_key" = "$decision_id" ] || continue
+        choice="$entry_choice"
+        chosen_at="$entry_at"
+    done
+    IFS=',' read -ra watched_entries <<< "$watched"
+    IFS=',' read -ra entries <<< "$replies"
+    for entry in "${entries[@]}"; do
+        entry_key="${entry%%:*}"; rest="${entry#*:}"; entry_choice="${rest%%:*}"; entry_at="${rest#*:}"
+        [ "$entry_key" -gt "$comment_id" ] 2>/dev/null || continue
+        is_newer_decision=""
+        for watched_entry in "${watched_entries[@]}"; do
+            other_comment="${watched_entry#*:}"
+            [ "$other_comment" -gt "$comment_id" ] 2>/dev/null && [ "$other_comment" -lt "$entry_key" ] 2>/dev/null \
+                && is_newer_decision=1
+        done
+        [ -z "$is_newer_decision" ] || continue
+        [ "$entry_at" -ge "$chosen_at" ] 2>/dev/null || continue
+        choice="$entry_choice"
+        chosen_at="$entry_at"
+    done
+    [ -n "$choice" ] || return 1
+    printf '%s' "$choice"
+}
+
+# A watched decision answered, unless `reported` (comma-joined decision ids)
+# already names it: the tick records the answer, and the next arm stops
+# watching it.
+watch_wake_decision_answered() {
+    local pr="$1" decision_id="$2" choice="$3" reported="$4"
+    [ -n "$decision_id" ] && [ -n "$choice" ] || return 1
+    case ",${reported}," in
+        *",${decision_id},"*) return 1 ;;
+    esac
+    echo "EVENT pr=$pr decision answered id=$decision_id choice=$choice"
+}

@@ -1,6 +1,12 @@
 import { join } from "path";
 import { SERVICE_LOOP_EVENT_LINE_PREFIX, SERVICE_LOOP_TERMINAL_LINE_PREFIX } from "../pr-watch/constants.js";
-import { ServiceLoopReportKind, WatchFindingCode, WatchFindingSeverity, WatchServiceInstallOutcome } from "./types.js";
+import {
+  ServiceLoopReportKind,
+  WatcherRecoveryOutcome,
+  WatchFindingCode,
+  WatchFindingSeverity,
+  WatchServiceInstallOutcome,
+} from "./types.js";
 
 /** Subdirectory of the muggle data dir that holds the watch ledger. */
 export const WATCH_DIR_NAME = "watch";
@@ -64,6 +70,34 @@ export const RECOVERY_ATTEMPT_WINDOW_MS = 24 * 60 * 60_000;
  * a wake hands the session its own PR's report and nothing else.
  */
 export const PR_FOLLOWUP_COMMAND = "/muggle:muggle-pr-followup";
+
+/** The `last_seen.json` per-PR field holding the owner-offline notice's comment id; null once the owner wakes again. */
+export const OWNER_OFFLINE_NOTICE_FIELD = "owner_offline_notice_comment_id";
+
+/** The command a new session runs to take a slot over from an owner that is gone. */
+export const OWNER_OFFLINE_ADOPT_COMMAND = "/muggle-pr-followup adopt";
+
+/** The command the watch service's own PR posts name in their signature. */
+export const WATCH_POST_SIGNATURE_COMMAND = "muggle watch";
+
+/** The visible signature line's opening, as `plugin/scripts/sign-body.sh` writes it. */
+export const POST_SIGNATURE_PREFIX = "🤖 _Posted by ";
+
+/** The repository a post's signature links to, as `plugin/scripts/sign-body.sh` writes it. */
+export const POST_SIGNATURE_REPOSITORY_URL = "https://github.com/multiplex-ai/muggle-ai-works";
+
+/**
+ * Wake outcomes that leave an ended owner unwoken. A wake still to come
+ * (deferred by the tick cap) or held for a running owner says nothing about
+ * whether the owner is gone.
+ */
+export const OWNER_UNWOKEN_OUTCOMES: ReadonlySet<WatcherRecoveryOutcome> = new Set([
+  WatcherRecoveryOutcome.ResumeFailed,
+  WatcherRecoveryOutcome.ResumeForked,
+  WatcherRecoveryOutcome.TranscriptMissing,
+  WatcherRecoveryOutcome.CoolingDown,
+  WatcherRecoveryOutcome.AttemptsExhausted,
+]);
 
 /** The wake flag naming the owner's other slots whose reports also wait, as `<slug>:<pr>:<kind>` joined by commas. */
 export const OWNER_WAKE_ALSO_FLAG = "--also=";

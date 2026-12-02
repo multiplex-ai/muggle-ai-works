@@ -7,7 +7,8 @@
 #   state, headRefOid, base-tip, mergeable, latest-review, latest-comment,
 #   unresolved-thread-ids, pending-checks, failed-checks, check-digest,
 #   red-check-runs, latest-conversation-comment, body-only-review-ids,
-#   conversation-comment-ids, unanswered-thread-comments
+#   conversation-comment-ids, unanswered-thread-comments, decision-ticks,
+#   decision-replies
 #
 # red-check-runs names each failed check with its run id (`name#id`, sorted).
 # A settle, a rerun or a comment-triggered re-check publishes a new run on the
@@ -22,7 +23,7 @@
 # an empty field rather than a missing one, so no later field shifts.
 #
 # latest-conversation-comment is the newest top-level PR comment (the
-# Conversation tab) a human wrote.
+# Conversation tab) a human wrote, `/muggle` decision answers aside.
 #
 # The last three fields list, rather than take the maximum of, the feedback the
 # arm step checks against what last_seen.json records as handled: one escalated
@@ -34,6 +35,17 @@
 #     each unresolved thread, outdated or not, whose newest comment muggle did
 #     not post: the threads the tick finds actionable.
 # Appended after every earlier field, so each earlier reader keeps its index.
+#
+# The last two carry decision comments' answers, so the loop can wake on one
+# without a request of its own. Each entry ends in the epoch second it was
+# given, since the newest answer wins.
+#   decision-ticks — `<decision-id>:<option>:<epoch>` for each decision comment
+#     with exactly one ticked option, timed by its last edit. Only the PR's
+#     author or a writer can edit a comment muggle posted as them.
+#   decision-replies — `<comment-id>:<option|other>:<epoch>` for each
+#     conversation comment opening `/muggle <n>` or `/muggle other:`, from the
+#     PR's author or a writer (OWNER, MEMBER, COLLABORATOR), never a bot or
+#     muggle itself.
 
 def loop_marked: ((.body // "") | contains("<!-- muggle-do:bot -->"));
 
@@ -56,6 +68,10 @@ def bot_authored:
     (.author.__typename // "") == "Bot"
     or ((.author.login // "") | endswith("[bot]"))
     or (.author.login // "") == "github-actions";
+
+# A `/muggle ...` command answers a decision comment. It wakes the loop as a
+# decision answer only, never as conversation feedback to address.
+def is_muggle_command: (.body // "") | test("^\\s*/muggle\\s");
 
 .data.repository.pullRequest as $pr
 | (($pr.commits.nodes[0].commit.statusCheckRollup.contexts.nodes) // []) as $contexts
@@ -92,8 +108,25 @@ def bot_authored:
       and (($loopOwnedReviews | index($review.databaseId)) != null)
       and (($humanOwnedReviews | index($review.databaseId)) == null);
 
-  (($pr.comments.nodes // []) | map(select((muggle_posted | not) and (bot_authored | not)) | .databaseId))
+  (($pr.comments.nodes // []) | map(select((muggle_posted | not) and (bot_authored | not) and (is_muggle_command | not)) | .databaseId))
     as $humanConversationIds
+
+| def may_answer_decision:
+    ((.authorAssociation // "") | IN("OWNER", "MEMBER", "COLLABORATOR"))
+    or (((.author.login // "") != "") and (.author.login == ($pr.author.login // "")));
+  def answered_at: (.lastEditedAt // .createdAt // "1970-01-01T00:00:00Z") | fromdate;
+
+  ([($pr.comments.nodes // [])[]
+    | (unquoted_body | capture("<!-- muggle-decision:v1 id=(?<id>[A-Za-z0-9._-]+) ")) as $marker
+    | [(.body // "") | split("\n")[] | capture("^\\s*- \\[[xX]\\] (?<option>[0-9]+)\\.") | .option] as $ticked
+    | select(($ticked | length) == 1)
+    | "\($marker.id):\($ticked[0]):\(answered_at)"] | join(",")) as $decisionTicks
+
+| ([($pr.comments.nodes // [])[]
+    | select((muggle_posted | not) and (bot_authored | not) and may_answer_decision)
+    | ((.body // "") | capture("^\\s*/muggle\\s+(?<option>[0-9]+\\b|other:)")) as $reply
+    | "\(.databaseId):\($reply.option | rtrimstr(":")):\(.createdAt // "1970-01-01T00:00:00Z" | fromdate)"]
+   | join(",")) as $decisionReplies
 
 | [
   $pr.state,
@@ -113,5 +146,7 @@ def bot_authored:
   ($humanConversationIds | sort | map(tostring) | join(",")),
   ([$pr.reviewThreads.nodes[] | select(.isResolved == false) | .comments.nodes[-1] // empty
     | select((.pullRequestReview.state // "SUBMITTED") != "PENDING") | select(muggle_posted | not)
-    | "\(.databaseId):\(.pullRequestReview.databaseId // "")"] | join(","))
+    | "\(.databaseId):\(.pullRequestReview.databaseId // "")"] | join(",")),
+  $decisionTicks,
+  $decisionReplies
 ] | @tsv

@@ -10,8 +10,8 @@ name: Skill Evals
 # detection would skip). The on-demand lever for de-risking a refactor that alters
 # how skills are delivered but not their definitions.
 #
-# skill-gate-eval, agent-gate-eval and skill-routing-eval are required status
-# checks on master's branch protection, so every job must report a conclusion on
+# skill-gate-eval, agent-gate-eval, skill-routing-eval and never-block-eval are
+# required status checks on master's branch protection, so every job must report a conclusion on
 # every PR: a renamed job, a job-level `if:`, or a `paths:` filter on the trigger
 # leaves its required check pending forever and blocks every merge. Scoping lives
 # in each job's `Determine scope` step instead, and a scoped-out job passes.
@@ -68,6 +68,11 @@ permissions:
 # Pinned here and echoed after each install, so any past run stays attributable.
 env:
   CLAUDE_CLI_VERSION: ${{ inputs.claude_cli_version || '2.1.273' }}
+  # Paths that can make a muggle-do cycle or its watcher wait on a person: the
+  # watch scripts, hooks, decision and guard code, the watch service and the
+  # skills. A PR touching any runs never-block-eval, and the never-block.*
+  # scenarios in agent-gate-eval and muggle-do-eval.
+  NEVER_BLOCK_PATH_PREFIXES: plugin/scripts/pr-watch- plugin/hooks/ src/pr-watch/ src/pr-decision/ src/guardrails/ src/watch/ plugin/skills/ internal/never-block-eval/
 
 jobs:
   skill-gate-eval:
@@ -324,6 +329,18 @@ jobs:
              | grep -q .; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             echo "Agent-relevant changes detected — running agent-gate eval."
+            exit 0
+          fi
+          is_never_block_touched=false
+          while IFS= read -r changed_path; do
+            for prefix in $NEVER_BLOCK_PATH_PREFIXES; do
+              case "$changed_path" in "$prefix"*) is_never_block_touched=true ;; esac
+            done
+          done < <(git diff --name-only "$base...HEAD")
+          if [ "$is_never_block_touched" = "true" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "suite_prefix=never-block." >> "$GITHUB_OUTPUT"
+            echo "Never-block paths changed — running the never-block.* agent suites only."
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
             echo "No agent-relevant changes — agent-gate eval not required."
@@ -385,6 +402,8 @@ jobs:
 
       - name: Run agent-gate evals (every scenario file)
         if: steps.scope.outputs.should_run == 'true'
+        env:
+          SUITE_PREFIX: ${{ steps.scope.outputs.suite_prefix }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -396,6 +415,8 @@ jobs:
           for scenarios in "$AGENT_SCENARIOS_DIR"/*.json; do
             case "$scenarios" in *.results.json) continue ;; esac
             agent="$(basename "$scenarios" .json)"
+            # A never-block-only change runs just the suites named for it.
+            case "$agent" in "$SUITE_PREFIX"*) ;; *) continue ;; esac
             # --agent refuses a skill target; skill suites are muggle-do-eval's.
             kind="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).target.kind)' "$scenarios")"
             if [ "$kind" != "agent" ]; then
@@ -415,6 +436,10 @@ jobs:
             fi
             echo "::endgroup::"
           done
+          if [ "$total" -eq 0 ] && [ -n "$SUITE_PREFIX" ]; then
+            echo "No $SUITE_PREFIX* agent suite under $AGENT_SCENARIOS_DIR — nothing to run."
+            exit 0
+          fi
           if [ "$total" -eq 0 ]; then
             echo "No agent scenario files under $AGENT_SCENARIOS_DIR" >&2
             exit 1
@@ -455,6 +480,87 @@ jobs:
               gh api -X POST "repos/$repo/issues/$pr/comments" -f body="$body" >/dev/null
             fi
           fi
+
+  # The never-block eval's deterministic tier: replays muggle-ai-brain's
+  # recorded watch cases through the shipped pr-watch scripts against a stub
+  # GitHub. No model runs, so it gates every PR touching NEVER_BLOCK_PATH_PREFIXES.
+  never-block-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MUGGLE_BRAIN_DIR: ${{ github.workspace }}/muggle-ai-brain
+    steps:
+      - name: Checkout works
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Determine scope
+        id: scope
+        env:
+          RUN_FULL_EVAL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-eval') }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_FULL_EVAL" = "true" ] || [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Full never-block eval"
+            exit 0
+          fi
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          touched=false
+          while IFS= read -r changed_path; do
+            for prefix in $NEVER_BLOCK_PATH_PREFIXES; do
+              case "$changed_path" in "$prefix"*) touched=true ;; esac
+            done
+          done < <(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          if [ "$touched" = "true" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Never-block paths changed — running the deterministic cases."
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "No never-block paths changed — never-block eval not required." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Require secrets
+        if: steps.scope.outputs.should_run == 'true'
+        env:
+          BRAIN_DEPLOY_KEY: ${{ secrets.BRAIN_DEPLOY_KEY }}
+        run: |
+          : "${BRAIN_DEPLOY_KEY:?set the BRAIN_DEPLOY_KEY repo secret (private half of a read-only deploy key on multiplex-ai/muggle-ai-brain)}"
+
+      # The cases live in muggle-ai-brain; skill-gate-eval's checkout step says why a deploy key.
+      - name: Checkout scenario data (muggle-ai-brain)
+        if: steps.scope.outputs.should_run == 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: multiplex-ai/muggle-ai-brain
+          ssh-key: ${{ secrets.BRAIN_DEPLOY_KEY }}
+          path: muggle-ai-brain
+
+      - name: Setup Node.js
+        if: steps.scope.outputs.should_run == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Setup pnpm
+        if: steps.scope.outputs.should_run == 'true'
+        uses: pnpm/action-setup@v6
+
+      - name: Install dependencies
+        if: steps.scope.outputs.should_run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      # The replay drives the scripts with bash and reads GitHub's answers through jq, both on the runner image.
+      - name: Run never-block deterministic cases
+        if: steps.scope.outputs.should_run == 'true'
+        run: |
+          set -uo pipefail
+          pnpm exec tsx internal/never-block-eval/src/run.ts --brain-dir "$MUGGLE_BRAIN_DIR" > never-block-report.txt
+          status=$?
+          cat never-block-report.txt
+          { echo "### Never-block eval"; echo '```'; cat never-block-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
   # Behavioral evals of the muggle-do skill and its watcher: every skill-target
   # suite in muggle-ai-brain's eval/agent-gate-eval/scenarios. Reports without blocking — it
@@ -505,7 +611,7 @@ jobs:
           echo "cadence=pr" >> "$GITHUB_OUTPUT"
           touched=false
           while IFS= read -r changed_path; do
-            for prefix in $HARNESS_PATH_PREFIXES $MUGGLE_DO_PATH_PREFIXES $WATCHER_PATH_PREFIXES $WATCHER_TICK_PATH_PREFIXES; do
+            for prefix in $HARNESS_PATH_PREFIXES $MUGGLE_DO_PATH_PREFIXES $WATCHER_PATH_PREFIXES $WATCHER_TICK_PATH_PREFIXES $NEVER_BLOCK_PATH_PREFIXES; do
               case "$changed_path" in "$prefix"*) touched=true ;; esac
             done
           done < <(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
@@ -562,6 +668,7 @@ jobs:
             const watcherPaths = prefixesOf("WATCHER_PATH_PREFIXES");
             const suitePaths = { "muggle-pr-followup.tick": [...watcherPaths, ...prefixesOf("WATCHER_TICK_PATH_PREFIXES")] };
             const defaultPaths = [...prefixesOf("MUGGLE_DO_PATH_PREFIXES"), ...watcherPaths];
+            const pathsOf = (stem) => (stem.startsWith("never-block.") ? prefixesOf("NEVER_BLOCK_PATH_PREFIXES") : suitePaths[stem] ?? defaultPaths);
             const suites = [];
             let skippedScenarios = 0;
             for (const name of fs.readdirSync(dir).sort()) {
@@ -569,7 +676,7 @@ jobs:
               const file = JSON.parse(fs.readFileSync(`${dir}/${name}`, "utf8"));
               if (file.target.kind !== "skill") continue;
               const stem = name.slice(0, -".json".length);
-              if (isHarnessChanged || touches(suitePaths[stem] ?? defaultPaths)) suites.push(stem);
+              if (isHarnessChanged || touches(pathsOf(stem))) suites.push(stem);
               else skippedScenarios += file.scenarios.filter((scenario) => (scenario.cadence ?? "pr") === "pr").length;
             }
             process.stdout.write(`${suites.join(",")} ${skippedScenarios}`);

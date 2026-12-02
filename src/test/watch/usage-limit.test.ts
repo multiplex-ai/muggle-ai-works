@@ -1,7 +1,7 @@
 import { writeFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { isClaudeUsageLimitInForce } from "../../watch/usage-limit.js";
+import { claudeUsageLimitResetsAtMs, isClaudeUsageLimitInForce } from "../../watch/usage-limit.js";
 import { makeTempDir } from "./fixtures.js";
 
 const NOW_MS = Date.parse("2026-10-29T21:38:00Z");
@@ -36,5 +36,16 @@ describe("isClaudeUsageLimitInForce", () => {
     const garbled = join(makeTempDir("claude-config"), ".claude.json");
     writeFileSync(garbled, "{not json");
     expect(isClaudeUsageLimitInForce(garbled, NOW_MS)).toBe(false);
+  });
+});
+
+describe("claudeUsageLimitResetsAtMs", () => {
+  it("is the latest reset among the windows exhausted now", () => {
+    const config = configWith({ five_hour: usageWindow(100, NOW_MS + HOUR_MS), seven_day: usageWindow(100, NOW_MS + 5 * HOUR_MS), opus: usageWindow(10, NOW_MS + 9 * HOUR_MS) });
+    expect(claudeUsageLimitResetsAtMs(config, NOW_MS)).toBe(NOW_MS + 5 * HOUR_MS);
+  });
+
+  it("is undefined while no window is exhausted", () => {
+    expect(claudeUsageLimitResetsAtMs(configWith({ five_hour: usageWindow(3, NOW_MS + HOUR_MS) }), NOW_MS)).toBeUndefined();
   });
 });

@@ -49,7 +49,7 @@ export const NOOP_MEASUREMENT_TIMEOUT_MS = 120_000;
  * Stop and UserPromptSubmit `asyncRewake` companions, which hold no turn but deliver what a cancelled synchronous run
  * would have said.
  */
-export const MAX_TOTAL_HOOK_COMMANDS = 15;
+export const MAX_TOTAL_HOOK_COMMANDS = 16;
 
 /** Programs whose cold start dwarfs a hook's real work; none may run when the event is irrelevant. */
 export const NOOP_FORBIDDEN_PROGRAMS = ["node", "gh", "python", "python3"];
@@ -291,6 +291,12 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
       tool_name: `${MUGGLE_TOOL_PREFIX}execute-test-generation`,
       tool_input: { testCaseId: "tc-1" },
     },
+  },
+  {
+    label: "question asked while a watched PR is open",
+    slot: { event: HookEvent.PreToolUse, toolName: "AskUserQuestion" },
+    homeSeed: HomeSeed.WatchWorkOwed,
+    payload: { ...RUNTIME_PAYLOAD_BASE, tool_name: "AskUserQuestion", tool_input: { questions: [] } },
   },
   {
     label: "irrelevant shell output",

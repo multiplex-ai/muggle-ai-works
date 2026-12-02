@@ -7,7 +7,7 @@ Emitted by `/muggle-do` in address-reviews mode. One per invocation, at most. An
 ```
 **Review-followup escalation — <owner>/<repo>#<n>**
 
-I can't act on <count> review(s) without your input. Listed below; reply on GitHub by submitting a new review with clearer direction, or tell me here which way to go.
+I can't act on <count> review(s) without your input. Listed below; answer on GitHub by submitting a new review or replying on the thread with clearer direction.
 
 Review #<id> from <login>:
 > <body or "(no body)">
@@ -28,5 +28,5 @@ While addressing review #<id>, the cycle surfaced a conflict with the current de
 
   <one-paragraph description of the conflict>
 
-This is beyond a routine code change. Confirm the design intent (reply here, or update the requirements doc) before I retry.
+This is beyond a routine code change. Confirm the design intent on GitHub — reply on the review's thread, or submit a new review — before I retry.
 ```

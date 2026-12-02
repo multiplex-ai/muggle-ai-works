@@ -1,0 +1,175 @@
+import { spawnSync } from "child_process";
+import { writeFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
+import { beforeEach, describe, expect, it } from "vitest";
+import { ASK_QUESTION_DENY_REASON } from "../../guardrails/constants.js";
+import {
+  createHookHome,
+  createStubProgramDirectory,
+  pathWithDirectoryFirst,
+  runGuardrailCli,
+  writeSessionSlotFiles,
+} from "./hook-harness/hookHarness.js";
+
+const SCRIPTS = fileURLToPath(new URL("../../../plugin/scripts", import.meta.url));
+const OPEN_PR_URL = "https://github.com/o/r/pull/7";
+const event = (payload: unknown): string => JSON.stringify(payload);
+
+function seedOwnedOpenSlot(home: string, sessionId: string, slug: string = "fix-login"): string {
+  return writeSessionSlotFiles(home, slug, {
+    "owner.json": JSON.stringify({ session_id: sessionId, claimed_at: "2026-12-01T00:00:00Z" }),
+    "prs.json": JSON.stringify([{ url: OPEN_PR_URL, state: "open" }]),
+  });
+}
+
+describe("question guards (cli entry)", () => {
+  let home: string;
+  beforeEach(() => {
+    home = createHookHome("gr-question-");
+  });
+
+  const runHook = (subcommand: string, payload: unknown): string =>
+    runGuardrailCli({ home: home, cliArgs: [subcommand], stdin: event(payload) }).stdout;
+
+  describe("ask-question-gate (PreToolUse AskUserQuestion)", () => {
+    it("denies an in-session question while the session owns an open PR's slot", () => {
+      seedOwnedOpenSlot(home, "asker");
+      const answer = JSON.parse(runHook("ask-question-gate", { session_id: "asker", tool_name: "AskUserQuestion", tool_input: {} }));
+      expect(answer.hookSpecificOutput.permissionDecision).toBe("deny");
+      expect(answer.hookSpecificOutput.permissionDecisionReason).toBe(ASK_QUESTION_DENY_REASON);
+    });
+
+    it("allows the question when no muggle slot is active for the session", () => {
+      expect(runHook("ask-question-gate", { session_id: "interactive", tool_name: "AskUserQuestion", tool_input: {} })).toBe("{}");
+      seedOwnedOpenSlot(home, "someone-else");
+      expect(runHook("ask-question-gate", { session_id: "interactive", tool_name: "AskUserQuestion", tool_input: {} })).toBe("{}");
+    });
+
+    it("denies inside a forward cycle's working tree before any PR exists", () => {
+      const worktree = join(home, "repo", ".claude", "worktrees", "fix-login");
+      writeSessionSlotFiles(home, "fix-login", { "state.md": `# Session\n\n- Working tree: ${worktree}\n` });
+      const answer = JSON.parse(
+        runHook("ask-question-gate", { session_id: "fresh", cwd: worktree, tool_name: "AskUserQuestion", tool_input: {} }),
+      );
+      expect(answer.hookSpecificOutput.permissionDecision).toBe("deny");
+    });
+  });
+
+  describe("question-gate (Stop)", () => {
+    it("blocks a turn that ends on a question while a slot is active", () => {
+      seedOwnedOpenSlot(home, "closer");
+      const blocked = JSON.parse(runHook("question-gate", { session_id: "closer", last_assistant_message: "Rebased.\nMerge it now?" }));
+      expect(blocked.decision).toBe("block");
+      expect(blocked.reason).toContain("muggle decision post");
+    });
+
+    it("blocks a needs-input ending too", () => {
+      seedOwnedOpenSlot(home, "closer");
+      const blocked = JSON.parse(
+        runHook("question-gate", { session_id: "closer", last_assistant_message: "needs input: which staging URL" }),
+      );
+      expect(blocked.decision).toBe("block");
+    });
+
+    it("lets a report end the turn, and any turn with no slot active", () => {
+      seedOwnedOpenSlot(home, "closer");
+      expect(runHook("question-gate", { session_id: "closer", last_assistant_message: "Rebased and pushed; CI is green." })).toBe("{}");
+      expect(runHook("question-gate", { session_id: "nobody", last_assistant_message: "Want me to continue?" })).toBe("{}");
+    });
+
+    it("lets the turn end once a decision was posted on the PR this turn", () => {
+      const slotPath = seedOwnedOpenSlot(home, "decider");
+      writeFileSync(
+        join(slotPath, "last_seen.json"),
+        JSON.stringify({ "o/r#7": { decisions: { "e2e-repair": { state: "open", commentId: 4242, blocks: "e2e-decision" } } } }),
+      );
+      const transcriptPath = join(home, "transcript.jsonl");
+      writeFileSync(
+        transcriptPath,
+        [
+          event({ type: "user", message: { content: "continue the cycle" } }),
+          event({
+            type: "user",
+            toolUseResult: {},
+            message: { content: [{ type: "tool_result", content: `DECISION-POSTED id=e2e-repair comment=4242 url=${OPEN_PR_URL}` }] },
+          }),
+          event({ type: "assistant", message: { content: [{ type: "text", text: "Posted the decision. Which way?" }] } }),
+          "",
+        ].join("\n"),
+      );
+      expect(runHook("question-gate", { session_id: "decider", transcript_path: transcriptPath })).toBe("{}");
+    });
+
+    it("escalates, then releases after its budget, and re-arms after a turn without a question", () => {
+      seedOwnedOpenSlot(home, "stubborn");
+      const asking = { session_id: "stubborn", last_assistant_message: "Shall I?" };
+      expect(JSON.parse(runHook("question-gate", asking)).reason).toContain("Do not end the turn on a question");
+      expect(JSON.parse(runHook("question-gate", asking)).reason).toContain("reminder 2/3");
+      expect(JSON.parse(runHook("question-gate", asking)).reason).toContain("reminder 3/3");
+      expect(runHook("question-gate", asking)).toBe("{}");
+      expect(runHook("question-gate", { session_id: "stubborn", last_assistant_message: "Done." })).toBe("{}");
+      expect(JSON.parse(runHook("question-gate", asking)).decision).toBe("block");
+    });
+  });
+
+  describe("terminal-gate while a slot is active", () => {
+    it("takes a numbered list in the closing message as the offer, with no question asked", () => {
+      seedOwnedOpenSlot(home, "merger");
+      runHook("pr-terminal", {
+        session_id: "merger",
+        tool_name: "Bash",
+        tool_input: { command: "gh pr merge 556 --squash" },
+        tool_response: { stdout: "", stderr: "✓ Merged pull request #556 (Fix)\n" },
+      });
+      expect(
+        runHook("terminal-gate", {
+          session_id: "merger",
+          last_assistant_message: "#556 merged and cleaned up. Next options:\n1. Cut the release\n2. Start the queued work",
+        }),
+      ).toBe("{}");
+    });
+  });
+});
+
+// The wrappers run with `node` stubbed on PATH: the marker proves the pre-filter let Node start, its absence that the
+// event ended in-shell. Bash-only, so skipped on win32 (covered by the Linux/macOS platform-compat jobs).
+describe.skipIf(process.platform === "win32")("question guard wrapper pre-filters", () => {
+  const NODE_RAN = "__STUB_NODE_RAN__";
+  let home: string;
+  let binDir: string;
+
+  beforeEach(() => {
+    home = createHookHome("gr-question-wrapper-");
+    binDir = createStubProgramDirectory("node", `printf '%s' '${NODE_RAN}'\n`);
+  });
+
+  function runWrapper(script: string, payload: unknown): string {
+    const wrapperRun = spawnSync("bash", [join(SCRIPTS, script)], {
+      input: event(payload),
+      encoding: "utf-8",
+      env: { ...process.env, PATH: pathWithDirectoryFirst(binDir), CLAUDE_PLUGIN_ROOT: dirname(SCRIPTS), HOME: home, USERPROFILE: home },
+    });
+    return (wrapperRun.stdout ?? "").trim();
+  }
+
+  it("ask-question-gate starts Node only when a slot could be active", () => {
+    const ask = { session_id: "s1", tool_name: "AskUserQuestion", cwd: "/work/elsewhere" };
+    expect(runWrapper("guardrail-ask-question-gate.sh", ask)).toBe("{}");
+    seedOwnedOpenSlot(home, "s1");
+    expect(runWrapper("guardrail-ask-question-gate.sh", ask)).toBe(NODE_RAN);
+  });
+
+  it("ask-question-gate counts a cwd inside a worktree named for a slot", () => {
+    writeSessionSlotFiles(home, "fix-login", { "state.md": "# Session\n" });
+    const ask = { session_id: "s2", tool_name: "AskUserQuestion", cwd: "/repo/.claude/worktrees/fix-login/src" };
+    expect(runWrapper("guardrail-ask-question-gate.sh", ask)).toBe(NODE_RAN);
+  });
+
+  it("question-gate starts Node only for a closing question while a slot could be active", () => {
+    expect(runWrapper("guardrail-question-gate.sh", { session_id: "s3", last_assistant_message: "Merge it?" })).toBe("{}");
+    seedOwnedOpenSlot(home, "s3");
+    expect(runWrapper("guardrail-question-gate.sh", { session_id: "s3", last_assistant_message: "Merged; CI green." })).toBe("{}");
+    expect(runWrapper("guardrail-question-gate.sh", { session_id: "s3", last_assistant_message: "Merge it?" })).toBe(NODE_RAN);
+  });
+});

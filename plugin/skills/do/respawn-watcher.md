@@ -10,7 +10,16 @@ Respawn is the **last action on every exit path that leaves the PR open** — th
 
 As the final action of the turn, settle the watch per [`../muggle-pr-followup/arm-watcher.md`](../muggle-pr-followup/arm-watcher.md): its drain tick finalizes a terminal PR (merged or closed — the monitor exits on its own at terminal), dispatches a follow-on cycle if feedback arrived while this one ran, or advances the watermark — arming a fresh monitor only if none is alive.
 
-A cycle is not finished while its per-comment replies are unposted. A blocked reply — e.g. GitHub refuses with 422 while the reviewer's own pending review is open — escalates to the owner and holds this arming until the replies land. Never resume the watch over unposted replies.
+A cycle is not finished while its per-comment replies are unposted. A reply GitHub refuses — e.g. 422 while the reviewer's own pending review is open — becomes a decision comment, never an in-session question ([`../_shared/never-block.md`](../_shared/never-block.md)):
+
+1. Record each refused reply in `state.md` under `## Unposted replies` — comment id, review id, the reply body.
+2. Add their review ids to `last_seen.escalated_review_ids` (whole-file rewrite) and run `echo "MUGGLE_REPLY_SKIP: <comment-id> reply refused — decision replies-<review id>"`, so the watch does not re-dispatch the same threads while the decision stands.
+3. Post the decision, then arm as below — the watch is what reads the answer:
+   ```bash
+   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id replies-<review id>      --question "GitHub refused <count> reply(ies) to review <review id> (<status>: <message>). Submit or discard your pending review, then pick."      --option retry --option drop --default 1 --default-after 24h --blocks replies
+   ```
+
+**On the answer** (`blocks=replies`): `retry` posts each recorded reply per [`per-comment-replies.md`](per-comment-replies.md); the ones that land leave `## Unposted replies` and their review ids leave `escalated_review_ids`. A reply refused again is posted as a new decision, `replies-<review id>-<n>`. `drop` clears the block and leaves the review ids escalated. Either way, respawn.
 
 Arm before you write anything closing. The cycle's closing message is the text after the watch is armed, and it opens with the [audit trail](audit-trail.md). Printing the block does not end the cycle: a cycle that printed it and never armed has stranded its PR.
 

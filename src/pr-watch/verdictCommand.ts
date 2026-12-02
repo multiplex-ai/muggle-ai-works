@@ -12,6 +12,7 @@ import {
   UNANSWERED_THREADS_FLAG,
   USAGE_EXIT_CODE,
 } from "./constants.js";
+import { formatOpenDecisions } from "./openDecisions.js";
 import { lastSeenEntryFor } from "./slotFiles.js";
 import { resolveWatchTickVerdict } from "./tickVerdict.js";
 import { parseFeedbackIdList, parseUnansweredThreadComments } from "./unhandledFeedback.js";
@@ -49,7 +50,8 @@ const usageFailure = (problem: string): PrWatchVerdictOutcome => ({
  * Output shape: `arm-floors` prints
  * `REBASE_ATTEMPTED=0\nCI_SETTLED=1\nBLOCKED_CIDIGEST=<digest>\nCI_RETRY_AT=<epoch seconds>\nREBASE_BUDGET_EXHAUSTED=0\n` then
  * `UNHANDLED_REVIEW_IDS=41 57\nUNHANDLED_CONVERSATION_IDS=\nREVIEW_FLOOR_CEILING=40\nCOMMENT_FLOOR_CEILING=\n` and
- * `CONVERSATION_FLOOR_CEILING=\n` — a ceiling is empty when nothing below it is unhandled;
+ * `CONVERSATION_FLOOR_CEILING=\nFORWARD_HOLD=0\nOPEN_DECISIONS=e2e-repair:6809364360\n` — a ceiling is empty when
+ * nothing below it is unhandled;
  * `tick` prints `VERDICT=dispatch-rebase\n`.
  */
 export function runPrWatchVerdictCommand(
@@ -84,7 +86,9 @@ export function runPrWatchVerdictCommand(
         `UNHANDLED_CONVERSATION_IDS=${unhandledFeedback.conversationCommentIds.join(" ")}\n` +
         `REVIEW_FLOOR_CEILING=${unhandledFeedback.reviewFloorCeiling ?? ""}\n` +
         `COMMENT_FLOOR_CEILING=${unhandledFeedback.commentFloorCeiling ?? ""}\n` +
-        `CONVERSATION_FLOOR_CEILING=${unhandledFeedback.conversationFloorCeiling ?? ""}\n`,
+        `CONVERSATION_FLOOR_CEILING=${unhandledFeedback.conversationFloorCeiling ?? ""}\n` +
+        `FORWARD_HOLD=${evidence.isForwardHold ? 1 : 0}\n` +
+        `OPEN_DECISIONS=${formatOpenDecisions(evidence.openDecisions)}\n`,
       stderr: "",
       exitCode: 0,
     };

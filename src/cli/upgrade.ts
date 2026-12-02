@@ -30,6 +30,7 @@ import {
   enforceReleaseSignature,
   resolveIntegrityPolicy,
 } from "../../scripts/release-integrity/index.mjs";
+import { extractZipArchive } from "../../scripts/zip-archive-extract.mjs";
 import { cleanupOldVersions, formatBytes } from "./cleanup.js";
 import {
   discardStudioStagingDir,
@@ -230,38 +231,6 @@ function writeInstallMetadata(params: {
 }
 
 /**
- * Extract a zip file using execFile for security.
- * @param zipPath - Path to zip file.
- * @param destDir - Destination directory.
- */
-async function extractZip(zipPath: string, destDir: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (platform() === "win32") {
-      execFile(
-        "powershell",
-        ["-command", `Expand-Archive -Path '${zipPath}' -DestinationPath '${destDir}' -Force`],
-        { windowsHide: true },
-        (error) => {
-          if (error) {
-            reject(error);
-          } else {
-            resolve();
-          }
-        },
-      );
-    } else {
-      execFile("unzip", ["-o", zipPath, "-d", destDir], { windowsHide: true }, (error) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      });
-    }
-  });
-}
-
-/**
  * Extract a tar.gz file using execFile for security.
  * @param tarPath - Path to tar.gz file.
  * @param destDir - Destination directory.
@@ -422,7 +391,7 @@ async function stageVerifiedDownload(params: {
 
   // Extract based on file type
   if (binaryName.endsWith(".zip")) {
-    await extractZip(tempFile, stagingDir);
+    await extractZipArchive(tempFile, stagingDir);
   } else if (binaryName.endsWith(".tar.gz")) {
     await extractTarGz(tempFile, stagingDir);
   }

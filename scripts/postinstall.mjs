@@ -39,6 +39,7 @@ import {
     enforceReleaseSignature,
     resolveIntegrityPolicy,
 } from "./release-integrity/index.mjs";
+import { extractZipArchive } from "./zip-archive-extract.mjs";
 import { buildPostInstallGuide, showPostInstallGuide } from "./post-install-guide/index.mjs";
 
 const require = createRequire(import.meta.url);
@@ -850,7 +851,7 @@ async function downloadElectronApp() {
 
         // Extract based on file type
         if (binaryName.endsWith(".zip")) {
-            await extractZip(tempFile, versionDir);
+            await extractZipArchive(tempFile, versionDir);
         } else if (binaryName.endsWith(".tar.gz")) {
             await extractTarGz(tempFile, versionDir);
         }
@@ -905,31 +906,6 @@ async function downloadElectronApp() {
         console.error("\nYou can manually download it later using: muggle setup");
         console.error("Or set ELECTRON_APP_PATH to point to an existing installation.\n");
     }
-}
-
-/**
- * Extract a zip file.
- * @param {string} zipPath - Path to zip file
- * @param {string} destDir - Destination directory
- */
-async function extractZip(zipPath, destDir) {
-    return new Promise((resolve, reject) => {
-        const cmd =
-            platform() === "win32"
-                ? `powershell -command "Expand-Archive -Path '${zipPath}' -DestinationPath '${destDir}' -Force"`
-                : `unzip -o "${zipPath}" -d "${destDir}"`;
-
-        exec(cmd, { windowsHide: true }, (error, stdout, stderr) => {
-            if (error) {
-                logError("Extraction command failed:", cmd);
-                logError("stdout:", stdout);
-                logError("stderr:", stderr);
-                reject(new Error(`Extraction failed: ${error.message}\nstderr: ${stderr}`));
-            } else {
-                resolve();
-            }
-        });
-    });
 }
 
 /**

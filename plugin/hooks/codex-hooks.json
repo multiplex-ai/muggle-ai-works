@@ -59,6 +59,7 @@
             "command": "env MUGGLE_HOOK_HOST=codex bash \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-ask-question-gate.sh",
             "async": false,
             "timeout": 10,
+            "statusMessage": "Muggle Works: Keep questions on the pull request",
             "commandWindows": "node \"${CLAUDE_PLUGIN_ROOT}\\scripts\\codex-hook-windows.mjs\" \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-ask-question-gate.sh"
           }
         ]

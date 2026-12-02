@@ -20,7 +20,11 @@ export {
   decideStackRunEnd,
   decideStackRunStart,
   findVacatedNeeds,
+  markBackendActivity,
   needsConflict,
 } from "./service-stack-decisions.js";
+export { readBackendExecutionCount, readBusyStackPorts } from "./backend-execution-reader.js";
+export { isPrepareLaunchedService, isUserStartedService } from "./tracked-service-origin.js";
+export { PREPARE_TRACKING_DIR_SEGMENTS } from "./service-stack-constants.js";
 export { stopVacatedServices } from "./service-stopper.js";
 export { describeStackMismatch } from "./stack-mismatch-description.js";

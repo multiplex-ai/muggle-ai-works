@@ -257,6 +257,32 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
     },
   },
   {
+    label: "irrelevant file edit",
+    slot: { event: HookEvent.PreToolUse, toolName: "Edit" },
+    homeSeed: HomeSeed.Installed,
+    payload: {
+      ...RUNTIME_PAYLOAD_BASE,
+      tool_name: "Edit",
+      tool_input: { file_path: "/repo/src/index.ts", old_string: "a", new_string: "b" },
+    },
+  },
+  {
+    label: "prepare-launched service about to be marked external",
+    slot: { event: HookEvent.PreToolUse, toolName: "Write" },
+    homeSeed: HomeSeed.Installed,
+    payload: {
+      ...RUNTIME_PAYLOAD_BASE,
+      tool_name: "Write",
+      tool_input: {
+        file_path: "/home/dev/.muggle-ai/prepare/running/wt-feat.json",
+        content: JSON.stringify({
+          source: "/wt/feat",
+          services: [{ name: "api", port: 5050, pid: 4242, log: "/home/dev/.muggle-ai/prepare/logs/api.log", external: true }],
+        }),
+      },
+    },
+  },
+  {
     label: "test generation about to start",
     slot: { event: HookEvent.PreToolUse, toolName: `${MUGGLE_TOOL_PREFIX}execute-test-generation` },
     homeSeed: HomeSeed.WalkthroughOwed,

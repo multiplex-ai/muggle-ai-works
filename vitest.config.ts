@@ -18,6 +18,7 @@ export const WALL_CLOCK_HOOK_TESTS = [
 export const TEST_RUN_ENV = {
   MUGGLE_GUARDRAIL_GH_CALLS: "off",
   MUGGLE_STACK_SERVICE_STOPS: "off",
+  MUGGLE_STACK_BACKEND_PROBE: "off",
   MUGGLE_PR_LOOKUP: "off",
   MUGGLE_NPM_COMMANDS: "off",
   [WATCH_QOS_LEDGER_ENV_VAR]: WATCH_QOS_LEDGER_DISABLED_VALUE,
@@ -61,7 +62,8 @@ export default defineConfig({
     // live PR urls. Inherited by the subprocesses those tests spawn, so no test
     // run — here or on a contributor's authenticated machine — can reach a PR.
     // Ending a stack lease stops whatever listens on its ports, and the stack
-    // suites claim real port numbers, so no run may stop a real process.
+    // suites claim real port numbers, so no run may stop a real process — nor
+    // read a real dev server's backend executions off those ports.
     // The local E2E queues rank a checkout by its open pull request; no run
     // may be ordered by whatever PR the contributor's own branch has.
     // `muggle upgrade` runs `npm install -g`; no run may replace the machine's

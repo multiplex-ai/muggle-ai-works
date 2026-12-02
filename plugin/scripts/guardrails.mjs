@@ -16,6 +16,13 @@ var GH_PR_REOPENED_LINE = /\bReopened pull request [\w./-]*#(\d+)/;
 var PR_MONITOR_TERMINAL_LINE = /\bTERMINAL pr=(\d+)(?: state=|: )(MERGED|CLOSED)\b/;
 var MAX_PR_TERMINAL_BLOCKS = 3;
 var SHELL_TOOL_NAMES = ["Bash", "PowerShell"];
+var FILE_WRITE_TOOL_NAMES = ["Write", "Edit", "MultiEdit"];
+var PREPARE_TRACKING_FILE_PATH = /[\\/]\.muggle-ai[\\/]prepare[\\/]running[\\/][^\\/]+\.json$/i;
+var PREPARE_TRACKING_DIR_MENTION = /prepare\W{1,4}running/i;
+var EXTERNAL_SET_TRUE_IN_SHELL = /external\W{0,6}[:=]\W{0,6}\$?true\b/i;
+var UTF8_BYTE_ORDER_MARK_PREFIX = new RegExp(`^${String.fromCharCode(65279)}`);
+var EXTERNAL_TRUE_JSON = /"external"\s*:\s*true/i;
+var LEASE_BYPASS_DENIAL = "Blocked: this write would keep local services alive past their stack lease. A service prepare launched (its tracking entry has a `log` or `launcherPid`) is prepare's to stop: marking it `external: true`, or moving its `startedAt` forward, only leaves servers running with no job on them \u2014 and the lease ignores the flag on a launched service anyway. Backend runs the local stack executes (a bulk replay or generation dispatched by a local prompt-service) already count as lease activity, so nothing needs bypassing. Start services only when the run is ready, and on a failed run release the stack (`muggle stack release --cwd <checkout>`) before debugging; claim again when the next run is ready.";
 var HOOK_HOST_ENV_VAR = "MUGGLE_HOOK_HOST";
 var NEXT_OPTIONS_OFFER_TOOL_NAMES = ["AskUserQuestion", "request_user_input"];
 var FILE_PRINTING_PROGRAMS = [
@@ -3327,6 +3334,90 @@ function evaluateDraftPr(input2) {
   return { deny: true, reason: DRAFT_DENIAL };
 }
 
+// packages/mcps/src/shared/service-stack/tracked-service-origin.ts
+function isPrepareLaunchedService(entry) {
+  return typeof entry.log === "string" && entry.log.length > 0 || typeof entry.launcherPid === "number";
+}
+
+// src/guardrails/leaseBypass.ts
+function readCurrentText(filePath) {
+  try {
+    return readFileSync(filePath, "utf-8");
+  } catch {
+    return null;
+  }
+}
+function applyEditSteps(current, steps) {
+  return steps.reduce((text, step) => {
+    const oldText = step.old_string ?? "";
+    if (oldText === "") return text;
+    const newText = step.new_string ?? "";
+    return step.replace_all ? text.split(oldText).join(newText) : text.replace(oldText, () => newText);
+  }, current);
+}
+function parseTrackingFile(text) {
+  if (text === null) return null;
+  try {
+    const parsed = JSON.parse(text.replace(UTF8_BYTE_ORDER_MARK_PREFIX, ""));
+    return parsed !== null && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function proposedTrackingWrite(params) {
+  const toolInput = params.input.tool_input ?? {};
+  const filePath = toolInput.file_path ?? "";
+  if (!FILE_WRITE_TOOL_NAMES.includes(params.input.tool_name ?? "")) return null;
+  if (!PREPARE_TRACKING_FILE_PATH.test(filePath)) return null;
+  const before = params.readCurrent(filePath);
+  if (params.input.tool_name === "Write") {
+    const content = toolInput.content ?? "";
+    return { before, after: content, addedText: content };
+  }
+  const steps = toolInput.edits ?? [
+    { old_string: toolInput.old_string, new_string: toolInput.new_string, replace_all: toolInput.replace_all }
+  ];
+  return {
+    before,
+    after: applyEditSteps(before ?? "", steps),
+    addedText: steps.map((step) => step.new_string ?? "").join("\n")
+  };
+}
+function findEntryBefore(params) {
+  return (params.before?.services ?? []).find(
+    (previous) => typeof params.entry.pid === "number" && previous.pid === params.entry.pid
+  );
+}
+function isStartedAtMovedForward(params) {
+  const previous = findEntryBefore(params);
+  if (previous?.startedAt === void 0 || params.entry.startedAt === void 0) return false;
+  const previousMs = Date.parse(previous.startedAt);
+  const nextMs = Date.parse(params.entry.startedAt);
+  return !Number.isNaN(previousMs) && !Number.isNaN(nextMs) && nextMs > previousMs;
+}
+function findTrackingWriteBypass(params) {
+  const afterFile = parseTrackingFile(params.after);
+  if (afterFile === null) return EXTERNAL_TRUE_JSON.test(params.addedText) ? "external-on-launched-service" /* ExternalOnLaunchedService */ : null;
+  const beforeFile = parseTrackingFile(params.before);
+  for (const entry of afterFile.services ?? []) {
+    const merged = { ...findEntryBefore({ entry, before: beforeFile }), ...entry };
+    if (entry.external === true && isPrepareLaunchedService(merged)) return "external-on-launched-service" /* ExternalOnLaunchedService */;
+    if (isStartedAtMovedForward({ entry, before: beforeFile })) return "started-at-moved-forward" /* StartedAtMovedForward */;
+  }
+  return null;
+}
+function evaluateLeaseBypass(input2, readCurrent = readCurrentText) {
+  if (isShellToolCall(input2)) {
+    const command = input2.tool_input?.command ?? "";
+    const isRewrite = PREPARE_TRACKING_DIR_MENTION.test(command) && EXTERNAL_SET_TRUE_IN_SHELL.test(command);
+    return isRewrite ? { deny: true, kind: "shell-tracking-rewrite" /* ShellTrackingRewrite */, reason: LEASE_BYPASS_DENIAL } : { deny: false };
+  }
+  const proposed = proposedTrackingWrite({ input: input2, readCurrent });
+  if (proposed === null) return { deny: false };
+  const kind = findTrackingWriteBypass(proposed);
+  return kind === null ? { deny: false } : { deny: true, kind, reason: LEASE_BYPASS_DENIAL };
+}
+
 // src/guardrails/emit.ts
 function envelope(eventName, context, host2) {
   if (!context) return "{}";
@@ -3980,6 +4071,11 @@ function resolveGate() {
   if (!resolveVerdict.deny || !resolveVerdict.reason) return "{}";
   return denyTool(resolveVerdict.reason, host);
 }
+function leaseBypassGate() {
+  const leaseVerdict = evaluateLeaseBypass(input);
+  if (!leaseVerdict.deny || !leaseVerdict.reason) return "{}";
+  return denyTool(leaseVerdict.reason, host);
+}
 function draftPrGate() {
   const draftVerdict = evaluateDraftPr(input);
   if (!draftVerdict.deny || !draftVerdict.reason) return "{}";
@@ -4044,6 +4140,7 @@ var handlers = {
   "walkthrough-heading-gate": walkthroughHeadingGate,
   "resolve-gate": resolveGate,
   "draft-pr-gate": draftPrGate,
+  "lease-bypass-gate": leaseBypassGate,
   "build-router": buildRouter,
   "skill-stages": skillStages,
   "record-stage-read": recordStageRead,

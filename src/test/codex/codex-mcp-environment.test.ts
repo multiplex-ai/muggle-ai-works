@@ -39,6 +39,8 @@ const NOT_FORWARDED: Record<string, string> = {
   APPLICATIONINSIGHTS_CONNECTION_STRING: "inlined into the published build by tsup define, never read from the user",
   VITE_APPLICATIONINSIGHTS_CONNECTION_STRING: "read only by browser builds of the telemetry client",
   MUGGLE_STACK_SERVICE_STOPS: "set only by the test config, so no test run stops a real process; a user never sets it",
+  MUGGLE_STACK_BACKEND_PROBE:
+    "set only by the test config, so no test run reads a real dev server's executions; a user never sets it",
   MUGGLE_PR_LOOKUP: "set only by the test config, so no test run is ordered by a real pull request; a user never sets it",
 };
 

@@ -10,8 +10,9 @@
  * claim says, per port, whether to keep, start or restart the service.
  *
  * A lease lasts only while its session is testing. Local runs record
- * themselves on it as they start and end; once none is in flight it ends
- * shortly after the last one. A grant that never runs ends once its services
+ * themselves on it as they start and end, and backend runs the stack executes
+ * for a local prompt-service are read off its execution node at every ledger
+ * decision; once none is in flight it ends shortly after the last one. A grant that never runs ends once its services
  * fail to come up in time, or come up and see no run. Whenever a lease ends —
  * released, idle, or its session dead — the commit that drops it stops the
  * services serving code no remaining lease needs.
@@ -55,6 +56,7 @@ import {
   decideStackRunEnd,
   decideStackRunStart,
   findVacatedNeeds,
+  markBackendActivity,
   sweepStackRecord,
 } from "./service-stack-decisions.js";
 import { stopVacatedServices } from "./service-stopper.js";
@@ -75,8 +77,11 @@ import {
   type IStackStatusReport,
   type IStoppedService,
   type ITrackedService,
+  type ITrackingFile,
   type StackServedSince,
 } from "./service-stack-types.js";
+import { readBusyStackPorts } from "./backend-execution-reader.js";
+import { isUserStartedService } from "./tracked-service-origin.js";
 
 /**
  * Claim the ports a checkout needs. Answers at once unless `waitMs` is given.
@@ -132,7 +137,7 @@ export async function checkServiceStack(params: {
   const snapshot = await readGenerationStore<IStackRecord>({ directory: ledgerDir(), emptyRecord: EMPTY_STACK_RECORD });
   const services = await readTrackedServices();
   const swept = sweepStackRecord({
-    record: snapshot.record,
+    record: await withBackendActivity(snapshot.record),
     now: Date.now(),
     isAlive: isProcessAlive,
     servedSince: servedSinceFrom(services),
@@ -287,7 +292,7 @@ export async function readServiceStackStatus(): Promise<IStackStatusReport> {
   const snapshot = await readGenerationStore<IStackRecord>({ directory: ledgerDir(), emptyRecord: EMPTY_STACK_RECORD });
   const services = await readTrackedServices();
   const swept = sweepStackRecord({
-    record: snapshot.record,
+    record: await withBackendActivity(snapshot.record),
     now: Date.now(),
     isAlive: isProcessAlive,
     servedSince: servedSinceFrom(services),
@@ -356,24 +361,31 @@ async function claimOnce(params: {
 /**
  * Commit one ledger decision, then stop the services serving needs it dropped.
  *
- * The decision sees which claimed ports serve their code, read once before it:
- * that is how a grant that never ran is judged. The stop follows the commit
- * that drops a lease, and only that one: a commit that loses the race drops
- * nothing, and the next to commit drops what is left.
+ * The decision sees which claimed ports serve their code, and which are
+ * executing backend runs, read once before it: that is how a grant that never
+ * ran is judged, and how a lease whose stack runs a prompt-service's workflows
+ * is kept while they are in flight. The stop follows the commit that drops a
+ * lease, and only that one: a commit that loses the race drops nothing, and
+ * the next to commit drops what is left.
  */
 async function updateLedger<TResult>(
   decide: (record: IStackRecord, servedSince: StackServedSince) => { next: IStackRecord | null; result: TResult },
 ): Promise<{ isCommitted: boolean; generation: number; result: TResult; stoppedServices: IStoppedService[] }> {
   const servedSince = servedSinceFrom(await readTrackedServices());
+  const current = await readGenerationStore<IStackRecord>({ directory: ledgerDir(), emptyRecord: EMPTY_STACK_RECORD });
+  const isPortBusy = await readBusyStackPorts({ record: current.record });
   const outcome = await updateGenerationStore({
     directory: ledgerDir(),
     emptyRecord: EMPTY_STACK_RECORD,
     decide: (snapshot) => {
-      const update = decide(snapshot.record, servedSince);
-      const vacatedNeeds = update.next === null ? [] : findVacatedNeeds({ before: snapshot.record, after: update.next });
+      const stamped = markBackendActivity({ record: snapshot.record, now: Date.now(), isPortBusy: isPortBusy });
+      const update = decide(stamped, servedSince);
+      // A decision that changes nothing still commits the stamp, so the idle window counts from the execution seen.
+      const next = update.next ?? (stamped === snapshot.record ? null : stamped);
+      const vacatedNeeds = next === null ? [] : findVacatedNeeds({ before: snapshot.record, after: next });
       return {
-        next: update.next,
-        result: { decided: update.result, vacatedNeeds: vacatedNeeds, remainingLeases: update.next?.leases ?? [] },
+        next: next,
+        result: { decided: update.result, vacatedNeeds: vacatedNeeds, remainingLeases: next?.leases ?? [] },
       };
     },
   });
@@ -442,6 +454,11 @@ async function findPortMismatch(params: {
   return { need: params.need, kind: StackMismatchKind.UntrackedListener, actual: tracked, listener: reading.listener };
 }
 
+// A read-only verdict must not report a lease ended whose stack is executing a backend run right now.
+async function withBackendActivity(record: IStackRecord): Promise<IStackRecord> {
+  return markBackendActivity({ record: record, now: Date.now(), isPortBusy: await readBusyStackPorts({ record: record }) });
+}
+
 function servedSinceFrom(services: ITrackedService[]): StackServedSince {
   return (need) => {
     const service = trackedServiceOnPort({ services: services, port: need.port });
@@ -472,18 +489,7 @@ async function readTrackedServices(): Promise<ITrackedService[]> {
         try {
           const filePath = path.join(directory, fileName);
           const [content, stat] = await Promise.all([fs.readFile(filePath, "utf-8"), fs.stat(filePath)]);
-          const parsed = JSON.parse(content) as {
-            source?: string;
-            services?: Array<{
-              name?: string;
-              dir?: string;
-              port?: number;
-              pid?: number;
-              headSha?: string;
-              external?: boolean;
-              startedAt?: string;
-            }>;
-          };
+          const parsed = JSON.parse(content) as ITrackingFile;
           return (parsed.services ?? [])
             .filter((service) => typeof service.port === "number" && typeof service.pid === "number")
             .filter((service) => isProcessAlive(service.pid as number))
@@ -495,7 +501,7 @@ async function readTrackedServices(): Promise<ITrackedService[]> {
                 pid: service.pid as number,
                 headSha: service.headSha ?? null,
                 source: normalizePath(parsed.source ?? ""),
-                isExternal: service.external === true,
+                isExternal: isUserStartedService(service),
                 startedAt: parseStartedAt(service.startedAt) ?? stat.mtimeMs,
               }),
             );

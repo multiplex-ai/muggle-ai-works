@@ -459,6 +459,41 @@ export interface ToolInput {
   cwd?: string;
   subagent_type?: string;
   prompt?: string;
+  /** Write: the file's whole new contents. */
+  content?: string;
+  /** Edit: the text replaced and its replacement. */
+  old_string?: string;
+  new_string?: string;
+  replace_all?: boolean;
+  /** MultiEdit: edits applied in order. */
+  edits?: FileEditStep[];
+}
+
+/** One replacement of an Edit or MultiEdit call. */
+export interface FileEditStep {
+  old_string?: string;
+  new_string?: string;
+  replace_all?: boolean;
+}
+
+/** Reads a file's current text; null when it does not exist yet. */
+export type CurrentTextReader = (filePath: string) => string | null;
+
+/** Why a write to a prepare tracking file would defeat the stack lease. */
+export enum LeaseBypassKind {
+  /** Sets `external: true` on a service prepare launched. */
+  ExternalOnLaunchedService = "external-on-launched-service",
+  /** Moves a running service's `startedAt` later, restarting the lease's no-run window. */
+  StartedAtMovedForward = "started-at-moved-forward",
+  /** A shell command sets `external` true in the tracking directory. */
+  ShellTrackingRewrite = "shell-tracking-rewrite",
+}
+
+/** A lease-bypass gate verdict: whether to deny the tool call, why, and the instruction handed back when denied. */
+export interface LeaseBypassVerdict {
+  deny: boolean;
+  kind?: LeaseBypassKind;
+  reason?: string;
 }
 
 /** Any one hook response a guardrail handler emits, parsed back so several can be merged into one. */

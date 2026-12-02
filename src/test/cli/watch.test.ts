@@ -25,6 +25,10 @@ const uploadMock = vi.hoisted(() => ({
   uploadWatchQosLedger: vi.fn(() => ({ outcome: "nothing-pending", sentCount: 0, skippedCount: 0 })),
 }));
 
+const stackMock = vi.hoisted(() => ({
+  reapServiceStack: vi.fn(async () => []),
+}));
+
 vi.mock("../../watch/watch-service.js", () => serviceMock);
 vi.mock("../../watch-qos/uploader.js", () => uploadMock);
 vi.mock("../../watch/install-service.js", () => serviceMock);
@@ -33,6 +37,7 @@ vi.mock("../../../packages/mcps/src/index.js", async () => ({
   resolvePreferences: () => ({ autoInstallWatchService: "ask" }),
   RuntimeTarget: (await import("../../../packages/mcps/src/shared/runtime-target-types.js")).RuntimeTarget,
   getActiveRuntimeTarget: () => "dev",
+  reapServiceStack: stackMock.reapServiceStack,
 }));
 
 import {
@@ -81,9 +86,9 @@ afterEach(() => {
 });
 
 describe("watchTickCommand", () => {
-  it("runs a tick with the flag switches and prints a summary line", () => {
+  it("runs a tick with the flag switches and prints a summary line", async () => {
     serviceMock.runWatchTick.mockReturnValue(snapshot);
-    watchTickCommand({ autoReload: false, recovery: true, remoteControl: false, limitResume: true, mcpRecover: false });
+    await watchTickCommand({ autoReload: false, recovery: true, remoteControl: false, limitResume: true, mcpRecover: false });
     expect(serviceMock.createDefaultWatchTickDeps).toHaveBeenCalledWith({
       isAutoReloadEnabled: false,
       isRecoveryEnabled: true,
@@ -94,24 +99,39 @@ describe("watchTickCommand", () => {
     expect(stdout).toBe("muggle watch: 0 sessions, 0 PR watches, 2 findings (1 alerts), 1 owner sessions resumed\n");
   });
 
-  it("uploads the watch quality ledger after the tick", () => {
+  it("uploads the watch quality ledger after the tick", async () => {
     serviceMock.runWatchTick.mockReturnValue(snapshot);
     uploadMock.uploadWatchQosLedger.mockClear();
-    watchTickCommand({ autoReload: false, recovery: false, remoteControl: false, limitResume: false, mcpRecover: false });
+    await watchTickCommand({ autoReload: false, recovery: false, remoteControl: false, limitResume: false, mcpRecover: false });
     expect(uploadMock.uploadWatchQosLedger).toHaveBeenCalledTimes(1);
   });
 
-  it("prints the snapshot as JSON on request", () => {
+  it("prints the snapshot as JSON on request", async () => {
     serviceMock.runWatchTick.mockReturnValue(snapshot);
-    watchTickCommand({ autoReload: true, recovery: true, remoteControl: true, limitResume: true, mcpRecover: true, json: true });
+    await watchTickCommand({ autoReload: true, recovery: true, remoteControl: true, limitResume: true, mcpRecover: true, json: true });
     expect(JSON.parse(stdout).findings).toHaveLength(2);
   });
 
-  it("fails the process when the tick throws", () => {
+  it("ends idle stack leases on every tick, so an idle stack stops without any session touching the ledger", async () => {
+    serviceMock.runWatchTick.mockReturnValue(snapshot);
+    stackMock.reapServiceStack.mockClear();
+    await watchTickCommand({ autoReload: false, recovery: false, remoteControl: false, limitResume: false, mcpRecover: false });
+    expect(stackMock.reapServiceStack).toHaveBeenCalledTimes(1);
+  });
+
+  it("still runs the watch when the stack reap fails", async () => {
+    serviceMock.runWatchTick.mockReturnValue(snapshot);
+    stackMock.reapServiceStack.mockRejectedValueOnce(new Error("ledger locked"));
+    await watchTickCommand({ autoReload: false, recovery: false, remoteControl: false, limitResume: false, mcpRecover: false });
+    expect(stdout).toContain("muggle watch: 0 sessions");
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it("fails the process when the tick throws", async () => {
     serviceMock.runWatchTick.mockImplementation(() => {
       throw new Error("another muggle watch run holds the lock");
     });
-    watchTickCommand({ autoReload: true, recovery: true, remoteControl: true, limitResume: true, mcpRecover: true });
+    await watchTickCommand({ autoReload: true, recovery: true, remoteControl: true, limitResume: true, mcpRecover: true });
     expect(stderr).toBe("muggle watch: another muggle watch run holds the lock\n");
     expect(process.exitCode).toBe(1);
   });

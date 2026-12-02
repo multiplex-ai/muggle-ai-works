@@ -31,6 +31,8 @@ export type { IWebsiteScanExecutionResult } from "./website-scan-types.js";
 
 export { findRunCheckoutRefusal, isLoopbackUrl } from "./run-checkout-gate.js";
 
+export { bindLocalReplayActionScriptAsync } from "./local-replay-accounts.js";
+
 export { recordTelemetryEvent } from "./telemetry-event-service.js";
 
 export {

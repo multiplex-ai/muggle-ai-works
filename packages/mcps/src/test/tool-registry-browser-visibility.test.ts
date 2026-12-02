@@ -36,6 +36,8 @@ vi.mock("../shared/preferences-service.js", async (importOriginal) => ({
 }));
 
 vi.mock("../mcp/local/services/index.js", () => ({
+  bindLocalReplayActionScriptAsync: async ({ recordedActionScript }: { recordedActionScript: unknown[] }) =>
+    recordedActionScript,
   cancelExecution: vi.fn(),
   executeReplay: mockExecuteReplay,
   executeTestGeneration: mockExecuteTestGeneration,

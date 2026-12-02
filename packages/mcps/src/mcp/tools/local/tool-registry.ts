@@ -82,6 +82,7 @@ import {
   type ITasteProfileOverview,
 } from "../../../shared/taste-profile/index.js";
 import {
+  bindLocalReplayActionScriptAsync,
   cancelExecution,
   collectBugReportClientContext,
   executeReplay,
@@ -538,13 +539,21 @@ const executeReplayTool: ILocalMcpTool = {
 
     const servedStack = await readServedStack({ cwd: input.cwd, localUrl: input.localUrl });
     try {
+      // A replay that registers an account signs up a freshly minted one, as a cloud replay does.
+      const boundActionScript = await bindLocalReplayActionScriptAsync({
+        projectId: input.testScript.projectId,
+        testCaseId: input.testScript.testCaseId,
+        testScriptId: input.testScript.id,
+        recordedActionScript: input.actionScript,
+        correlationId: ctx.correlationId,
+      });
       const replayRun = await runUnderStackLease({
         cwd: input.cwd,
         localUrl: input.localUrl,
         execute: () =>
           executeReplay({
             testScript: input.testScript,
-            actionScript: input.actionScript,
+            actionScript: boundActionScript,
             testCaseDescription: input.testCaseDescription,
             localUrl: input.localUrl,
             cwd: input.cwd,

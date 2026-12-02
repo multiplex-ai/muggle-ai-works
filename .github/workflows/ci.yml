@@ -188,25 +188,11 @@ jobs:
 
       - name: Diagnose Studio archive extraction
         if: runner.os == 'Windows'
-        shell: bash
+        shell: pwsh
         run: |
-          node -e 'const j=require("./test/fixtures/release-integrity/signed-release.json");require("fs").writeFileSync(process.env.RUNNER_TEMP+"/fx.zip",Buffer.from(j.archiveBase64,"base64"))'
-          node -e '
-            const { execFile } = require("child_process");
-            const path = require("path");
-            const fs = require("fs");
-            const zip = path.join(process.env.RUNNER_TEMP, "fx.zip");
-            const dest = path.join(process.env.RUNNER_TEMP, "fx-out");
-            fs.mkdirSync(dest, { recursive: true });
-            const script = "$PSVersionTable.PSVersion; Get-Module -ListAvailable Microsoft.PowerShell.Archive | Format-Table Version,Path -AutoSize | Out-String -Width 300; try { (Get-MpComputerStatus).RealTimeProtectionEnabled } catch { \"no-defender-cmdlet\" }; Expand-Archive -Path '\''" + zip + "'\'' -DestinationPath '\''" + dest + "'\'' -Force; \"after-expand exit-ok=$?\"; Get-ChildItem -Recurse '\''" + dest + "'\'' | Select-Object -ExpandProperty FullName";
-            execFile("powershell", ["-command", script], { windowsHide: true }, (error, stdout, stderr) => {
-              console.log("error:", error && error.message);
-              console.log("stdout:\n" + stdout);
-              console.log("stderr:\n" + stderr);
-              console.log("node sees:", fs.readdirSync(dest));
-              setTimeout(() => console.log("node sees after 3s:", fs.readdirSync(dest)), 3000);
-            });
-          '
+          node -e 'const j=require("./test/fixtures/release-integrity/signed-release.json");require("fs").writeFileSync(require("os").tmpdir()+"/fx.zip",Buffer.from(j.archiveBase64,"base64"))'
+          "PSModulePath=$env:PSModulePath"
+          node scripts/diagnose-studio-extraction.cjs
 
       - name: Run tests
         run: pnpm test

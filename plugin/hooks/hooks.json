@@ -8,13 +8,15 @@
             "type": "command",
             "command": "set -- ensure-electron-app.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 5
+            "timeout": 5,
+            "statusMessage": "Muggle Works: Start Studio"
           },
           {
             "type": "command",
             "command": "set -- reconcile-stale-watchers.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 5
+            "timeout": 5,
+            "statusMessage": "Muggle Works: Reconcile pull request watchers"
           }
         ]
       }
@@ -28,63 +30,72 @@
             "if": "Bash(*gh *)",
             "command": "set -- guardrail-dispatch.sh guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check pull request and test lease requirements"
           },
           {
             "type": "command",
             "if": "Bash(*glab *)",
             "command": "set -- guardrail-dispatch.sh guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check pull request and test lease requirements"
           },
           {
             "type": "command",
             "if": "PowerShell(*gh *)",
             "command": "set -- guardrail-dispatch.sh guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check pull request and test lease requirements"
           },
           {
             "type": "command",
             "if": "PowerShell(*glab *)",
             "command": "set -- guardrail-dispatch.sh guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check pull request and test lease requirements"
           },
           {
             "type": "command",
             "if": "Bash(*running*)",
             "command": "set -- guardrail-dispatch.sh guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check pull request and test lease requirements"
           },
           {
             "type": "command",
             "if": "PowerShell(*running*)",
             "command": "set -- guardrail-dispatch.sh guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check pull request and test lease requirements"
           },
           {
             "type": "command",
             "if": "Write",
             "command": "set -- guardrail-dispatch.sh guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check pull request and test lease requirements"
           },
           {
             "type": "command",
             "if": "Edit",
             "command": "set -- guardrail-dispatch.sh guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check pull request and test lease requirements"
           },
           {
             "type": "command",
             "if": "MultiEdit",
             "command": "set -- guardrail-dispatch.sh guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check pull request and test lease requirements"
           }
         ]
       },
@@ -95,7 +106,8 @@
             "type": "command",
             "command": "set -- guardrail-dispatch.sh guardrail-classify-gate.sh guardrail-walkthrough-rerun.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check test classification and rerun requirements"
           }
         ]
       }
@@ -109,98 +121,112 @@
             "if": "Bash",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*gh pr *)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*gh api *)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*glab *)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*pr-watch-*)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(* test*)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*jest*)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*vitest*)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*pytest*)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*MUGGLE_*)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*.md*)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*reviewThreads*)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*discussions*)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           },
           {
             "type": "command",
             "if": "PowerShell(*/replies*)",
             "command": "set -- guardrail-dispatch.sh guardrail-pr-opened.sh guardrail-record-tests.sh guardrail-pr-terminal.sh guardrail-record-stage-signals.sh guardrail-record-comment-replies.sh guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record pull request and test progress"
           }
         ]
       },
@@ -211,7 +237,8 @@
             "type": "command",
             "command": "set -- guardrail-dispatch.sh guardrail-record-tests.sh guardrail-walkthrough-progress.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record test and walkthrough progress"
           }
         ]
       },
@@ -222,7 +249,8 @@
             "type": "command",
             "command": "set -- guardrail-record-stage-signals.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record workflow stage signals"
           }
         ]
       },
@@ -233,7 +261,8 @@
             "type": "command",
             "command": "set -- guardrail-skill-stages.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Track skill stages"
           }
         ]
       },
@@ -244,7 +273,8 @@
             "type": "command",
             "command": "set -- guardrail-skill-stages.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Track skill stages"
           }
         ]
       },
@@ -255,7 +285,8 @@
             "type": "command",
             "command": "set -- guardrail-record-stage-read.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record workflow stage reads"
           }
         ]
       },
@@ -266,7 +297,8 @@
             "type": "command",
             "command": "set -- guardrail-dispatch.sh guardrail-offer-ran.sh guardrail-record-delegation.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record handoffs and delegation"
           }
         ]
       }
@@ -278,14 +310,16 @@
             "type": "command",
             "command": "set -- guardrail-dispatch.sh guardrail-e2e-gate.sh guardrail-terminal-gate.sh guardrail-watch-gate.sh guardrail-watch-follow-through-gate.sh guardrail-build-followthrough-gate.sh guardrail-walkthrough-gate.sh guardrail-comment-reply-gate.sh guardrail-stage-gate.sh guardrail-debug-path-gate.sh guardrail-capability-claim.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Check completion requirements"
           },
           {
             "type": "command",
             "command": "set -- guardrail-rewake.sh guardrail-e2e-gate.sh guardrail-terminal-gate.sh guardrail-watch-gate.sh guardrail-watch-follow-through-gate.sh guardrail-build-followthrough-gate.sh guardrail-walkthrough-gate.sh guardrail-comment-reply-gate.sh guardrail-stage-gate.sh guardrail-debug-path-gate.sh guardrail-capability-claim.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": true,
             "asyncRewake": true,
-            "timeout": 30
+            "timeout": 30,
+            "statusMessage": "Muggle Works: Check completion requirements (background)"
           }
         ]
       }
@@ -297,14 +331,16 @@
             "type": "command",
             "command": "set -- guardrail-build-router.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Route build requests"
           },
           {
             "type": "command",
             "command": "set -- guardrail-rewake.sh guardrail-build-router.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": true,
             "asyncRewake": true,
-            "timeout": 30
+            "timeout": 30,
+            "statusMessage": "Muggle Works: Route build requests (background)"
           }
         ]
       }

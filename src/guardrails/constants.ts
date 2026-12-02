@@ -33,6 +33,40 @@ export const MAX_PR_TERMINAL_BLOCKS = 3;
 // shell call as `Bash`, whatever the platform.
 export const SHELL_TOOL_NAMES = ["Bash", "PowerShell"] as const;
 
+/** Tools that write a file's contents directly. */
+export const FILE_WRITE_TOOL_NAMES = ["Write", "Edit", "MultiEdit"] as const;
+
+/** A prepare tracking file: `~/.muggle-ai/prepare/running/<source-key>.json`, either separator. */
+export const PREPARE_TRACKING_FILE_PATH = /[\\/]\.muggle-ai[\\/]prepare[\\/]running[\\/][^\\/]+\.json$/i;
+
+/**
+ * A shell command naming the prepare tracking directory, however it spells the path: a literal with either separator,
+ * or the segments handed to `Join-Path` / `path.join` as separate strings.
+ */
+export const PREPARE_TRACKING_DIR_MENTION = /prepare\W{1,4}running/i;
+
+/**
+ * A shell command setting `external` true, in JSON, a PowerShell property assignment or a jq/JS one. Prepare writes
+ * `startedAt` and `external: false` through the shell for every service it starts, so only the flag set true is read.
+ */
+export const EXTERNAL_SET_TRUE_IN_SHELL = /external\W{0,6}[:=]\W{0,6}\$?true\b/i;
+
+/** A byte-order mark leading a file PowerShell wrote; JSON.parse rejects it. */
+export const UTF8_BYTE_ORDER_MARK_PREFIX = new RegExp(`^${String.fromCharCode(0xfeff)}`);
+
+/** An `external: true` in JSON text, for a fragment that cannot be parsed whole. */
+export const EXTERNAL_TRUE_JSON = /"external"\s*:\s*true/i;
+
+/** Why a write that would keep prepare's services alive past their lease is refused. */
+export const LEASE_BYPASS_DENIAL =
+  "Blocked: this write would keep local services alive past their stack lease. A service prepare launched (its " +
+  "tracking entry has a `log` or `launcherPid`) is prepare's to stop: marking it `external: true`, or moving its " +
+  "`startedAt` forward, only leaves servers running with no job on them — and the lease ignores the flag on a " +
+  "launched service anyway. Backend runs the local stack executes (a bulk replay or generation dispatched by a local " +
+  "prompt-service) already count as lease activity, so nothing needs bypassing. Start services only when the run " +
+  "is ready, and on a failed run release the stack (`muggle stack release --cwd <checkout>`) before debugging; claim " +
+  "again when the next run is ready.";
+
 // Stamped on every command of plugin/hooks/codex-hooks.json. Codex exports
 // CLAUDE_PLUGIN_ROOT to plugin hooks for compatibility, so without the stamp a
 // Codex hook is indistinguishable from a Claude Code one.

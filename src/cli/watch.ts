@@ -1,4 +1,4 @@
-import { getActiveRuntimeTarget, PreferenceKey, resolvePreferences } from "../../packages/mcps/src/index.js";
+import { getActiveRuntimeTarget, PreferenceKey, reapServiceStack, resolvePreferences } from "../../packages/mcps/src/index.js";
 import { WATCH_QOS_UPLOAD_SETTLE_MS } from "../watch-qos/constants.js";
 import { resolveWatchQosPaths } from "../watch-qos/ledger.js";
 import { createTelemetryWatchQosUploadDeps } from "../watch-qos/telemetry-upload.js";
@@ -62,8 +62,22 @@ function uploadWatchQos(): void {
   }
 }
 
-/** `muggle watch tick` — one pass of the standing watch, then an upload of the watch quality ledger; the scheduled task runs this. */
-export function watchTickCommand(flags: WatchTickFlags): void {
+// The scheduled tick is the one process that runs whether or not any session is testing, so it is what ends a lease
+// whose stack went idle — a backend run's lease included, which no session's MCP server ever schedules a reap for.
+async function reapIdleStackLeases(): Promise<void> {
+  try {
+    await reapServiceStack();
+  } catch {
+    // The next tick reaps again; a ledger failure must never fail the watch itself.
+  }
+}
+
+/**
+ * `muggle watch tick` — end every idle stack lease, one pass of the standing watch, then an upload of the watch
+ * quality ledger; the scheduled task runs this.
+ */
+export async function watchTickCommand(flags: WatchTickFlags): Promise<void> {
+  await reapIdleStackLeases();
   try {
     const snapshot = runWatchTick(
       createDefaultWatchTickDeps({

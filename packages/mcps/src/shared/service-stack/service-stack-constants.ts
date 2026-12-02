@@ -69,6 +69,24 @@ export const SERVICE_STOP_COMMAND_TIMEOUT_MS = 15_000;
 export const SERVICE_STOPS_ENV = "MUGGLE_STACK_SERVICE_STOPS";
 
 /**
+ * Set to `off` by the test config. A leased port's backend executions are read over HTTP, and the suites claim real
+ * port numbers — so no run may read whatever dev server the contributor has listening there.
+ */
+export const BACKEND_EXECUTIONS_PROBE_ENV = "MUGGLE_STACK_BACKEND_PROBE";
+
+/**
+ * Path a Studio execution node lists its in-flight executions at. Its `totalActive` counts the backend runs the
+ * local stack is executing for a prompt-service — work no local run records on the lease.
+ */
+export const BACKEND_EXECUTIONS_PATH = "/executions";
+
+/** Longest a backend-execution read may take before its port counts as running nothing. */
+export const BACKEND_EXECUTIONS_TIMEOUT_MS = 1_000;
+
+/** Loopback host the leased services listen on. */
+export const BACKEND_EXECUTIONS_HOST = "127.0.0.1";
+
+/**
  * How long a waiting checkout keeps its turn after a port it waits on frees,
  * or after it last asked. A checkout that asked within this window, or whose
  * port freed within it, is served before anyone behind it who wants that port.

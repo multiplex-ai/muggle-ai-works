@@ -38,7 +38,7 @@ export interface IStackLease {
   grantedAt: number;
   /** Last grant, run start or run end (ms since epoch). */
   lastSeenAt: number;
-  /** When its last run ended (ms since epoch); unset until the first run ends. */
+  /** When its last run ended, or a backend execution was last seen on its ports (ms since epoch); unset until either. */
   lastRunEndedAt?: number;
   /** Runs in flight; while one is, the lease never ends for idleness. */
   activeRuns?: IStackActiveRun[];
@@ -102,6 +102,43 @@ export interface IStackRecord {
  */
 export type StackServedSince = (need: IStackNeed) => number | null;
 
+/**
+ * Whether a port is executing backend runs right now.
+ *
+ * @returns True when the service on the port reports an execution in flight.
+ */
+export type StackPortBusy = (port: number) => boolean;
+
+/**
+ * Reads how many backend executions the service on a loopback port has in flight.
+ *
+ * @returns The count; 0 when nothing answers or the service is not an execution node.
+ */
+export type BackendExecutionReader = (port: number) => Promise<number>;
+
+/** One service entry as a prepare tracking file (`~/.muggle-ai/prepare/running/<source-key>.json`) stores it. */
+export interface ITrackingFileService {
+  name?: string;
+  dir?: string;
+  command?: string;
+  port?: number;
+  pid?: number;
+  /** Launcher process prepare spawned the service through; present only when prepare started it. */
+  launcherPid?: number;
+  headSha?: string;
+  /** Set when the user, not prepare, started the service. */
+  external?: boolean;
+  startedAt?: string;
+  /** Log prepare redirected the service's output to; present only when prepare started it. */
+  log?: string;
+}
+
+/** A prepare tracking file's contents. */
+export interface ITrackingFile {
+  source?: string;
+  services?: ITrackingFileService[];
+}
+
 /** A service prepare started and recorded, with its process still alive. */
 export interface ITrackedService {
   name: string;
@@ -113,7 +150,7 @@ export interface ITrackedService {
   headSha: string | null;
   /** Checkout root whose tracking file records it. */
   source: string;
-  /** Started by the user, not prepare; never stopped. */
+  /** Started by the user, not prepare; never stopped. A service prepare launched is never external, whatever its entry says. */
   isExternal: boolean;
   /** When prepare started it (ms since epoch); the tracking file's last write when it records none. */
   startedAt: number;

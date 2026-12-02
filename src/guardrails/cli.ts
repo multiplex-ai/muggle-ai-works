@@ -142,6 +142,7 @@ import { callFailed } from "./callOutcome.js";
 import { evaluateReportPost } from "./reportGate.js";
 import { evaluateReviewThreadResolve } from "./reviewThreadResolve.js";
 import { evaluateDraftPr } from "./draftPr.js";
+import { evaluateLeaseBypass } from "./leaseBypass.js";
 import { envelope, blockStop, denyTool, mergeHookOutputs, type Host } from "./emit.js";
 import { normalizeHookInput } from "./hookInput.js";
 import { findSyncHookOutcome, payloadDigest, rewakeMessage, transcriptAnchor } from "./rewake.js";
@@ -948,6 +949,12 @@ function resolveGate(): string {
   return denyTool(resolveVerdict.reason, host);
 }
 
+function leaseBypassGate(): string {
+  const leaseVerdict = evaluateLeaseBypass(input);
+  if (!leaseVerdict.deny || !leaseVerdict.reason) return "{}";
+  return denyTool(leaseVerdict.reason, host);
+}
+
 function draftPrGate(): string {
   const draftVerdict = evaluateDraftPr(input);
   if (!draftVerdict.deny || !draftVerdict.reason) return "{}";
@@ -1039,6 +1046,7 @@ const handlers: Record<string, () => string> = {
   "walkthrough-heading-gate": walkthroughHeadingGate,
   "resolve-gate": resolveGate,
   "draft-pr-gate": draftPrGate,
+  "lease-bypass-gate": leaseBypassGate,
   "build-router": buildRouter,
   "skill-stages": skillStages,
   "record-stage-read": recordStageRead,

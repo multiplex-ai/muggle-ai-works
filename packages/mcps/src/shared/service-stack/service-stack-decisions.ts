@@ -42,6 +42,7 @@ import {
   type IStackRecord,
   type IStackReleaseDecision,
   type IStackTicket,
+  type StackPortBusy,
   type StackServedSince,
 } from "./service-stack-types.js";
 
@@ -115,6 +116,28 @@ export function sweepStackRecord(params: {
       now: now,
     }),
   };
+}
+
+/**
+ * Count backend executions on a lease's ports as runs: every lease claiming a
+ * port that is executing one is stamped as having just run. It then holds while
+ * they are in flight and ends {@link IDLE_RELEASE_MS} after the last one seen,
+ * exactly as a lease does after its last local run. A lease that ran past its
+ * window is kept too: the execution proves the stack is still in use.
+ *
+ * @param params.record - The committed record.
+ * @param params.now - Current time (ms since epoch).
+ * @param params.isPortBusy - Whether a port is executing backend runs now.
+ * @returns The record with busy leases stamped; the same object when none is.
+ */
+export function markBackendActivity(params: { record: IStackRecord; now: number; isPortBusy: StackPortBusy }): IStackRecord {
+  let isAnyLeaseBusy = false;
+  const leases = params.record.leases.map((lease) => {
+    if (!lease.needs.some((need) => params.isPortBusy(need.port))) return lease;
+    isAnyLeaseBusy = true;
+    return { ...lease, lastSeenAt: params.now, lastRunEndedAt: params.now };
+  });
+  return isAnyLeaseBusy ? { ...params.record, leases: leases } : params.record;
 }
 
 /**

@@ -45,6 +45,7 @@ const mockGetRunResult = vi.fn();
 
 vi.mock("../mcp/local/services/index.js", () => ({
   cancelExecution: vi.fn(),
+  findRegeneratingTestCaseAsync: async () => null,
   executeReplay: vi.fn(),
   executeTestGeneration: vi.fn(),
   getAuthService: () => ({ getAuthStatus: () => ({ authenticated: true }) }),

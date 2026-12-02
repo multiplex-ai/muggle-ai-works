@@ -37,6 +37,7 @@ vi.mock("../shared/preferences-service.js", async (importOriginal) => ({
 
 vi.mock("../mcp/local/services/index.js", () => ({
   cancelExecution: vi.fn(),
+  findRegeneratingTestCaseAsync: async () => null,
   executeReplay: mockExecuteReplay,
   executeTestGeneration: mockExecuteTestGeneration,
   findRunCheckoutRefusal: async () => null,

@@ -52,6 +52,7 @@ const {
 
 vi.mock("../mcp/local/services/index.js", () => ({
   cancelExecution: vi.fn(),
+  findRegeneratingTestCaseAsync: async () => null,
   executeReplay: mockExecuteReplay,
   executeTestGeneration: mockExecuteTestGeneration,
   findRunCheckoutRefusal: mockFindRunCheckoutRefusal,

@@ -31,6 +31,11 @@ export type { IWebsiteScanExecutionResult } from "./website-scan-types.js";
 
 export { findRunCheckoutRefusal, isLoopbackUrl } from "./run-checkout-gate.js";
 
+export { findRegeneratingTestCaseAsync } from "./regenerates-each-run.js";
+export { REGENERATES_EACH_RUN_EXPLANATIONS } from "./regenerates-each-run-constants.js";
+export { RegeneratesEachRunReason } from "./regenerates-each-run-types.js";
+export type { IRegeneratingTestCase } from "./regenerates-each-run-types.js";
+
 export { recordTelemetryEvent } from "./telemetry-event-service.js";
 
 export {

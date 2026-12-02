@@ -9,6 +9,8 @@ import { HookShellOstype } from "./footprint/types.js";
 
 const SCRIPTS = fileURLToPath(new URL("../../../plugin/scripts", import.meta.url));
 const HOOKS = fileURLToPath(new URL("../../../plugin/hooks/hooks.json", import.meta.url));
+// The PreToolUse dispatcher group also matches file writes, so the lease-bypass gate sees a tracking-file edit.
+const PRE_TOOL_USE_MATCHER = "Bash|PowerShell|Write|Edit|MultiEdit";
 
 describe("mergeHookOutputs", () => {
   const context = (eventName: string, text: string): string =>
@@ -135,7 +137,7 @@ describe.skipIf(process.platform === "win32").each([
 
   it("answers an irrelevant Bash call in-shell, without Node", () => {
     const payload = { session_id: "s", tool_name: "Bash", tool_input: { command: "ls -la" } };
-    expect(fire(hookCommand("PreToolUse", "Bash|PowerShell"), payload)).toBe("{}");
+    expect(fire(hookCommand("PreToolUse", PRE_TOOL_USE_MATCHER), payload)).toBe("{}");
     expect(fire(hookCommand("PostToolUse", "Bash|PowerShell"), payload)).toBe("{}");
   });
 
@@ -171,7 +173,7 @@ describe.skipIf(process.platform === "win32").each([
     it("claims each event separately, so a call's PreToolUse launch never silences its PostToolUse one", () => {
       const home = createHome();
       const commentCall = { ...prCreatePayload, tool_input: { command: "gh pr comment 1 --body 'results'" } };
-      expect(fire(hookCommand("PreToolUse", "Bash|PowerShell"), { ...commentCall, hook_event_name: "PreToolUse" }, undefined, home)).toContain(NODE_RAN);
+      expect(fire(hookCommand("PreToolUse", PRE_TOOL_USE_MATCHER), { ...commentCall, hook_event_name: "PreToolUse" }, undefined, home)).toContain(NODE_RAN);
       expect(fire(hookCommand("PostToolUse", "Bash|PowerShell"), commentCall, undefined, home)).toContain(NODE_RAN);
     });
 

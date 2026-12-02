@@ -355,7 +355,7 @@ while :; do
     # An answered decision unblocks the work it holds, so it wakes held or not.
     if [ -n "$watermark_decisions" ]; then
         IFS=',' read -ra watched_decisions <<< "$watermark_decisions"
-        for watched_decision in "${watched_decisions[@]}"; do
+        for watched_decision in ${watched_decisions[@]+"${watched_decisions[@]}"}; do
             decision_id="${watched_decision%%:*}"
             decision_choice="$(watch_decision_choice "$decision_id" "${watched_decision#*:}" \
                 "$decision_ticks" "$decision_replies" "$watermark_decisions")" || continue

@@ -187,7 +187,8 @@ watch_decision_choice() {
     local choice="" chosen_at=-1 entry entry_key entry_choice entry_at rest watched_entry other_comment is_newer_decision
     local -a entries watched_entries
     IFS=',' read -ra entries <<< "$ticks"
-    for entry in "${entries[@]}"; do
+    # Bash 3.2 (macOS) reads an empty array as unbound under `set -u`.
+    for entry in ${entries[@]+"${entries[@]}"}; do
         entry_key="${entry%%:*}"; rest="${entry#*:}"; entry_choice="${rest%%:*}"; entry_at="${rest#*:}"
         [ "$entry_key" = "$decision_id" ] || continue
         choice="$entry_choice"
@@ -195,11 +196,11 @@ watch_decision_choice() {
     done
     IFS=',' read -ra watched_entries <<< "$watched"
     IFS=',' read -ra entries <<< "$replies"
-    for entry in "${entries[@]}"; do
+    for entry in ${entries[@]+"${entries[@]}"}; do
         entry_key="${entry%%:*}"; rest="${entry#*:}"; entry_choice="${rest%%:*}"; entry_at="${rest#*:}"
         [ "$entry_key" -gt "$comment_id" ] 2>/dev/null || continue
         is_newer_decision=""
-        for watched_entry in "${watched_entries[@]}"; do
+        for watched_entry in ${watched_entries[@]+"${watched_entries[@]}"}; do
             other_comment="${watched_entry#*:}"
             [ "$other_comment" -gt "$comment_id" ] 2>/dev/null && [ "$other_comment" -lt "$entry_key" ] 2>/dev/null \
                 && is_newer_decision=1

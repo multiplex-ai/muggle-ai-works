@@ -79,7 +79,26 @@ describe("unrepairable walkthrough cases", () => {
   it("gives the watcher's blocked reminder the decision instead of the generic CI line", () => {
     expect(STATE_SCHEMAS).toMatch(/`e2e_decision`:/);
     expect(BLOCKED_REMINDER).toMatch(/`ci_escalated` with `last_seen\.e2e_decision` on this head/);
-    expect(BLOCKED_REMINDER).toMatch(/repair <direction> \| feedback\+rerun \| waive \| stop/);
+    expect(BLOCKED_REMINDER).toMatch(/answer the decision on the PR: repair \| feedback \| waive \| stop\. → <decision-url>/);
+    expect(BLOCKED_REMINDER).toMatch(/It never asks for an answer in the session/);
+  });
+
+  it("posts the user decision on the PR with the four exact options and no default", () => {
+    expect(decisionStep).toMatch(/One decision comment on the PR — never an in-session question/);
+    for (const option of ["repair", "feedback", "waive", "stop"]) {
+      expect(decisionStep).toMatch(new RegExp(`^\\d\\. \\*\\*\`${option}\`\\*\\*`, "m"));
+    }
+    expect(decisionStep).toMatch(/muggle decision post .*--id e2e-<short head sha>/);
+    expect(decisionStep).toMatch(/--option repair --option feedback --option waive --option stop --blocks e2e-decision/);
+    expect(decisionStep).not.toMatch(/--blocks e2e-decision.*--default/);
+    expect(decisionStep).toMatch(/No default: a waiver takes the user's own pick/);
+    expect(decisionStep).toMatch(/The final message names the decision comment's URL and asks nothing/);
+  });
+
+  it("resumes on the watcher's decision dispatch and treats a stale id as a no-op", () => {
+    expect(decisionStep).toMatch(/`\/muggle-do decision e2e-<sha> choice=<n\|other: text> blocks=e2e-decision on <pr-url> slug=<slug>`/);
+    expect(decisionStep).toMatch(/respawn the watcher .* on every exit but `stop`/);
+    expect(decisionStep).toMatch(/matches no `## E2E decision` block is stale .*do nothing but respawn/);
   });
 
   it("never waives on the user's behalf", () => {

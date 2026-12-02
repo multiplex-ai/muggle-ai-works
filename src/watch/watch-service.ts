@@ -27,6 +27,7 @@ import {
 } from "./ledger.js";
 import { planMcpRecoverRestarts } from "./mcp-recover.js";
 import { composeTickNotification, createDesktopNotifier } from "./notify.js";
+import { clearOwnerOfflineNotices, planOwnerOfflineNotices, postOwnerOfflineNotices } from "./owner-offline-notice.js";
 import { resolveWatchPaths } from "./paths.js";
 import { readMugglePluginUpdatedAtMs } from "./plugins-updated.js";
 import { fetchPrLiveStatuses, isTerminalPrState } from "./pr-status.js";
@@ -42,7 +43,7 @@ import { resolveSessionName } from "./session-names.js";
 import { hasLiveProcess } from "./session-liveness.js";
 import { partitionByTerminalCache, updateTerminalCache } from "./terminal-pr-cache.js";
 import { classifyTrackedProcesses } from "./tracked-processes.js";
-import { isClaudeUsageLimitInForce } from "./usage-limit.js";
+import { claudeUsageLimitResetsAtMs, isClaudeUsageLimitInForce } from "./usage-limit.js";
 import {
   closeOutWatchSlot,
   isPrPollingDisabled,
@@ -404,18 +405,27 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   let recoveryAttemptsByOwner = state.recoveryAttemptsByOwner;
   if (deps.isRecoveryEnabled) {
     const sessionsById = new Map(runningSessions.map((session) => [session.sessionId, session]));
+    const usageLimitResetsAtMs = claudeUsageLimitResetsAtMs(deps.paths.claudeGlobalConfigFile, deps.nowMs);
     const planned = planWatcherRecoveries(
       assessments,
       recoveryAttemptsByOwner,
       deps.nowMs,
       isPollingDisabled,
       sessionsById,
-      isClaudeUsageLimitInForce(deps.paths.claudeGlobalConfigFile, deps.nowMs),
+      usageLimitResetsAtMs !== undefined,
     );
     const executed = executeWatcherRecoveries(planned, recoveryAttemptsByOwner, resumeDepsOf(deps, claudeSessions));
     recoveries = executed.recoveries;
     recoveryAttemptsByOwner = executed.attemptsByOwner;
     events.push(...executed.events);
+    clearOwnerOfflineNotices(recoveries, assessments);
+    const offlineNotices = planOwnerOfflineNotices(
+      recoveries,
+      assessments,
+      (ownerSessionId) => findRunningOwner(sessionsById, ownerSessionId) !== undefined,
+      usageLimitResetsAtMs,
+    );
+    events.push(...postOwnerOfflineNotices(offlineNotices, deps.runCommand, at));
     // An owner woken this tick arms its own loop when it handles the report.
     const wokenSlotDirs = new Set(
       recoveries.filter((recovery) => recovery.outcome === WatcherRecoveryOutcome.Resumed).map((recovery) => recovery.slotDir),
@@ -547,7 +557,8 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
  * One pass of the standing watch: snapshot sessions, processes and PR slots,
  * record what changed, close out slots nobody else will, restart dead loops of
  * registered slots as programs outside every session, wake an owner session
- * only with its own PR's report, bring sessions behind the installed build up
+ * only with its own PR's report, tell a PR once when its owner has ended or
+ * sits at a usage limit and cannot be woken, bring sessions behind the installed build up
  * to it, continue background sessions a usage limit cut off once it resets,
  * restart sessions whose Muggle MCP server is gone, put sessions off Remote
  * Control for the current login back on, and notify on what is new.

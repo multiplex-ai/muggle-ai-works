@@ -2,7 +2,7 @@
 
 The procedure for the **bootstrap mode** of `muggle-pr-followup` — invoked when a user dispatches the skill with a GitHub PR URL. Routing into this mode is documented in [`SKILL.md`](SKILL.md#routing).
 
-Bootstrap seeds watcher state and dispatches the first tick. The watcher itself is generic: it follows one PR's reviews, CI, and merge state whether or not E2E applies. Validation context is **optional** and gathered here only because this is the one moment the user is present — so later unattended ticks can run E2E without prompting. When the PR has a testable surface, bootstrap resolves that context once and every later tick reads it from `state.md`. When there's no testable surface, or the user declines, bootstrap seeds the watcher **poll-only** (no validation context), exactly like [`auto-track`](auto-track.md) — a watcher with no context yields a clean `SKIPPED` E2E verdict when `/muggle-do` runs, not a failure.
+Bootstrap seeds watcher state and dispatches the first tick. The watcher itself is generic: it follows one PR's reviews, CI, and merge state whether or not E2E applies. Validation context is **optional**, resolved here once so later ticks can run E2E without prompting; bootstrap never asks in the session ([`../_shared/never-block.md`](../_shared/never-block.md)). When the PR has a testable surface, bootstrap resolves that context from detection and every later tick reads it from `state.md`; a value detection cannot settle becomes a decision comment on the PR. When there's no testable surface, or until that decision is answered, bootstrap seeds the watcher **poll-only** (no validation context), exactly like [`auto-track`](auto-track.md) — a watcher with no context yields a clean `SKIPPED` E2E verdict when `/muggle-do` runs, not a failure.
 
 ## Turn preamble
 
@@ -61,11 +61,11 @@ Line-comment threads need no seeding — the watcher derives them from live thre
 
 ### Step 6.5 — Resolve the validation context (skip when there's nothing to E2E)
 
-The only step that may prompt the user, and only when the PR has a testable surface. Run silent detection from [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md) first. If it finds **no dev server / no testable surface** — a docs, config, skill, or library change, or a non-web repo — seed the watcher **poll-only**: no prompt, no `## Pre-flight answers` block, continue to Step 7 (same as [`auto-track`](auto-track.md)).
+No prompt, ever. Run silent detection from [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md) first. If it finds **no dev server / no testable surface** — a docs, config, skill, or library change, or a non-web repo — seed the watcher **poll-only**: no prompt, no `## Pre-flight answers` block, continue to Step 7 (same as [`auto-track`](auto-track.md)).
 
 Detection just established why E2E does not apply, so record it on the PR before arming. If the PR's walkthrough comment is still the placeholder, run `echo "MUGGLE_E2E_SKIP: <CODE>: <detail>"` from Step 3's working tree: `NO_WEB_SURFACE` when the repo serves nothing to drive, `NO_APP_LOGIC_CHANGE` (detail opening with the PR's merge-base commit) when every changed path is docs, tests, lint or CI config, else `NOT_APPLICABLE` naming why no browser run reaches the change. Never `NO_PR` — the guardrail refutes it on a PR. Then run the foreground command the walkthrough gate's block names until it prints `{"settled":true}`. Left unsettled, the walkthrough check sits red with nothing in this watch able to clear it, and the PR can merge that way.
 
-Otherwise resolve the context per that file: reuse an existing one (gated by `autoReuseValidationContext`), else one `AskUserQuestion` (strategy, local URL, backend, project, credentials, re-auth) with detected values as defaults; record Step 3's verified working tree as `Working tree`. The user may pick `skip`/`unit-only` or decline the prompt outright — either way, seed poll-only and continue. Never abort the watcher over validation.
+Otherwise resolve the context per that file: reuse an existing one (gated by `autoReuseValidationContext`), else take what detection settles; record Step 3's verified working tree as `Working tree`. When every field the strategy needs is settled, capture the context. When one is not — no recorded local URL, no clear project, a tenant mismatch, expired auth — seed poll-only and owe the context decision (Step 7.5). Never abort the watcher over validation.
 
 Capture any resolved fields for Step 7. Do **not** run E2E now — the first watcher tick that dispatches `/muggle-do` does that.
 
@@ -87,6 +87,20 @@ Do **not** write `cycle.json` or `requirements.md` — those files are no longer
 
 Create `iterations/` subdir (empty) for future caller use.
 
+### Step 7.5 — Post the context decision
+
+Only when Step 6.5 owes one. Post it before arming, so the arm watches it:
+
+```bash
+muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id bootstrap-context   --question "E2E context for this PR: <what detection found> — missing <fields>. How should the watcher validate it? (supply values with /muggle other: local-e2e url=<url> project=<name>)"   --option local-e2e --option staging-replay --option unit-only --option skip --default 4 --blocks bootstrap-context
+```
+
+The watcher runs poll-only until it is answered.
+
+#### Context decision answered
+
+Reached from a tick's [`contract.md`](contract.md) Step 3.6. `local-e2e` or `staging-replay` with every required field now settled — from the answer's values plus detection — appends the `## Pre-flight answers` block to `state.md` per [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md#persisted-fields); a field still missing posts `bootstrap-context-<n>` naming it, and the watcher stays poll-only. `unit-only` writes the block with `Validation: unit-only`. `skip` writes nothing — poll-only is already a clean skip.
+
 ### Step 8 — Arm the watch
 
 Arm per [`arm-watcher.md`](arm-watcher.md) as the last action of the turn: one tick drains anything already actionable — this is the first tick Step 6 promises — then a background watch loop keeps watch — visible until the PR terminates. The cron path stays as the recovery substrate ([`reconcile.md`](reconcile.md)), so `cron.json` is still seeded in Step 7.
@@ -101,7 +115,7 @@ Emit one event per [`../_shared/telemetry-events/pr-followup-bootstrap.md`](../_
 
 ## Invariants
 
-- Step 6.5 is the **only** user prompt, and only when a testable surface exists. Cancelling or declining it is **not** an abort — fall back to a poll-only watcher (no `## Pre-flight answers` block) and continue to Step 7.
-- All state writes happen in Step 7. Only the earlier aborts (malformed URL, terminal PR, wrong working tree, slot conflict) leave nothing on disk.
+- Bootstrap never prompts in the session. A context detection cannot settle is a decision comment (Step 7.5); until it is answered the watcher runs poll-only (no `## Pre-flight answers` block).
+- All state writes happen in Steps 7 and 7.5. Only the earlier aborts (malformed URL, terminal PR, wrong working tree, slot conflict) leave nothing on disk.
 - If Step 7 fails mid-write, surface the OS error and tell the user to `rm -rf <slot>` and re-run; do not dispatch the watcher.
 - Bootstrap never retries.

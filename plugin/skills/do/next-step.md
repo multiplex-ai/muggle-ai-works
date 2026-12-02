@@ -1,6 +1,6 @@
 # Next-Step Suggestion
 
-Closing step of a terminal `/muggle-do` turn (post-merge or post-close). Advances silently when the session still has a plan; otherwise reports where this chat's work stands, then asks what to do next.
+Closing step of a terminal `/muggle-do` turn (post-merge or post-close). Advances silently when the session still has a plan; otherwise reports where this chat's work stands and posts the next-step options as the PR's closing comment. It never asks in the session ([`../_shared/never-block.md`](../_shared/never-block.md)).
 
 ## Input
 
@@ -18,8 +18,8 @@ The sessions directory holds every chat's slots, so a selector drawn from the wh
 
 1. Read the session plan — the current session's TodoWrite list.
 2. **Pending items remain** → do not prompt. Append `next-step: plan has <N> pending — advancing` to `followup.log` and continue to the next pending item. The user set a course; honor it.
-3. **No pending items** → print `terminalRecord`'s [audit trail](audit-trail.md), print the [status block](#status-block), then ask the [selector](#selector) — with one `AskUserQuestion`, or as text while this chat still watches an open PR. The status block always comes first: a selector without it asks the user to decide blind.
-4. Append the chosen outcome to `followup.log`.
+3. **No pending items** → print `terminalRecord`'s [audit trail](audit-trail.md) and the [status block](#status-block), then post the [closing comment](#closing-comment) on `<slug>`'s PR and print its link. The turn ends there, on no question.
+4. Append `next-step: closing comment <url>` to `followup.log`.
 
 Both appends target `<slug>`'s `followup.log` and are skipped once teardown's report marks `Session slot cleared` ✅ — the log went with the slot, and an append would recreate the directory.
 
@@ -45,14 +45,12 @@ Left over: #145 shipped [E2E FAILING]; review 2210 on #142 escalated
 
 No other chat's slot or ledger appears in the block.
 
-## Selector
+## Closing comment
 
-At most four options, in this order:
+One top-level comment on `<slug>`'s PR, signed with `--mode loop` per [`top-level-comment.md`](../_shared/vcs/github/top-level-comment.md) (`gitlab`: [`mr-note.md`](../_shared/vcs/gitlab/mr-note.md)): the status block first — options without it ask the user to decide blind — then the next steps, each with the command that runs it:
 
-1. **This chat's follow-ups** — up to two, each naming the status-block line it acts on. Candidates, highest first: unblock a `blocked` PR; **Clean up now** for `<slug>` when `teardownRan` is false, running [`../_shared/post-merge-cleanup.md`](../_shared/post-merge-cleanup.md) for this slug under its own safety rules; re-arm a `stopped` watcher on an open PR; address a `Left over` item. Anything the status block does not show is never offered — no generic suggestion, no other chat's PR. Candidates past the first two stay reachable through the free-text answer.
-2. **Other chats' work** — always present; the gear shift. Lists every unfinalized slot of another chat (no `result.md`, name not ending in `.stopped`) as `<slug> → <owner>/<repo>#<n> — <title> (<state>)`, newest first, from each slot's `prs.json` and `last_seen.json`, or `No other chat has open work.` Then one selector: up to three of those slots to adopt per [`adopt.md`](../muggle-pr-followup/adopt.md), plus **Done**. Listing adopts nothing; a slot changes hands only when the user picks it.
-3. **Done — stop here** — exit with no further action.
+1. **This chat's follow-ups** — up to two, each naming the status-block line it acts on. Candidates, highest first: unblock a `blocked` PR (link its open decision); **Clean up now** for `<slug>` when `teardownRan` is false (`/muggle-do cleanup slug=<slug>`, which runs [`../_shared/post-merge-cleanup.md`](../_shared/post-merge-cleanup.md) under its own safety rules); re-arm a `stopped` watcher on an open PR (`/muggle-pr-followup <pr-url> --resume`); address a `Left over` item. Anything the status block does not show is never offered — no generic suggestion, no other chat's PR.
+2. **Other chats' work** — every unfinalized slot of another chat (no `result.md`, name not ending in `.stopped`) as `<slug> → <owner>/<repo>#<n> — <title> (<state>)`, newest first, from each slot's `prs.json` and `last_seen.json`, each adoptable with `/muggle-pr-followup adopt <slug>` ([`adopt.md`](../muggle-pr-followup/adopt.md)); or `No other chat has open work.` Listing adopts nothing.
+3. **A new task** — `/muggle-do <task>` starts a fresh forward run.
 
-A new task goes through the selector's free-text answer, which starts a fresh `/muggle-do` forward run.
-
-**Text while a watch runs.** When the status block holds an `open` or `blocked` line, print the selector as text — one numbered option per line — and end the turn on the question; the user's next message is the pick. A pending `AskUserQuestion` holds the turn, and every watcher this chat runs with it: a loop that ends on a report goes unanswered and the watcher stays dead until the user replies. With no such line, ask with one `AskUserQuestion`. The adopt selector under **Other chats' work** follows the same rule.
+The session prints the same status block and the comment's link, and may summarize; it asks nothing, through `AskUserQuestion` or as text. The user's next message, whenever it comes, is a new instruction.

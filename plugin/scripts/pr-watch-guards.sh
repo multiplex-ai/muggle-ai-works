@@ -60,6 +60,28 @@ watcher_fetch_backoff() {
     echo "$secs"
 }
 
+# Longest a loop sleeps on one spent rate limit before looking again. GitHub's
+# primary quotas reset hourly, so a reset further out is a misread clock.
+MUGGLE_PR_WATCH_MAX_BLIND_WAIT="${MUGGLE_PR_WATCH_MAX_BLIND_WAIT:-3600}"
+# The wait on a secondary rate limit, which spends no quota and so names no
+# reset. GitHub asks for at least a minute before retrying one.
+MUGGLE_PR_WATCH_SECONDARY_LIMIT_WAIT="${MUGGLE_PR_WATCH_SECONDARY_LIMIT_WAIT:-120}"
+
+# Seconds to sleep on a spent rate limit at `now`: until a second past `reset`
+# (epoch seconds), or the secondary-limit wait when no reset is known. At least
+# 1, at most MUGGLE_PR_WATCH_MAX_BLIND_WAIT.
+watcher_rate_limit_wait() {
+    local now="$1" reset="$2" secs
+    if [ -n "$reset" ] && [ "$reset" -eq "$reset" ] 2>/dev/null; then
+        secs=$((reset - now + 1))
+    else
+        secs="$MUGGLE_PR_WATCH_SECONDARY_LIMIT_WAIT"
+    fi
+    [ "$secs" -lt 1 ] && secs=1
+    [ "$secs" -gt "$MUGGLE_PR_WATCH_MAX_BLIND_WAIT" ] && secs="$MUGGLE_PR_WATCH_MAX_BLIND_WAIT"
+    echo "$secs"
+}
+
 # True when watch.pid exists and names a PID other than this loop's — a newer arm
 # has taken ownership of the slot. Absent/empty watch.pid is not superseded: a
 # loop that has not yet claimed the slot keeps running.

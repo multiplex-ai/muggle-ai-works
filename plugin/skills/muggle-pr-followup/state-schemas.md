@@ -122,6 +122,22 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
       "cases": [{ "name": "<test case>", "testCaseId": "<id>", "bucket": "<bucket>", "failedStep": <int>, "waived": <bool> }]
     },
     "ci_wait": { "head_sha": "<sha>", "reason": "<blocker>", "retry_at": "<ISO-8601>" },
+    "decisions": {
+      "<decisionId>": {
+        "state": "open" | "answered" | "defaulted",
+        "question": "<text>",
+        "options": ["<text>", ...],
+        "defaultOption": <int-or-null>,
+        "defaultAfterEpochSeconds": <int-or-null>,
+        "commentId": <int>,
+        "choice": <int-or-null>,
+        "choiceText": "<text-or-null>",
+        "answeredBy": "<login-or-null>",
+        "answeredAtEpochSeconds": <int-or-null>,
+        "blocks": "<directive>"
+      }
+    },
+    "owner_offline_notice_comment_id": <int-or-null>,
     "blocked": {
       "reason": "conflict_escalated" | "ci_escalated" | "reviews_escalated",
       "since": "<ISO-8601>",
@@ -153,6 +169,8 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
 - `catch_up_rebases`: how many rebases this PR has been dispatched for across its whole life. A plain counter, deliberately unkeyed: the two fields above key on `rebase_key`, which changes on every base advance and so hands an active base an unlimited supply of fresh budgets. Nothing resets this one, which makes it the only cap that binds. Capped by [`../muggle-preferences/preference-gates/maxCatchUpRebases.md`](../muggle-preferences/preference-gates/maxCatchUpRebases.md) — 20 by default, `never` for unbounded. Incremented by the rebase cycle on every push, whatever the outcome.
 - `rebase_budget_exhausted`: set by the tick once `catch_up_rebases` reaches the cap, recording why the watch blocks with reason `rebase_budget_exhausted`. The verdict judges exhaustion from the counter and the cap, never from this flag, so raising the preference resumes rebases at once.
 - `e2e_decision`: the walkthrough cases a fix-ci cycle could not repair on `head_sha`, each with its failure bucket and failing step — written alongside the `ci_escalated_shas` entry when `muggle-walkthrough` is among the escalated checks. `waived: true` marks a case the user already waived. The blocked reminder reads it for a `ci_escalated` block whose `head_sha` matches ([`output-templates/blocked-reminder.md`](output-templates/blocked-reminder.md)); one naming another head is stale and ignored. The verdict script never reads it.
+- `decisions`: the decision comments posted on this PR ([`../_shared/never-block.md`](../_shared/never-block.md)), keyed by id. Written only by `muggle decision post` (state `open`) and `muggle decision read` (`answered`, or `defaulted` once `defaultAfterEpochSeconds` passes); never by hand. `blocks` names the work the answer resumes — `e2e-decision`, `fix-ci`, `rebase`, `replies`, `bootstrap-context` or `preflight` — and [`contract.md`](contract.md) Step 3.6 dispatches it once, logging `decision-dispatched id=<id>` in `followup.log`. Absent means none.
+- `owner_offline_notice_comment_id`: the one PR comment the muggle watch service posted saying the owning session is offline and how to adopt the slot; `null` or absent when none was posted. It keeps the notice to one per PR.
 - `ci_wait`: a red head whose E2E repair a **temporary blocker** outside the repo stopped — a provider outage, an API usage limit or quota — with the blocker named in `reason` and the instant it is expected to clear in `retry_at`. Written by the fix-ci cycle that hit the blocker, alongside its `ci_escalated_shas` entry, and deleted by the cycle that resumes the repair. A temporary blocker is a wait, not a stop: once `retry_at` passes, the verdict script dispatches fix-ci on that red head past its escalation and spent budget, the loop wakes the session at that time (`CI_RETRY_AT` below), and a held block resumes ([`blocked-tick.md`](blocked-tick.md)). No prompt from anyone is needed. One naming another head is stale and ignored.
 
 The escalation sets and attempt counters are written by the `/muggle-do` cycles that ran, and only by them. The dispatch decision that reads them lives in [`../../scripts/pr-watch-verdict.mjs`](../../scripts/pr-watch-verdict.mjs) ([`contract.md`](contract.md) Step 6), not in prose.
@@ -251,6 +269,8 @@ The watch loop's comparison floor — plain `KEY=VALUE` lines, one file per slot
 - `REBASED` — the `rebase_key` (`<head_sha>..<base_tip_sha>`) whose behind/conflicting state a rebase cycle already attempted (`conflict_resolve_attempts[key] >= 1`); empty when the branch is current with its base, unseen, or stale with no attempt. Keyed on the pair, not a monotonic id, because staleness depends on both sides — the loop fires once per newly-due pair and re-arms when the head or the base moves. Same key [`contract.md`](contract.md) Steps 5–6 dedup rebase dispatch on; the loop only signals a due rebase, the tick's verdict applies the budgets.
 - `BLOCKED_CIDIGEST` — the head's `ci_digest` at the moment a block was flagged (the same signature `blocked.fingerprint.ci_digest` carries); empty whenever the watch is not blocked. Non-empty arms the loop's blocked-resume probe: while set, the loop wakes on any move of the live digest away from this value, so a block resumes on a green pass, a rerun, or an external deploy check — not only on red. Written by [`blocked-tick.md`](blocked-tick.md) when a block is flagged and cleared to empty when it resumes.
 - `CI_RETRY_AT` — `last_seen.ci_wait.retry_at` in epoch seconds when the wait names the head, empty otherwise. Every arm seeds it. Non-empty arms the loop's retry wake: once the clock passes it, the loop reports the repair as due again, because nothing on the PR moves when a provider recovers.
+- `FORWARD_HOLD` — `1` while `forward_stages_in_flight` is set, empty otherwise; seeded by every arm. While set, the loop raises no CI-red and no rebase wake: the pipeline that owns the PR tests and reports its current head itself. Reviews, comments, threads, terminal state and decision answers still wake.
+- `DECISIONS` — the open decisions to watch, `<decisionId>:<commentId>` comma-joined; seeded by every arm from `last_seen.decisions`. The loop wakes with `decision answered` when one's comment gains a ticked option or a qualifying `/muggle` reply.
 - `REBASE_HELD` — `1` when the PR has spent its catch-up rebase budget (`catch_up_rebases` has reached [`maxCatchUpRebases`](../muggle-preferences/preference-gates/maxCatchUpRebases.md)), empty otherwise. While set, the loop raises no rebase wake and records no rebase as due however far the base moves: the tick's verdict refuses every rebase until the owner raises the cap, so a wake would only ask for work it turns down. Every arm recomputes it, so a raised cap lifts the hold at the next re-arm.
 
 Arming never seeds `REV`, `COM` or `CONV` past feedback `last_seen.json` does not record as handled or escalated: each is capped one below the lowest unhandled body-only review, unanswered thread comment, or conversation comment the arm read, so the loop's first poll reports it ([`arm-watcher.md`](arm-watcher.md)). It caps [`watch-reported.env`](#watch-reportedenv) the same way.
@@ -266,6 +286,8 @@ The work the watch last saw due on its PR, for the owning session's turn-end gat
 - `HEAD` — the head SHA the observation was made on.
 - `REBASE_DUE` — the `rebase_key` found behind or conflicting with the base; empty when the branch is current.
 - `CI_RED_HEAD` — the head whose checks settled red; empty when CI is green or still pending.
+- `HELD_HEAD_MOVED` — the head SHA the PR moved to while `FORWARD_HOLD` was set. Recorded without a wake.
+- `BLIND_SINCE` / `BLIND_UNTIL` — epoch seconds of a GitHub rate-limit window the loop waited out instead of polling. Cleared on the first good poll, which logs the window to `watch-fetch.log`.
 - `FEEDBACK_REVIEWS` / `FEEDBACK_CONVERSATION` / `FEEDBACK_THREADS` — the arm read's body-only review ids, conversation comment ids and unanswered `<comment>:<review>` threads, comma-joined as [`../../scripts/pr-watch-state.jq`](../../scripts/pr-watch-state.jq) lists them; written only when the arm found any of them unhandled, empty otherwise. The loop carries them through its rewrites, and the next arm replaces them.
 
 The file is **empty** when nothing is due. Written by [`../../scripts/pr-watch-arm.sh`](../../scripts/pr-watch-arm.sh) from the drain's read and rewritten by the loop whenever what is due changes; the session never writes it. The follow-through Stop gate ([`../../hooks/README.md`](../../hooks/README.md)) blocks the turn end while a non-empty record in a slot this session owns names work with no matching attempt in `last_seen.json`: a `REBASE_DUE` key with no `conflict_resolve_attempts` entry (under `autoRebase=always`, budget left), a `CI_RED_HEAD` with no `ci_fix_attempts` entry, or feedback the arm's actionable rules still find unhandled — a body-only review above `lastBodyReviewId` or a conversation comment above `lastConversationCommentId`, not escalated, or a thread comment above the watermark's `COM` whose review is not escalated. Whether a loop already reported that feedback does not matter. A later tick's `prs.json` naming another head supersedes the rebase and CI fields, never the feedback: a reply is owed to the comment, not the commit.

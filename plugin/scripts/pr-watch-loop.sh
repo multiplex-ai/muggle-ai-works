@@ -77,7 +77,6 @@ has_iterated=""
 
 # What watch-due.env last recorded, so the file is rewritten only when the due
 # work changes rather than every poll.
-due_rebase_key=""
 recorded_due_work="unrecorded"
 # The feedback the arm recorded due. The loop has no last_seen.json to judge it
 # against, and reporting it does not handle it, so every rewrite carries it on
@@ -85,6 +84,16 @@ recorded_due_work="unrecorded"
 due_feedback_reviews="$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_DUE_FILE" FEEDBACK_REVIEWS)"
 due_feedback_conversation="$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_DUE_FILE" FEEDBACK_CONVERSATION)"
 due_feedback_threads="$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_DUE_FILE" FEEDBACK_THREADS)"
+# A head move under a held PR and a rate-limit blind window outlive the loop
+# that saw them, so a fresh loop carries both on from the record.
+held_head_moved="$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_DUE_FILE" HELD_HEAD_MOVED)"
+blind_since="$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_DUE_FILE" BLIND_SINCE)"
+blind_until="$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_DUE_FILE" BLIND_UNTIL)"
+# The head the hold was armed over, from the arm's record; else the first poll's.
+held_baseline_head="$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_DUE_FILE" HEAD)"
+due_head="$held_baseline_head"
+due_ci_red_head="$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_DUE_FILE" CI_RED_HEAD)"
+due_rebase_key="$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_DUE_FILE" REBASE_DUE)"
 
 # Pin the token once: a detached loop can lose access to gh's OS keyring
 # mid-run, which surfaces as empty fetches rather than an error.
@@ -109,6 +118,7 @@ floor_rebase=$(read_reported REBASED)
 floor_blocked_digest=$(read_reported BLOCKED_CIDIGEST)
 floor_blocked_for=$(read_reported BLOCKED_FOR)
 floor_ci_retry_at=$(read_reported CI_RETRY_AT)
+reported_decisions=$(read_reported DECISIONS_ANSWERED)
 
 read_watermark() {
     watch_read_slot_value "$slot" watch-watermark.env "$1"
@@ -122,6 +132,12 @@ higher_id() {
 # past the end of its monitor window.
 pause() {
     sleep "$(watcher_window_sleep "$started" "$(date +%s)" "$1")"
+}
+
+record_due() {
+    watch_record_due_work "$slot" "$due_head" "$due_rebase_key" "$due_ci_red_head" \
+        "$due_feedback_reviews" "$due_feedback_conversation" "$due_feedback_threads" \
+        "$held_head_moved" "$blind_since" "$blind_until"
 }
 
 while :; do
@@ -171,8 +187,27 @@ while :; do
     watermark_blocked_digest=$(read_watermark BLOCKED_CIDIGEST)
     watermark_rebase_held=$(read_watermark REBASE_HELD)
     watermark_ci_retry_at=$(read_watermark CI_RETRY_AT)
+    watermark_decisions=$(read_watermark DECISIONS)
+    is_forward_held=""
+    [ "$(read_watermark FORWARD_HOLD)" = "1" ] && is_forward_held=1
 
     state_line=$(watch_fetch_state "$repo" "$pr_number" "$slot" "$state_projection")
+
+    # A spent rate limit fails every poll until its reset, so polling on only
+    # burns the quota that is meant to recover. Sleep to the reset instead, and
+    # leave every floor where it was: the first good poll reports whatever landed
+    # while the loop was blind. An outage that ends on its own is not a failure.
+    if [ -z "$state_line" ] && watch_fetch_was_rate_limited "$slot"; then
+        now=$(date +%s)
+        blind_wait=$(watcher_rate_limit_wait "$now" "$(watch_fetch_rate_limit_reset "$slot")")
+        blind_since="${blind_since:-$now}"
+        blind_until=$((now + blind_wait))
+        record_due
+        recorded_due_work="unrecorded"
+        pause "$blind_wait"
+        continue
+    fi
+
     # One quick retry before counting a strike: a single flaky call should not
     # advance the failure budget.
     [ -z "$state_line" ] && { sleep 3; state_line=$(watch_fetch_state "$repo" "$pr_number" "$slot" "$state_projection"); }
@@ -202,6 +237,8 @@ while :; do
     ci_digest="${STATE_FIELDS[9]-}"
     ci_red_key="$(watch_ci_red_key "$head_sha" "${STATE_FIELDS[10]-}")"
     latest_conversation="${STATE_FIELDS[11]-}"
+    decision_ticks="${STATE_FIELDS[15]-}"
+    decision_replies="${STATE_FIELDS[16]-}"
 
     if [ "$pr_state" = "MERGED" ] || [ "$pr_state" = "CLOSED" ]; then
         echo "TERMINAL pr=$pr_number state=$pr_state"
@@ -220,6 +257,20 @@ while :; do
     fi
     fails=0
     has_reported=""
+
+    if [ -n "$blind_since" ]; then
+        watch_log_blind_window "$slot" "$pr_number" "$blind_since" "$(date +%s)"
+        blind_since=""
+        blind_until=""
+    fi
+
+    # A head move under a held PR is the cycle's own push or a base merged in
+    # from outside it. Either way Stage 6 and 7 test the live head, so the move
+    # is recorded for them and wakes nobody.
+    if [ -n "$is_forward_held" ]; then
+        held_baseline_head="${held_baseline_head:-$head_sha}"
+        [ "$head_sha" != "$held_baseline_head" ] && held_head_moved="$head_sha"
+    fi
 
     watch_wake_review "$pr_number" "$latest_review" "$(higher_id "$watermark_review" "$reported_review")" && has_reported=1
     watch_wake_comment "$pr_number" "$latest_comment" "$(higher_id "$watermark_comment" "$reported_comment")" && has_reported=1
@@ -244,17 +295,21 @@ while :; do
 
     # Either floor quiets the red verdict: the watermark's when fix-ci settled
     # it, the reported one when a loop already told the session about it.
+    # A held PR's red is the walkthrough Stage 6 is about to run, and the tick
+    # defers every cycle until the Stage 8 handoff re-arms, so no CI wake fires.
     ci_red_floor="$watermark_ci_red"
     [ "$floor_ci_red" = "$ci_red_key" ] && ci_red_floor="$floor_ci_red"
-    if watch_wake_ci_red "$pr_number" "$pending_checks" "$failed_checks" "$head_sha" "$ci_red_key" "$ci_red_floor"; then
+    if [ -z "$is_forward_held" ] \
+        && watch_wake_ci_red "$pr_number" "$pending_checks" "$failed_checks" "$head_sha" "$ci_red_key" "$ci_red_floor"; then
         floor_ci_red="$ci_red_key"
         has_reported=1
     fi
 
     rebase_key="${head_sha}..${base_tip_sha}"
-    if [ "$watermark_rebase_held" = "1" ]; then
-        # The PR spent its catch-up rebase budget: however far the base moves, the
-        # tick refuses the rebase a wake would ask for, so nothing is due either.
+    if [ "$watermark_rebase_held" = "1" ] || [ -n "$is_forward_held" ]; then
+        # The PR spent its catch-up rebase budget, or its forward stages still own
+        # it: either way the tick refuses the rebase a wake would ask for, so
+        # nothing is due either.
         due_rebase_key=""
     elif [ "$rebase_key" = "$watermark_rebase" ] || [ "$rebase_key" = "$floor_rebase" ]; then
         # Only a key already found due is ever floored, and the pair's standing
@@ -272,10 +327,11 @@ while :; do
 
     ci_red_head=""
     watch_checks_settled_red "$pending_checks" "$failed_checks" && ci_red_head="$head_sha"
-    due_work="${head_sha} ${due_rebase_key} ${ci_red_head}"
+    due_head="$head_sha"
+    due_ci_red_head="$ci_red_head"
+    due_work="${head_sha} ${due_rebase_key} ${ci_red_head} ${held_head_moved}"
     if [ "$due_work" != "$recorded_due_work" ]; then
-        watch_record_due_work "$slot" "$head_sha" "$due_rebase_key" "$ci_red_head" \
-            "$due_feedback_reviews" "$due_feedback_conversation" "$due_feedback_threads"
+        record_due
         recorded_due_work="$due_work"
         [ -n "$ci_red_head" ] && watch_qos_record ci-red-observed "$repo" "$pr_number" "$ci_red_head"
     fi
@@ -284,23 +340,38 @@ while :; do
     # the reported digest stops each fresh loop repeating it in the meantime — the
     # repeat nagging the design rules out — while a further move still wakes it.
     [ "$floor_blocked_for" = "$watermark_blocked_digest" ] || floor_blocked_digest=""
-    if [ "$ci_digest" != "$floor_blocked_digest" ] \
+    if [ -z "$is_forward_held" ] && [ "$ci_digest" != "$floor_blocked_digest" ] \
         && watch_wake_blocked_resume "$pr_number" "$ci_digest" "$watermark_blocked_digest"; then
         floor_blocked_digest="$ci_digest"
         floor_blocked_for="$watermark_blocked_digest"
         has_reported=1
     fi
 
-    if watch_wake_ci_retry_due "$pr_number" "$(date +%s)" "$watermark_ci_retry_at" "$floor_ci_retry_at"; then
+    if [ -z "$is_forward_held" ] && watch_wake_ci_retry_due "$pr_number" "$(date +%s)" "$watermark_ci_retry_at" "$floor_ci_retry_at"; then
         floor_ci_retry_at="$watermark_ci_retry_at"
         has_reported=1
+    fi
+
+    # An answered decision unblocks the work it holds, so it wakes held or not.
+    if [ -n "$watermark_decisions" ]; then
+        IFS=',' read -ra watched_decisions <<< "$watermark_decisions"
+        for watched_decision in "${watched_decisions[@]}"; do
+            decision_id="${watched_decision%%:*}"
+            decision_choice="$(watch_decision_choice "$decision_id" "${watched_decision#*:}" \
+                "$decision_ticks" "$decision_replies" "$watermark_decisions")" || continue
+            if watch_wake_decision_answered "$pr_number" "$decision_id" "$decision_choice" "$reported_decisions"; then
+                reported_decisions="${reported_decisions:+${reported_decisions},}${decision_id}"
+                has_reported=1
+            fi
+        done
     fi
 
     if [ -n "$has_reported" ]; then
         watch_record_reported "$slot" "$(higher_id "$latest_review" "$reported_review")" \
             "$(higher_id "$latest_comment" "$reported_comment")" \
             "$(higher_id "$latest_conversation" "$reported_conversation")" "$unresolved_threads" \
-            "$floor_ci_red" "$floor_rebase" "$floor_blocked_digest" "$floor_blocked_for" "$floor_ci_retry_at"
+            "$floor_ci_red" "$floor_rebase" "$floor_blocked_digest" "$floor_blocked_for" "$floor_ci_retry_at" \
+            "$reported_decisions"
         exit 0
     fi
 

@@ -1,0 +1,15 @@
+# Never block on the session
+
+Once a muggle-do cycle or a PR watcher is in play, the Claude Code session is a worker, never a channel for questions. It may report; it never ends a turn waiting on a reply. A choice only the user can make becomes a **decision comment** on the PR, posted with `muggle decision post … --blocks <directive>`; the turn then ends, and the watcher resumes the blocked work when the comment is answered. An open decision blocks only its own work.
+
+| Moment | What the session does |
+| :--- | :--- |
+| A choice only the user can make | `muggle decision post` on the PR, then end the turn. No `AskUserQuestion`, no closing line that ends in `?` or starts with `needs input:` |
+| No PR exists yet | Take the default and state it in the handoff, or post the decision on the design PR once it opens |
+| A harness notice says a watch loop, test run or background agent was stopped (low memory, for one) and to start it again "only when asked" | Not a question. Re-arm the loop or restart the run in the same turn: the user's standing rule is the ask |
+| A background agent's interim notice ("waiting on its own work") | Progress, not a result. No reply; act only on its final report |
+| A run waits in the local stack-lease queue | Its position goes on the PR's walkthrough comment ("queued, position N"), not into session messages. The session acts on the grant, the result or a halt |
+| The Muggle MCP server disconnects | Spawn a private `muggle serve` and call the tool over stdio JSON-RPC; reconnect with `/mcp` when convenient. Never a question |
+| A command the cycle needs is denied by permissions | `muggle decision post` naming the command and why the cycle needs it, then go on with the work the denial does not block |
+
+Interactive skills with no PR in play — a test run by hand, an import — still ask: the user started them and is present.

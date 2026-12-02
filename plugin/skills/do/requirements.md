@@ -10,7 +10,7 @@ Start the turn with:
 **Stage 2 — Requirements** — extracting structured goals from the pre-flight-clarified task.
 ```
 
-Pre-flight already resolved ambiguity via the consolidated questionnaire. **Do not ask the user any questions here** — infer silently and record assumptions in Notes.
+Pre-flight already resolved ambiguity to defaults, with any open item headed for the design PR. **Do not ask the user any questions here** — infer silently and record assumptions in Notes.
 
 ## Input
 

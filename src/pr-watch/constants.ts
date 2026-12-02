@@ -82,6 +82,15 @@ export const POSITIVE_INTEGER = /^[1-9]\d*$/;
 /** Lines carrying a value that spans them could forge another key in a line-based watermark, so such a value is dropped. */
 export const LINE_BREAK = /[\r\n]/;
 
+/** The `last_seen.json` decision state of a decision comment still awaiting its answer. */
+export const OPEN_DECISION_STATE = "open";
+
+/** A decision id the watermark's `<id>:<commentId>` list can carry without a separator inside it. */
+export const WATERMARK_SAFE_DECISION_ID = /^[A-Za-z0-9._-]+$/;
+
+/** Joins a decision id to its comment id in `OPEN_DECISIONS` and the watermark's `DECISIONS`. */
+export const DECISION_COMMENT_SEPARATOR = ":";
+
 /** `pr-watch-verdict.mjs` flags, without their leading dashes. */
 export const PR_KEY_FLAG = "pr-key";
 export const HEAD_FLAG = "head";

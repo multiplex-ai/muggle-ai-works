@@ -91,6 +91,8 @@ export interface GuardrailState {
   commentReplyReleased?: boolean;
   stageReleased?: boolean;
   debugReleased?: boolean;
+  /** Consecutive turn ends the question gate blocked; back to 0 once a turn ends without a question. */
+  questionGateBlockCount?: number;
 }
 
 /** An acceptance-tester launched into the background to run E2E, and the PRs its brief names. */
@@ -582,4 +584,24 @@ export interface TranscriptLine {
 export interface TranscriptToolCall {
   name?: string;
   input?: ToolInput;
+}
+
+/** Outcome of the question Stop gate for a turn end. */
+export enum QuestionGateAction {
+  Block = "block",
+  Release = "release",
+  None = "none",
+}
+
+/** A question-gate decision: the action and the running block count it leaves. */
+export interface QuestionGateDecision {
+  action: QuestionGateAction;
+  blockCount: number;
+}
+
+/** What the question gate judges a turn end on. */
+export interface QuestionGateEvidence {
+  isSlotActive: boolean;
+  isQuestionEnding: boolean;
+  isDecisionPostedThisTurn: boolean;
 }

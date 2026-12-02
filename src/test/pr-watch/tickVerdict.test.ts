@@ -197,6 +197,8 @@ describe("resolveArmFloorEvidence", () => {
       blockedCiDigest: "",
       ciRetryAt: "",
       unhandledFeedback: { reviewIds: [], conversationCommentIds: [] },
+      isForwardHold: false,
+      openDecisions: [],
     });
   });
 

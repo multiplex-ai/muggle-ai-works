@@ -104,7 +104,7 @@ A replay runs [rebase-check](./steps/rebase-check.md), [resolve-sources](./steps
 
 **Execute (agent).** Dispatch the `test-prepare-runner` agent (subagent type `muggle:test-prepare-runner`; bare `test-prepare-runner` where the plugin namespace is absent), synchronously, passing the resolved plan; it returns `READY` / `DEGRADED` plus the readiness table. The agent's own definition lists its stage files; in a harness with no agent/subagent facility, run the execute-phase stages ([check-running](./steps/check-running.md) through [readiness-report](./steps/readiness-report.md)) inline instead.
 
-Relay the readiness table to the user or calling skill verbatim. A `needs-input:` line from the agent names an unresolved decision — resolve it here (asking the user if needed) and re-dispatch; the agent never asks. That path is also how a problem hit mid-preparation reaches the user when it can't be resolved autonomously, per [record-resolution](./steps/record-resolution.md).
+Relay the readiness table to the user or calling skill verbatim. A `needs-input:` line from the agent names an unresolved decision — resolve it here (asking the user if needed, or halting for a [caller with a PR in play](#integration-contract-for-other-skills)) and re-dispatch; the agent never asks. That path is also how a problem hit mid-preparation reaches the user when it can't be resolved autonomously, per [record-resolution](./steps/record-resolution.md).
 
 The agent also returns the problems it hit and what cleared them. On a learning run those feed [confirm-recipe](./steps/confirm-recipe.md); on a replay they are already in the recipe and are applied without asking.
 
@@ -138,6 +138,8 @@ Stopped 3 services:
 **Ask first, then prepare.** Every question a caller asks before its first run — target, local URL, which script, browser visibility — is answered before it invokes this skill. From the grant to the first run nothing waits on the user or on any other work: a lease whose services are up ends four minutes later with no run, and its services stop ([claim-stack](./steps/claim-stack.md#the-lease)).
 
 After a test run, the caller re-invokes for cleanup once the batch is done. Services stay up only while runs keep coming: two minutes after the last run, the lease ends and its services stop.
+
+**Callers with a PR in play.** When `muggle-do`'s cycle or the acceptance-tester invokes this skill, nobody is in the session to answer, and the session never asks ([`../_shared/never-block.md`](../_shared/never-block.md)). The caller says so when it invokes. Approvals come from the recorded prepare plan: a replay runs as recorded, and each gate resolves to its configured value. Anything the plan does not cover — no recipe yet, a [hard block](./steps/confirm-recipe.md#hard-block), a `needs-input:` from the runner, a gate left at `ask` — halts instead of asking: release the lease and return `HALTED: <the missing approval and why>`. The caller puts that reason on the PR's walkthrough comment. Invoked directly by a user, every question below still asks.
 
 **The caller's checkout.** Invoke from the checkout under test — the worktree the change lives in. Its repo is the repo under test, and its services start from that checkout; every other repo's services start from that repo's base checkout ([resolve-sources](./steps/resolve-sources.md)). Pass `base` when the change targets a branch other than the remote default.
 

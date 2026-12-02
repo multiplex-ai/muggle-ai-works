@@ -139,6 +139,31 @@ guardrail_state_has() {
   [[ $GUARDRAIL_STATE == *"$1"* ]]
 }
 
+# Whether a muggle-do slot could be active for this event: one neither stopped nor finalized whose owner.json names
+# the session, or whose slug names a directory on the hook's cwd (a cycle's worktree carries its slot's name). Looser
+# than muggleSlotActivity.ts, which guardrails.mjs then applies to state.md, prs.json and the stage logs.
+guardrail_has_slot_candidate() {
+  local session_id="" cwd=""
+  guardrail_payload_field session_id && session_id="$GUARDRAIL_FIELD_VALUE"
+  local json_escaped_separator='\\'
+  guardrail_payload_field cwd && cwd="${GUARDRAIL_FIELD_VALUE//"$json_escaped_separator"//}"
+  guardrail_resolve_home
+  # A backslash in a glob escapes the next character, so a native Windows HOME would match nothing.
+  local sessions_dir="${GUARDRAIL_HOME//\\//}/.muggle-ai/muggle-do/sessions"
+  local slot_dir slug owner_json
+  for slot_dir in "$sessions_dir"/*/; do
+    slot_dir="${slot_dir%/}"
+    [[ $slot_dir == *.stopped || -f $slot_dir/result.md ]] && continue
+    slug="${slot_dir##*/}"
+    [[ -n $cwd && "$cwd/" == *"/$slug/"* ]] && return 0
+    [[ -n $session_id && -f $slot_dir/owner.json ]] || continue
+    owner_json=""
+    IFS= read -r -d '' owner_json <"$slot_dir/owner.json" || true
+    [[ $owner_json == *"\"$session_id\""* ]] && return 0
+  done
+  return 1
+}
+
 # Whether the gate script calling this is the hook's own script — run by bash, or sourced by hook-entry.sh into the
 # shell Claude Code started — rather than a gate guardrail-dispatch.sh sourced only to read its pre-filter.
 guardrail_is_hook_script() {

@@ -50,9 +50,11 @@ enum Field {
   BodyOnlyReviewIds = 12,
   ConversationCommentIds = 13,
   UnansweredThreadComments = 14,
+  DecisionTicks = 15,
+  DecisionReplies = 16,
 }
 
-const STATE_FIELD_COUNT = 15;
+const STATE_FIELD_COUNT = 17;
 
 interface ReviewFixture {
   databaseId: number;
@@ -66,6 +68,9 @@ interface ConversationCommentFixture {
   body: string;
   authorLogin?: string;
   authorType?: string;
+  authorAssociation?: string;
+  createdAt?: string;
+  lastEditedAt?: string;
 }
 
 interface ThreadFixture {
@@ -96,6 +101,7 @@ function snapshot(
           baseRefOid: "bbb",
           baseRef: baseRef,
           mergeable: "MERGEABLE",
+          author: { login: "pr-author" },
           commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: contexts } } } }] },
           reviews: {
             nodes: reviews.map((review) => ({
@@ -128,7 +134,9 @@ function snapshot(
             nodes: conversationComments.map((comment) => ({
               databaseId: comment.databaseId,
               body: comment.body,
-              createdAt: "2026-11-03T00:00:00Z",
+              createdAt: comment.createdAt ?? "2026-11-03T00:00:00Z",
+              lastEditedAt: comment.lastEditedAt ?? null,
+              authorAssociation: comment.authorAssociation ?? "NONE",
               author: { __typename: comment.authorType ?? "User", login: comment.authorLogin ?? "reviewer" },
             })),
           },
@@ -393,6 +401,61 @@ describe.skipIf(!hasJq)("pr-watch-state projection", () => {
         ),
       );
       expect(fields[Field.UnansweredThreadComments]).toBe("112:57,113:58");
+    });
+  });
+
+  describe("decision answers", () => {
+    const decisionBody = (ticks: string): string =>
+      "<!-- muggle-decision:v1 id=e2e-repair slot=s1 -->\n### Muggle AI needs a decision\n**Repair?**\n\n" +
+      `${ticks}\n\nDefault: 1 — repair\n\n🤖 _Posted by \`/muggle-do\` · [Muggle Works](https://github.com/multiplex-ai/muggle-ai-works)_`;
+    const decisionFields = (comments: ConversationCommentFixture[]): string[] =>
+      project(snapshot([], [], [], { target: { oid: "ccc" } }, comments));
+    const epochOf = (iso: string): number => Date.parse(iso) / 1000;
+
+    it("reads exactly one ticked option, timed by the comment's last edit", () => {
+      const fields = decisionFields([
+        {
+          databaseId: 500,
+          body: decisionBody("- [ ] 1. repair\n- [x] 2. waive"),
+          authorLogin: "pr-author",
+          lastEditedAt: "2026-12-01T01:00:00Z",
+        },
+      ]);
+      expect(fields[Field.DecisionTicks]).toBe(`e2e-repair:2:${epochOf("2026-12-01T01:00:00Z")}`);
+    });
+
+    it.each([
+      ["no box ticked", "- [ ] 1. repair\n- [ ] 2. waive"],
+      ["two boxes ticked", "- [x] 1. repair\n- [X] 2. waive"],
+    ])("reads no answer with %s", (_label, ticks) => {
+      expect(decisionFields([{ databaseId: 500, body: decisionBody(ticks) }])[Field.DecisionTicks]).toBe("");
+    });
+
+    it("reads /muggle replies from the PR's author and its writers only", () => {
+      const fields = decisionFields([
+        { databaseId: 501, body: "/muggle 2", authorLogin: "pr-author", createdAt: "2026-12-01T02:00:00Z" },
+        { databaseId: 502, body: "/muggle other: ship it as is", authorAssociation: "MEMBER", createdAt: "2026-12-01T03:00:00Z" },
+        { databaseId: 503, body: "/muggle 1", authorAssociation: "CONTRIBUTOR" },
+        { databaseId: 504, body: "/muggle 1", authorType: "Bot", authorLogin: "github-actions", authorAssociation: "OWNER" },
+        { databaseId: 505, body: `${LOOP_MARKER}\n/muggle 1`, authorAssociation: "OWNER" },
+        { databaseId: 506, body: "I think /muggle 1 is right", authorAssociation: "OWNER" },
+        { databaseId: 507, body: "/muggle 12x", authorAssociation: "OWNER" },
+      ]);
+      expect(fields[Field.DecisionReplies]).toBe(
+        `501:2:${epochOf("2026-12-01T02:00:00Z")},502:other:${epochOf("2026-12-01T03:00:00Z")}`,
+      );
+    });
+
+    // A decision answer is not feedback to address: counting it would wake the loop twice and dispatch
+    // address-reviews over a comment that only chose an option.
+    it("keeps /muggle replies out of the conversation feedback", () => {
+      const fields = decisionFields([
+        { databaseId: 70, body: "please fix the retry path" },
+        { databaseId: 501, body: "/muggle 2", authorAssociation: "OWNER" },
+        { databaseId: 502, body: "  /muggle other: ship it", authorAssociation: "OWNER" },
+      ]);
+      expect(fields[Field.LatestConversationComment]).toBe("70");
+      expect(fields[Field.ConversationCommentIds]).toBe("70");
     });
   });
 

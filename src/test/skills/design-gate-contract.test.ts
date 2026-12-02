@@ -35,7 +35,9 @@ const designStage = read(DESIGN_STAGE_DOC);
 const designPr = sectionBody(designStage, /^## Design PR.*$/m);
 const cleanupStage = read(CLEANUP_STAGE_DOC);
 const buildJob = sectionBody(read(BUILD_STAGE_DOC), /^## Your job.*$/m);
-const preFlightQuestionnaire = sectionBody(read(PRE_FLIGHT_DOC), /^## The consolidated questionnaire.*$/m);
+const preFlightDoc = read(PRE_FLIGHT_DOC);
+const preFlightResolution = sectionBody(preFlightDoc, /^## Resolving the decisions.*$/m);
+const preFlightNonNegotiables = sectionBody(preFlightDoc, /^## Non-negotiables.*$/m);
 const muggleDoSkill = read(MUGGLE_DO_SKILL_DOC);
 const definitionOfDone = sectionBody(muggleDoSkill, /^### Definition of Done.*$/m);
 
@@ -44,7 +46,8 @@ describe("parser sanity: refuse to pass vacuously", () => {
     for (const [name, body] of Object.entries({
       designPr: designPr,
       buildJob: buildJob,
-      preFlightQuestionnaire: preFlightQuestionnaire,
+      preFlightResolution: preFlightResolution,
+      preFlightNonNegotiables: preFlightNonNegotiables,
       definitionOfDone: definitionOfDone,
     })) {
       expect(body.length, `section not found or empty: ${name}`).toBeGreaterThan(50);
@@ -83,6 +86,12 @@ describe("Stage 2.5 holds the build until its design PR merges", () => {
     expect(designPr).toMatch(/`Design: pending — design PR <url>`/);
   });
 
+  it("posts pre-flight's open decisions on the design PR before arming its watch", () => {
+    expect(designPr).toMatch(/Post each of the build slot's `## Open decisions` on the design PR, before arming/);
+    expect(designPr).toMatch(/muggle decision post .*--id preflight-<item>.*--default <n> --blocks preflight/);
+    expect(designPr.indexOf("muggle decision post")).toBeLessThan(designPr.indexOf("Then arm its watch"));
+  });
+
   it("ends the forward turn awaiting the merge", () => {
     expect(designStage).toMatch(/MUGGLE_STAGE_SKIP: design PR awaiting merge/);
   });
@@ -101,10 +110,11 @@ describe("Stage 2.5 holds the build until its design PR merges", () => {
     expect(designStage).toMatch(/`Design: rejected` → .*Build nothing/);
   });
 
-  it("exempts only a user-supplied spec, a trivial change, or a pre-flight approval", () => {
-    expect(designStage).toMatch(/\*\*Spec supplied\.\*\*/);
-    expect(designStage).toMatch(/\*\*Trivial change\.\*\*.*When unsure, it is not trivial\./s);
-    expect(designStage).toMatch(/\*\*Approved in pre-flight\.\*\*/);
+  it("exempts only a user-supplied spec or a trivial change — pre-flight asks nothing, so it approves nothing", () => {
+    expect(designStage).toMatch(/^1\. \*\*Spec supplied\.\*\*/m);
+    expect(designStage).toMatch(/^2\. \*\*Trivial change\.\*\*.*When unsure, it is not trivial\./ms);
+    expect(designStage).toMatch(/^3\. \*\*Everything else\*\* goes through the design PR/m);
+    expect(designStage).not.toMatch(/approved in pre-flight/i);
   });
 });
 
@@ -140,13 +150,34 @@ describe("Stage 3 refuses to build without a finalized design", () => {
   });
 });
 
-describe("pre-flight never asks what has a sensible default", () => {
+describe("pre-flight never asks in the session", () => {
   it("takes branch name and PR target silently", () => {
-    expect(preFlightQuestionnaire).toMatch(/\*\*Branch name\*\* — never asked/);
-    expect(preFlightQuestionnaire).toMatch(/\*\*PR target branch\*\* — never asked/);
+    expect(preFlightResolution).toMatch(/\*\*Branch name\*\* — never asked/);
+    expect(preFlightResolution).toMatch(/\*\*PR target branch\*\* — never asked/);
   });
 
-  it("never adds a confirm-the-defaults question", () => {
-    expect(preFlightQuestionnaire).toMatch(/Never add a "confirm these defaults\?" question/);
+  it("never adds a confirm-the-defaults question, in the session or on the PR", () => {
+    expect(preFlightResolution).toMatch(/Never add a "confirm these defaults\?" question, in the session or on the PR/);
+  });
+
+  it("calls no AskUserQuestion and ends no turn on a question", () => {
+    expect(preFlightDoc).toMatch(/Pre-flight calls no `AskUserQuestion` and ends no turn on a question/);
+    expect(preFlightNonNegotiables).toMatch(/Zero questions in the session\..*never an `AskUserQuestion`/);
+    expect(preFlightDoc).not.toMatch(/^## The consolidated questionnaire/m);
+  });
+
+  it("takes the default for an open item and keeps the cycle running on it", () => {
+    expect(preFlightResolution).toMatch(/an open item still takes its default now, and the cycle runs on it until the user answers/);
+  });
+
+  it("records open decisions in state.md for the design PR, posting nothing when no design PR is owed", () => {
+    expect(preFlightResolution).toMatch(/Record each one in `state\.md` under `## Open decisions`.*`preflight-<item>`/);
+    expect(preFlightResolution).toMatch(/When Stage 2\.5 opens a design PR, it posts them there as decision comments/);
+    expect(preFlightResolution).toMatch(/no design PR is owed .* nothing is posted: the default stands/);
+    expect(preFlightDoc).toMatch(/^## Open decisions$/m);
+  });
+
+  it("only the user's own answer opts out of validation", () => {
+    expect(preFlightResolution).toMatch(/\*\*Skip validation\*\*.*Only the user's own answer picks it/);
   });
 });

@@ -1,0 +1,110 @@
+import { existsSync, readdirSync, statSync } from "fs";
+import { homedir } from "os";
+import { join } from "path";
+import { MUGGLE_DO_SESSIONS_PATH_SEGMENTS, OWNER_FILE_NAME, RESULT_FILE_NAME } from "../pr-watch/constants.js";
+import { readJsonRecord, readSlotPr, readSlotText } from "../pr-watch/slotFiles.js";
+import {
+  ABSOLUTE_PATH_IN_TEXT,
+  FORWARD_CYCLE_ACTIVE_WINDOW_MS,
+  SLOT_ITERATIONS_DIR_NAME,
+  SLOT_STATE_FILE_NAME,
+  SLOT_WORKING_TREE_LINE,
+  STAGE_8_DONE_MARKER,
+  STOPPED_SLOT_SUFFIX,
+  TERMINAL_SLOT_PR_STATES,
+} from "./constants.js";
+
+// Windows paths compare case-blind and with either separator, so both sides are folded the same way.
+function comparablePath(path: string): string {
+  const forwardSlashed = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return /^[A-Za-z]:/.test(forwardSlashed) ? forwardSlashed.toLowerCase() : forwardSlashed;
+}
+
+/** The working trees a slot's `state.md` names, as absolute paths. */
+export function slotWorkingTrees(stateText: string): string[] {
+  return [...stateText.matchAll(SLOT_WORKING_TREE_LINE)]
+    .map((lineMatch) => ABSOLUTE_PATH_IN_TEXT.exec(lineMatch[1])?.[1])
+    .filter((path): path is string => path !== undefined);
+}
+
+function isCwdInsideWorkingTree(cwd: string, workingTrees: string[]): boolean {
+  const comparableCwd = comparablePath(cwd);
+  return workingTrees.some((workingTree) => {
+    const comparableTree = comparablePath(workingTree);
+    return comparableCwd === comparableTree || comparableCwd.startsWith(`${comparableTree}/`);
+  });
+}
+
+function hasOpenPr(slotPath: string): boolean {
+  const slotPr = readSlotPr(slotPath);
+  if (typeof slotPr?.url !== "string") return false;
+  const recordedState = typeof slotPr.state === "string" ? slotPr.state.toLowerCase() : "";
+  return !(TERMINAL_SLOT_PR_STATES as readonly string[]).includes(recordedState);
+}
+
+function iterationFiles(slotPath: string): string[] {
+  try {
+    return readdirSync(join(slotPath, SLOT_ITERATIONS_DIR_NAME)).map((fileName) =>
+      join(slotPath, SLOT_ITERATIONS_DIR_NAME, fileName),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function lastTouchedMs(filePaths: string[]): number {
+  return Math.max(
+    0,
+    ...filePaths.map((filePath) => {
+      try {
+        return statSync(filePath).mtimeMs;
+      } catch {
+        return 0;
+      }
+    }),
+  );
+}
+
+// A forward cycle owns its slot from bootstrap until Stage 8 hands the PR to the watcher; the marker can land in
+// state.md or in an iteration's stage log.
+function isForwardCycleInFlight(slotPath: string, stateText: string, nowMs: number): boolean {
+  if (stateText === "") return false;
+  const stageLogs = iterationFiles(slotPath);
+  if (STAGE_8_DONE_MARKER.test(stateText)) return false;
+  if (stageLogs.some((stageLog) => STAGE_8_DONE_MARKER.test(readSlotText(stageLog)))) return false;
+  return nowMs - lastTouchedMs([join(slotPath, SLOT_STATE_FILE_NAME), ...stageLogs]) <= FORWARD_CYCLE_ACTIVE_WINDOW_MS;
+}
+
+/**
+ * The muggle-do slots active for a session: slots the session owns (`owner.json`), or whose `state.md` names a working
+ * tree holding `cwd`, that have an open PR or a forward cycle that has not reached Stage 8. A stopped or finalized
+ * slot is never active.
+ *
+ * `sessionsDirOverride` points the scan at a throwaway tree for tests.
+ */
+export function findActiveMuggleSlots(
+  sessionId: string,
+  cwd: string | undefined,
+  nowMs: number = Date.now(),
+  sessionsDirOverride?: string,
+): string[] {
+  const sessionsDir = sessionsDirOverride ?? join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+  let slugs: string[];
+  try {
+    slugs = readdirSync(sessionsDir);
+  } catch {
+    return [];
+  }
+  const activeSlots: string[] = [];
+  for (const slug of slugs) {
+    if (slug.endsWith(STOPPED_SLOT_SUFFIX)) continue;
+    const slotPath = join(sessionsDir, slug);
+    if (existsSync(join(slotPath, RESULT_FILE_NAME))) continue;
+    const stateText = readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
+    const isOwnedBySession = sessionId !== "" && readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id === sessionId;
+    const isOwnedByCwd = cwd !== undefined && cwd !== "" && isCwdInsideWorkingTree(cwd, slotWorkingTrees(stateText));
+    if (!isOwnedBySession && !isOwnedByCwd) continue;
+    if (hasOpenPr(slotPath) || isForwardCycleInFlight(slotPath, stateText, nowMs)) activeSlots.push(slotPath);
+  }
+  return activeSlots;
+}

@@ -42,10 +42,46 @@ query($owner: String!, $name: String!, $number: Int!) {
           comments(last: 1) { nodes { databaseId body pullRequestReview { databaseId state } } }
         }
       }
-      comments(last: 50) { nodes { databaseId body createdAt author { __typename login } } }
+      comments(last: 50) { nodes { databaseId body createdAt lastEditedAt authorAssociation author { __typename login } } }
+      author { login }
     }
   }
-}' --jq "$state_projection" 2>>"${slot}/watch-fetch.log"
+}' --jq "$state_projection" 2>"${slot}/${MUGGLE_PR_WATCH_FETCH_ERROR_FILE}"
+    local fetch_status=$?
+    cat "${slot}/${MUGGLE_PR_WATCH_FETCH_ERROR_FILE}" >> "${slot}/watch-fetch.log" 2>/dev/null
+    return "$fetch_status"
+}
+
+# The last state fetch's stderr, kept apart from the log so the loop can tell a
+# spent rate limit from any other failure.
+MUGGLE_PR_WATCH_FETCH_ERROR_FILE="watch-fetch.err"
+
+# True when the last state fetch failed on a rate limit: the primary one's
+# "API rate limit exceeded" (HTTP 403, REST or GraphQL) or a secondary one.
+watch_fetch_was_rate_limited() {
+    local slot="$1"
+    grep -qi 'rate limit' "${slot}/${MUGGLE_PR_WATCH_FETCH_ERROR_FILE}" 2>/dev/null
+}
+
+# Prints the epoch second the latest spent quota (core or graphql) resets;
+# nothing when none is spent, as a secondary limit leaves them, or the read
+# fails. GitHub does not count reads of the rate limit against it.
+watch_fetch_rate_limit_reset() {
+    local slot="$1"
+    gh api rate_limit --jq '[.resources.core, .resources.graphql] | map(select(.remaining == 0) | .reset) | max // empty' \
+        2>>"${slot}/watch-fetch.log"
+}
+
+# Appends the blind window a spent rate limit cost the loop to watch-fetch.log,
+# as `BLIND pr=<n> from=<iso> to=<iso>`.
+watch_log_blind_window() {
+    local slot="$1" pr_number="$2" since="$3" until="$4"
+    echo "BLIND pr=${pr_number} from=$(watch_epoch_iso "$since") to=$(watch_epoch_iso "$until")" >> "${slot}/watch-fetch.log"
+}
+
+# An epoch second as ISO-8601 UTC, through GNU date or BSD date.
+watch_epoch_iso() {
+    date -u -d "@$1" +%FT%TZ 2>/dev/null || date -u -r "$1" +%FT%TZ
 }
 
 # behind_by needs its own call — see watch_wake_rebase for why no field on the

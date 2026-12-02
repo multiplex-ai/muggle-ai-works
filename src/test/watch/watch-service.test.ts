@@ -36,6 +36,7 @@ const NOW_MS = Date.parse("2026-10-24T12:00:00Z");
 const HOUR_MS = 3_600_000;
 const PROBE_ID = "probe01";
 const NEW_REVIEW_LINE = "EVENT pr=1 new submitted review id=42";
+const POSTED_COMMENT_ID = 9001;
 
 interface MachineState {
   claudeListing: unknown[] | null;
@@ -72,6 +73,8 @@ function machineAnswer(machine: MachineState): (executable: string, args: string
       return cwd && machine.untrustedCwds.has(cwd) ? { exitCode: 1, stdout: "" } : succeeded(`backgrounded · ${PROBE_ID} · ${TRUST_PROBE_SESSION_NAME}`);
     }
     if (executable === "claude") return succeeded("ok");
+    if (executable === "gh" && args.includes("--method")) return succeeded(`${POSTED_COMMENT_ID}
+`);
     if (executable === "gh") {
       const numbers = args.filter((arg) => /^n\d+=/.test(arg)).map((arg) => Number(arg.split("=")[1]));
       const answered = Object.fromEntries(numbers.map((prNumber, index) => [`p${index}`, { pullRequest: machine.prNodesByNumber[prNumber] ?? null }]));
@@ -612,6 +615,51 @@ describe("runWatchTick", () => {
     expect(snapshot.recoveries.length).toBeGreaterThan(0);
     expect(snapshot.recoveries.every((recovery) => recovery.outcome === WatcherRecoveryOutcome.AwaitingUsageLimitReset)).toBe(true);
     expect(runner.calls.some((call) => call.args[0] === "--resume" || call.args[0] === "stop")).toBe(false);
+  });
+
+  it("tells the PR once that its owner sits at a usage limit, naming when it lifts", () => {
+    const { deps, runner, paths } = buildMachine();
+    const slotDir = join(paths.slotsDir, "red-pr");
+    writeFileSync(join(slotDir, SERVICE_LOOP_OUTPUT_FILE), `${NEW_REVIEW_LINE}\n`);
+    writeFileSync(join(slotDir, "last_seen.json"), JSON.stringify({ "o/r#1": { lastBodyReviewId: 41 } }));
+    const resetsAt = new Date(NOW_MS + HOUR_MS).toISOString();
+    writeFileSync(
+      paths.claudeGlobalConfigFile,
+      JSON.stringify({ cachedUsageUtilization: { utilization: { seven_day: { utilization: 100, resets_at: resetsAt, locked_reason: null } } } }),
+    );
+    runWatchTick(deps);
+    runWatchTick({ ...deps, nowMs: NOW_MS + 120_000 });
+
+    const posts = runner.calls.filter((call) => call.executable === "gh" && call.args.includes("--method"));
+    expect(posts).toHaveLength(1);
+    expect(posts[0].args).toContain("repos/o/r/issues/1/comments");
+    expect(posts[0].args.find((arg) => arg.startsWith("body="))).toContain(`(usage-limited until ${resetsAt.replace(/\.\d{3}Z$/, "Z")})`);
+    expect(JSON.parse(readFileSync(join(slotDir, "last_seen.json"), "utf-8"))).toEqual({
+      "o/r#1": { lastBodyReviewId: 41, owner_offline_notice_comment_id: POSTED_COMMENT_ID },
+    });
+    expect(readEvents(paths.watchDir).filter((event) => event.kind === WatchEventKind.OwnerOfflineNoticed)).toHaveLength(1);
+  });
+
+  it("tells the PR its ended owner cannot be woken, and forgets the notice once a wake lands", () => {
+    const { deps, runner, paths } = buildMachine();
+    const slotDir = join(paths.slotsDir, "red-pr");
+    const transcriptPath = join(paths.claudeProjectsDir, "repo", "owner-gone.jsonl");
+    const transcript = readFileSync(transcriptPath, "utf-8");
+    rmSync(transcriptPath);
+    writeFileSync(join(slotDir, SERVICE_LOOP_OUTPUT_FILE), `${NEW_REVIEW_LINE}\n`);
+    const first = runWatchTick(deps);
+
+    expect(first.recoveries.map((recovery) => recovery.outcome)).toEqual([WatcherRecoveryOutcome.TranscriptMissing]);
+    const posts = runner.calls.filter((call) => call.executable === "gh" && call.args.includes("--method"));
+    expect(posts.map((call) => call.args.find((arg) => arg.startsWith("body=")))).toEqual([
+      expect.stringContaining("is offline (ended). Open decisions above still apply; to take over, run `/muggle-pr-followup adopt red-pr` in a new session."),
+    ]);
+    expect(JSON.parse(readFileSync(join(slotDir, "last_seen.json"), "utf-8"))["o/r#1"].owner_offline_notice_comment_id).toBe(POSTED_COMMENT_ID);
+
+    writeFileSync(transcriptPath, transcript);
+    const second = runWatchTick({ ...deps, nowMs: NOW_MS + 120_000 });
+    expect(second.recoveries.map((recovery) => recovery.outcome)).toEqual([WatcherRecoveryOutcome.Resumed]);
+    expect(JSON.parse(readFileSync(join(slotDir, "last_seen.json"), "utf-8"))["o/r#1"].owner_offline_notice_comment_id).toBeNull();
   });
 
   it("judges by heartbeat alone when the process table cannot be read", () => {

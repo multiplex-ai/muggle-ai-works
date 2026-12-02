@@ -367,3 +367,44 @@ describe("watch scripts stay runnable on bash 3.2", () => {
     expect(body).not.toMatch(/\b(?:declare|local) -[a-zA-Z]*[An][a-zA-Z]*\b/);
   });
 });
+
+describe.skipIf(!hasBash)("watch_decision_choice", () => {
+  const choiceOf = (ticks: string, replies: string, watched = "e2e-repair:500"): string =>
+    wake(`watch_decision_choice e2e-repair 500 "${ticks}" "${replies}" "${watched}"`);
+
+  it("takes the ticked option", () => {
+    expect(choiceOf("e2e-repair:2:100", "")).toBe("2");
+  });
+
+  it("ignores another decision's tick", () => {
+    expect(choiceOf("fix-ci:2:100", "")).toBe("");
+  });
+
+  it("takes a reply posted after the decision", () => {
+    expect(choiceOf("", "501:other:200")).toBe("other");
+  });
+
+  it("ignores a reply older than the decision", () => {
+    expect(choiceOf("", "499:1:200")).toBe("");
+  });
+
+  it("lets the newer of a tick and a reply win", () => {
+    expect(choiceOf("e2e-repair:2:300", "501:1:200")).toBe("2");
+    expect(choiceOf("e2e-repair:2:100", "501:1:200")).toBe("1");
+  });
+
+  // A reply names no decision, so it belongs to the newest one posted before it.
+  it("leaves a reply after a newer decision to that one", () => {
+    expect(choiceOf("", "601:1:200", "e2e-repair:500,fix-ci:600")).toBe("");
+  });
+});
+
+describe.skipIf(!hasBash)("watch_wake_decision_answered", () => {
+  it("wakes with the decision and its choice", () => {
+    expect(wake('watch_wake_decision_answered 7 e2e-repair 2 ""')).toBe("EVENT pr=7 decision answered id=e2e-repair choice=2");
+  });
+
+  it("stays quiet on a decision already reported", () => {
+    expect(wake("watch_wake_decision_answered 7 e2e-repair 2 fix-ci,e2e-repair")).toBe("");
+  });
+});

@@ -18,6 +18,9 @@ var WATCHER_LIFETIME_SECONDS = { "1d": 86400, "7d": 604800, never: 0 };
 var UNBOUNDED_PREFERENCE_VALUE = "never";
 var POSITIVE_INTEGER = /^[1-9]\d*$/;
 var LINE_BREAK = /[\r\n]/;
+var OPEN_DECISION_STATE = "open";
+var WATERMARK_SAFE_DECISION_ID = /^[A-Za-z0-9._-]+$/;
+var DECISION_COMMENT_SEPARATOR = ":";
 var PR_KEY_FLAG = "pr-key";
 var HEAD_FLAG = "head";
 var REBASE_KEY_FLAG = "rebase-key";
@@ -82,6 +85,24 @@ function hasEscalatedReviewFeedback(lastSeenEntry) {
   );
 }
 
+// src/pr-watch/openDecisions.ts
+function resolveOpenDecisions(lastSeenEntry) {
+  const decisions = lastSeenEntry.decisions;
+  if (typeof decisions !== "object" || decisions === null || Array.isArray(decisions)) return [];
+  const openDecisions = [];
+  for (const [decisionId, decision] of Object.entries(decisions)) {
+    if (typeof decision !== "object" || decision === null) continue;
+    if (decision.state !== OPEN_DECISION_STATE || !WATERMARK_SAFE_DECISION_ID.test(decisionId)) continue;
+    const commentId = decision.commentId;
+    if (typeof commentId !== "number" || !Number.isSafeInteger(commentId) || commentId <= 0) continue;
+    openDecisions.push({ decisionId, commentId });
+  }
+  return openDecisions.sort((left, right) => left.decisionId.localeCompare(right.decisionId));
+}
+function formatOpenDecisions(openDecisions) {
+  return openDecisions.map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.commentId}`).join(STATE_LIST_SEPARATOR);
+}
+
 // src/pr-watch/unhandledFeedback.ts
 function parseFeedbackId(text) {
   const parsed = Number(text.trim());
@@ -141,7 +162,9 @@ function resolveArmFloorEvidence(lastSeenEntry, headSha, rebaseKey, maxCatchUpRe
     isRebaseBudgetExhausted: isRebaseBudgetExhausted(lastSeenEntry, maxCatchUpRebases),
     blockedCiDigest: typeof blockedCiDigest === "string" && !LINE_BREAK.test(blockedCiDigest) ? blockedCiDigest : "",
     ciRetryAt: ciRetryAt === void 0 ? "" : String(ciRetryAt),
-    unhandledFeedback: resolveUnhandledFeedback(lastSeenEntry, feedbackObservation)
+    unhandledFeedback: resolveUnhandledFeedback(lastSeenEntry, feedbackObservation),
+    isForwardHold: lastSeenEntry.forward_stages_in_flight === true,
+    openDecisions: resolveOpenDecisions(lastSeenEntry)
   };
 }
 function readJsonRecord(filePath) {
@@ -239,6 +262,8 @@ UNHANDLED_CONVERSATION_IDS=${unhandledFeedback.conversationCommentIds.join(" ")}
 REVIEW_FLOOR_CEILING=${unhandledFeedback.reviewFloorCeiling ?? ""}
 COMMENT_FLOOR_CEILING=${unhandledFeedback.commentFloorCeiling ?? ""}
 CONVERSATION_FLOOR_CEILING=${unhandledFeedback.conversationFloorCeiling ?? ""}
+FORWARD_HOLD=${evidence.isForwardHold ? 1 : 0}
+OPEN_DECISIONS=${formatOpenDecisions(evidence.openDecisions)}
 `,
       stderr: "",
       exitCode: 0

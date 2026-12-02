@@ -330,6 +330,26 @@ export enum WatcherRecoveryOutcome {
   AwaitingUsageLimitReset = "awaiting-usage-limit-reset",
 }
 
+/** Why a slot's owner session cannot hear what its loop reported. */
+export enum OwnerOfflineReason {
+  Ended = "ended",
+  UsageLimited = "usage-limited",
+}
+
+/**
+ * An owner session the watch could not wake for a report, and the PR to tell.
+ *
+ * Output shape: `{ slotSlug: "csv-export", slotDir: "…", pr: { repo: "o/r", number: 7, url: "…" }, reason: "usage-limited", untilMs: 1764622800000 }`
+ */
+export interface OwnerOfflineNotice {
+  slotSlug: string;
+  slotDir: string;
+  pr: SlotPr;
+  reason: OwnerOfflineReason;
+  /** When the usage limit lifts; set only for `usage-limited` when the cache names a reset. */
+  untilMs?: number;
+}
+
 /** One owner session woken for one PR its loop reported on, and how the wake went. */
 export interface WatcherRecovery {
   ownerSessionId: string;
@@ -581,6 +601,8 @@ export enum WatchEventKind {
   ClosedOut = "closed-out",
   Armed = "armed",
   ArmFailed = "arm-failed",
+  OwnerOfflineNoticed = "owner-offline-noticed",
+  OwnerOfflineNoticeFailed = "owner-offline-notice-failed",
 }
 
 /** One line of `events.jsonl`. */

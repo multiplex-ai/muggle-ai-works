@@ -441,7 +441,7 @@ describe("guardrail hook execution (cli entry)", () => {
       const session = "watching-merge";
       seedOwnedOpenSlot(session);
       const nudge = JSON.parse(runHook("pr-terminal", mergeEvent(session)).out);
-      expect(nudge.hookSpecificOutput.additionalContext).toContain("as text in your closing message");
+      expect(nudge.hookSpecificOutput.additionalContext).toContain("as a numbered list in your closing message");
 
       const blocked = JSON.parse(
         runHook("terminal-gate", event({ session_id: session, last_assistant_message: "#556 merged and cleaned up." })).out,

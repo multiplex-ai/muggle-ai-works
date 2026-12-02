@@ -1,0 +1,163 @@
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { describe, expect, it } from "vitest";
+import { MAX_QUESTION_GATE_BLOCKS } from "../../guardrails/constants.js";
+import { findActiveMuggleSlots, slotWorkingTrees } from "../../guardrails/muggleSlotActivity.js";
+import { closingMessageOffersNextOptions } from "../../guardrails/prTerminal.js";
+import {
+  closingMessageEndsOnQuestion,
+  decisionCommentIdsPostedThisTurn,
+  hasOpenDecisionAmong,
+  questionGateDecision,
+} from "../../guardrails/questionGate.js";
+import { QuestionGateAction } from "../../guardrails/types.js";
+
+const SESSION_ID = "session-a";
+const NOW_MS = Date.parse("2026-12-01T12:00:00Z");
+
+function createSessionsDir(): string {
+  return mkdtempSync(join(tmpdir(), "question-gate-"));
+}
+
+function writeSlot(sessionsDir: string, slug: string, slotFiles: Record<string, string>): string {
+  const slotPath = join(sessionsDir, slug);
+  mkdirSync(join(slotPath, "iterations"), { recursive: true });
+  for (const [fileName, contents] of Object.entries(slotFiles)) writeFileSync(join(slotPath, fileName), contents);
+  return slotPath;
+}
+
+const ownedBy = (sessionId: string): string => JSON.stringify({ session_id: sessionId, claimed_at: "2026-12-01T00:00:00Z" });
+const prsWith = (state: string): string => JSON.stringify([{ url: "https://github.com/o/r/pull/7", state: state }]);
+
+describe("findActiveMuggleSlots", () => {
+  it("finds a slot the session owns with an open PR", () => {
+    const sessionsDir = createSessionsDir();
+    const slotPath = writeSlot(sessionsDir, "fix-login", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsWith("open") });
+    expect(findActiveMuggleSlots(SESSION_ID, undefined, NOW_MS, sessionsDir)).toEqual([slotPath]);
+  });
+
+  it("finds none for another session's slot, a merged PR, a finalized slot or a stopped one", () => {
+    const sessionsDir = createSessionsDir();
+    writeSlot(sessionsDir, "foreign", { "owner.json": ownedBy("other"), "prs.json": prsWith("open") });
+    writeSlot(sessionsDir, "merged", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsWith("merged"), "state.md": "Stage 8 done" });
+    writeSlot(sessionsDir, "finalized", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsWith("open"), "result.md": "done" });
+    writeSlot(sessionsDir, "parked.stopped", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsWith("open") });
+    expect(findActiveMuggleSlots(SESSION_ID, undefined, NOW_MS, sessionsDir)).toEqual([]);
+  });
+
+  it("finds a forward cycle before Stage 8 whose working tree holds the cwd", () => {
+    const sessionsDir = createSessionsDir();
+    const worktree = join(sessionsDir, "repo", ".claude", "worktrees", "fix-login");
+    const slotPath = writeSlot(sessionsDir, "fix-login", { "state.md": `# Session\n\n- Working tree: ${worktree}\n` });
+    writeFileSync(join(slotPath, "iterations", "001.md"), "Stage 3 done — build clean\n");
+    expect(findActiveMuggleSlots("", join(worktree, "src"), Date.now(), sessionsDir)).toEqual([slotPath]);
+    expect(findActiveMuggleSlots("", join(sessionsDir, "elsewhere"), Date.now(), sessionsDir)).toEqual([]);
+  });
+
+  it("drops a forward cycle once Stage 8 is marked, or once it has gone untouched past the window", () => {
+    const sessionsDir = createSessionsDir();
+    const worktree = join(sessionsDir, "wt");
+    const handedOff = writeSlot(sessionsDir, "handed-off", { "state.md": `- Worktree: ${worktree}\n` });
+    writeFileSync(join(handedOff, "iterations", "001.md"), "Stage 8 done — watcher armed\n");
+    expect(findActiveMuggleSlots("", worktree, Date.now(), sessionsDir)).toEqual([]);
+
+    const abandoned = writeSlot(createSessionsDir(), "abandoned", { "state.md": `- Worktree: ${worktree}\n` });
+    const longAgo = new Date(Date.now() - 3 * 24 * 60 * 60_000);
+    utimesSync(join(abandoned, "state.md"), longAgo, longAgo);
+    expect(findActiveMuggleSlots("", worktree, Date.now(), join(abandoned, ".."))).toEqual([]);
+  });
+
+  it("reads the working trees state.md names, in either spelling", () => {
+    expect(
+      slotWorkingTrees("- Working tree: C:\\repo\\wt\n- Worktree: /home/me/wt (from origin/main)\n- Worktree: yes, per autoUseWorktree"),
+    ).toEqual(["C:\\repo\\wt", "/home/me/wt"]);
+  });
+
+  it("owns nothing when the sessions dir is missing", () => {
+    expect(findActiveMuggleSlots(SESSION_ID, "/x", NOW_MS, join(createSessionsDir(), "absent"))).toEqual([]);
+  });
+});
+
+describe("closingMessageEndsOnQuestion", () => {
+  it("catches a closing question or a needs-input line", () => {
+    expect(closingMessageEndsOnQuestion("Done with the rebase.\n\nShould I merge it?")).toBe(true);
+    expect(closingMessageEndsOnQuestion("Report.\n**Which option do you want?**\n\n")).toBe(true);
+    expect(closingMessageEndsOnQuestion("Report.\nNeeds input: the staging URL")).toBe(true);
+  });
+
+  it("lets a report through, even one that asks something mid-way", () => {
+    expect(closingMessageEndsOnQuestion("Why did CI fail? A flaky test. Re-ran it; green now.")).toBe(false);
+    expect(closingMessageEndsOnQuestion("")).toBe(false);
+  });
+});
+
+describe("decisionCommentIdsPostedThisTurn", () => {
+  const entry = (record: unknown): string => JSON.stringify(record);
+  const prompt = entry({ type: "user", message: { content: "go" } });
+  const postedResult = entry({
+    type: "user",
+    toolUseResult: {},
+    message: { content: [{ type: "tool_result", content: "DECISION-POSTED id=e2e comment=4242 url=https://x" }] },
+  });
+
+  it("reads the comment ids posted since the turn opened", () => {
+    expect(decisionCommentIdsPostedThisTurn([prompt, postedResult, ""].join("\n"))).toEqual([4242]);
+  });
+
+  it("ignores a post from an earlier turn", () => {
+    expect(decisionCommentIdsPostedThisTurn([postedResult, prompt].join("\n"))).toEqual([]);
+  });
+});
+
+describe("hasOpenDecisionAmong", () => {
+  it("matches an open decision by its comment id only", () => {
+    const sessionsDir = createSessionsDir();
+    const decisions = {
+      open: { state: "open", commentId: 4242, question: "q", options: ["a"], blocks: "fix-ci" },
+      answered: { state: "answered", commentId: 5151, question: "q", options: ["a"], blocks: "fix-ci" },
+    };
+    const slotPath = writeSlot(sessionsDir, "s", { "last_seen.json": JSON.stringify({ "o/r#7": { decisions: decisions } }) });
+    expect(hasOpenDecisionAmong([slotPath], [4242])).toBe(true);
+    expect(hasOpenDecisionAmong([slotPath], [5151])).toBe(false);
+    expect(hasOpenDecisionAmong([slotPath], [])).toBe(false);
+  });
+});
+
+describe("questionGateDecision", () => {
+  const asking = { isSlotActive: true, isQuestionEnding: true, isDecisionPostedThisTurn: false };
+  const base = { sessionId: SESSION_ID, prsHandled: [] };
+
+  it("blocks a closing question while a slot is active, escalating the count", () => {
+    expect(questionGateDecision(base, asking)).toEqual({ action: QuestionGateAction.Block, blockCount: 1 });
+    expect(questionGateDecision({ ...base, questionGateBlockCount: 1 }, asking).blockCount).toBe(2);
+  });
+
+  it("allows the turn with no slot, no question, or a decision posted this turn, and resets the count", () => {
+    const counted = { ...base, questionGateBlockCount: 2 };
+    for (const evidence of [
+      { ...asking, isSlotActive: false },
+      { ...asking, isQuestionEnding: false },
+      { ...asking, isDecisionPostedThisTurn: true },
+    ]) {
+      expect(questionGateDecision(counted, evidence)).toEqual({ action: QuestionGateAction.None, blockCount: 0 });
+    }
+  });
+
+  it("releases once the budget is spent", () => {
+    const spent = { ...base, questionGateBlockCount: MAX_QUESTION_GATE_BLOCKS };
+    expect(questionGateDecision(spent, asking).action).toBe(QuestionGateAction.Release);
+  });
+});
+
+describe("closingMessageOffersNextOptions", () => {
+  it("accepts a numbered list of options without a question", () => {
+    expect(closingMessageOffersNextOptions("#7 merged. Next:\n1. Cut the release\n2. Start the queued work")).toBe(true);
+    expect(closingMessageOffersNextOptions("#7 merged. Next: which one?")).toBe(true);
+  });
+
+  it("rejects a bare report", () => {
+    expect(closingMessageOffersNextOptions("#7 merged.\n1. Cleaned up the worktree.")).toBe(false);
+    expect(closingMessageOffersNextOptions(undefined)).toBe(false);
+  });
+});

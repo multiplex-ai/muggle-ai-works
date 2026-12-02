@@ -39,7 +39,11 @@ The facts [`next-step.md`](next-step.md) reports a finished PR from. Teardown de
 
 ## Design slot
 
-A slot whose `state.md` carries `Design PR for: <build-slug>` holds a design PR ([`design.md`](design.md#design-pr)), and its terminal state is the design decision. After step 7, replace the `Design: pending` line in `~/.muggle-ai/muggle-do/sessions/<build-slug>/state.md`:
+A slot whose `state.md` carries `Design PR for: <build-slug>` holds a design PR ([`design.md`](design.md#design-pr)), and its terminal state is the design decision.
+
+Before step 5, settle the pre-flight decisions posted on it: `muggle decision read --slot <abs slot> --repo <owner/repo> --pr <n>`. In the build slot's `state.md`, each `answered` decision replaces its item's value in `## Pre-flight answers` with the choice; each still `open` keeps the default it was recorded with. Replace `## Open decisions` with one line per decision, `<id>: <value> (answered | default)`.
+
+After step 7, replace the `Design: pending` line in `~/.muggle-ai/muggle-do/sessions/<build-slug>/state.md`:
 
 - `merged` → `Design: finalized — design PR <url> merged <ISO-8601 timestamp>`. The merge is the approval: dispatch `/muggle-do resume slug=<build-slug>` through the Skill tool as the stage's last action, in place of step 8.
 - `closed` → `Design: rejected — design PR <url> closed unmerged <ISO-8601 timestamp>`, then step 8.

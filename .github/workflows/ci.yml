@@ -186,14 +186,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Diagnose Studio archive extraction
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          node -e 'const j=require("./test/fixtures/release-integrity/signed-release.json");require("fs").writeFileSync(require("os").tmpdir()+"/fx.zip",Buffer.from(j.archiveBase64,"base64"))'
-          "PSModulePath=$env:PSModulePath"
-          node scripts/diagnose-studio-extraction.cjs
-
       - name: Run tests
         run: pnpm test
 

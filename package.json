@@ -22,6 +22,7 @@
     "scripts/onboarding-backfill.mjs",
     "scripts/upgrade-notice-cache.mjs",
     "scripts/running-studio-installs.mjs",
+    "scripts/zip-archive-extract.mjs",
     "scripts/release-integrity",
     "scripts/muggle-watch",
     "config/runtime-targets.json",

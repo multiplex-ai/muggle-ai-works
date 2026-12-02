@@ -118,7 +118,8 @@
             "type": "command",
             "command": "set -- guardrail-dispatch.sh guardrail-ask-question-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
-            "timeout": 1
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Keep questions on the pull request"
           }
         ]
       }

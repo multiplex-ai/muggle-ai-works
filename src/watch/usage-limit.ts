@@ -7,15 +7,31 @@ interface CachedUsageWindow {
   locked_reason?: unknown;
 }
 
-// When an exhausted window reopens; undefined for a window that is not exhausted now.
-function exhaustedWindowResetsAtMs(window: unknown, nowMs: number): number | undefined {
+// When a window at or above `thresholdPercent` reopens; undefined for a window that is below it now.
+function windowAtThresholdResetsAtMs(window: unknown, thresholdPercent: number, nowMs: number): number | undefined {
   if (typeof window !== "object" || window === null) return undefined;
   const { utilization, resets_at: resetsAt, locked_reason: lockedReason } = window as CachedUsageWindow;
   const resetsAtMs = typeof resetsAt === "string" ? Date.parse(resetsAt) : Number.NaN;
   // A window whose reset time has passed is open again, however stale the cache that recorded it.
   if (Number.isNaN(resetsAtMs) || resetsAtMs <= nowMs) return undefined;
-  const isUtilizationExhausted = typeof utilization === "number" && utilization >= USAGE_WINDOW_EXHAUSTED_PERCENT;
-  return isUtilizationExhausted || (lockedReason !== null && lockedReason !== undefined) ? resetsAtMs : undefined;
+  const isUtilizationAtThreshold = typeof utilization === "number" && utilization >= thresholdPercent;
+  return isUtilizationAtThreshold || (lockedReason !== null && lockedReason !== undefined) ? resetsAtMs : undefined;
+}
+
+function resetTimesOfWindowsAtThreshold(claudeGlobalConfigFile: string, thresholdPercent: number, nowMs: number): number[] {
+  let usageWindows: Record<string, unknown>;
+  try {
+    const config = JSON.parse(readFileSync(claudeGlobalConfigFile, "utf-8")) as {
+      cachedUsageUtilization?: { utilization?: Record<string, unknown> };
+    };
+    usageWindows = config.cachedUsageUtilization?.utilization ?? {};
+  } catch {
+    return [];
+  }
+  return Object.values(usageWindows).flatMap((usageWindow) => {
+    const windowResetsAtMs = windowAtThresholdResetsAtMs(usageWindow, thresholdPercent, nowMs);
+    return windowResetsAtMs === undefined ? [] : [windowResetsAtMs];
+  });
 }
 
 /**
@@ -27,19 +43,7 @@ function exhaustedWindowResetsAtMs(window: unknown, nowMs: number): number | und
  * @returns Undefined when no window is exhausted, or the cache is absent or unreadable.
  */
 export function claudeUsageLimitResetsAtMs(claudeGlobalConfigFile: string, nowMs: number): number | undefined {
-  let usageWindows: Record<string, unknown>;
-  try {
-    const config = JSON.parse(readFileSync(claudeGlobalConfigFile, "utf-8")) as {
-      cachedUsageUtilization?: { utilization?: Record<string, unknown> };
-    };
-    usageWindows = config.cachedUsageUtilization?.utilization ?? {};
-  } catch {
-    return undefined;
-  }
-  const resetsAtMs = Object.values(usageWindows).flatMap((usageWindow) => {
-    const windowResetsAtMs = exhaustedWindowResetsAtMs(usageWindow, nowMs);
-    return windowResetsAtMs === undefined ? [] : [windowResetsAtMs];
-  });
+  const resetsAtMs = resetTimesOfWindowsAtThreshold(claudeGlobalConfigFile, USAGE_WINDOW_EXHAUSTED_PERCENT, nowMs);
   return resetsAtMs.length === 0 ? undefined : Math.max(...resetsAtMs);
 }
 
@@ -50,4 +54,12 @@ export function claudeUsageLimitResetsAtMs(claudeGlobalConfigFile: string, nowMs
  */
 export function isClaudeUsageLimitInForce(claudeGlobalConfigFile: string, nowMs: number): boolean {
   return claudeUsageLimitResetsAtMs(claudeGlobalConfigFile, nowMs) !== undefined;
+}
+
+/**
+ * Whether any cached usage window that has not reset is at `thresholdPercent` or above, or locked, so
+ * optional model work can wait. False when the cache is absent or unreadable.
+ */
+export function isClaudeUsageAtLeast(claudeGlobalConfigFile: string, thresholdPercent: number, nowMs: number): boolean {
+  return resetTimesOfWindowsAtThreshold(claudeGlobalConfigFile, thresholdPercent, nowMs).length > 0;
 }

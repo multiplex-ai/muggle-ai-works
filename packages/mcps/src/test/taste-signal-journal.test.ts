@@ -6,9 +6,15 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { getTasteSignalJournalPath } from "../shared/taste-profile/taste-paths.js";
-import { appendTasteSignal, listTasteSignals } from "../shared/taste-profile/taste-signal-journal.js";
-import { TasteDiscipline, TasteSignalKind } from "../shared/taste-profile/types.js";
-import { TasteSignalAppendInputSchema } from "../mcp/local/contracts/taste-profile-schemas.js";
+import { appendTasteSignal, deleteTasteSignalsOfKind, listTasteSignals } from "../shared/taste-profile/taste-signal-journal.js";
+import { TasteDiscipline, TastePolarity, TasteSignalKind, TasteSubject } from "../shared/taste-profile/types.js";
+import { TASTE_UPLOADABLE_SIGNAL_KINDS } from "../shared/taste-profile/constants.js";
+import {
+  TasteEvidenceSchema,
+  TasteSignalAppendInputSchema,
+  TasteSignalClearInputSchema,
+  TasteSignalListInputSchema,
+} from "../mcp/local/contracts/taste-profile-schemas.js";
 
 let dataDir: string;
 
@@ -91,5 +97,66 @@ describe("taste signal journal", () => {
     expect(TasteSignalAppendInputSchema.safeParse({ kind: "Chat", text: "x" }).success).toBe(false);
     expect(TasteSignalAppendInputSchema.safeParse({ kind: "ReviewComment", text: "  " }).success).toBe(false);
     expect(TasteSignalAppendInputSchema.safeParse({ kind: "ReviewComment", text: "ok" }).success).toBe(true);
+  });
+});
+
+describe("chat choice signals", () => {
+  const chatChoiceInput = {
+    kind: TasteSignalKind.ChatChoice,
+    text: "that headline is crap",
+    polarity: TastePolarity.Rejected,
+    subject: TasteSubject.Writing,
+    decided: "Rejected the hero headline",
+    rejectedSample: "Ship Faster Than Ever!!!",
+    discipline: TasteDiscipline.WebUi,
+    recordedAt: "2026-11-30T08:15:00.000Z",
+  };
+
+  it("keeps the polarity, subject, decision, rejected sample and the given time", () => {
+    appendTasteSignal(chatChoiceInput, dataDir);
+
+    expect(listTasteSignals({ kind: TasteSignalKind.ChatChoice }, dataDir)).toEqual([chatChoiceInput]);
+  });
+
+  it("deletes every signal of one kind and keeps the others", () => {
+    appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "kept review" }, dataDir);
+    appendTasteSignal(chatChoiceInput, dataDir);
+    appendTasteSignal(chatChoiceInput, dataDir);
+    appendTasteSignal({ kind: TasteSignalKind.E2eFeedback, text: "kept feedback" }, dataDir);
+
+    expect(deleteTasteSignalsOfKind(TasteSignalKind.ChatChoice, dataDir)).toBe(2);
+    expect(listTasteSignals({}, dataDir).map((signal) => signal.text)).toEqual(["kept review", "kept feedback"]);
+    expect(fs.readdirSync(path.dirname(getTasteSignalJournalPath(dataDir)))).toEqual(["signals.jsonl"]);
+  });
+
+  it("keeps lines that do not parse when deleting", () => {
+    appendTasteSignal(chatChoiceInput, dataDir);
+    fs.appendFileSync(getTasteSignalJournalPath(dataDir), '{"kind":"ChatCho\n');
+
+    expect(deleteTasteSignalsOfKind(TasteSignalKind.ChatChoice, dataDir)).toBe(1);
+    expect(fs.readFileSync(getTasteSignalJournalPath(dataDir), "utf-8")).toBe('{"kind":"ChatCho\n');
+  });
+
+  it("deletes nothing, and creates nothing, when there is no journal", () => {
+    expect(deleteTasteSignalsOfKind(TasteSignalKind.ChatChoice, dataDir)).toBe(0);
+    expect(fs.existsSync(getTasteSignalJournalPath(dataDir))).toBe(false);
+  });
+
+  it("is listable but neither appendable nor usable as evidence through the tools", () => {
+    expect(TasteSignalListInputSchema.safeParse({ kind: "ChatChoice" }).success).toBe(true);
+    expect(TasteSignalAppendInputSchema.safeParse({ kind: "ChatChoice", text: "x" }).success).toBe(false);
+    const evidence = { excerpt: "x", recordedAt: "2026-11-30T08:15:00.000Z" };
+    expect(TasteEvidenceSchema.safeParse({ ...evidence, kind: "ChatChoice" }).success).toBe(false);
+    expect(TasteEvidenceSchema.safeParse({ ...evidence, kind: "ReviewComment" }).success).toBe(true);
+  });
+
+  it("can be cleared through the tools, and only that kind can", () => {
+    expect(TasteSignalClearInputSchema.safeParse({ kind: "ChatChoice" }).success).toBe(true);
+    expect(TasteSignalClearInputSchema.safeParse({ kind: "ReviewComment" }).success).toBe(false);
+    expect(TasteSignalClearInputSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("lists the three uploadable kinds", () => {
+    expect([...TASTE_UPLOADABLE_SIGNAL_KINDS]).toEqual(["ReviewComment", "E2eFeedback", "ApprovedRequest"]);
   });
 });

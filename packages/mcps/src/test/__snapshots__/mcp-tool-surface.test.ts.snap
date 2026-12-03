@@ -83,7 +83,11 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-local-taste-signal-append",
   },
   {
-    "description": "List taste signals from the local journal (~/.muggle-ai/taste/signals.jsonl), oldest first, optionally narrowed by projectId, kind, or the newest N. Returns JSON { count, signals: [{ kind, discipline, text, projectId, classification, sourceRef, recordedAt }] }; a signal recorded without a discipline reads as WebUi.",
+    "description": "Delete the signals captured from chat (kind ChatChoice) from the local journal (~/.muggle-ai/taste/signals.jsonl); other signals are kept. Call it only after the user confirmed. Returns JSON { removedCount }. It does not turn capture off; that is the tasteChatCapture preference.",
+    "name": "muggle-local-taste-signal-clear",
+  },
+  {
+    "description": "List taste signals from the local journal (~/.muggle-ai/taste/signals.jsonl), oldest first, optionally narrowed by projectId, kind, or the newest N. Returns JSON { count, signals: [{ kind, discipline, text, projectId, classification, sourceRef, recordedAt }] }; a signal recorded without a discipline reads as WebUi. ChatChoice signals, captured from chat when tasteChatCapture is on, also carry polarity, subject, decided and rejectedSample.",
     "name": "muggle-local-taste-signal-list",
   },
   {
@@ -727,6 +731,7 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-local-taste-profile-get",
   "muggle-local-taste-profile-set",
   "muggle-local-taste-signal-append",
+  "muggle-local-taste-signal-clear",
   "muggle-local-taste-signal-list",
   "muggle-local-telemetry-event-emit",
   "muggle-local-telemetry-skill-emit",

@@ -2,13 +2,26 @@
  * Constants for the taste profile.
  */
 
-import { TasteDiscipline, TasteSectionUploadStatus } from "./types.js";
+import { TasteDiscipline, TasteSectionUploadStatus, TasteSignalKind } from "./types.js";
+
+/** Signal kinds the backend accepts as evidence, and so the only ones the tools append or upload. */
+export const TASTE_UPLOADABLE_SIGNAL_KINDS = [
+  TasteSignalKind.ReviewComment,
+  TasteSignalKind.E2eFeedback,
+  TasteSignalKind.ApprovedRequest,
+] as const;
 
 /** Directory under the Muggle home directory holding the journal and the profile. */
 export const TASTE_DIR_NAME = "taste";
 
 /** Append-only JSONL signal journal file name. */
 export const TASTE_SIGNAL_JOURNAL_FILE_NAME = "signals.jsonl";
+
+/** Directory under the taste directory holding chat capture's files. */
+export const TASTE_CAPTURE_DIR_NAME = "capture";
+
+/** Chat capture's opt-in time, positions and counters. */
+export const TASTE_CAPTURE_STATE_FILE_NAME = "state.json";
 
 /** Distilled profile file name. */
 export const TASTE_PROFILE_FILE_NAME = "profile.json";
@@ -74,4 +87,13 @@ export const TASTE_REDACTION_PATTERNS: readonly RegExp[] = [
   /\bAIza[0-9A-Za-z_-]{35}\b/g,
   /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
   /\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}\b/g,
+];
+
+/**
+ * Phone numbers, screened from captured chat only. Each needs a leading `+` or a separated
+ * 3-3-4 grouping, so dates, versions and plain counts are left alone.
+ */
+export const TASTE_CAPTURE_PHONE_PATTERNS: readonly RegExp[] = [
+  /(?<![\w+])\+\d(?:[\s().-]{0,2}\d){7,14}(?!\d)/g,
+  /(?<![\w.-])(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?![\w-])/g,
 ];

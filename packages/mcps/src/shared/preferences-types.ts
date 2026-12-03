@@ -62,6 +62,8 @@ export enum PreferenceKey {
   FrontloadQuestions = "frontloadQuestions",
   /** Upload the distilled taste profile so Muggle Test runs use it as guidance. */
   TasteProfileUpload = "tasteProfileUpload",
+  /** Capture the user's choices from coding-agent chat into the local taste journal. */
+  TasteChatCapture = "tasteChatCapture",
 }
 
 /**

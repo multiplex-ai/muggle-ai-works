@@ -146,6 +146,16 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
     ],
   },
   {
+    header: "Chat capture",
+    key: PreferenceKey.TasteChatCapture,
+    prompt: "Capture your choices from coding-agent chat? Needs Muggle Watch, reads only what you type from now on, uses a small model on your own agent allowance, and uploads nothing from chat.",
+    optionLabels: [
+      { value: PreferenceValue.Always, label: "Always — capture my choices" },
+      { value: PreferenceValue.Ask, label: "Not now" },
+      { value: PreferenceValue.Never, label: "Never — leave my chat unread" },
+    ],
+  },
+  {
     header: "Questions",
     key: PreferenceKey.FrontloadQuestions,
     prompt: "When should a long run ask you its questions?",

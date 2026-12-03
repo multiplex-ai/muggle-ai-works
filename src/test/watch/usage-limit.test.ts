@@ -1,7 +1,7 @@
 import { writeFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { claudeUsageLimitResetsAtMs, isClaudeUsageLimitInForce } from "../../watch/usage-limit.js";
+import { claudeUsageLimitResetsAtMs, isClaudeUsageAtLeast, isClaudeUsageLimitInForce } from "../../watch/usage-limit.js";
 import { makeTempDir } from "./fixtures.js";
 
 const NOW_MS = Date.parse("2026-10-29T21:38:00Z");
@@ -36,6 +36,19 @@ describe("isClaudeUsageLimitInForce", () => {
     const garbled = join(makeTempDir("claude-config"), ".claude.json");
     writeFileSync(garbled, "{not json");
     expect(isClaudeUsageLimitInForce(garbled, NOW_MS)).toBe(false);
+  });
+});
+
+describe("isClaudeUsageAtLeast", () => {
+  it("is true while any window that has not reset is at the percentage, or locked", () => {
+    expect(isClaudeUsageAtLeast(configWith({ five_hour: usageWindow(3, NOW_MS + HOUR_MS), seven_day: usageWindow(80, NOW_MS + HOUR_MS) }), 80, NOW_MS)).toBe(true);
+    expect(isClaudeUsageAtLeast(configWith({ five_hour: usageWindow(10, NOW_MS + HOUR_MS, "spend_cap") }), 80, NOW_MS)).toBe(true);
+  });
+
+  it("is false below the percentage, after a reset, or with no cache", () => {
+    expect(isClaudeUsageAtLeast(configWith({ five_hour: usageWindow(79, NOW_MS + HOUR_MS) }), 80, NOW_MS)).toBe(false);
+    expect(isClaudeUsageAtLeast(configWith({ five_hour: usageWindow(100, NOW_MS - HOUR_MS) }), 80, NOW_MS)).toBe(false);
+    expect(isClaudeUsageAtLeast(join(makeTempDir("claude-config"), ".claude.json"), 80, NOW_MS)).toBe(false);
   });
 });
 

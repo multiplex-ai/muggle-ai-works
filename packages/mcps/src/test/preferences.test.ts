@@ -34,9 +34,9 @@ import {
 } from "../shared/preferences-service.js";
 
 describe("PreferenceKey enum", () => {
-  it("has exactly 28 keys", () => {
+  it("has exactly 29 keys", () => {
     const keys = Object.values(PreferenceKey);
-    expect(keys).toHaveLength(28);
+    expect(keys).toHaveLength(29);
   });
 
   it("contains all expected keys", () => {
@@ -65,6 +65,7 @@ describe("PreferenceKey enum", () => {
     expect(PreferenceKey.ReusePreparePlan).toBe("reusePreparePlan");
     expect(PreferenceKey.FrontloadQuestions).toBe("frontloadQuestions");
     expect(PreferenceKey.TasteProfileUpload).toBe("tasteProfileUpload");
+    expect(PreferenceKey.TasteChatCapture).toBe("tasteChatCapture");
     expect(PreferenceKey.WatcherLifetime).toBe("watcherLifetime");
     expect(PreferenceKey.MaxCatchUpRebases).toBe("maxCatchUpRebases");
   });
@@ -134,6 +135,7 @@ describe("DEFAULT_PREFERENCES", () => {
       [PreferenceKey.AutoInstallCiWorkflow]: PreferenceValue.Ask,
       [PreferenceKey.AutoInstallWatchService]: PreferenceValue.Ask,
       [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
+      [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
       [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
       [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
     };
@@ -510,6 +512,26 @@ describe("tasteProfileUpload", () => {
   it("is settable through validatePreference", () => {
     expect(validatePreference("tasteProfileUpload", "never")).toBe(true);
     expect(validatePreference("tasteProfileUpload", "local")).toBe(false);
+  });
+});
+
+describe("tasteChatCapture", () => {
+  // It reads what the user types to their coding agent; a default is not consent to do that.
+  it("defaults to ask", () => {
+    expect(DEFAULT_PREFERENCES[PreferenceKey.TasteChatCapture]).toBe(PreferenceValue.Ask);
+  });
+
+  it("accepts always, ask and never", () => {
+    expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.TasteChatCapture]).toEqual([
+      PreferenceValue.Always,
+      PreferenceValue.Ask,
+      PreferenceValue.Never,
+    ]);
+  });
+
+  it("is settable through validatePreference", () => {
+    expect(validatePreference("tasteChatCapture", "always")).toBe(true);
+    expect(validatePreference("tasteChatCapture", "local")).toBe(false);
   });
 });
 

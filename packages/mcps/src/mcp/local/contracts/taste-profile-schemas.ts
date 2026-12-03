@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS,
   TASTE_EVIDENCE_MAX_PER_PREFERENCE,
+  TASTE_UPLOADABLE_SIGNAL_KINDS,
 } from "../../../shared/taste-profile/constants.js";
 import { TasteCategory, TasteDiscipline, TasteSignalKind } from "../../../shared/taste-profile/types.js";
 
@@ -18,7 +19,7 @@ const isoDateTimeSchema = z.string().datetime({ offset: true });
 
 /** One signal a preference rests on. */
 export const TasteEvidenceSchema = z.object({
-  kind: z.nativeEnum(TasteSignalKind),
+  kind: z.enum(TASTE_UPLOADABLE_SIGNAL_KINDS),
   excerpt: z
     .string()
     .trim()
@@ -48,7 +49,7 @@ export const TasteSectionSchema = z.object({
 
 /** Input for muggle-local-taste-signal-append. */
 export const TasteSignalAppendInputSchema = z.object({
-  kind: z.nativeEnum(TasteSignalKind).describe("Flow the signal came from."),
+  kind: z.enum(TASTE_UPLOADABLE_SIGNAL_KINDS).describe("Flow the signal came from."),
   discipline: z.nativeEnum(TasteDiscipline).optional().describe("Kind of work the signal came from; omitted counts as WebUi."),
   text: z.string().trim().min(1).describe("The user's own words, or the approved goal and criteria."),
   projectId: z.string().min(1).optional().describe("Muggle Test project the signal belongs to; omit when none."),
@@ -66,6 +67,13 @@ export const TasteSignalListInputSchema = z.object({
 });
 
 export type TasteSignalListInput = z.infer<typeof TasteSignalListInputSchema>;
+
+/** Input for muggle-local-taste-signal-clear. */
+export const TasteSignalClearInputSchema = z.object({
+  kind: z.literal(TasteSignalKind.ChatChoice).describe("Only captured chat signals can be cleared."),
+});
+
+export type TasteSignalClearInput = z.infer<typeof TasteSignalClearInputSchema>;
 
 /** Input for muggle-local-taste-profile-set. */
 export const TasteProfileSetInputSchema = z

@@ -3,7 +3,31 @@
  */
 
 import { TASTE_REDACTION_MARKER, TASTE_REDACTION_PATTERNS } from "./constants.js";
-import type { ITasteProfile, ITasteProfileScreenResult, ITasteSection, ITasteSectionScreenResult } from "./types.js";
+import type {
+  ITasteProfile,
+  ITasteProfileScreenResult,
+  ITasteSection,
+  ITasteSectionScreenResult,
+  ITasteTextRedaction,
+} from "./types.js";
+
+/**
+ * Redact every secret, email and credential span in one text.
+ * @param unscreenedText - The text to screen.
+ * @param extraPatterns - Further global patterns to redact after the shared ones.
+ * @returns The screened text and how many spans were redacted.
+ */
+export function redactTasteText(unscreenedText: string, extraPatterns: readonly RegExp[] = []): ITasteTextRedaction {
+  let redactedText = unscreenedText;
+  let redactionCount = 0;
+  for (const redactionPattern of [...TASTE_REDACTION_PATTERNS, ...extraPatterns]) {
+    redactedText = redactedText.replace(redactionPattern, () => {
+      redactionCount += 1;
+      return TASTE_REDACTION_MARKER;
+    });
+  }
+  return { redactedText: redactedText, redactionCount: redactionCount };
+}
 
 /**
  * Redact one section's statements, contexts, evidence excerpts and evidence sources. The input is not modified.
@@ -13,14 +37,9 @@ import type { ITasteProfile, ITasteProfileScreenResult, ITasteSection, ITasteSec
 export function screenTasteSection(tasteSection: ITasteSection): ITasteSectionScreenResult {
   let sectionRedactionCount = 0;
   const redactText = (uploadedText: string): string => {
-    let redactedText = uploadedText;
-    for (const redactionPattern of TASTE_REDACTION_PATTERNS) {
-      redactedText = redactedText.replace(redactionPattern, () => {
-        sectionRedactionCount += 1;
-        return TASTE_REDACTION_MARKER;
-      });
-    }
-    return redactedText;
+    const textRedaction = redactTasteText(uploadedText);
+    sectionRedactionCount += textRedaction.redactionCount;
+    return textRedaction.redactedText;
   };
 
   const screenedPreferences = tasteSection.preferences.map((preference) => ({

@@ -6,6 +6,8 @@ import * as path from "path";
 
 import { getDataDir } from "../data-dir.js";
 import {
+  TASTE_CAPTURE_DIR_NAME,
+  TASTE_CAPTURE_STATE_FILE_NAME,
   TASTE_DIR_NAME,
   TASTE_PROFILE_FILE_NAME,
   TASTE_PROFILE_VIEW_FILE_NAME,
@@ -20,6 +22,24 @@ import {
  */
 export function getTasteDir(dataDirOverride?: string): string {
   return path.join(dataDirOverride ?? getDataDir(), TASTE_DIR_NAME);
+}
+
+/**
+ * Directory holding chat capture's files.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns `~/.muggle-ai/taste/capture`.
+ */
+export function getTasteCaptureDir(dataDirOverride?: string): string {
+  return path.join(getTasteDir(dataDirOverride), TASTE_CAPTURE_DIR_NAME);
+}
+
+/**
+ * Path of chat capture's state.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns `~/.muggle-ai/taste/capture/state.json`.
+ */
+export function getTasteCaptureStatePath(dataDirOverride?: string): string {
+  return path.join(getTasteCaptureDir(dataDirOverride), TASTE_CAPTURE_STATE_FILE_NAME);
 }
 
 /**

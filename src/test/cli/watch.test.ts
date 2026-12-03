@@ -29,6 +29,14 @@ const stackMock = vi.hoisted(() => ({
   reapServiceStack: vi.fn(async () => []),
 }));
 
+const captureMock = vi.hoisted(() => ({
+  runCaptureStep: vi.fn(),
+  createDefaultCaptureDeps: vi.fn(() => ({ dataDir: "unused" })),
+}));
+
+// Never the real step: it reads the machine's own transcripts and preferences.
+vi.mock("../../taste-capture/capture-step.js", () => captureMock);
+vi.mock("../../taste-capture/capture-deps.js", () => captureMock);
 vi.mock("../../watch/watch-service.js", () => serviceMock);
 vi.mock("../../watch-qos/uploader.js", () => uploadMock);
 vi.mock("../../watch/install-service.js", () => serviceMock);
@@ -104,6 +112,28 @@ describe("watchTickCommand", () => {
     uploadMock.uploadWatchQosLedger.mockClear();
     await watchTickCommand({ autoReload: false, recovery: false, remoteControl: false, limitResume: false, mcpRecover: false });
     expect(uploadMock.uploadWatchQosLedger).toHaveBeenCalledTimes(1);
+  });
+
+  it("captures chat choices after the watch pass and before the ledger upload", async () => {
+    serviceMock.runWatchTick.mockReset().mockReturnValue(snapshot);
+    uploadMock.uploadWatchQosLedger.mockClear();
+    captureMock.runCaptureStep.mockClear();
+    await watchTickCommand({ autoReload: false, recovery: false, remoteControl: false, limitResume: false, mcpRecover: false });
+    expect(captureMock.runCaptureStep).toHaveBeenCalledWith({ dataDir: "unused" });
+    const [captureOrder] = captureMock.runCaptureStep.mock.invocationCallOrder;
+    expect(captureOrder).toBeGreaterThan(serviceMock.runWatchTick.mock.invocationCallOrder[0]);
+    expect(captureOrder).toBeLessThan(uploadMock.uploadWatchQosLedger.mock.invocationCallOrder[0]);
+  });
+
+  it("stays silent and keeps the tick successful when capture throws", async () => {
+    serviceMock.runWatchTick.mockReturnValue(snapshot);
+    captureMock.runCaptureStep.mockImplementationOnce(() => {
+      throw new Error("no claude");
+    });
+    await watchTickCommand({ autoReload: false, recovery: false, remoteControl: false, limitResume: false, mcpRecover: false });
+    expect(stderr).toBe("");
+    expect(stdout).toContain("muggle watch: 0 sessions");
+    expect(process.exitCode).toBeUndefined();
   });
 
   it("prints the snapshot as JSON on request", async () => {

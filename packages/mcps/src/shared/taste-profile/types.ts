@@ -26,6 +26,26 @@ export enum TasteSignalKind {
   E2eFeedback = "E2eFeedback",
   /** The goal and acceptance criteria of a request the user approved. */
   ApprovedRequest = "ApprovedRequest",
+  /** A choice or rejection captured from the user's coding-agent chat; stays on the machine. */
+  ChatChoice = "ChatChoice",
+}
+
+/** Whether the user chose something or turned it down. */
+export enum TastePolarity {
+  /** The user chose, asked for or approved it. */
+  Preferred = "Preferred",
+  /** The user turned it down or corrected it. */
+  Rejected = "Rejected",
+}
+
+/** What a captured chat choice is about. */
+export enum TasteSubject {
+  /** The product being built. */
+  Product = "Product",
+  /** Wording, documents and copy. */
+  Writing = "Writing",
+  /** How the user likes work to be done. */
+  WayOfWorking = "WayOfWorking",
 }
 
 /** Kind of work a taste belongs to; a consumer applies only its own discipline's taste plus General. Values match the prompt-service contract. */
@@ -55,12 +75,30 @@ export interface ITasteSignal {
   classification?: string;
   /** Where the signal came from, e.g. a PR or run reference. */
   sourceRef?: string;
+  /** Whether the user chose or turned down what was decided; set on chat choices. */
+  polarity?: TastePolarity;
+  /** What a chat choice is about. */
+  subject?: TasteSubject;
+  /** Short description of what was decided. */
+  decided?: string;
+  /** What the user turned down, in the words it was shown to them. */
+  rejectedSample?: string;
   /** ISO-8601 time the signal was recorded. */
   recordedAt: string;
 }
 
-/** Fields a caller provides when appending a signal; `recordedAt` is stamped by the journal. */
-export type TasteSignalInput = Omit<ITasteSignal, "recordedAt">;
+/** Fields a caller provides when appending a signal; the journal stamps `recordedAt` when it is left out. */
+export type TasteSignalInput = Omit<ITasteSignal, "recordedAt"> & { recordedAt?: string };
+
+/**
+ * A text after redaction.
+ *
+ * Output shape: `{ redactedText: "mail [REDACTED]", redactionCount: 1 }`
+ */
+export interface ITasteTextRedaction {
+  redactedText: string;
+  redactionCount: number;
+}
 
 /** Narrowing applied when listing journal signals. */
 export interface ITasteSignalListFilter {

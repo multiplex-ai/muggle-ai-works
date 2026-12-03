@@ -27,7 +27,7 @@ function isTasteSignal(candidate: unknown): candidate is ITasteSignal {
 
 /**
  * Append one signal to the journal, creating the journal on first use.
- * @param signalInput - The signal; `recordedAt` is stamped now.
+ * @param signalInput - The signal; `recordedAt` is stamped now when absent.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The signal as written.
  */
@@ -35,9 +35,43 @@ export function appendTasteSignal(signalInput: TasteSignalInput, dataDirOverride
   const journalPath = getTasteSignalJournalPath(dataDirOverride);
   fs.mkdirSync(path.dirname(journalPath), { recursive: true });
 
-  const signal: ITasteSignal = { ...signalInput, recordedAt: new Date().toISOString() };
+  const signal: ITasteSignal = { ...signalInput, recordedAt: signalInput.recordedAt ?? new Date().toISOString() };
   fs.appendFileSync(journalPath, `${JSON.stringify(signal)}\n`, "utf-8");
   return signal;
+}
+
+function isSignalLineOfKind(journalLine: string, kind: TasteSignalKind): boolean {
+  try {
+    const parsedLine: unknown = JSON.parse(journalLine);
+    return isTasteSignal(parsedLine) && parsedLine.kind === kind;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Remove every signal of one kind, replacing the journal atomically. Lines that do not parse are kept.
+ * @param kind - The kind to remove.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns How many signals were removed.
+ */
+export function deleteTasteSignalsOfKind(kind: TasteSignalKind, dataDirOverride?: string): number {
+  const journalPath = getTasteSignalJournalPath(dataDirOverride);
+  if (!fs.existsSync(journalPath)) {
+    return 0;
+  }
+
+  const journalLines = fs.readFileSync(journalPath, "utf-8").split("\n");
+  const keptLines = journalLines.filter((journalLine) => !isSignalLineOfKind(journalLine, kind));
+  const removedCount = journalLines.length - keptLines.length;
+  if (removedCount === 0) {
+    return 0;
+  }
+
+  const stagingPath = `${journalPath}.${process.pid}.tmp`;
+  fs.writeFileSync(stagingPath, keptLines.join("\n"), "utf-8");
+  fs.renameSync(stagingPath, journalPath);
+  return removedCount;
 }
 
 /**

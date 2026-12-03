@@ -25,6 +25,7 @@
   "reusePreparePlan": "always",
   "frontloadQuestions": "always",
   "tasteProfileUpload": "ask",
+  "tasteChatCapture": "ask",
   "watcherLifetime": "7d",
   "maxCatchUpRebases": "20"
 }

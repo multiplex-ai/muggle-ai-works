@@ -12,8 +12,10 @@ import * as path from "node:path";
 
 import { getDataDir } from "./data-dir.js";
 import { getLogger } from "./logger.js";
+import { deleteTasteCaptureState } from "./taste-profile/taste-capture-state-reset.js";
 import {
   PreferenceKey,
+  PreferenceValue,
   type IPartialPreferences,
   type IPreferences,
   type IPreferencesFile,
@@ -32,6 +34,15 @@ import {
 
 function getGlobalPreferencesFilePath(dataDirOverride?: string): string {
   return path.join(dataDirOverride ?? getDataDir(), PREFERENCES_FILE_NAME);
+}
+
+// The opt-in ends with the write: a tick that never saw the off period would otherwise capture it on the next opt-in.
+function endChatCaptureOptInIfTurnedOff(writtenPreferences: IPartialPreferences, dataDirOverride?: string): void {
+  const writtenCapturePreference = writtenPreferences[PreferenceKey.TasteChatCapture];
+  if (writtenCapturePreference === undefined || writtenCapturePreference === PreferenceValue.Always) {
+    return;
+  }
+  deleteTasteCaptureState(dataDirOverride);
 }
 
 /**
@@ -105,6 +116,7 @@ export function writePreferences(prefs: IPartialPreferences, dataDirOverride?: s
   const filePath = path.join(dir, PREFERENCES_FILE_NAME);
   const existing = readPreferencesFile(filePath);
   writePreferencesFile(filePath, { ...existing, ...prefs });
+  endChatCaptureOptInIfTurnedOff(prefs, dataDirOverride);
 }
 
 /**
@@ -153,6 +165,7 @@ export function writePreferencesWithMetadata(
   };
   fs.writeFileSync(filePath, `${JSON.stringify(file, null, 2)}
 `, "utf-8");
+  endChatCaptureOptInIfTurnedOff(prefs, dataDirOverride);
 }
 
 /**
@@ -188,6 +201,11 @@ export function resetPreference(key: string | undefined, dataDirOverride?: strin
 
   if (!fs.existsSync(filePath)) {
     return;
+  }
+
+  // The default is not `always`, so dropping the saved value turns capture off too.
+  if (!key || key === PreferenceKey.TasteChatCapture) {
+    deleteTasteCaptureState(dataDirOverride);
   }
 
   if (!key) {

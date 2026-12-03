@@ -12,6 +12,8 @@ description: "Build, view, upload or clear the user's taste profile, which test 
 
 Muggle flows append **signals** to a local journal (`~/.muggle-ai/taste/signals.jsonl`): review comments a `/muggle-do` cycle addressed, E2E feedback, approved requests. This skill distills them into the **profile** (`~/.muggle-ai/taste/profile.json`): one user-wide section plus one section per Muggle Test project, rendered for reading as `~/.muggle-ai/taste/profile.md` on every change. Each preference names the **discipline** it belongs to (`WebUi`, `MobileApp`, `VideoEditing`, `ImageGeneration`, `General`), so each consumer applies only its own discipline's taste plus `General`. Each preference keeps its conclusion together with its context and the evidence behind it, so a wrong summary can be caught and a preference is applied only where it holds. Once uploaded, Muggle Test runs read it as guidance; a test case's steps and assertions always win over it. The journal never leaves the machine; only the short screened excerpts a preference cites as evidence do.
 
+With `tasteChatCapture` set to `always`, Muggle Watch also journals the user's choices and rejections from coding-agent chat as `ChatChoice` signals. They stay on this machine: Build leaves them out until the backend accepts the kind.
+
 ## Preferences
 
 Gates run per `preference-gates/README.md`.
@@ -19,6 +21,7 @@ Gates run per `preference-gates/README.md`.
 | Preference | Step | Decision it gates |
 |------------|------|-------------------|
 | `tasteProfileUpload` | Build 5 | Upload the screened profile (see [`tasteProfileUpload.md`](../muggle-preferences/preference-gates/tasteProfileUpload.md)) |
+| `tasteChatCapture` | Capture off | Whether chat capture runs; this skill only turns it off (see [`tasteChatCapture.md`](../muggle-preferences/preference-gates/tasteChatCapture.md)) |
 
 ## Routing
 
@@ -27,12 +30,14 @@ Gates run per `preference-gates/README.md`.
 | "build my taste profile" / "rebuild it" / no arguments | Build |
 | "show my taste profile" / "what has muggle learned" | View |
 | "clear" / "delete" / "forget my taste" | Clear |
+| "stop capturing my chat" / "turn chat capture off" | Capture off |
+| "delete what you captured from chat" | Delete captured |
 
 If intent is ambiguous, use `AskUserQuestion` once with **Build / View / Clear**.
 
 ## Build
 
-1. **Read.** `muggle-local-taste-signal-list` with no filter. No signals → say that Muggle records them as the user addresses reviews, gives E2E feedback and approves requests, and stop.
+1. **Read.** `muggle-local-taste-signal-list` with no filter, and ignore every `ChatChoice` signal: it never becomes a preference or evidence. No signals left → say that Muggle records them as the user addresses reviews, gives E2E feedback and approves requests, and stop.
 2. **Distill.** Group signals by `projectId`; a signal with none goes to the user-wide section. A taste seen in two or more projects also goes user-wide. For each section:
    - Merge signals that express the same taste into one preference: a short imperative `statement` phrased as guidance for a test run ("Primary actions sit bottom-right"), never a quote of the raw comment, never a name, address, URL or credential.
    - `appliesWhen`: the situation the signals came from and where the conclusion holds — the screen, component, flow or kind of change ("Toolbar and navigation buttons in the dashboard", not "Everywhere"). State it no wider than the signals show; when signals from different situations disagree, keep them as separate preferences with their own contexts.
@@ -56,6 +61,15 @@ If intent is ambiguous, use `AskUserQuestion` once with **Build / View / Clear**
 
 1. Show as in Build step 4, with each section's character count against the budget. Empty → offer Build.
 2. When the user asks what the server holds and is signed in, `muggle-remote-taste-profile-get` and print it.
+3. **Captured from chat.** `muggle-local-taste-signal-list` with `kind: "ChatChoice"`. Print a table: polarity, subject, quote (`text`, verbatim), what was decided (`decided`). Under it, the newest capture time: `lastCaptureAt` in `~/.muggle-ai/taste/capture/state.json`. None → say so.
+
+## Capture off
+
+`muggle-local-preferences-set` with `tasteChatCapture` = `never`. Say that what was already captured stays until deleted.
+
+## Delete captured
+
+`AskUserQuestion` to confirm, naming how many signals `muggle-local-taste-signal-list` with `kind: "ChatChoice"` returns. On yes, `muggle-local-taste-signal-clear` with `kind: "ChatChoice"` and report `removedCount`. Deleting does not turn capture off.
 
 ## Clear
 
@@ -64,4 +78,4 @@ If intent is ambiguous, use `AskUserQuestion` once with **Build / View / Clear**
 - Local → `muggle-local-taste-profile-clear`. Clearing everything also removes `profile.md` and the record of what was uploaded.
 - Uploaded → `muggle-remote-taste-profile-delete`. Future runs stop using what was deleted.
 
-The journal is kept, so a later Build can restore the profile. To forget the signals too, the user deletes `~/.muggle-ai/taste/signals.jsonl` themselves; say so, never delete it for them.
+The journal is kept, so a later Build can restore the profile. Captured chat signals go through Delete captured. To forget the other signals too, the user deletes `~/.muggle-ai/taste/signals.jsonl` themselves; say so, never delete it for them.

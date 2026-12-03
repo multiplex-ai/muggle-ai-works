@@ -28,7 +28,8 @@ export const PREFERENCES_VERSION = 1;
  * the same reason: it schedules an OS job that restarts idle sessions.
  * `tasteProfileUpload` asks because it sends a summary of the user's taste, with
  * short excerpts of their own feedback as evidence, off the machine, which needs
- * the user's own opt-in.
+ * the user's own opt-in. `tasteChatCapture` asks because it reads what the user
+ * types to their coding agent.
  * `defaultExecutionMode` resolves to `local` rather than re-prompting.
  */
 export const DEFAULT_PREFERENCES: IPreferences = {
@@ -58,6 +59,7 @@ export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.ReusePreparePlan]: PreferenceValue.Always,
   [PreferenceKey.FrontloadQuestions]: PreferenceValue.Always,
   [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
+  [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
   [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
   [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
 };
@@ -130,6 +132,7 @@ export const PREFERENCE_ALLOWED_VALUES: Record<PreferenceKey, readonly Preferenc
   [PreferenceKey.ReusePreparePlan]: ALWAYS_ASK_NEVER,
   [PreferenceKey.FrontloadQuestions]: ALWAYS_NEVER,
   [PreferenceKey.TasteProfileUpload]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.TasteChatCapture]: ALWAYS_ASK_NEVER,
   [PreferenceKey.WatcherLifetime]: WATCHER_LIFETIMES,
   [PreferenceKey.MaxCatchUpRebases]: CATCH_UP_REBASE_BUDGETS,
 };
@@ -213,6 +216,9 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
   },
   [PreferenceKey.TasteProfileUpload]: {
     description: "After the taste profile is distilled from this machine's review comments, E2E feedback and approved requests, upload it (screened for secrets and emails) so Muggle Test runs use it as guidance — each preference carries its context and short excerpts of the feedback behind it; the rest of the signal journal never leaves the machine",
+  },
+  [PreferenceKey.TasteChatCapture]: {
+    description: "Let Muggle Watch capture your product, writing and way-of-working choices from your coding-agent chat into the local taste journal — it reads only what you type or pick, from the moment you opt in, screens it for secrets and personal data, and uploads none of it",
   },
   [PreferenceKey.WatcherLifetime]: {
     description: "How long a muggle-pr-followup watch loop polls before retiring itself — 1d, 7d, or never (unbounded, which leaves no time-based reaper for an orphaned loop)",

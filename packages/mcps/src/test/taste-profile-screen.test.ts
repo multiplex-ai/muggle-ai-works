@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import { TASTE_REDACTION_MARKER } from "../shared/taste-profile/constants.js";
-import { screenTasteProfile } from "../shared/taste-profile/taste-profile-screen.js";
+import { TASTE_CAPTURE_PHONE_PATTERNS, TASTE_REDACTION_MARKER } from "../shared/taste-profile/constants.js";
+import { redactTasteText, screenTasteProfile } from "../shared/taste-profile/taste-profile-screen.js";
 import { TasteCategory, TasteSignalKind, type ITasteProfile } from "../shared/taste-profile/types.js";
 
 function buildProfile(userStatements: string[], projectStatements: string[] = []): ITasteProfile {
@@ -112,5 +112,37 @@ describe("screenTasteProfile", () => {
   it("keeps a null user section null", () => {
     const screenResult = screenTasteProfile({ userSection: null, projectSections: {} });
     expect(screenResult).toEqual({ screenedProfile: { userSection: null, projectSections: {} }, redactionCount: 0 });
+  });
+});
+
+describe("redactTasteText", () => {
+  it("redacts the upload patterns and counts them", () => {
+    expect(redactTasteText("mail jane.doe@example.com or use password=hunter22")).toEqual({
+      redactedText: `mail ${TASTE_REDACTION_MARKER} or use ${TASTE_REDACTION_MARKER}`,
+      redactionCount: 2,
+    });
+  });
+
+  it.each([
+    ["an international number", "call +1 415 555 0123 today", "415 555 0123"],
+    ["a compact international number", "text +447700900123", "447700900123"],
+    ["a bracketed area code", "ring (415) 555-0123", "555-0123"],
+    ["a dashed number", "ring 415-555-0123", "555-0123"],
+  ])("redacts %s when capture adds the phone patterns", (_label, spokenText, phoneSpan) => {
+    const redaction = redactTasteText(spokenText, TASTE_CAPTURE_PHONE_PATTERNS);
+
+    expect(redaction.redactedText).not.toContain(phoneSpan);
+    expect(redaction.redactedText).toContain(TASTE_REDACTION_MARKER);
+  });
+
+  it.each(["shipped 2026-12-03 at 14:05", "bump to 1.25.11 and 5.38.0", "made +12 -4 changes", "limit is 1500000000 tokens"])(
+    "leaves non-phone digits alone in %s",
+    (spokenText) => {
+      expect(redactTasteText(spokenText, TASTE_CAPTURE_PHONE_PATTERNS).redactedText).toBe(spokenText);
+    },
+  );
+
+  it("leaves upload screening of phone numbers unchanged", () => {
+    expect(screenOne("ring 415-555-0123").redactionCount).toBe(0);
   });
 });

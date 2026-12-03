@@ -1,4 +1,6 @@
 import { getActiveRuntimeTarget, PreferenceKey, reapServiceStack, resolvePreferences } from "../../packages/mcps/src/index.js";
+import { createDefaultCaptureDeps } from "../taste-capture/capture-deps.js";
+import { runCaptureStep } from "../taste-capture/capture-step.js";
 import { WATCH_QOS_UPLOAD_SETTLE_MS } from "../watch-qos/constants.js";
 import { resolveWatchQosPaths } from "../watch-qos/ledger.js";
 import { createTelemetryWatchQosUploadDeps } from "../watch-qos/telemetry-upload.js";
@@ -72,9 +74,18 @@ async function reapIdleStackLeases(): Promise<void> {
   }
 }
 
+// Opt-in work that rides the scheduled tick, after the watch has released its lock.
+function captureChatChoices(): void {
+  try {
+    runCaptureStep(createDefaultCaptureDeps());
+  } catch {
+    // Unread turns stay for the next tick; capture must never fail or add output to the tick.
+  }
+}
+
 /**
- * `muggle watch tick` — end every idle stack lease, one pass of the standing watch, then an upload of the watch
- * quality ledger; the scheduled task runs this.
+ * `muggle watch tick` — end every idle stack lease, one pass of the standing watch, the chat capture the user
+ * opted into, then an upload of the watch quality ledger; the scheduled task runs this.
  */
 export async function watchTickCommand(flags: WatchTickFlags): Promise<void> {
   await reapIdleStackLeases();
@@ -88,6 +99,7 @@ export async function watchTickCommand(flags: WatchTickFlags): Promise<void> {
         isMcpRecoverEnabled: flags.mcpRecover,
       }),
     );
+    captureChatChoices();
     uploadWatchQos();
     if (flags.json) {
       process.stdout.write(`${JSON.stringify(snapshot, null, 2)}\n`);

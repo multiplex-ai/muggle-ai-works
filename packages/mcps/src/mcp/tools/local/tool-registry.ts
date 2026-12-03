@@ -38,6 +38,7 @@ import {
   BugReportContextGetInputSchema,
   TasteSignalAppendInputSchema,
   TasteSignalListInputSchema,
+  TasteSignalClearInputSchema,
   TasteProfileSetInputSchema,
   TasteProfileClearInputSchema,
   FailureEventType,
@@ -66,6 +67,7 @@ import { EXECUTE_TEST_GENERATION_TOOL_NAME } from "./tool-name-constants.js";
 import {
   appendTasteSignal,
   clearLocalTasteProfile,
+  deleteTasteSignalsOfKind,
   countSectionCharacters,
   findOverBudgetSections,
   getLocalTasteProfileOverview,
@@ -959,7 +961,8 @@ const tasteSignalListTool: ILocalMcpTool = {
   name: "muggle-local-taste-signal-list",
   description:
     `List taste signals from the local journal (${TASTE_JOURNAL_DISPLAY_PATH}), oldest first, optionally narrowed by projectId, kind, or the newest N. ` +
-    "Returns JSON { count, signals: [{ kind, discipline, text, projectId, classification, sourceRef, recordedAt }] }; a signal recorded without a discipline reads as WebUi.",
+    "Returns JSON { count, signals: [{ kind, discipline, text, projectId, classification, sourceRef, recordedAt }] }; a signal recorded without a discipline reads as WebUi. " +
+    "ChatChoice signals, captured from chat when tasteChatCapture is on, also carry polarity, subject, decided and rejectedSample.",
   inputSchema: TasteSignalListInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
@@ -970,6 +973,26 @@ const tasteSignalListTool: ILocalMcpTool = {
 
     return {
       content: JSON.stringify({ count: signals.length, signals: signals }, null, 2),
+      isError: false,
+    };
+  },
+};
+
+const tasteSignalClearTool: ILocalMcpTool = {
+  name: "muggle-local-taste-signal-clear",
+  description:
+    `Delete the signals captured from chat (kind ChatChoice) from the local journal (${TASTE_JOURNAL_DISPLAY_PATH}); other signals are kept. ` +
+    "Call it only after the user confirmed. Returns JSON { removedCount }. It does not turn capture off; that is the tasteChatCapture preference.",
+  inputSchema: TasteSignalClearInputSchema,
+  execute: async (ctx) => {
+    const logger = createChildLogger(ctx.correlationId);
+    logger.info("Executing muggle-local-taste-signal-clear");
+
+    const input = TasteSignalClearInputSchema.parse(ctx.input);
+    const removedCount = deleteTasteSignalsOfKind(input.kind);
+
+    return {
+      content: JSON.stringify({ removedCount: removedCount }),
       isError: false,
     };
   },
@@ -1092,6 +1115,7 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   // Taste journal and profile, kept on this machine
   tasteSignalAppendTool,
   tasteSignalListTool,
+  tasteSignalClearTool,
   tasteProfileGetTool,
   tasteProfileSetTool,
   tasteProfileClearTool,

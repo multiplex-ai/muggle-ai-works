@@ -33,6 +33,27 @@ AI agents: start with [AGENTS.md](AGENTS.md) (install, sign-in, flows, skills, e
 
 ---
 
+## Benchmark
+
+The test agent that drives the browser in every Muggle Works run completes **83.0%** of [WebVoyager](https://arxiv.org/abs/2401.13919): 524 of 631 scored tasks across 15 live websites, from booking a hotel to reading a GitHub repository.
+
+![WebVoyager completion on the same 86 tasks: 47.7% in September 2026, 66.3% in November 2026, 82.6% in December 2026](assets/benchmark/webvoyager-progress.svg)
+
+![WebVoyager completion by site, November 2026 versus December 2026, on the 627 tasks scored in both runs](assets/benchmark/webvoyager-by-site.svg)
+
+| Measure | Value |
+| :--- | :--- |
+| Tasks | All 643 WebVoyager tasks, run against the live sites, with no site-specific tuning |
+| Judging | WebVoyager's protocol: a vision model (Claude Opus 5) reads the task, the agent's screenshots and its final answer |
+| Step limit | 80 actions per task, the same limit a Muggle test run uses; the November run was capped at 15 |
+| Dates | 63 tasks name travel dates that have passed; each was moved to its next occurrence |
+| Excluded | 12 of 643: 11 where Hugging Face refused automated access, 1 run that stopped on an internal error |
+| Run-to-run spread | About 2 to 3 points, because live sites change between runs |
+
+Each chart compares runs on identical tasks. The November-to-December gain combines agent fixes (recovering from a crashed page, custom date pickers, consent dialogs served from another site) with the higher step limit: 60 of the December passes took more than 15 steps. Published WebVoyager scores from other agents use different judges, task subsets and step limits, so they are not shown here.
+
+---
+
 ## The cycle
 
 | # | Stage | What it does | Evidence it leaves |

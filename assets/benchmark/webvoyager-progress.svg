@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img">
+<style>
+.bg{fill:#ffffff}.ink{fill:#14110f}.muted{fill:#5d6170}.rule{stroke:#e3e4ea}
+.old{fill:#b9bfe6}.new{fill:#1d2bd8}.newtext{fill:#1d2bd8}
+text{font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif}
+@media (prefers-color-scheme:dark){.bg{fill:#0d1117}.ink{fill:#e6edf3}.muted{fill:#9aa3b2}.rule{stroke:#2a2f3a}
+.old{fill:#3a4170}.new{fill:#7f8bff}.newtext{fill:#9aa3ff}}
+</style>
+<rect class="bg" width="640" height="360" rx="8"/>
+<text class="ink" x="24" y="38" font-size="20" font-weight="600">WebVoyager: completion on the same 86 tasks</text>
+<text class="muted" x="24" y="62" font-size="14">Muggle AI test agent, live websites, WebVoyager judging protocol</text>
+<line class="rule" x1="70" x2="610" y1="300.0" y2="300.0" stroke-width="1"/>
+<text class="muted" x="60" y="305.0" font-size="13" text-anchor="end">0%</text>
+<line class="rule" x1="70" x2="610" y1="248.0" y2="248.0" stroke-width="1"/>
+<text class="muted" x="60" y="253.0" font-size="13" text-anchor="end">25%</text>
+<line class="rule" x1="70" x2="610" y1="196.0" y2="196.0" stroke-width="1"/>
+<text class="muted" x="60" y="201.0" font-size="13" text-anchor="end">50%</text>
+<line class="rule" x1="70" x2="610" y1="144.0" y2="144.0" stroke-width="1"/>
+<text class="muted" x="60" y="149.0" font-size="13" text-anchor="end">75%</text>
+<line class="rule" x1="70" x2="610" y1="92.0" y2="92.0" stroke-width="1"/>
+<text class="muted" x="60" y="97.0" font-size="13" text-anchor="end">100%</text>
+<rect class="old" x="115.0" y="200.8" width="90.0" height="99.2" rx="2"/>
+<text class="ink" x="160.0" y="190.8" font-size="18" font-weight="700" text-anchor="middle">47.7%</text>
+<text class="ink" x="160.0" y="324" font-size="14" font-weight="600" text-anchor="middle">Sep 2026</text>
+<text class="muted" x="160.0" y="342" font-size="12" text-anchor="middle">41 of 86</text>
+<rect class="old" x="295.0" y="162.1" width="90.0" height="137.9" rx="2"/>
+<text class="ink" x="340.0" y="152.1" font-size="18" font-weight="700" text-anchor="middle">66.3%</text>
+<text class="ink" x="340.0" y="324" font-size="14" font-weight="600" text-anchor="middle">Nov 2026</text>
+<text class="muted" x="340.0" y="342" font-size="12" text-anchor="middle">57 of 86</text>
+<rect class="new" x="475.0" y="128.3" width="90.0" height="171.7" rx="2"/>
+<text class="newtext" x="520.0" y="118.3" font-size="18" font-weight="700" text-anchor="middle">82.6%</text>
+<text class="ink" x="520.0" y="324" font-size="14" font-weight="600" text-anchor="middle">Dec 2026</text>
+<text class="muted" x="520.0" y="342" font-size="12" text-anchor="middle">71 of 86</text>
+</svg>

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 598" width="760" height="598" role="img">
+<style>
+.bg{fill:#ffffff}.ink{fill:#14110f}.muted{fill:#5d6170}.rule{stroke:#e3e4ea}
+.old{fill:#b9bfe6}.new{fill:#1d2bd8}.newtext{fill:#1d2bd8}
+text{font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif}
+@media (prefers-color-scheme:dark){.bg{fill:#0d1117}.ink{fill:#e6edf3}.muted{fill:#9aa3b2}.rule{stroke:#2a2f3a}
+.old{fill:#3a4170}.new{fill:#7f8bff}.newtext{fill:#9aa3ff}}
+</style>
+<rect class="bg" width="760" height="598" rx="8"/>
+<text class="ink" x="24" y="38" font-size="20" font-weight="600">WebVoyager by site: 69.5% → 83.1%</text>
+<text class="muted" x="24" y="62" font-size="14">All 627 tasks scored in both full runs, same judge and task dates</text>
+<rect class="old" x="24" y="76" width="14" height="10" rx="1"/><text class="muted" x="44" y="86" font-size="13">Nov 2026, 15-step limit</text>
+<rect class="new" x="214" y="76" width="14" height="10" rx="1"/><text class="muted" x="234" y="86" font-size="13">Dec 2026, 80-step limit (Muggle default)</text>
+<line class="rule" x1="194.0" x2="194.0" y1="102" y2="558" stroke-width="1"/>
+<text class="muted" x="194.0" y="576" font-size="12" text-anchor="middle">0%</text>
+<line class="rule" x1="405.0" x2="405.0" y1="102" y2="558" stroke-width="1"/>
+<text class="muted" x="405.0" y="576" font-size="12" text-anchor="middle">50%</text>
+<line class="rule" x1="616.0" x2="616.0" y1="102" y2="558" stroke-width="1"/>
+<text class="muted" x="616.0" y="576" font-size="12" text-anchor="middle">100%</text>
+<text class="ink" x="24" y="127" font-size="14">Wolfram Alpha</text>
+<rect class="old" x="194" y="113" width="375.1" height="9" rx="1"/>
+<rect class="new" x="194" y="123" width="412.6" height="9" rx="1"/>
+<text class="muted" x="628" y="127" font-size="13">89%</text>
+<text class="newtext" x="668" y="127" font-size="13" font-weight="700">98%</text>
+<text class="ink" x="24" y="157" font-size="14">ESPN</text>
+<rect class="old" x="194" y="143" width="364.5" height="9" rx="1"/>
+<rect class="new" x="194" y="153" width="393.2" height="9" rx="1"/>
+<text class="muted" x="628" y="157" font-size="13">86%</text>
+<text class="newtext" x="668" y="157" font-size="13" font-weight="700">93%</text>
+<text class="ink" x="24" y="187" font-size="14">Cambridge Dictionary</text>
+<rect class="old" x="194" y="173" width="363.1" height="9" rx="1"/>
+<rect class="new" x="194" y="183" width="392.6" height="9" rx="1"/>
+<text class="muted" x="628" y="187" font-size="13">86%</text>
+<text class="newtext" x="668" y="187" font-size="13" font-weight="700">93%</text>
+<text class="ink" x="24" y="217" font-size="14">Coursera</text>
+<rect class="old" x="194" y="203" width="361.7" height="9" rx="1"/>
+<rect class="new" x="194" y="213" width="381.8" height="9" rx="1"/>
+<text class="muted" x="628" y="217" font-size="13">86%</text>
+<text class="newtext" x="668" y="217" font-size="13" font-weight="700">90%</text>
+<text class="ink" x="24" y="247" font-size="14">Hugging Face</text>
+<rect class="old" x="194" y="233" width="367.5" height="9" rx="1"/>
+<rect class="new" x="194" y="243" width="381.2" height="9" rx="1"/>
+<text class="muted" x="628" y="247" font-size="13">87%</text>
+<text class="newtext" x="668" y="247" font-size="13" font-weight="700">90%</text>
+<text class="ink" x="24" y="277" font-size="14">GitHub</text>
+<rect class="old" x="194" y="263" width="339.7" height="9" rx="1"/>
+<rect class="new" x="194" y="273" width="380.8" height="9" rx="1"/>
+<text class="muted" x="628" y="277" font-size="13">80%</text>
+<text class="newtext" x="668" y="277" font-size="13" font-weight="700">90%</text>
+<text class="ink" x="24" y="307" font-size="14">Allrecipes</text>
+<rect class="old" x="194" y="293" width="281.3" height="9" rx="1"/>
+<rect class="new" x="194" y="303" width="375.1" height="9" rx="1"/>
+<text class="muted" x="628" y="307" font-size="13">67%</text>
+<text class="newtext" x="668" y="307" font-size="13" font-weight="700">89%</text>
+<text class="ink" x="24" y="337" font-size="14">Booking.com</text>
+<rect class="old" x="194" y="323" width="230.2" height="9" rx="1"/>
+<rect class="new" x="194" y="333" width="374.0" height="9" rx="1"/>
+<text class="muted" x="628" y="337" font-size="13">55%</text>
+<text class="newtext" x="668" y="337" font-size="13" font-weight="700">89%</text>
+<text class="ink" x="24" y="367" font-size="14">arXiv</text>
+<rect class="old" x="194" y="353" width="314.0" height="9" rx="1"/>
+<rect class="new" x="194" y="363" width="372.9" height="9" rx="1"/>
+<text class="muted" x="628" y="367" font-size="13">74%</text>
+<text class="newtext" x="668" y="367" font-size="13" font-weight="700">88%</text>
+<text class="ink" x="24" y="397" font-size="14">Google Search</text>
+<rect class="old" x="194" y="383" width="363.1" height="9" rx="1"/>
+<rect class="new" x="194" y="393" width="353.3" height="9" rx="1"/>
+<text class="muted" x="628" y="397" font-size="13">86%</text>
+<text class="newtext" x="668" y="397" font-size="13" font-weight="700">84%</text>
+<text class="ink" x="24" y="427" font-size="14">Amazon</text>
+<rect class="old" x="194" y="413" width="344.3" height="9" rx="1"/>
+<rect class="new" x="194" y="423" width="344.3" height="9" rx="1"/>
+<text class="muted" x="628" y="427" font-size="13">82%</text>
+<text class="newtext" x="668" y="427" font-size="13" font-weight="700">82%</text>
+<text class="ink" x="24" y="457" font-size="14">Apple</text>
+<rect class="old" x="194" y="443" width="294.4" height="9" rx="1"/>
+<rect class="new" x="194" y="453" width="323.9" height="9" rx="1"/>
+<text class="muted" x="628" y="457" font-size="13">70%</text>
+<text class="newtext" x="668" y="457" font-size="13" font-weight="700">77%</text>
+<text class="ink" x="24" y="487" font-size="14">BBC News</text>
+<rect class="old" x="194" y="473" width="201.0" height="9" rx="1"/>
+<rect class="new" x="194" y="483" width="271.3" height="9" rx="1"/>
+<text class="muted" x="628" y="487" font-size="13">48%</text>
+<text class="newtext" x="668" y="487" font-size="13" font-weight="700">64%</text>
+<text class="ink" x="24" y="517" font-size="14">Google Maps</text>
+<rect class="old" x="194" y="503" width="175.0" height="9" rx="1"/>
+<rect class="new" x="194" y="513" width="267.6" height="9" rx="1"/>
+<text class="muted" x="628" y="517" font-size="13">41%</text>
+<text class="newtext" x="668" y="517" font-size="13" font-weight="700">63%</text>
+<text class="ink" x="24" y="547" font-size="14">Google Flights</text>
+<rect class="old" x="194" y="533" width="40.2" height="9" rx="1"/>
+<rect class="new" x="194" y="543" width="231.1" height="9" rx="1"/>
+<text class="muted" x="628" y="547" font-size="13">10%</text>
+<text class="newtext" x="668" y="547" font-size="13" font-weight="700">55%</text>
+</svg>

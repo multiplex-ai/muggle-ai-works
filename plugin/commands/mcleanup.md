@@ -1,5 +1,5 @@
 ---
-description: Remove old Muggle runner versions (alias for /muggle-cleanup)
+description: Remove old Muggle runner versions
 argument-hint: [no args]
 allowed-tools: [Skill]
 ---

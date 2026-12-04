@@ -1,5 +1,5 @@
 ---
-description: Muggle AI autonomous workflow entry point (alias for /muggle-do)
+description: Autonomous dev pipeline: requirements, code, unit tests, E2E acceptance tests, PR
 argument-hint: [what to build, or a directive]
 allowed-tools: [Skill]
 ---

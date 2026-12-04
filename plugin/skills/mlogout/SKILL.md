@@ -1,6 +1,6 @@
 ---
 name: mlogout
-description: Explicit short alias for the `muggle-logout` skill. ONLY invoke when the user explicitly types `mlogout` or `/mlogout` — never auto-trigger from any other phrasing.
+description: Sign out of Muggle AI. Runs the `muggle-logout` skill — invoke only when the user types `mlogout` or `/mlogout`.
 disable-model-invocation: true
 ---
 

@@ -1,5 +1,5 @@
 ---
-description: Muggle AI command router and menu (alias for /muggle)
+description: Muggle AI command router and menu
 argument-hint: [optional sub-request]
 allowed-tools: [Skill]
 ---

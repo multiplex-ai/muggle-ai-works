@@ -1,5 +1,5 @@
 ---
-description: Prepare local dev servers and sibling services for E2E testing (alias for /muggle-test-prepare)
+description: Prepare local dev servers and sibling services for E2E testing
 argument-hint: [no args]
 allowed-tools: [Skill]
 ---

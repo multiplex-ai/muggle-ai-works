@@ -1,6 +1,6 @@
 ---
 name: mimport
-description: Explicit short alias for the `muggle-test-import` skill. ONLY invoke when the user explicitly types `mimport` or `/mimport` — never auto-trigger from any other phrasing.
+description: Import existing tests/PRDs/specs INTO Muggle Test. Runs the `muggle-test-import` skill — invoke only when the user types `mimport` or `/mimport`.
 disable-model-invocation: true
 ---
 

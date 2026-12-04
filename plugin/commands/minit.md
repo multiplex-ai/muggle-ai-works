@@ -1,5 +1,5 @@
 ---
-description: Run the Muggle onboarding walkthrough (alias for /muggle-init)
+description: Run the Muggle onboarding walkthrough
 argument-hint: [no args]
 allowed-tools: [Skill]
 ---

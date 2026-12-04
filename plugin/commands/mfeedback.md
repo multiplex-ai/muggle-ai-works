@@ -1,5 +1,5 @@
 ---
-description: Submit, list, or delete Muggle Test feedback (alias for /muggle-feedback)
+description: Submit, list, or delete Muggle Test feedback
 argument-hint: [optional feedback text or action]
 allowed-tools: [Skill]
 ---

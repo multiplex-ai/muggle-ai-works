@@ -1,6 +1,6 @@
 ---
 name: mrepair
-description: Explicit short alias for the `muggle-repair` skill. ONLY invoke when the user explicitly types `mrepair` or `/mrepair` — never auto-trigger from any other phrasing.
+description: Diagnose and fix a broken Muggle AI installation. Runs the `muggle-repair` skill — invoke only when the user types `mrepair` or `/mrepair`.
 disable-model-invocation: true
 ---
 

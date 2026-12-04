@@ -1,6 +1,6 @@
 ---
 name: mtestprep
-description: Explicit short alias for the `muggle-test-prepare` skill. ONLY invoke when the user explicitly types `mtestprep` or `/mtestprep` — never auto-trigger from any other phrasing.
+description: Prepare local dev servers and sibling services for E2E testing. Runs the `muggle-test-prepare` skill — invoke only when the user types `mtestprep` or `/mtestprep`.
 disable-model-invocation: true
 ---
 

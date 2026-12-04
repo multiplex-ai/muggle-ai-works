@@ -1,6 +1,6 @@
 ---
 name: mci
-description: Explicit short alias for the `muggle-ci-install` skill. ONLY invoke when the user explicitly types `mci` or `/mci` — never auto-trigger from any other phrasing.
+description: Add the Muggle walkthrough check to GitHub Actions. Runs the `muggle-ci-install` skill — invoke only when the user types `mci` or `/mci`.
 disable-model-invocation: true
 ---
 

@@ -1,5 +1,5 @@
 ---
-description: Sign in to Muggle AI (alias for /muggle-login)
+description: Sign in to Muggle AI
 argument-hint: [no args]
 allowed-tools: [Skill]
 ---

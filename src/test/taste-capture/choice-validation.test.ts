@@ -50,6 +50,10 @@ describe("validateExtractedChoices", () => {
     expect(validateOne(overrides)).toEqual([]);
   });
 
+  it("keeps a choice about how code is written", () => {
+    expect(validateOne({ discipline: "Code" })[0].discipline).toBe("Code");
+  });
+
   it("drops items that are not objects", () => {
     expect(validateExtractedChoices([null, "x", 4], [turn])).toEqual([]);
   });

@@ -4,11 +4,13 @@
 
 import { createHash } from "crypto";
 
+import { listSectionDisciplinesPresent, removeSectionDisciplinePreferences } from "./taste-discipline-filter.js";
 import { listNamedTasteSections } from "./taste-named-sections.js";
 import { screenTasteSection } from "./taste-profile-screen.js";
 import {
   TasteSectionUploadStatus,
   type ITasteProfile,
+  type TasteDiscipline,
   type ITasteSection,
   type ITasteSectionUploadReport,
   type ITasteSectionUploadState,
@@ -41,16 +43,29 @@ export function hashScreenedTasteSection(screenedSection: ITasteSection): string
 
 /**
  * Upload state for every section of a screened profile that is being uploaded.
- * @param screenedProfile - The screened profile sent to the backend.
+ * @param screenedProfile - The screened profile, held-back preferences included.
  * @param uploadedAt - ISO-8601 upload time.
- * @returns State keyed by `user` or project id.
+ * @param heldBackDisciplines - Disciplines whose preferences were not sent.
+ * @returns State keyed by `user` or project id, hashing what was sent.
  */
-export function buildTasteSectionUploadStates(screenedProfile: ITasteProfile, uploadedAt: string): TasteUploadState {
+export function buildTasteSectionUploadStates(
+  screenedProfile: ITasteProfile,
+  uploadedAt: string,
+  heldBackDisciplines: readonly TasteDiscipline[] = [],
+): TasteUploadState {
   return Object.fromEntries(
-    listNamedTasteSections(screenedProfile).map(([sectionName, screenedSection]) => [
-      sectionName,
-      { uploadedAt: uploadedAt, screenedSectionHash: hashScreenedTasteSection(screenedSection) },
-    ]),
+    listNamedTasteSections(screenedProfile).map(([sectionName, screenedSection]) => {
+      const sectionHeldBackDisciplines = listSectionDisciplinesPresent(screenedSection, heldBackDisciplines);
+      const sentSection = removeSectionDisciplinePreferences(screenedSection, sectionHeldBackDisciplines);
+      return [
+        sectionName,
+        {
+          uploadedAt: uploadedAt,
+          screenedSectionHash: hashScreenedTasteSection(sentSection),
+          ...(sectionHeldBackDisciplines.length > 0 ? { heldBackDisciplines: sectionHeldBackDisciplines } : {}),
+        },
+      ];
+    }),
   );
 }
 
@@ -67,12 +82,20 @@ export function resolveTasteSectionUploadReport(
   if (sectionUploadState === undefined) {
     return { status: TasteSectionUploadStatus.NeverUploaded };
   }
-  const currentHash = hashScreenedTasteSection(screenTasteSection(tasteSection).screenedSection);
+  const screenedSection = screenTasteSection(tasteSection).screenedSection;
+  const stillHeldBackDisciplines = listSectionDisciplinesPresent(
+    screenedSection,
+    sectionUploadState.heldBackDisciplines ?? [],
+  );
+  const comparedSection = removeSectionDisciplinePreferences(screenedSection, stillHeldBackDisciplines);
+  if (hashScreenedTasteSection(comparedSection) !== sectionUploadState.screenedSectionHash) {
+    return { status: TasteSectionUploadStatus.ChangedSinceUpload, uploadedAt: sectionUploadState.uploadedAt };
+  }
   return {
     status:
-      currentHash === sectionUploadState.screenedSectionHash
-        ? TasteSectionUploadStatus.MatchesUploadedCopy
-        : TasteSectionUploadStatus.ChangedSinceUpload,
+      stillHeldBackDisciplines.length > 0
+        ? TasteSectionUploadStatus.MatchesUploadedCopyExceptHeldBack
+        : TasteSectionUploadStatus.MatchesUploadedCopy,
     uploadedAt: sectionUploadState.uploadedAt,
   };
 }

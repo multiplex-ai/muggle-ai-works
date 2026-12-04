@@ -4,8 +4,11 @@
 
 import { TasteDiscipline, TastePolarity, TasteSubject } from "../../packages/mcps/src/shared/taste-profile/types.js";
 
-/** Lock that keeps two ticks from capturing at once. */
+/** Lock that keeps two ticks from capturing or collecting at once. */
 export const CAPTURE_LOCK_FILE_NAME = "capture.lock";
+
+/** Daily model-call count shared by chat capture and review comment collection. */
+export const MODEL_CALL_LEDGER_FILE_NAME = "model-calls.json";
 
 /** Working directory of the model call, so its own session is recognisable and skipped. */
 export const CAPTURE_RUN_DIR_NAME = "run";
@@ -34,7 +37,7 @@ export const BATCH_MAX_AGE_MS = 2 * 60 * 60_000;
 /** Most turns one model call carries. */
 export const MAX_TURNS_PER_CALL = 20;
 
-/** Most model calls in one UTC day. */
+/** Most model calls in one UTC day, chat capture and review comment collection together. */
 export const MAX_MODEL_CALLS_PER_DAY = 24;
 
 /** A batch whose model call has failed this many times is passed over, so it cannot use up the day's calls. */
@@ -83,6 +86,13 @@ export const PICK_RESULT_PREFIXES: readonly string[] = ["Your questions have bee
 /** One `"question"="answer"` pair of an answered question's result. */
 export const PICK_PAIR_PATTERN = /"([\s\S]*?)"="([\s\S]*?)"(?=\s*(?:[,.]|selected preview:|selected markdown:|user notes:|$))/g;
 
+/** How the model is told to name what a signal is about. */
+export const CAPTURE_DISCIPLINE_GUIDANCE = [
+  "discipline is what the choice is about: Code for how code is written, structured or reviewed (naming, layering, file placement, types, errors, data models, comments), even when the code builds an app;",
+  "Email for an email the user or their product sends (subject line, structure, layout, register, recipients and copies, call to action, signature);",
+  "otherwise MobileApp, VideoEditing or ImageGeneration when it is clearly about how that kind of product looks or behaves, else WebUi.",
+].join(" ");
+
 /** Model that reads the batches. */
 export const CAPTURE_MODEL = "haiku";
 
@@ -96,7 +106,7 @@ export const CAPTURE_SYSTEM_PROMPT = [
   "quote is copied character for character from that turn's said, profanity kept, at most 300 characters.",
   "polarity is Rejected when the user turned something down or corrected it, otherwise Preferred.",
   "subject is Product (what is being built), Writing (wording, documents, copy) or WayOfWorking (how work is done).",
-  "discipline is the kind of work: WebUi unless it is clearly a mobile app, video editing or image generation.",
+  CAPTURE_DISCIPLINE_GUIDANCE,
   "decided states in at most 200 characters what was chosen or turned down.",
   "rejectedSample, only when something was turned down, is copied character for character from that turn's context.",
   "Never put a name, an address or a credential in any field.",

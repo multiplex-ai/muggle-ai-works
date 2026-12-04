@@ -62,6 +62,8 @@ Group (a), (b) and (c) into one combined batch.
 
 ### Step 2 — Classify each review
 
+Read the user's [code taste](../_shared/code-taste.md) first; it shapes how each comment is answered.
+
 Apply the classify rule in [`../_shared/pr-followup-helpers/classify.md`](../_shared/pr-followup-helpers/classify.md). Two outcomes per review:
 
 - **Actionable** — at least one concrete change request, or an answerable question with a target.
@@ -119,7 +121,7 @@ Invoke [`open-prs/update.md`](open-prs/update.md) (pass the PR URL + slug + exis
 #### 4g. Post per-comment inline replies
 
 Invoke [`per-comment-replies.md`](per-comment-replies.md) with the actionable reviews (`gitlab`: discussions), the actionable conversation comments, and the new SHA. One reply per comment, in its own thread, describing what was done for it; a conversation comment, which has no thread, gets one signed top-level comment that names it. The reply is the whole of it — neither provider's threads get resolved by the loop.
-After the replies, record each addressed comment as a taste signal: `muggle-local-taste-signal-append` with `kind: "ReviewComment"`, `discipline: "WebUi"`, the comment's text, `classification` from Step 2, `sourceRef` the comment URL, and the session's Muggle Test `projectId` when known. A failed append never blocks the round.
+After the replies, record each addressed comment as a taste signal: `muggle-local-taste-signal-append` with `kind: "ReviewComment"`, the `discipline` of what the comment is about ([`taste-signal-discipline.md`](../_shared/taste-signal-discipline.md)), the comment's text, `classification` from Step 2, `sourceRef` the comment's web URL (`github`: `html_url`; `gitlab`: `<MR URL>#note_<note id>`), by which a comment counts once, and the session's Muggle Test `projectId` when known. A failed append never blocks the round.
 (The resolve-reminder runs once per round in Step 5.5 below — not only after a push — so a round that pushed nothing still nudges addressed-but-unresolved threads.)
 
 ### Step 5 — Update session state

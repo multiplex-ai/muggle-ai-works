@@ -55,7 +55,7 @@ Two lanes ship on npm, each with its own dist-tag:
 
    Wait for the user to confirm they've reloaded before proceeding.
 
-7. **Chat capture** — gate: [`tasteChatCapture`](../muggle-preferences/preference-gates/tasteChatCapture.md), after the reload so the preference tool knows the key. Read `~/.muggle-ai/preferences.json`. Ask only when `preferences.tasteChatCapture` is absent (or the file is): run Picker 1 and save the choice with `muggle-local-preferences-set`, `ask` included. When the key is present, don't ask; on `always` or `never` print the silent footer.
+7. **Taste collection** — gates: [`tasteChatCapture`](../muggle-preferences/preference-gates/tasteChatCapture.md) and [`tasteReviewCollection`](../muggle-preferences/preference-gates/tasteReviewCollection.md), after the reload so the preference tool knows the keys. Read `~/.muggle-ai/preferences.json`. For each key on its own, ask only when it is absent from `preferences` (or the file is): run its Picker 1 and save the choice with `muggle-local-preferences-set`, `ask` included. When a key is present, don't ask it; on `always` or `never` print its silent footer.
 
 8. Run `/muggle:muggle-status` again to confirm everything is healthy after upgrade.
 
@@ -73,3 +73,4 @@ If the upgrade fails at any step, report the error and suggest running `/muggle:
 | :--------- | :--- |
 | `autoInstallWatchService` | Step 5 — run Muggle Watch as a scheduled job on any OS; postinstall acts on `always`/`never`, `ask` asks here, default `ask` |
 | `tasteChatCapture` | Step 7 — capture the user's choices from chat; asked once, while the key is unsaved, default `ask` |
+| `tasteReviewCollection` | Step 7 — collect the user's own review comments; asked once, while the key is unsaved, default `ask` |

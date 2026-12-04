@@ -39,6 +39,7 @@ import {
   TasteSignalAppendInputSchema,
   TasteSignalListInputSchema,
   TasteSignalClearInputSchema,
+  TasteProfileGetInputSchema,
   TasteProfileSetInputSchema,
   TasteProfileClearInputSchema,
   FailureEventType,
@@ -69,6 +70,8 @@ import {
   clearLocalTasteProfile,
   deleteTasteSignalsOfKind,
   countSectionCharacters,
+  describeBudgetViolations,
+  filterTasteProfileByDisciplines,
   findOverBudgetSections,
   getLocalTasteProfileOverview,
   getTasteProfilePath,
@@ -81,6 +84,7 @@ import {
   TASTE_SECTION_CHARACTER_BUDGET,
   TASTE_SIGNAL_JOURNAL_FILE_NAME,
   setLocalTasteProfileSections,
+  TasteDiscipline,
   type ITasteProfileOverview,
 } from "../../../shared/taste-profile/index.js";
 import {
@@ -909,21 +913,25 @@ const TASTE_JOURNAL_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}
 const TASTE_PROFILE_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_PROFILE_FILE_NAME}`;
 const TASTE_PROFILE_VIEW_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_PROFILE_VIEW_FILE_NAME}`;
 
-function describeTasteProfile(tasteProfileOverview: ITasteProfileOverview): Record<string, unknown> {
+// Character counts cover the stored sections, however the returned profile is narrowed.
+function describeTasteProfile(
+  tasteProfileOverview: ITasteProfileOverview,
+  disciplines?: TasteDiscipline[],
+): Record<string, unknown> {
   const tasteProfile = tasteProfileOverview.tasteProfile;
   return {
     path: getTasteProfilePath(),
     viewPath: tasteProfileOverview.viewPath,
     sectionUploadStatus: tasteProfileOverview.sectionUploadReports,
     characterBudget: TASTE_SECTION_CHARACTER_BUDGET,
-    userSectionCharacters: tasteProfile.userSection ? countSectionCharacters(tasteProfile.userSection) : 0,
+    userSectionCharacters: countSectionCharacters(tasteProfile.userSection ?? { preferences: [], distilledAt: "" }),
     projectSectionCharacters: Object.fromEntries(
       Object.entries(tasteProfile.projectSections).map(([projectId, projectSection]) => [
         projectId,
         countSectionCharacters(projectSection),
       ]),
     ),
-    profile: tasteProfile,
+    profile: disciplines === undefined ? tasteProfile : filterTasteProfileByDisciplines(tasteProfile, disciplines),
   };
 }
 
@@ -933,7 +941,7 @@ const tasteSignalAppendTool: ILocalMcpTool = {
     `Append one taste signal to the local, append-only journal (${TASTE_JOURNAL_DISPLAY_PATH}). ` +
     "Call it when a Muggle flow sees the user's taste: a review comment a muggle-do cycle addressed (kind ReviewComment, with its classification), " +
     "E2E feedback the user submitted (E2eFeedback), or the goal and criteria of a request the user approved (ApprovedRequest). " +
-    "Pass the discipline of the work (WebUi for web app work). " +
+    "Pass the discipline of what the signal is about: Code for how code is written, structured or reviewed, Email for an email the user or their product sends, the product's discipline for how it looks or behaves. " +
     "The journal never leaves the machine; /muggle-taste-profile distills it into the profile, and only the short screened excerpts it picks as evidence are uploaded.",
   inputSchema: TasteSignalAppendInputSchema,
   execute: async (ctx) => {
@@ -960,16 +968,22 @@ const tasteSignalAppendTool: ILocalMcpTool = {
 const tasteSignalListTool: ILocalMcpTool = {
   name: "muggle-local-taste-signal-list",
   description:
-    `List taste signals from the local journal (${TASTE_JOURNAL_DISPLAY_PATH}), oldest first, optionally narrowed by projectId, kind, or the newest N. ` +
+    `List taste signals from the local journal (${TASTE_JOURNAL_DISPLAY_PATH}), oldest first, optionally narrowed by projectId, kind, or the newest N; offset skips that many of the newest, so limit and offset page back through a large journal. ` +
     "Returns JSON { count, signals: [{ kind, discipline, text, projectId, classification, sourceRef, recordedAt }] }; a signal recorded without a discipline reads as WebUi. " +
-    "ChatChoice signals, captured from chat when tasteChatCapture is on, also carry polarity, subject, decided and rejectedSample.",
+    "ChatChoice signals, captured from chat when tasteChatCapture is on, also carry polarity, subject, decided and rejectedSample. " +
+    "ReviewComment signals Muggle Watch collected when tasteReviewCollection is on carry isCollected and decided.",
   inputSchema: TasteSignalListInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
     logger.info("Executing muggle-local-taste-signal-list");
 
     const input = TasteSignalListInputSchema.parse(ctx.input);
-    const signals = listTasteSignals({ projectId: input.projectId, kind: input.kind, limit: input.limit });
+    const signals = listTasteSignals({
+      projectId: input.projectId,
+      kind: input.kind,
+      limit: input.limit,
+      offset: input.offset,
+    });
 
     return {
       content: JSON.stringify({ count: signals.length, signals: signals }, null, 2),
@@ -981,8 +995,9 @@ const tasteSignalListTool: ILocalMcpTool = {
 const tasteSignalClearTool: ILocalMcpTool = {
   name: "muggle-local-taste-signal-clear",
   description:
-    `Delete the signals captured from chat (kind ChatChoice) from the local journal (${TASTE_JOURNAL_DISPLAY_PATH}); other signals are kept. ` +
-    "Call it only after the user confirmed. Returns JSON { removedCount }. It does not turn capture off; that is the tasteChatCapture preference.",
+    `Delete what Muggle Watch captured from the local journal (${TASTE_JOURNAL_DISPLAY_PATH}): kind ChatChoice for chat signals, ` +
+    "kind ReviewComment for collected review comments only. Other signals, review comments a muggle-do cycle recorded included, are kept. " +
+    "Call it only after the user confirmed. Returns JSON { removedCount }. It turns nothing off; those are the tasteChatCapture and tasteReviewCollection preferences.",
   inputSchema: TasteSignalClearInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
@@ -1001,16 +1016,19 @@ const tasteSignalClearTool: ILocalMcpTool = {
 const tasteProfileGetTool: ILocalMcpTool = {
   name: "muggle-local-taste-profile-get",
   description:
-    `Get the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}) with each section's character count (statements, contexts and evidence excerpts) against the budget. ` +
-    "Returns JSON { path, viewPath (readable profile.md), sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|changed-since-upload, uploadedAt } }, " +
-    "characterBudget, userSectionCharacters, projectSectionCharacters, profile: { userSection, projectSections } }; an unbuilt profile has a null userSection and no projectSections.",
-  inputSchema: EmptyInputSchema,
+    `Get the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}) with each section's character counts (statements, contexts and evidence excerpts) against the budget. ` +
+    'Pass disciplines to read only those plus General, e.g. ["Code"] before writing or reviewing code, ["Email"] before drafting or reviewing an email. ' +
+    "Returns JSON { path, viewPath (readable profile.md), sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|matches-uploaded-copy-except-held-back|changed-since-upload, uploadedAt } }, " +
+    "characterBudget (per allowance), userSectionCharacters: { Code, OtherDisciplines }, projectSectionCharacters: { <projectId>: { Code, OtherDisciplines } }, " +
+    "profile: { userSection, projectSections } }; an unbuilt profile has a null userSection and no projectSections.",
+  inputSchema: TasteProfileGetInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
     logger.info("Executing muggle-local-taste-profile-get");
 
+    const input = TasteProfileGetInputSchema.parse(ctx.input);
     return {
-      content: JSON.stringify(describeTasteProfile(getLocalTasteProfileOverview()), null, 2),
+      content: JSON.stringify(describeTasteProfile(getLocalTasteProfileOverview(), input.disciplines), null, 2),
       isError: false,
     };
   },
@@ -1021,11 +1039,11 @@ const tasteProfileSetTool: ILocalMcpTool = {
   description:
     `Write distilled sections to the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}). Each named section replaces the stored one; others are kept. ` +
     "Each preference carries its conclusion (statement), the context it applies in (appliesWhen), its category, " +
-    "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, or General only when its signals span two or more disciplines), " +
+    "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, Email, or General only when its signals span two or more disciplines other than Code), " +
     "signalCount (supporting journal signals) and lastSeenAt (ISO-8601 time of the newest one), and 1–3 evidence entries, newest first, " +
     `each { kind, excerpt (the user's own words, at most ${TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS} characters, screened before upload), sourceRef, recordedAt } copied from the journal. ` +
     "Rank preferences by signalCount, then lastSeenAt; distilledAt is the ISO-8601 time the section was distilled. " +
-    `Refuses a section whose statements, contexts and evidence excerpts total more than ${TASTE_SECTION_CHARACTER_BUDGET} characters. ` +
+    `Each section has two allowances of ${TASTE_SECTION_CHARACTER_BUDGET} characters of statements, contexts and evidence excerpts, one for Code preferences and one for all others; a write over either is refused. ` +
     `Re-renders the readable ${TASTE_PROFILE_VIEW_DISPLAY_PATH}. Nothing is uploaded; that is muggle-remote-taste-profile-upload.`,
   inputSchema: TasteProfileSetInputSchema,
   execute: async (ctx) => {
@@ -1039,7 +1057,7 @@ const tasteProfileSetTool: ILocalMcpTool = {
         content: JSON.stringify(
           {
             error: "OVER_BUDGET",
-            message: `Each section's statements, contexts and evidence excerpts must total at most ${TASTE_SECTION_CHARACTER_BUDGET} characters. Nothing was written.`,
+            message: `Over the ${TASTE_SECTION_CHARACTER_BUDGET}-character allowance: ${describeBudgetViolations(overBudgetSections)}. Nothing was written.`,
             overBudgetSections: overBudgetSections,
           },
           null,

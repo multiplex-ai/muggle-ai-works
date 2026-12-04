@@ -1,6 +1,8 @@
 import { getActiveRuntimeTarget, PreferenceKey, reapServiceStack, resolvePreferences } from "../../packages/mcps/src/index.js";
 import { createDefaultCaptureDeps } from "../taste-capture/capture-deps.js";
 import { runCaptureStep } from "../taste-capture/capture-step.js";
+import { createDefaultReviewDeps } from "../taste-review/review-deps.js";
+import { runReviewStep } from "../taste-review/review-step.js";
 import { WATCH_QOS_UPLOAD_SETTLE_MS } from "../watch-qos/constants.js";
 import { resolveWatchQosPaths } from "../watch-qos/ledger.js";
 import { createTelemetryWatchQosUploadDeps } from "../watch-qos/telemetry-upload.js";
@@ -83,9 +85,17 @@ function captureChatChoices(): void {
   }
 }
 
+function collectReviewComments(): void {
+  try {
+    runReviewStep(createDefaultReviewDeps());
+  } catch {
+    // Unread comments stay for the next tick; collection must never fail or add output to the tick.
+  }
+}
+
 /**
- * `muggle watch tick` — end every idle stack lease, one pass of the standing watch, the chat capture the user
- * opted into, then an upload of the watch quality ledger; the scheduled task runs this.
+ * `muggle watch tick` — end every idle stack lease, one pass of the standing watch, the chat capture and review
+ * comment collection the user opted into, then an upload of the watch quality ledger; the scheduled task runs this.
  */
 export async function watchTickCommand(flags: WatchTickFlags): Promise<void> {
   await reapIdleStackLeases();
@@ -100,6 +110,7 @@ export async function watchTickCommand(flags: WatchTickFlags): Promise<void> {
       }),
     );
     captureChatChoices();
+    collectReviewComments();
     uploadWatchQos();
     if (flags.json) {
       process.stdout.write(`${JSON.stringify(snapshot, null, 2)}\n`);

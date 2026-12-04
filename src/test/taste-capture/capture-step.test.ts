@@ -8,7 +8,7 @@ import { appendTasteSignal, listTasteSignals } from "../../../packages/mcps/src/
 import { TasteSignalKind } from "../../../packages/mcps/src/shared/taste-profile/types.js";
 import { resolveCapturePaths } from "../../taste-capture/capture-paths.js";
 import { runCaptureStep } from "../../taste-capture/capture-step.js";
-import type { CaptureDeps, CaptureState, ChoiceExtractionRequest } from "../../taste-capture/types.js";
+import type { CaptureDeps, CaptureState, ChoiceExtractionRequest, ModelCallLedger } from "../../taste-capture/types.js";
 import { agentEntry, toTranscript, typedEntry } from "./fixtures.js";
 
 const MINUTE_MS = 60_000;
@@ -61,6 +61,10 @@ function writeTranscript(projectName: string, sessionName: string, entries: Reco
 
 function readState(): CaptureState {
   return JSON.parse(readFileSync(resolveCapturePaths(dataDir).statePath, "utf-8")) as CaptureState;
+}
+
+function spentModelCalls(): number {
+  return (JSON.parse(readFileSync(resolveCapturePaths(dataDir).modelCallLedgerPath, "utf-8")) as ModelCallLedger).modelCallCount;
 }
 
 function capturedTexts(): string[] {
@@ -124,7 +128,7 @@ describe("runCaptureStep: opt-in", () => {
 
     expect(readState()).not.toHaveProperty("captureSince");
     expect(readState().transcripts).toEqual({});
-    expect(readState().modelCallCount).toBe(1);
+    expect(spentModelCalls()).toBe(1);
   });
 });
 
@@ -217,7 +221,7 @@ describe("runCaptureStep: capture", () => {
 
     runCaptureStep(buildDeps());
 
-    expect(readState().modelCallCount).toBe(1);
+    expect(spentModelCalls()).toBe(1);
     expect(capturedTexts()).toEqual([]);
 
     runCaptureStep(buildDeps());

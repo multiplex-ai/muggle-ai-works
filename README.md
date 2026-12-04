@@ -50,7 +50,7 @@ The test agent that drives the browser in every Muggle Works run completes **83.
 | Excluded | 12 of 643: 11 where Hugging Face refused automated access, 1 run that stopped on an internal error |
 | Run-to-run spread | About 2 to 3 points, because live sites change between runs |
 
-Each chart compares runs on identical tasks. The November-to-December gain combines agent fixes (recovering from a crashed page, custom date pickers, consent dialogs served from another site) with the higher step limit: 60 of the December passes took more than 15 steps. Published WebVoyager scores from other agents use different judges, task subsets and step limits, so they are not shown here.
+Each chart compares runs on identical tasks. The November-to-December gain combines agent fixes (recovering from a crashed page, custom date pickers, consent dialogs served from another site) with the higher step limit: 60 of the December passes took more than 15 steps. Published WebVoyager scores from other agents use different judges, task subsets and step limits, so they are not shown here. Scoring a site's generic error page in place of results as blocked rather than failed puts the December run at 85.6% (527 of 616): 15 more tasks drop out as site refusals, 14 of them on Google Flights, and 3 failures are rescored as passes.
 
 ---
 

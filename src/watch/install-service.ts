@@ -1,5 +1,5 @@
-import { homedir } from "os";
-import { join } from "path";
+import { homedir, userInfo } from "os";
+import { join, resolve } from "path";
 import { PreferenceValue } from "../../packages/mcps/src/shared/preferences-types.js";
 import { defaultCommandRunner } from "./command-runner.js";
 import {
@@ -42,10 +42,37 @@ export function createDefaultWatchServiceInstallDeps(): WatchServiceInstallDeps 
     platform: process.platform,
     runCommand: defaultCommandRunner,
     homeDir: homedir(),
+    accountHomeDir: resolveAccountHomeDir(),
     watchDir: resolveWatchPaths().watchDir,
     env: process.env,
     nodePath: process.execPath,
     uid: process.getuid?.(),
+  };
+}
+
+// userInfo() throws for a uid with no passwd entry, as in some containers; the
+// process home is the only home there is then.
+function resolveAccountHomeDir(): string {
+  try {
+    return userInfo().homedir;
+  } catch {
+    return homedir();
+  }
+}
+
+function normalizeHomeDir(homeDir: string, platform: NodeJS.Platform): string {
+  const resolvedHomeDir = resolve(homeDir);
+  return platform === "win32" ? resolvedHomeDir.toLowerCase() : resolvedHomeDir;
+}
+
+// Every scheduler holds one watch entry per account. A process with HOME
+// pointed elsewhere, such as an isolated smoke test, would re-point that entry
+// into a directory that is later deleted.
+function findForeignHomeReport(deps: WatchServiceInstallDeps): WatchServiceInstallReport | undefined {
+  if (normalizeHomeDir(deps.homeDir, deps.platform) === normalizeHomeDir(deps.accountHomeDir, deps.platform)) return undefined;
+  return {
+    outcome: WatchServiceInstallOutcome.ForeignHome,
+    detail: `home ${deps.homeDir} is not the account home ${deps.accountHomeDir}; the account's watch service is left as it is`,
   };
 }
 
@@ -114,6 +141,8 @@ function installOnPosix(deps: WatchServiceInstallDeps, isNoWait: boolean, succee
 }
 
 function installOn(deps: WatchServiceInstallDeps, isNoWait: boolean, succeededAs: WatchServiceInstallOutcome): WatchServiceInstallReport {
+  const foreignHomeReport = findForeignHomeReport(deps);
+  if (foreignHomeReport) return foreignHomeReport;
   return deps.platform === "win32"
     ? runWindowsInstaller(deps, isNoWait ? ["-NoWait"] : [], succeededAs)
     : installOnPosix(deps, isNoWait, succeededAs);
@@ -131,6 +160,8 @@ export function installWatchService(deps: WatchServiceInstallDeps, isNoWait: boo
 
 /** Remove the watch from every scheduler that runs it here; its ledger is kept. */
 export function uninstallWatchService(deps: WatchServiceInstallDeps): WatchServiceInstallReport {
+  const foreignHomeReport = findForeignHomeReport(deps);
+  if (foreignHomeReport) return foreignHomeReport;
   if (deps.platform === "win32") return runWindowsInstaller(deps, ["-Uninstall"], WatchServiceInstallOutcome.Removed);
   const paths = schedulePathsOf(deps);
   const removals: SchedulerOutcome[] = [];
@@ -156,6 +187,8 @@ export function applyWatchServicePreference(
   if (preference === PreferenceValue.Never) {
     return { outcome: WatchServiceInstallOutcome.TurnedOff, detail: "autoInstallWatchService is never" };
   }
+  const foreignHomeReport = findForeignHomeReport(deps);
+  if (foreignHomeReport) return foreignHomeReport;
   const installedScheduler = findInstalledScheduler(deps);
   if (!installedScheduler && preference !== PreferenceValue.Always) {
     return { outcome: WatchServiceInstallOutcome.NotRequested, detail: `autoInstallWatchService is ${preference} and the watch is not scheduled` };

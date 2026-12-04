@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { userInfo } from "os";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
 import { PreferenceValue } from "../../../packages/mcps/src/shared/preferences-types.js";
@@ -106,6 +107,7 @@ function buildPosix(platform: NodeJS.Platform, overrides: Partial<FakeMachine> =
     platform: platform,
     runCommand: runner.runCommand,
     homeDir: homeDir,
+    accountHomeDir: homeDir,
     watchDir: join(homeDir, ".muggle-ai", "watch"),
     env: { PATH: "/usr/local/bin:/usr/bin" },
     nodePath: "/usr/bin/node",
@@ -239,6 +241,29 @@ describe("installing on Windows", () => {
     expect(installerCalls[1].args[installerCalls[1].args.length - 1]).toBe("-Uninstall");
     expect(installWatchService(windowsDeps(false, 1).deps, true)).toEqual({ outcome: WatchServiceInstallOutcome.Failed, detail: "access denied" });
   });
+
+  it("leaves the account's registered task alone when run under an overridden home", () => {
+    const { deps, runner } = windowsDeps(true);
+    const isolatedHomeDeps: WatchServiceInstallDeps = { ...deps, homeDir: join(deps.homeDir, "..", "muggle-upgrade-smoke-abc123") };
+    const reports = [
+      applyWatchServicePreference(PreferenceValue.Ask, isolatedHomeDeps, true),
+      installWatchService(isolatedHomeDeps, true),
+      uninstallWatchService(isolatedHomeDeps),
+    ];
+    expect(reports.map((report) => report.outcome)).toEqual(Array(3).fill(WatchServiceInstallOutcome.ForeignHome));
+    expect(reports[0].detail).toContain("muggle-upgrade-smoke-abc123");
+    expect(runner.calls).toEqual([]);
+  });
+});
+
+describe("installing under an overridden home on POSIX", () => {
+  it("writes no agent, timer or crontab line", () => {
+    const { deps, runner, homeDir } = buildPosix("darwin");
+    const isolatedHomeDeps: WatchServiceInstallDeps = { ...deps, accountHomeDir: join(homeDir, "..", "real-home") };
+    expect(applyWatchServicePreference(PreferenceValue.Always, isolatedHomeDeps, true).outcome).toBe(WatchServiceInstallOutcome.ForeignHome);
+    expect(existsSync(join(homeDir, "Library", "LaunchAgents", "ai.muggle.watch.plist"))).toBe(false);
+    expect(runner.calls).toEqual([]);
+  });
 });
 
 describe("resolveScheduledMuggleEntry", () => {
@@ -254,6 +279,7 @@ describe("createDefaultWatchServiceInstallDeps", () => {
     const deps = createDefaultWatchServiceInstallDeps();
     expect(deps.platform).toBe(process.platform);
     expect(deps.nodePath).toBe(process.execPath);
+    expect(deps.accountHomeDir).toBe(userInfo().homedir);
     expect(deps.watchDir).toMatch(/[\\/]\.muggle-ai[\\/]watch$/);
   });
 });

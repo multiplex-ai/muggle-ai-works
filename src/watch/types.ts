@@ -716,6 +716,8 @@ export enum WatchServiceInstallOutcome {
   TurnedOff = "turned-off",
   /** This platform has no installer; the report carries the crontab line instead. */
   Unsupported = "unsupported",
+  /** HOME is overridden away from the account's home, so the account's one scheduler entry is left alone. */
+  ForeignHome = "foreign-home",
   Failed = "failed",
 }
 
@@ -729,7 +731,10 @@ export interface WatchServiceInstallReport {
 export interface WatchServiceInstallDeps {
   platform: NodeJS.Platform;
   runCommand: CommandRunner;
+  /** The home this process resolves, which HOME or USERPROFILE can override. */
   homeDir: string;
+  /** The OS account's own home, which no environment variable overrides. */
+  accountHomeDir: string;
   /** The watch ledger dir; the launcher and its environment are staged in its `bin`. */
   watchDir: string;
   /** The installing shell's environment: its PATH is what the scheduled tick runs with. */

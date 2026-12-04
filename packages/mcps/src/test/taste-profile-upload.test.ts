@@ -257,13 +257,13 @@ describe("upload to a server that does not accept Code", () => {
       TasteDiscipline.WebUi,
     ]);
     expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.Uploaded);
-    expect(uploadResult.isCodeHeldBack).toBe(true);
-    expect(uploadResult.message).toContain("Code taste stayed on this machine");
+    expect(uploadResult.heldBackDisciplines).toEqual([TasteDiscipline.Code]);
+    expect(uploadResult.message).toContain("without Code taste");
 
-    expect(readTasteUploadState(dataDir).p1.isCodeHeldBack).toBe(true);
-    expect(readTasteUploadState(dataDir).user.isCodeHeldBack).toBeUndefined();
+    expect(readTasteUploadState(dataDir).p1.heldBackDisciplines).toEqual([TasteDiscipline.Code]);
+    expect(readTasteUploadState(dataDir).user.heldBackDisciplines).toBeUndefined();
     const viewText = fs.readFileSync(getTasteProfileViewPath(dataDir), "utf-8");
-    expect(viewText).toContain("— matches uploaded copy; Code taste stayed on this machine");
+    expect(viewText).toContain("— matches uploaded copy; taste in a discipline the server does not accept yet stayed on this machine");
     expect(viewText).toContain("#### Keep types in their own file");
   });
 
@@ -281,8 +281,8 @@ describe("upload to a server that does not accept Code", () => {
 
     expect(upstreamExecute).toHaveBeenCalledTimes(1);
     expect(upstreamExecute.mock.calls[0][0].body.projectSections.p1.preferences).toHaveLength(2);
-    expect(uploadResult.isCodeHeldBack).toBe(false);
-    expect(readTasteUploadState(dataDir).p1.isCodeHeldBack).toBeUndefined();
+    expect(uploadResult.heldBackDisciplines).toEqual([]);
+    expect(readTasteUploadState(dataDir).p1.heldBackDisciplines).toBeUndefined();
   });
 
   it.each([
@@ -300,6 +300,76 @@ describe("upload to a server that does not accept Code", () => {
   it("does not retry a discipline refusal when the profile holds no Code", async () => {
     setLocalTasteProfileSections({ projectSections: { p1: buildSection("Dates as YYYY-MM-DD") } }, dataDir);
     const refusal = buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE);
+    upstreamExecute.mockRejectedValue(refusal);
+
+    await expect(upload(false)).rejects.toBe(refusal);
+
+    expect(upstreamExecute).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("upload to a server that does not accept Email", () => {
+  function buildPreferenceIn(statement: string, discipline: TasteDiscipline) {
+    return { ...buildSection(statement).preferences[0], discipline: discipline };
+  }
+
+  function listSentDisciplines(callIndex: number, projectId: string): string[] {
+    return upstreamExecute.mock.calls[callIndex][0].body.projectSections[projectId].preferences.map(
+      (preference: { discipline: string }) => preference.discipline,
+    );
+  }
+
+  beforeEach(() => {
+    setLocalTasteProfileSections(
+      {
+        projectSections: {
+          p1: {
+            ...buildSection("Primary actions sit bottom-right"),
+            preferences: [
+              buildPreferenceIn("Primary actions sit bottom-right", TasteDiscipline.WebUi),
+              buildPreferenceIn("Keep types in their own file", TasteDiscipline.Code),
+              buildPreferenceIn("Copy sales on every customer email", TasteDiscipline.Email),
+            ],
+          },
+        },
+      },
+      dataDir,
+    );
+    setUploadPreference(PreferenceValue.Always);
+  });
+
+  it("holds back only Email when the server accepts Code", async () => {
+    upstreamExecute.mockRejectedValueOnce(
+      buildRefusal("ProjectSections.p1.preferences.2.discipline: Invalid enum value, received 'Email'"),
+    );
+
+    const uploadResult = await upload(false);
+
+    expect(upstreamExecute).toHaveBeenCalledTimes(2);
+    expect(listSentDisciplines(1, "p1")).toEqual([TasteDiscipline.WebUi, TasteDiscipline.Code]);
+    expect(uploadResult.heldBackDisciplines).toEqual([TasteDiscipline.Email]);
+    expect(uploadResult.message).toContain("without Email taste");
+    expect(readTasteUploadState(dataDir).p1.heldBackDisciplines).toEqual([TasteDiscipline.Email]);
+    expect(fs.readFileSync(getTasteProfileViewPath(dataDir), "utf-8")).toContain(
+      "— matches uploaded copy; taste in a discipline the server does not accept yet stayed on this machine",
+    );
+  });
+
+  it("holds back Code and then Email from a server that predates both", async () => {
+    upstreamExecute
+      .mockRejectedValueOnce(buildRefusal("ProjectSections.p1.preferences.1.discipline: Invalid enum value"))
+      .mockRejectedValueOnce(buildRefusal("ProjectSections.p1.preferences.1.discipline: Invalid enum value"));
+
+    const uploadResult = await upload(false);
+
+    expect(upstreamExecute).toHaveBeenCalledTimes(3);
+    expect(listSentDisciplines(2, "p1")).toEqual([TasteDiscipline.WebUi]);
+    expect(uploadResult.heldBackDisciplines).toEqual([TasteDiscipline.Code, TasteDiscipline.Email]);
+    expect(uploadResult.message).toContain("without Code and Email taste");
+  });
+
+  it("does not hold back a discipline every server accepts", async () => {
+    const refusal = buildRefusal("ProjectSections.p1.preferences.0.discipline: Invalid enum value");
     upstreamExecute.mockRejectedValue(refusal);
 
     await expect(upload(false)).rejects.toBe(refusal);

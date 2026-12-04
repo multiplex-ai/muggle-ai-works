@@ -56,14 +56,19 @@ export const TASTE_DISCIPLINE_LABELS: Readonly<Record<TasteDiscipline, string>> 
   [TasteDiscipline.VideoEditing]: "Video editing",
   [TasteDiscipline.ImageGeneration]: "Image generation",
   [TasteDiscipline.Code]: "Code",
+  [TasteDiscipline.Email]: "Email",
   [TasteDiscipline.General]: "General",
 };
+
+/** Disciplines added after the first release; a backend older than one of them refuses its preferences. */
+export const TASTE_LATER_DISCIPLINES: readonly TasteDiscipline[] = [TasteDiscipline.Code, TasteDiscipline.Email];
 
 /** Wording for each section upload status in the readable profile. */
 export const TASTE_SECTION_UPLOAD_STATUS_LABELS: Readonly<Record<TasteSectionUploadStatus, string>> = {
   [TasteSectionUploadStatus.NeverUploaded]: "never uploaded",
   [TasteSectionUploadStatus.MatchesUploadedCopy]: "matches uploaded copy",
-  [TasteSectionUploadStatus.MatchesUploadedCopyExceptCode]: "matches uploaded copy; Code taste stayed on this machine",
+  [TasteSectionUploadStatus.MatchesUploadedCopyExceptHeldBack]:
+    "matches uploaded copy; taste in a discipline the server does not accept yet stayed on this machine",
   [TasteSectionUploadStatus.ChangedSinceUpload]: "changed since upload",
 };
 

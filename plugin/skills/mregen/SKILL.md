@@ -1,6 +1,6 @@
 ---
 name: mregen
-description: Explicit short alias for the `muggle-test-regenerate-missing` skill. ONLY invoke when the user explicitly types `mregen` or `/mregen` — never auto-trigger from any other phrasing.
+description: Bulk-regenerate test scripts for test cases missing one. Runs the `muggle-test-regenerate-missing` skill — invoke only when the user types `mregen` or `/mregen`.
 disable-model-invocation: true
 ---
 

@@ -1,5 +1,5 @@
 ---
-description: Watch a PR for review follow-ups (alias for /muggle-pr-followup)
+description: Watch a PR for review follow-ups
 argument-hint: [PR url | slug pr-number | empty to auto-track]
 allowed-tools: [Skill]
 ---

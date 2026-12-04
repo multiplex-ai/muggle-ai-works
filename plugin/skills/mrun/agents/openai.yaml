@@ -2,6 +2,6 @@
 # the model to pick on its own: Codex's equivalent of disable-model-invocation.
 interface:
   display_name: "mrun"
-  short_description: "Short alias for the muggle-run-view skill"
+  short_description: "View a local test run"
 policy:
   allow_implicit_invocation: false

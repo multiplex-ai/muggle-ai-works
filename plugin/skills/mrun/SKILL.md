@@ -1,6 +1,6 @@
 ---
 name: mrun
-description: Explicit short alias for the `muggle-run-view` skill. ONLY invoke when the user explicitly types `mrun` or `/mrun` — never auto-trigger from any other phrasing.
+description: View a local test run. Runs the `muggle-run-view` skill — invoke only when the user types `mrun` or `/mrun`.
 disable-model-invocation: true
 ---
 

@@ -1,5 +1,5 @@
 ---
-description: Post the Muggle E2E visual walkthrough to a PR (alias for /muggle-pr-visual-walkthrough)
+description: Post the Muggle E2E visual walkthrough to a PR
 argument-hint: [optional PR number]
 allowed-tools: [Skill]
 ---

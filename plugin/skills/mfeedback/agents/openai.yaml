@@ -2,6 +2,6 @@
 # the model to pick on its own: Codex's equivalent of disable-model-invocation.
 interface:
   display_name: "mfeedback"
-  short_description: "Short alias for the muggle-feedback skill"
+  short_description: "Submit, list, or delete Muggle Test feedback"
 policy:
   allow_implicit_invocation: false

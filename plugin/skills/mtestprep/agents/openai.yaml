@@ -2,6 +2,6 @@
 # the model to pick on its own: Codex's equivalent of disable-model-invocation.
 interface:
   display_name: "mtestprep"
-  short_description: "Short alias for the muggle-test-prepare skill"
+  short_description: "Prepare local dev servers and sibling services for E2E testing"
 policy:
   allow_implicit_invocation: false

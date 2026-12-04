@@ -2,6 +2,6 @@
 # the model to pick on its own: Codex's equivalent of disable-model-invocation.
 interface:
   display_name: "mtest"
-  short_description: "Short alias for the muggle-test skill"
+  short_description: "Real-browser E2E on your changes — no Playwright code, screenshots on the PR"
 policy:
   allow_implicit_invocation: false

@@ -1,5 +1,5 @@
 ---
-description: Update Muggle AI to the latest version (alias for /muggle-upgrade)
+description: Update Muggle AI to the latest version
 argument-hint: [no args]
 allowed-tools: [Skill]
 ---

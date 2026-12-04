@@ -1,6 +1,6 @@
 ---
 name: mrelease
-description: Explicit short alias for the `muggle-works-npm-release` skill. ONLY invoke when the user explicitly types `mrelease` or `/mrelease` — never auto-trigger from any other phrasing.
+description: Cut and publish a @muggleai/works npm release. Runs the `muggle-works-npm-release` skill — invoke only when the user types `mrelease` or `/mrelease`.
 ---
 
 # mrelease — alias for muggle-works-npm-release

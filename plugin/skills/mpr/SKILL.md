@@ -1,6 +1,6 @@
 ---
 name: mpr
-description: Explicit short alias for the `muggle-pr-visual-walkthrough` skill. ONLY invoke when the user explicitly types `mpr` or `/mpr` — never auto-trigger from any other phrasing.
+description: Post the Muggle E2E visual walkthrough to a PR. Runs the `muggle-pr-visual-walkthrough` skill — invoke only when the user types `mpr` or `/mpr`.
 disable-model-invocation: true
 ---
 

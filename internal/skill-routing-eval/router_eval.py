@@ -57,7 +57,7 @@ SESSION_MAX_TURNS = 2
 PLUGIN_SKILLS_DIR = Path(__file__).resolve().parents[2] / "plugin" / "skills"
 
 ALIAS_TARGET_PATTERN = re.compile(
-    r"^description:.*\balias for the `([^`]+)` skill", re.MULTILINE
+    r"^description:.*\bRuns the `([^`]+)` skill", re.MULTILINE
 )
 
 COMMAND_SEGMENT_PATTERN = re.compile(r"&&|\|\||[;|\n]")

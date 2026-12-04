@@ -60,6 +60,8 @@ export enum TasteDiscipline {
   ImageGeneration = "ImageGeneration",
   /** How code is written, structured and reviewed; read by coding agents, never by runs. */
   Code = "Code",
+  /** Emails the user or their product sends; read by agents that draft emails, never by runs. */
+  Email = "Email",
   /** Taste whose supporting signals span two or more disciplines. */
   General = "General",
 }
@@ -206,8 +208,8 @@ export interface ITasteSectionUploadState {
   uploadedAt: string;
   /** Hash of the screened section's preferences as uploaded. */
   screenedSectionHash: string;
-  /** Set when the section's Code preferences were left out because the backend does not accept them. */
-  isCodeHeldBack?: boolean;
+  /** Disciplines whose preferences were left out because the backend does not accept them. */
+  heldBackDisciplines?: TasteDiscipline[];
 }
 
 /** Upload state per section, keyed by `user` for the user-wide section or by project id. */
@@ -219,8 +221,8 @@ export enum TasteSectionUploadStatus {
   NeverUploaded = "never-uploaded",
   /** The screened local section matches what was uploaded. */
   MatchesUploadedCopy = "matches-uploaded-copy",
-  /** All but the Code preferences match what was uploaded; those stayed on the machine. */
-  MatchesUploadedCopyExceptCode = "matches-uploaded-copy-except-code",
+  /** All but the held-back disciplines' preferences match what was uploaded; those stayed on the machine. */
+  MatchesUploadedCopyExceptHeldBack = "matches-uploaded-copy-except-held-back",
   /** The screened local section differs from what was uploaded. */
   ChangedSinceUpload = "changed-since-upload",
 }

@@ -941,7 +941,7 @@ const tasteSignalAppendTool: ILocalMcpTool = {
     `Append one taste signal to the local, append-only journal (${TASTE_JOURNAL_DISPLAY_PATH}). ` +
     "Call it when a Muggle flow sees the user's taste: a review comment a muggle-do cycle addressed (kind ReviewComment, with its classification), " +
     "E2E feedback the user submitted (E2eFeedback), or the goal and criteria of a request the user approved (ApprovedRequest). " +
-    "Pass the discipline of what the signal is about: Code for how code is written, structured or reviewed, the product's discipline for how it looks or behaves. " +
+    "Pass the discipline of what the signal is about: Code for how code is written, structured or reviewed, Email for an email the user or their product sends, the product's discipline for how it looks or behaves. " +
     "The journal never leaves the machine; /muggle-taste-profile distills it into the profile, and only the short screened excerpts it picks as evidence are uploaded.",
   inputSchema: TasteSignalAppendInputSchema,
   execute: async (ctx) => {
@@ -1017,8 +1017,8 @@ const tasteProfileGetTool: ILocalMcpTool = {
   name: "muggle-local-taste-profile-get",
   description:
     `Get the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}) with each section's character counts (statements, contexts and evidence excerpts) against the budget. ` +
-    'Pass disciplines to read only those plus General, e.g. ["Code"] before writing or reviewing code. ' +
-    "Returns JSON { path, viewPath (readable profile.md), sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|matches-uploaded-copy-except-code|changed-since-upload, uploadedAt } }, " +
+    'Pass disciplines to read only those plus General, e.g. ["Code"] before writing or reviewing code, ["Email"] before drafting or reviewing an email. ' +
+    "Returns JSON { path, viewPath (readable profile.md), sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|matches-uploaded-copy-except-held-back|changed-since-upload, uploadedAt } }, " +
     "characterBudget (per allowance), userSectionCharacters: { Code, OtherDisciplines }, projectSectionCharacters: { <projectId>: { Code, OtherDisciplines } }, " +
     "profile: { userSection, projectSections } }; an unbuilt profile has a null userSection and no projectSections.",
   inputSchema: TasteProfileGetInputSchema,
@@ -1039,7 +1039,7 @@ const tasteProfileSetTool: ILocalMcpTool = {
   description:
     `Write distilled sections to the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}). Each named section replaces the stored one; others are kept. ` +
     "Each preference carries its conclusion (statement), the context it applies in (appliesWhen), its category, " +
-    "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, or General only when its signals span two or more disciplines other than Code), " +
+    "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, Email, or General only when its signals span two or more disciplines other than Code), " +
     "signalCount (supporting journal signals) and lastSeenAt (ISO-8601 time of the newest one), and 1–3 evidence entries, newest first, " +
     `each { kind, excerpt (the user's own words, at most ${TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS} characters, screened before upload), sourceRef, recordedAt } copied from the journal. ` +
     "Rank preferences by signalCount, then lastSeenAt; distilledAt is the ISO-8601 time the section was distilled. " +

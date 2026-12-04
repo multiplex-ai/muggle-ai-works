@@ -4,10 +4,6 @@
 
 import { TasteDiscipline, type ITastePreference, type ITasteProfile, type ITasteSection } from "./types.js";
 
-function isCodePreference(preference: ITastePreference): boolean {
-  return preference.discipline === TasteDiscipline.Code;
-}
-
 function filterSectionPreferences(
   tasteSection: ITasteSection,
   isKept: (preference: ITastePreference) => boolean,
@@ -45,28 +41,42 @@ export function filterTasteProfileByDisciplines(
 }
 
 /**
- * Whether a section holds any Code preference.
+ * Which of some disciplines a section holds preferences in.
  * @param tasteSection - The section to inspect.
- * @returns True when at least one preference is Code.
+ * @param disciplines - The disciplines to look for.
+ * @returns Those of `disciplines` with at least one preference in the section, in the given order.
  */
-export function hasCodePreferences(tasteSection: ITasteSection): boolean {
-  return tasteSection.preferences.some(isCodePreference);
+export function listSectionDisciplinesPresent(
+  tasteSection: ITasteSection,
+  disciplines: readonly TasteDiscipline[],
+): TasteDiscipline[] {
+  return disciplines.filter((discipline) =>
+    tasteSection.preferences.some((preference) => preference.discipline === discipline),
+  );
 }
 
 /**
- * A section without its Code preferences.
+ * A section without its preferences in some disciplines.
  * @param tasteSection - The section to narrow; not modified.
+ * @param disciplines - The disciplines to drop.
  * @returns The narrowed copy.
  */
-export function removeSectionCodePreferences(tasteSection: ITasteSection): ITasteSection {
-  return filterSectionPreferences(tasteSection, (preference) => !isCodePreference(preference));
+export function removeSectionDisciplinePreferences(
+  tasteSection: ITasteSection,
+  disciplines: readonly TasteDiscipline[],
+): ITasteSection {
+  return filterSectionPreferences(tasteSection, (preference) => !disciplines.includes(preference.discipline));
 }
 
 /**
- * A profile without any Code preference.
+ * A profile without any preference in some disciplines.
  * @param tasteProfile - The profile to narrow; not modified.
+ * @param disciplines - The disciplines to drop.
  * @returns The narrowed copy.
  */
-export function removeProfileCodePreferences(tasteProfile: ITasteProfile): ITasteProfile {
-  return filterProfilePreferences(tasteProfile, (preference) => !isCodePreference(preference));
+export function removeProfileDisciplinePreferences(
+  tasteProfile: ITasteProfile,
+  disciplines: readonly TasteDiscipline[],
+): ITasteProfile {
+  return filterProfilePreferences(tasteProfile, (preference) => !disciplines.includes(preference.discipline));
 }

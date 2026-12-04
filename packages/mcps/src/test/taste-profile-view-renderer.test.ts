@@ -99,6 +99,7 @@ describe("renderTasteProfileView", () => {
       expect(viewText).toContain(`#### ${preference.statement}`);
     }
     expect(viewText).toContain("### Code");
+    expect(viewText).toContain("### Email");
   });
 
   it("says the profile is empty when it has no sections", () => {

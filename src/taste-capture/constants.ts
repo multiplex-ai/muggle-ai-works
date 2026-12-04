@@ -89,6 +89,7 @@ export const PICK_PAIR_PATTERN = /"([\s\S]*?)"="([\s\S]*?)"(?=\s*(?:[,.]|selecte
 /** How the model is told to name what a signal is about. */
 export const CAPTURE_DISCIPLINE_GUIDANCE = [
   "discipline is what the choice is about: Code for how code is written, structured or reviewed (naming, layering, file placement, types, errors, data models, comments), even when the code builds an app;",
+  "Email for an email the user or their product sends (subject line, structure, layout, register, recipients and copies, call to action, signature);",
   "otherwise MobileApp, VideoEditing or ImageGeneration when it is clearly about how that kind of product looks or behaves, else WebUi.",
 ].join(" ");
 

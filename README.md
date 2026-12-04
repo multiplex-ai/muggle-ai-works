@@ -476,6 +476,8 @@ muggle --help
 
 **Chat capture.** Off until `tasteChatCapture` is `always`. Muggle Watch then records your product, writing and way-of-working choices from Claude Code chat in the local taste journal: only what you type or pick from the opt-in on, screened for secrets and personal data, read by a small model on your own agent allowance, and not uploaded. `/mtaste` shows what was captured, turns capture off and deletes it.
 
+**Review comment collection.** Off until `tasteReviewCollection` is `always`. Muggle Watch then records the review comments you write on pull and merge requests, in repositories you used a coding agent in on this machine, the last 12 months and then new ones, through your own `gh` or `glab` sign-in and read-only. Only your own words are kept: comments an agent or tool posted, or whose authorship is in doubt, are left out. Short screened excerpts leave the machine only if you upload your taste profile. `/mtaste` shows what was collected, turns it off and deletes it.
+
 When installed as a Claude Code plugin, MCP configuration ships with the plugin (`plugin/.mcp.json`; Codex reads `plugin/.codex-mcp.json`) — there is nothing to copy by hand.
 
 ---

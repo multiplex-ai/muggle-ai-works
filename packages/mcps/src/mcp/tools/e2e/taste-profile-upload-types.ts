@@ -2,7 +2,11 @@
  * Shapes for the taste profile upload tool.
  */
 
-import type { ITasteProfile, ITasteSectionBudgetViolation } from "../../../shared/taste-profile/types.js";
+import type {
+  ITasteProfile,
+  ITasteProfileSectionUpdate,
+  ITasteSectionBudgetViolation,
+} from "../../../shared/taste-profile/types.js";
 
 /** What happened to one upload attempt. */
 export enum TasteProfileUploadOutcome {
@@ -14,8 +18,16 @@ export enum TasteProfileUploadOutcome {
   Refused = "refused",
   /** The local profile has no section to send. */
   NothingToUpload = "nothing-to-upload",
-  /** A section's statements, contexts and evidence excerpts exceed the character budget; nothing was sent. */
+  /** A section's Code or other-disciplines allowance exceeds the character budget; nothing was sent. */
   OverBudget = "over-budget",
+}
+
+/** What the backend accepted from one upload. */
+export interface ITasteProfilePutOutcome {
+  sentSections: ITasteProfileSectionUpdate;
+  /** True when the backend refused the Code discipline and the rest was sent without it. */
+  isCodeHeldBack: boolean;
+  remoteProfile: unknown;
 }
 
 /** Options for one upload attempt. */
@@ -29,13 +41,15 @@ export interface ITasteProfileUploadRequest {
 /**
  * Result of one upload attempt.
  *
- * Output shape: `{ outcome: "uploaded", message: "...", redactionCount: 1, uploadedProjectIds: ["p1"], hasUploadedUserSection: true, remoteProfile: {...} }`
+ * Output shape: `{ outcome: "uploaded", message: "...", redactionCount: 1, isCodeHeldBack: false, uploadedProjectIds: ["p1"], hasUploadedUserSection: true, remoteProfile: {...} }`
  */
 export interface ITasteProfileUploadResult {
   outcome: TasteProfileUploadOutcome;
   message: string;
   /** Spans redacted by the screen; present once the profile was screened. */
   redactionCount?: number;
+  /** True when Code taste stayed on this machine because the backend does not accept it yet. */
+  isCodeHeldBack?: boolean;
   hasUploadedUserSection?: boolean;
   uploadedProjectIds?: string[];
   overBudgetSections?: ITasteSectionBudgetViolation[];

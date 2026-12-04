@@ -68,8 +68,12 @@ export function recordTasteProfileUploadAndRender(
   screenedProfile: ITasteProfile,
   uploadedAt: string,
   dataDirOverride?: string,
+  isCodeHeldBack: boolean = false,
 ): void {
-  recordTasteSectionUploads(buildTasteSectionUploadStates(screenedProfile, uploadedAt), dataDirOverride);
+  recordTasteSectionUploads(
+    buildTasteSectionUploadStates(screenedProfile, uploadedAt, isCodeHeldBack),
+    dataDirOverride,
+  );
   renderTasteProfileViewFile(readTasteProfile(dataDirOverride), dataDirOverride);
 }
 

@@ -1,8 +1,13 @@
 /**
- * Screens a taste profile for secrets, emails and credentials before it leaves the machine.
+ * Screens a taste profile for secrets, emails and credentials, and masks profanity, before it leaves the machine.
  */
 
-import { TASTE_REDACTION_MARKER, TASTE_REDACTION_PATTERNS } from "./constants.js";
+import {
+  TASTE_PROFANITY_MASK_CHARACTER,
+  TASTE_PROFANITY_PATTERN,
+  TASTE_REDACTION_MARKER,
+  TASTE_REDACTION_PATTERNS,
+} from "./constants.js";
 import type {
   ITasteProfile,
   ITasteProfileScreenResult,
@@ -29,10 +34,21 @@ export function redactTasteText(unscreenedText: string, extraPatterns: readonly 
   return { redactedText: redactedText, redactionCount: redactionCount };
 }
 
+// The mask keeps the word's length, so a masked excerpt never outgrows the limits the backend enforces.
+function maskProfanity(unmaskedText: string): ITasteTextRedaction {
+  let redactionCount = 0;
+  const redactedText = unmaskedText.replace(TASTE_PROFANITY_PATTERN, (profaneWord) => {
+    redactionCount += 1;
+    return profaneWord[0] + TASTE_PROFANITY_MASK_CHARACTER.repeat(profaneWord.length - 1);
+  });
+  return { redactedText: redactedText, redactionCount: redactionCount };
+}
+
 /**
- * Redact one section's statements, contexts, evidence excerpts and evidence sources. The input is not modified.
+ * Redact one section's statements, contexts, evidence excerpts and evidence sources, and mask profanity in all
+ * but the sources. The input is not modified.
  * @param tasteSection - The section to screen.
- * @returns The screened copy and how many spans were redacted.
+ * @returns The screened copy and how many spans were redacted or masked.
  */
 export function screenTasteSection(tasteSection: ITasteSection): ITasteSectionScreenResult {
   let sectionRedactionCount = 0;
@@ -41,14 +57,20 @@ export function screenTasteSection(tasteSection: ITasteSection): ITasteSectionSc
     sectionRedactionCount += textRedaction.redactionCount;
     return textRedaction.redactedText;
   };
+  const screenWords = (uploadedWords: string): string => {
+    const masking = maskProfanity(redactText(uploadedWords));
+    sectionRedactionCount += masking.redactionCount;
+    return masking.redactedText;
+  };
 
   const screenedPreferences = tasteSection.preferences.map((preference) => ({
     ...preference,
-    statement: redactText(preference.statement),
-    appliesWhen: redactText(preference.appliesWhen),
+    statement: screenWords(preference.statement),
+    appliesWhen: screenWords(preference.appliesWhen),
     evidence: preference.evidence.map((evidence) => ({
       ...evidence,
-      excerpt: redactText(evidence.excerpt),
+      excerpt: screenWords(evidence.excerpt),
+      // A source is a link or an id, which masking would break.
       ...(evidence.sourceRef === undefined ? {} : { sourceRef: redactText(evidence.sourceRef) }),
     })),
   }));
@@ -59,8 +81,8 @@ export function screenTasteSection(tasteSection: ITasteSection): ITasteSectionSc
 }
 
 /**
- * Redact API keys, tokens, JWTs, private keys, emails and password-like `key=value` pairs from
- * every statement, context, evidence excerpt and evidence source. The input is not modified.
+ * Redact API keys, tokens, JWTs, private keys, emails and password-like `key=value` pairs, and mask profanity, in
+ * every statement, context, evidence excerpt and evidence source (sources are not masked). The input is not modified.
  * @param tasteProfile - The profile to screen.
  * @returns The screened copy and how many spans were redacted.
  */

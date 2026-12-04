@@ -28,6 +28,7 @@ vi.mock("../shared/auth.js", () => ({
   getCallerCredentialsAsync: vi.fn(async () => ({ bearerToken: "test-token" })),
 }));
 
+import { GatewayError, McpErrorCode } from "../mcp/e2e/types.js";
 import { getQaToolByName } from "../mcp/tools/e2e/tool-registry.js";
 import { uploadTasteProfileAsync } from "../mcp/tools/e2e/taste-profile-upload.js";
 import { TasteProfileUploadOutcome } from "../mcp/tools/e2e/taste-profile-upload-types.js";
@@ -35,7 +36,11 @@ import { writePreferences } from "../shared/preferences-service.js";
 import { PreferenceKey, PreferenceValue } from "../shared/preferences-types.js";
 import { TASTE_REDACTION_MARKER, TASTE_SECTION_CHARACTER_BUDGET } from "../shared/taste-profile/constants.js";
 import { getTasteProfileViewPath } from "../shared/taste-profile/taste-paths.js";
-import { setLocalTasteProfileSections } from "../shared/taste-profile/taste-profile-service.js";
+import {
+  getLocalTasteProfileOverview,
+  readLocalTasteProfile,
+  setLocalTasteProfileSections,
+} from "../shared/taste-profile/taste-profile-service.js";
 import { readTasteUploadState } from "../shared/taste-profile/taste-upload-state-store.js";
 import { resolveTasteProfileUploadDecision } from "../shared/taste-profile/taste-profile-upload-gate.js";
 import {
@@ -150,6 +155,17 @@ describe("uploadTasteProfileAsync", () => {
     expect(correlationId).toBe("test-correlation");
   });
 
+  it("sends profanity masked while the local profile keeps the words", async () => {
+    setLocalTasteProfileSections({ userSection: buildSection("No fucking drafts") }, dataDir);
+
+    const uploadResult = await upload(true);
+
+    expect(uploadResult.redactionCount).toBe(1);
+    expect(upstreamExecute.mock.calls[0][0].body.userSection.preferences[0].statement).toBe("No f****** drafts");
+    expect(readLocalTasteProfile(dataDir).userSection?.preferences[0].statement).toBe("No fucking drafts");
+    expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("matches-uploaded-copy");
+  });
+
   it("sends each preference's discipline and records per-section upload state", async () => {
     const mobileSection = buildSection("Thumb-reachable primary actions");
     mobileSection.preferences[0].discipline = TasteDiscipline.MobileApp;
@@ -200,8 +216,95 @@ describe("uploadTasteProfileAsync", () => {
     const uploadResult = await upload(false);
 
     expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.OverBudget);
-    expect(uploadResult.message).toContain(`exceed the ${TASTE_SECTION_CHARACTER_BUDGET.toLocaleString("en-US")}-character budget`);
+    expect(uploadResult.message).toContain(
+      `Over the ${TASTE_SECTION_CHARACTER_BUDGET.toLocaleString("en-US")}-character allowance: user (other disciplines).`,
+    );
     expect(upstreamExecute).not.toHaveBeenCalled();
+  });
+});
+
+function buildCodeAndWebSection(): ITasteSection {
+  const webSection = buildSection("Primary actions sit bottom-right");
+  const codePreference = { ...buildSection("Keep types in their own file").preferences[0], discipline: TasteDiscipline.Code };
+  return { ...webSection, preferences: [...webSection.preferences, codePreference] };
+}
+
+function buildRefusal(message: string, statusCode: number = 400): GatewayError {
+  return new GatewayError({ code: McpErrorCode.INVALID_ARGUMENT, message: message, statusCode: statusCode });
+}
+
+const UNKNOWN_DISCIPLINE_MESSAGE =
+  "ProjectSections.p1.preferences.1.discipline: Invalid enum value. Expected 'WebUi' | 'General', received 'Code'";
+
+describe("upload to a server that does not accept Code", () => {
+  beforeEach(() => {
+    setLocalTasteProfileSections(
+      { userSection: buildSection("Use kebab-case routes"), projectSections: { p1: buildCodeAndWebSection() } },
+      dataDir,
+    );
+    setUploadPreference(PreferenceValue.Always);
+  });
+
+  it("uploads everything but Code and says Code stayed on the machine", async () => {
+    upstreamExecute.mockRejectedValueOnce(buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE));
+
+    const uploadResult = await upload(false);
+
+    expect(upstreamExecute).toHaveBeenCalledTimes(2);
+    const retriedBody = upstreamExecute.mock.calls[1][0].body;
+    expect(retriedBody.userSection.preferences).toHaveLength(1);
+    expect(retriedBody.projectSections.p1.preferences.map((preference: { discipline: string }) => preference.discipline)).toEqual([
+      TasteDiscipline.WebUi,
+    ]);
+    expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.Uploaded);
+    expect(uploadResult.isCodeHeldBack).toBe(true);
+    expect(uploadResult.message).toContain("Code taste stayed on this machine");
+
+    expect(readTasteUploadState(dataDir).p1.isCodeHeldBack).toBe(true);
+    expect(readTasteUploadState(dataDir).user.isCodeHeldBack).toBeUndefined();
+    const viewText = fs.readFileSync(getTasteProfileViewPath(dataDir), "utf-8");
+    expect(viewText).toContain("— matches uploaded copy; Code taste stayed on this machine");
+    expect(viewText).toContain("#### Keep types in their own file");
+  });
+
+  it("reports a later change to the uploaded preferences as changed since upload", async () => {
+    upstreamExecute.mockRejectedValueOnce(buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE));
+    await upload(false);
+
+    setLocalTasteProfileSections({ projectSections: { p1: buildSection("Changed after upload") } }, dataDir);
+
+    expect(fs.readFileSync(getTasteProfileViewPath(dataDir), "utf-8")).toContain("— changed since upload");
+  });
+
+  it("sends Code once the server accepts it", async () => {
+    const uploadResult = await upload(false);
+
+    expect(upstreamExecute).toHaveBeenCalledTimes(1);
+    expect(upstreamExecute.mock.calls[0][0].body.projectSections.p1.preferences).toHaveLength(2);
+    expect(uploadResult.isCodeHeldBack).toBe(false);
+    expect(readTasteUploadState(dataDir).p1.isCodeHeldBack).toBeUndefined();
+  });
+
+  it.each([
+    ["another 400", buildRefusal("ProjectSections.p1.preferences.1.statement: Required")],
+    ["a server error", buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE, 500)],
+  ])("does not retry %s", async (_label, refusal) => {
+    upstreamExecute.mockRejectedValue(refusal);
+
+    await expect(upload(false)).rejects.toBe(refusal);
+
+    expect(upstreamExecute).toHaveBeenCalledTimes(1);
+    expect(readTasteUploadState(dataDir)).toEqual({});
+  });
+
+  it("does not retry a discipline refusal when the profile holds no Code", async () => {
+    setLocalTasteProfileSections({ projectSections: { p1: buildSection("Dates as YYYY-MM-DD") } }, dataDir);
+    const refusal = buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE);
+    upstreamExecute.mockRejectedValue(refusal);
+
+    await expect(upload(false)).rejects.toBe(refusal);
+
+    expect(upstreamExecute).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -58,6 +58,8 @@ export enum TasteDiscipline {
   VideoEditing = "VideoEditing",
   /** Generated images and visual assets. */
   ImageGeneration = "ImageGeneration",
+  /** How code is written, structured and reviewed; read by coding agents, never by runs. */
+  Code = "Code",
   /** Taste whose supporting signals span two or more disciplines. */
   General = "General",
 }
@@ -79,8 +81,10 @@ export interface ITasteSignal {
   polarity?: TastePolarity;
   /** What a chat choice is about. */
   subject?: TasteSubject;
-  /** Short description of what was decided. */
+  /** Short description of what was decided or answered; stays on the machine. */
   decided?: string;
+  /** Set on a review comment Muggle Watch collected, as opposed to one a muggle-do cycle recorded. */
+  isCollected?: boolean;
   /** What the user turned down, in the words it was shown to them. */
   rejectedSample?: string;
   /** ISO-8601 time the signal was recorded. */
@@ -104,8 +108,10 @@ export interface ITasteTextRedaction {
 export interface ITasteSignalListFilter {
   projectId?: string;
   kind?: TasteSignalKind;
-  /** Keep only the newest N signals. */
+  /** Keep only the newest N signals, by recorded time. */
   limit?: number;
+  /** Leave out this many of the newest first, to read older signals in turn. */
+  offset?: number;
 }
 
 /** One signal a preference rests on, uploaded with it so the conclusion can be checked. */
@@ -155,10 +161,26 @@ export interface ITasteProfileSectionUpdate {
   projectSections?: Record<string, ITasteSection>;
 }
 
-/** A section whose statements, contexts and evidence excerpts exceed the character budget. */
+/** Size allowance a preference counts against; each section has one of each, equally large. */
+export enum TasteAllowance {
+  /** Code preferences only. */
+  Code = "Code",
+  /** Every other discipline together. */
+  OtherDisciplines = "OtherDisciplines",
+}
+
+/**
+ * Characters a section spends from each allowance.
+ *
+ * Output shape: `{ Code: 1200, OtherDisciplines: 5400 }`
+ */
+export type TasteAllowanceCharacterCounts = Record<TasteAllowance, number>;
+
+/** One allowance of a section whose statements, contexts and evidence excerpts exceed the character budget. */
 export interface ITasteSectionBudgetViolation {
   /** `user` for the user-wide section, otherwise the project id. */
   sectionName: string;
+  allowance: TasteAllowance;
   characterCount: number;
 }
 
@@ -184,6 +206,8 @@ export interface ITasteSectionUploadState {
   uploadedAt: string;
   /** Hash of the screened section's preferences as uploaded. */
   screenedSectionHash: string;
+  /** Set when the section's Code preferences were left out because the backend does not accept them. */
+  isCodeHeldBack?: boolean;
 }
 
 /** Upload state per section, keyed by `user` for the user-wide section or by project id. */
@@ -195,6 +219,8 @@ export enum TasteSectionUploadStatus {
   NeverUploaded = "never-uploaded",
   /** The screened local section matches what was uploaded. */
   MatchesUploadedCopy = "matches-uploaded-copy",
+  /** All but the Code preferences match what was uploaded; those stayed on the machine. */
+  MatchesUploadedCopyExceptCode = "matches-uploaded-copy-except-code",
   /** The screened local section differs from what was uploaded. */
   ChangedSinceUpload = "changed-since-upload",
 }

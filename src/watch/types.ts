@@ -694,6 +694,8 @@ export interface McpRecoverPlan {
 export interface CommandOutcome {
   exitCode: number;
   stdout: string;
+  /** Present only when the call asked for stderr apart. */
+  stderr?: string;
 }
 
 /** Where a spawned command runs. */
@@ -703,6 +705,8 @@ export interface CommandOptions {
   timeoutMs?: number;
   /** Append stderr to the returned output, for a command whose failures only say why there. */
   isStderrCaptured?: boolean;
+  /** Return stderr on its own, for a command whose stdout must stay parseable. */
+  isStderrSeparated?: boolean;
 }
 
 /** What one install, refresh or removal of the watch's scheduled task did. */

@@ -4,6 +4,7 @@
 
 import { createHash } from "crypto";
 
+import { hasCodePreferences, removeSectionCodePreferences } from "./taste-discipline-filter.js";
 import { listNamedTasteSections } from "./taste-named-sections.js";
 import { screenTasteSection } from "./taste-profile-screen.js";
 import {
@@ -41,16 +42,29 @@ export function hashScreenedTasteSection(screenedSection: ITasteSection): string
 
 /**
  * Upload state for every section of a screened profile that is being uploaded.
- * @param screenedProfile - The screened profile sent to the backend.
+ * @param screenedProfile - The screened profile, Code preferences included.
  * @param uploadedAt - ISO-8601 upload time.
- * @returns State keyed by `user` or project id.
+ * @param isCodeHeldBack - True when the Code preferences were not sent.
+ * @returns State keyed by `user` or project id, hashing what was sent.
  */
-export function buildTasteSectionUploadStates(screenedProfile: ITasteProfile, uploadedAt: string): TasteUploadState {
+export function buildTasteSectionUploadStates(
+  screenedProfile: ITasteProfile,
+  uploadedAt: string,
+  isCodeHeldBack: boolean = false,
+): TasteUploadState {
   return Object.fromEntries(
-    listNamedTasteSections(screenedProfile).map(([sectionName, screenedSection]) => [
-      sectionName,
-      { uploadedAt: uploadedAt, screenedSectionHash: hashScreenedTasteSection(screenedSection) },
-    ]),
+    listNamedTasteSections(screenedProfile).map(([sectionName, screenedSection]) => {
+      const isSectionCodeHeldBack = isCodeHeldBack && hasCodePreferences(screenedSection);
+      const sentSection = isSectionCodeHeldBack ? removeSectionCodePreferences(screenedSection) : screenedSection;
+      return [
+        sectionName,
+        {
+          uploadedAt: uploadedAt,
+          screenedSectionHash: hashScreenedTasteSection(sentSection),
+          ...(isSectionCodeHeldBack ? { isCodeHeldBack: true } : {}),
+        },
+      ];
+    }),
   );
 }
 
@@ -67,12 +81,16 @@ export function resolveTasteSectionUploadReport(
   if (sectionUploadState === undefined) {
     return { status: TasteSectionUploadStatus.NeverUploaded };
   }
-  const currentHash = hashScreenedTasteSection(screenTasteSection(tasteSection).screenedSection);
+  const screenedSection = screenTasteSection(tasteSection).screenedSection;
+  const isCodeStillHeldBack = sectionUploadState.isCodeHeldBack === true && hasCodePreferences(screenedSection);
+  const comparedSection = isCodeStillHeldBack ? removeSectionCodePreferences(screenedSection) : screenedSection;
+  if (hashScreenedTasteSection(comparedSection) !== sectionUploadState.screenedSectionHash) {
+    return { status: TasteSectionUploadStatus.ChangedSinceUpload, uploadedAt: sectionUploadState.uploadedAt };
+  }
   return {
-    status:
-      currentHash === sectionUploadState.screenedSectionHash
-        ? TasteSectionUploadStatus.MatchesUploadedCopy
-        : TasteSectionUploadStatus.ChangedSinceUpload,
+    status: isCodeStillHeldBack
+      ? TasteSectionUploadStatus.MatchesUploadedCopyExceptCode
+      : TasteSectionUploadStatus.MatchesUploadedCopy,
     uploadedAt: sectionUploadState.uploadedAt,
   };
 }

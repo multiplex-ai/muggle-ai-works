@@ -13,6 +13,56 @@ Works in Claude Code, Cursor, Codex, Windsurf, and any MCP client. Powered by [M
 
 AI agents: start with [AGENTS.md](AGENTS.md) (install, sign-in, flows, skills, errors) or [llms.txt](llms.txt). `muggle serve` also serves both as MCP resources, `muggle://docs/agents` and `muggle://docs/llms`.
 
+## Install
+
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=muggle&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBtdWdnbGVhaS93b3JrcyIsInNlcnZlIl19)
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP_server-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=muggle&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40muggleai%2Fworks%22%2C%22serve%22%5D%7D)
+
+One click adds the MCP tools (`npx -y @muggleai/works serve`). The skills and guardrail hooks come with the full install for your client:
+
+**Claude Code** — full plugin: skills, MCP tools, and the browser runner. In a terminal:
+
+```bash
+claude plugin marketplace add multiplex-ai/muggle-ai-works && claude plugin install muggleai@muggle-works
+```
+
+Or inside a session:
+
+```
+/plugin marketplace add multiplex-ai/muggle-ai-works
+/plugin install muggleai@muggle-works
+```
+
+The marketplace is `muggle-works` and its entry is `muggleai`; the installed plugin is named `muggle`, so its skills appear as `/muggle:<skill>`.
+
+**Cursor** — `npm install -g @muggleai/works`. The postinstall writes `~/.cursor/mcp.json` and syncs the `muggle-*` skills into `~/.cursor/skills/`. Restart Cursor.
+
+**Codex** — full plugin: skills, MCP tools, and the guardrail hooks.
+
+```bash
+codex plugin marketplace add multiplex-ai/muggle-ai-works && codex plugin add muggle@muggle-works
+```
+
+Restart Codex and trust the plugin's hooks when it asks (or later, in `/hooks`). Skills are invoked as `$muggle:<skill>` — `$muggle:muggle-do`, `$muggle:muggle-test` — or picked from `/skills`. See [Codex](#codex) for what differs.
+
+**Windsurf, any other MCP client** — install the package as above, then register the server:
+
+```json
+{
+  "mcpServers": {
+    "muggle": {
+      "command": "muggle",
+      "args": ["serve"],
+      "env": {
+        "MUGGLE_MCP_PROMPT_SERVICE_TARGET": "production"
+      }
+    }
+  }
+}
+```
+
+Next: [set up and run your first cycle](#quick-start).
+
 ---
 
 ## Highlights
@@ -76,45 +126,7 @@ Stage 5.5 refuses to open the PR until build and unit tests meet the Definition 
 
 ## Quick start
 
-### 1. Install
-
-**Claude Code** — full plugin: skills, MCP tools, and the browser runner.
-
-```
-/plugin marketplace add multiplex-ai/muggle-ai-works
-/plugin install muggleai@muggle-works
-```
-
-The marketplace is `muggle-works` and its entry is `muggleai`; the installed plugin is named `muggle`, so its skills appear as `/muggle:<skill>`.
-
-**Cursor** — `npm install -g @muggleai/works`. The postinstall writes `~/.cursor/mcp.json` and syncs the `muggle-*` skills into `~/.cursor/skills/`. Restart Cursor.
-
-**Codex** — full plugin: skills, MCP tools, and the guardrail hooks.
-
-```
-codex plugin marketplace add multiplex-ai/muggle-ai-works
-codex plugin add muggle@muggle-works
-```
-
-Restart Codex and trust the plugin's hooks when it asks (or later, in `/hooks`). Skills are invoked as `$muggle:<skill>` — `$muggle:muggle-do`, `$muggle:muggle-test` — or picked from `/skills`. See [Codex](#codex) for what differs.
-
-**Windsurf, any other MCP client** — install the package as above, then register the server:
-
-```json
-{
-  "mcpServers": {
-    "muggle": {
-      "command": "muggle",
-      "args": ["serve"],
-      "env": {
-        "MUGGLE_MCP_PROMPT_SERVICE_TARGET": "production"
-      }
-    }
-  }
-}
-```
-
-### 2. Set up
+### 1. Set up
 
 ```bash
 muggle init
@@ -130,7 +142,7 @@ muggle doctor             # anywhere — also checks the Codex plugin or MCP ent
 
 Broken? `/mrepair`, or `muggle setup --force`.
 
-### 3. Build something
+### 2. Build something
 
 ```
 /mdo "Add a logout button to the header"

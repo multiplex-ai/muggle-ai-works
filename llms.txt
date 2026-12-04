@@ -7,7 +7,8 @@ Muggle Works is the npm package `@muggleai/works` (CLI `muggle`) from Muggle AI.
 ## Agent guide
 
 - [AGENTS.md](https://raw.githubusercontent.com/multiplex-ai/muggle-ai-works/master/AGENTS.md): install, sign-in, local and cloud flows, skills, pricing, results, common errors
-- [Quick start](https://github.com/multiplex-ai/muggle-ai-works#quick-start): install per client, setup, first run
+- [Install](https://github.com/multiplex-ai/muggle-ai-works#install): one-click MCP install for Cursor and VS Code, full install per client
+- [Quick start](https://github.com/multiplex-ai/muggle-ai-works#quick-start): setup, first run
 - [Commands](https://github.com/multiplex-ai/muggle-ai-works#commands): every slash-command skill and its alias
 - [MCP tool reference](https://github.com/multiplex-ai/muggle-ai-works#mcp-tool-reference): the 130 MCP tools by area
 - [CLI reference](https://github.com/multiplex-ai/muggle-ai-works#cli-reference): every `muggle` command

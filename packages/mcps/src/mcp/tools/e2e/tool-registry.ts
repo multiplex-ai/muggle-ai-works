@@ -72,6 +72,7 @@ import {
   mapSecretGroupSummary,
   mapSecretList,
 } from "./secret-metadata-transform.js";
+import { buildSecretCreateCall, buildSecretListCall, buildSecretUpdateCall } from "./secret-upstream.js";
 import {
   buildTestCaseDefinitionUpdateBody,
   buildTestCaseStatusUpdateCall,
@@ -1385,11 +1386,7 @@ const secretTools: IQaToolDefinition[] = [
     inputSchema: schemas.SecretListInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.SecretListInputSchema>;
-      return {
-        method: "GET",
-        path: `${MUGGLE_TEST_PREFIX}/secrets`,
-        queryParams: { projectId: toolInput.projectId },
-      };
+      return buildSecretListCall(toolInput.projectId);
     },
     mapFromUpstream: mapSecretList,
   },
@@ -1400,17 +1397,7 @@ const secretTools: IQaToolDefinition[] = [
     inputSchema: schemas.SecretCreateInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.SecretCreateInputSchema>;
-      return {
-        method: "POST",
-        path: `${MUGGLE_TEST_PREFIX}/secrets`,
-        body: {
-          projectId: toolInput.projectId,
-          secretName: toolInput.name,
-          value: toolInput.value,
-          description: toolInput.description,
-          source: toolInput.source,
-        },
-      };
+      return buildSecretCreateCall(toolInput);
     },
     mapFromUpstream: mapSecret,
   },
@@ -1433,15 +1420,7 @@ const secretTools: IQaToolDefinition[] = [
     inputSchema: schemas.SecretUpdateInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.SecretUpdateInputSchema>;
-      const body: Record<string, unknown> = {};
-      if (toolInput.name !== undefined) body.name = toolInput.name;
-      if (toolInput.value !== undefined) body.value = toolInput.value;
-      if (toolInput.description !== undefined) body.description = toolInput.description;
-      return {
-        method: "PUT",
-        path: `${MUGGLE_TEST_PREFIX}/secrets/${toolInput.secretId}`,
-        body: body,
-      };
+      return buildSecretUpdateCall(toolInput);
     },
     mapFromUpstream: mapSecret,
   },

@@ -1,0 +1,34 @@
+# Collecting a user credential
+
+The one procedure for getting a user-provided credential — a login email, a password, an API token — into a Muggle project or onto this machine.
+
+**Never ask for a secret value in chat**, never pass one as a tool argument, and never write one into a task, a mutation, a test case or a file. A value typed into the conversation is in the transcript for good. The entry form below takes it from the user directly; the agent receives ids and refs, never values.
+
+## Steps
+
+1. **Reuse what exists.** Call `muggle-remote-secret-list` for the project. A secret whose name and description match the credential needed is used as is — skip to step 3.
+2. **Open the entry form.** Call `muggle-local-secret-entry-request` with:
+   - `projectId` — the project.
+   - `purpose` — one line the user reads first, naming the site and why: "Sign in to dev.to to publish the post".
+   - `fields` — one per value, each with `name` (snake_case, e.g. `devto_email`), `description`, and `isMasked: true` for anything sensitive. A field named like an existing secret replaces it after the form warns the user.
+
+   Tell the user a form opened in their browser and wait; the call blocks until they save, cancel, or it times out. People run it themselves with `muggle secret enter`.
+3. **Use the ids.** Each stored field returns its `secretId` — for example, the email and password ids as a test case's `pinnedAccount` (`muggle-remote-test-case-update`), or the secret's name in an iOS run's `secretRefs`. A local or remote run on the project can use the new secrets at sign-in without further wiring.
+
+## Outcomes
+
+| `status` | Do |
+| :------- | :- |
+| `created` | Continue with the returned ids. |
+| `cancelled` | Stop the step that needed the credential and say so. Do not ask again unprompted. |
+| `timed-out` | Ask the user whether to open the form again. |
+| `failed`, `reason: browser-not-opened` | Show the user `entryUrl` to open by hand; the form stays open until the timeout. |
+| `failed`, other | Fields that were stored keep their `secretId`; report each failed field's `error` and offer to open the form for those fields only. |
+
+## Keeping a credential on this machine
+
+When the user wants a credential kept off the Muggle cloud, call the same tool with `destination: "safe"` (no `projectId` needed). Values are encrypted on this machine; a field with `source: "file"` lets the user point at a key in a dotenv file instead, with `fileHint` as a suggested path. Each stored field returns a `ref` such as `safe:devto_password`.
+
+- `muggle-local-secret-safe-list` lists entries by name, `muggle-local-secret-safe-remove` deletes one. No tool returns a value.
+- Pass refs to `muggle-local-execute-test-generation` or `muggle-local-execute-replay` as `safeRefs` (`{ "devto_password": "safe:devto_password" }`). They are resolved when the runner launches and reach it as `MUGGLE_SAFE_<FIELD>` environment variables.
+- The browser runner does not read `MUGGLE_SAFE_*` yet. Until it does, a flow that must sign in during a run needs project secrets; tell the user so before choosing the safe for it.

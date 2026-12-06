@@ -67,6 +67,18 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-local-run-steps-get",
   },
   {
+    "description": "Collect credentials from the user without seeing them: opens a local form in the user's browser where they type each value, which is stored straight in the project's secrets (destination project) or the local safe on this machine (destination safe). Blocks until they save, cancel, or the timeout passes. Returns metadata only: status (created, cancelled, timed-out, failed) and per field its name, outcome and secretId (project) or ref safe:<name> (safe). Never ask for a secret value in chat; call this instead. On failed with reason browser-not-opened, show the user entryUrl.",
+    "name": "muggle-local-secret-entry-request",
+  },
+  {
+    "description": "List the entries in the local safe on this machine: each entry's name, ref (safe:<name>, passed as safeRefs to a local run), description, kind (value or file) and last update. Values are never returned.",
+    "name": "muggle-local-secret-safe-list",
+  },
+  {
+    "description": "Remove one entry from the local safe on this machine by name. A file entry's dotenv file is left untouched.",
+    "name": "muggle-local-secret-safe-remove",
+  },
+  {
     "description": "Clear the local taste profile (~/.muggle-ai/taste/profile.json), or only one project's section when projectId is given. A full clear also removes ~/.muggle-ai/taste/profile.md and the upload state. The signal journal and any uploaded profile are untouched; delete the uploaded one with muggle-remote-taste-profile-delete.",
     "name": "muggle-local-taste-profile-clear",
   },
@@ -727,6 +739,9 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-local-run-result-get",
   "muggle-local-run-result-list",
   "muggle-local-run-steps-get",
+  "muggle-local-secret-entry-request",
+  "muggle-local-secret-safe-list",
+  "muggle-local-secret-safe-remove",
   "muggle-local-taste-profile-clear",
   "muggle-local-taste-profile-get",
   "muggle-local-taste-profile-set",

@@ -21,6 +21,11 @@ export { loginCommand, logoutCommand, statusCommand } from "../../../../src/cli/
 export { pricingCommand } from "../../../../src/cli/pricing.js";
 export { prWalkthroughCheckCommand } from "../../../../src/cli/pr-walkthrough-check.js";
 export { runViewCommand } from "../../../../src/cli/run-view.js";
+export {
+  secretEnterCommand,
+  secretSafeListCommand,
+  secretSafeRemoveCommand,
+} from "../../../../src/cli/secret/secret-command.js";
 export { serveCommand } from "../../../../src/cli/serve.js";
 export { setupCommand } from "../../../../src/cli/setup.js";
 export {

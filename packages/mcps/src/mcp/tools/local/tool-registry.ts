@@ -109,6 +109,7 @@ import { formatLlmTierLine } from "./llm-tier-line.js";
 import { formatStudioVerdictLine } from "./studio-verdict-line.js";
 import { formatRunCheckoutRefusal } from "./run-checkout-refusal.js";
 import { formatRunStackRefusal, formatStackChangedDuringRun } from "./run-stack-refusal.js";
+import { secretEntryRequestTool, secretSafeListTool, secretSafeRemoveTool } from "./secret-entry-tools.js";
 
 /**
  * Create a child logger for correlation.
@@ -476,6 +477,7 @@ const executeTestGenerationTool: ILocalMcpTool = {
             runSettingsId: input.runSettingsId,
             isLightMode: input.lightMode,
             priority: input.priority,
+            safeRefs: input.safeRefs,
           }),
       });
 
@@ -564,6 +566,7 @@ const executeReplayTool: ILocalMcpTool = {
                 runSettingsId: input.testScript.runSettingsId,
                 isLightMode: input.lightMode,
                 priority: input.priority,
+                safeRefs: input.safeRefs,
               })
             : executeReplay({
                 testScript: input.testScript,
@@ -579,6 +582,7 @@ const executeReplayTool: ILocalMcpTool = {
                 displayResolution: input.displayResolution,
                 isLightMode: input.lightMode,
                 priority: input.priority,
+                safeRefs: input.safeRefs,
               })
       });
 
@@ -1119,6 +1123,10 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   tasteProfileGetTool,
   tasteProfileSetTool,
   tasteProfileClearTool,
+  // Agent-blind credential entry and the local safe; no tool takes or returns a value
+  secretEntryRequestTool,
+  secretSafeListTool,
+  secretSafeRemoveTool,
   // Client telemetry: skills emit invocation events through this tool
   telemetrySkillEmitTool,
   telemetryEventEmitTool,

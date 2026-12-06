@@ -23,6 +23,7 @@ import { STUDIO_JOB_PRIORITY_INPUT_DESCRIPTION } from "../../../shared/queue-pri
 import { StudioJobPriorityEnum } from "../../../shared/queue-priority/queue-priority-types.js";
 import { TEST_CASE_LIMIT_GUIDANCE } from "../../../shared/test-case-limit-constants.js";
 import { DisplayResolution } from "../types/enums.js";
+import { SafeRefsInputSchema } from "./secret-entry-schemas.js";
 
 /** Resolution a run executes at, accepted wherever a caller may name one. */
 export const DisplayResolutionSchema = z.nativeEnum(DisplayResolution);
@@ -123,11 +124,11 @@ export const ExecuteTestGenerationInputSchema = z.object({
   /** Optional timeout. */
   timeoutMs: z.number().int().positive().optional().describe("Timeout in milliseconds (default: 300000 = 5 min)"),
   /** Show the electron-app UI during execution; the showElectronBrowser preference wins when it is always or never. */
-  showUi: z.boolean().optional().describe("Show the electron-app UI during generation. Ignored when the user's showElectronBrowser preference is always (shown) or never (headless); under ask it defaults to visible and false runs headless."),
+  showUi: z.boolean().optional().describe("Show the electron-app UI during generation. The showElectronBrowser preference wins when always or never; under ask, visible by default and false runs headless."),
   /** Clear all session storage (cookies, localStorage, etc.) before execution. Use for test cases that require a clean browser state, such as registration, login, or cookie consent flows. */
-  freshSession: z.boolean().optional().describe("Clear all session storage (cookies, localStorage, etc.) before execution. Use for test cases that require a clean browser state — e.g. registration, login, or cookie consent flows. Default: the test case's stored alwaysStartsFreshSession flag (false when unset)."),
+  freshSession: z.boolean().optional().describe("Clear cookies and storage before the run, for clean-state flows (registration, login, cookie consent). Default: the test case's stored alwaysStartsFreshSession flag (false when unset)."),
   /** Mutation parameters providing variable context for this generation run — a string[] where each element is a plain-English instruction or a local file path for uploads (e.g. "Attach the image at C:\\Users\\user\\photo.jpg"). Matches the electron-app's string[] mutation file format. */
-  mutations: z.array(z.string()).optional().describe("Mutation parameters: string[] where each element is a plain-English instruction or a local file path (e.g. [\"The post content should be 'Hello'\", \"Attach the image at C:\\\\Users\\\\user\\\\photo.jpg\"])."),
+  mutations: z.array(z.string()).optional().describe("Mutation parameters: string[], each a plain-English instruction or a local file path to upload (e.g. \"The post content should be 'Hello'\")."),
   /** Resolution for this run. Overrides `testCase.displayOptions`; both absent means 1920x1080. */
   displayResolution: DisplayResolutionSchema.optional().describe(
     "Browser resolution for this run, e.g. R_0390x0844 for a 390x844 phone viewport. Overrides testCase.displayOptions; defaults to R_1920x1080 when neither is given.",
@@ -140,6 +141,8 @@ export const ExecuteTestGenerationInputSchema = z.object({
   lightMode: z.boolean().optional().describe(LIGHT_MODE_INPUT_DESCRIPTION),
   /** The run's class while it waits for the local Studio. */
   priority: StudioJobPriorityInputSchema,
+  /** Local safe refs resolved into the runner environment at launch. */
+  safeRefs: SafeRefsInputSchema,
 });
 
 export type ExecuteTestGenerationInput = z.infer<typeof ExecuteTestGenerationInputSchema>;
@@ -168,7 +171,7 @@ export const ExecuteReplayInputSchema = z.object({
   /** Whether the replay starts from an emptied browser session, copied from the recording. */
   freshSession: z.boolean().optional().describe("Copy actionParams.freshSession from muggle-remote-action-script-get so the replay starts as recorded: true clears all session storage (cookies, localStorage) first. Absent there (an older recording): true only for clean-state tests (registration, login, cookie consent). Default: false."),
   /** Mutation parameters passed to the LLM step predictor — a string[] where each element is an instruction describing what varies this run. Supports plain-English instructions (e.g. "The post content should be 'Hello world'") and local file paths for uploads (e.g. "Attach the image at C:\\Users\\user\\photo.jpg"). Matches the electron-app's string[] mutation file format. When provided, the electron app uses LLM-driven step prediction instead of deterministic replay. */
-  mutations: z.array(z.string()).optional().describe("Mutation parameters: string[] where each element is a plain-English instruction or a local file path (e.g. [\"The post content should be 'Hello'\", \"Attach the image at C:\\\\Users\\\\user\\\\photo.jpg\"])."),
+  mutations: z.array(z.string()).optional().describe("Mutation parameters: string[], each a plain-English instruction or a local file path to upload (e.g. \"The post content should be 'Hello'\")."),
   /** Pinned account the script was recorded with, copied from the recording. */
   pinnedAccount: PinnedAccountSchema.nullable().optional().describe("Copy from actionParams.pinnedAccount of the muggle-remote-action-script-get result: the account the script was recorded as, not the test case's current pin. A pinned replay runs in that account's own browser session; omit when the recording carries none."),
   /** Resolution for this run; defaults to the size the script was recorded at. */
@@ -179,6 +182,8 @@ export const ExecuteReplayInputSchema = z.object({
   lightMode: z.boolean().optional().describe(LIGHT_MODE_INPUT_DESCRIPTION),
   /** The run's class while it waits for the local Studio. */
   priority: StudioJobPriorityInputSchema,
+  /** Local safe refs resolved into the runner environment at launch. */
+  safeRefs: SafeRefsInputSchema,
 });
 
 export type ExecuteReplayInput = z.infer<typeof ExecuteReplayInputSchema>;

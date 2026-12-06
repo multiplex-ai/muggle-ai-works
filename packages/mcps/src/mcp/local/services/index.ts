@@ -45,3 +45,6 @@ export {
 export type { ILocalExecutionLockHandle } from "./local-execution-lock.js";
 
 export { collectBugReportClientContext } from "./bug-report-context.js";
+
+export * from "./secret-entry/index.js";
+export * from "./secret-safe/index.js";

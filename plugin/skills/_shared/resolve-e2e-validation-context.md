@@ -52,7 +52,7 @@ Write to `state.md` under a `## Pre-flight answers` block:
 - `Local URL: <url | N/A>`
 - `Backend status: <up | down | N/A>`
 - `Muggle Test project: <name> (<uuid>)`
-- `Test credentials: <existing | new | skip>`
+- `Test credentials: <existing | new | skip>` — `new` secrets are collected per [`collect-user-secret.md`](collect-user-secret.md)
 - `Auth status: <ok | re-authed | N/A>`
 - `Working tree: <path>` — the verified checkout the cycle runs against
 

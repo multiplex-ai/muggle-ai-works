@@ -20,9 +20,11 @@ The product sends real mail to a real address. Nothing in the app under test nee
 
 Managed login profiles carry stored secrets, injected at run time. A flow behind a password, a paywall, or a seat licence is reachable — "there is no logged-in session" is not a reason to decline, nor to narrow scope to logged-out pages.
 
+A credential only the user has — their own account's login, an API token — is collected per [`collect-user-secret.md`](collect-user-secret.md), never asked for in chat.
+
 ## Pinned accounts
 
-A test case can be pinned to one account: a pair of the project's secrets, one holding the email and one the password (`pinnedAccount` on `muggle-remote-test-case-get`; set or clear it with `muggle-remote-test-case-update`, where `null` clears it). An unpinned test case behaves as before.
+A test case can be pinned to one account: a pair of the project's secrets, one holding the email and one the password (`pinnedAccount` on `muggle-remote-test-case-get`; set or clear it with `muggle-remote-test-case-update`, where `null` clears it). An unpinned test case behaves as before. A pair the project does not hold yet is collected per [`collect-user-secret.md`](collect-user-secret.md).
 
 - A pinned run signs in only as that account. If the page is signed in as anyone else, it signs out first. It is not offered the managed profile's login; other project secrets stay available.
 - Pinned runs sharing an account share its browser session; runs pinned to different accounts never see each other's.

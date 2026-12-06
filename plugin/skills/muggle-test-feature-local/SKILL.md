@@ -229,6 +229,7 @@ The `/mprfollowup` shortcut starts the same watcher manually at any time.
 ## Non-negotiables
 
 - No silent auth skip.
+- **Never ask for a credential's value in chat.** A login or token the run needs from the user is collected per [`../_shared/collect-user-secret.md`](../_shared/collect-user-secret.md), including a pinned account's email and password.
 - **Results reach the PR, pass or fail** — the debug path never terminates the run, and the walkthrough covers every run. A Stop gate holds the turn open while an acceptance run has no walkthrough on its PR, so a result that genuinely shouldn't be posted needs `echo "MUGGLE_WALKTHROUGH_SKIP: <reason>"` rather than silence.
 - **Never prompt for Electron launch approval** before execution — invoking this skill is the approval. Just run.
 - **Never diagnose a failed run from `execute`'s response stdout tail.** Always call `muggle-local-run-result-get` first; classify only from its structured fields and (when present) the artifacts it names. The execute tail is an excerpt and routinely truncates the failure cause.

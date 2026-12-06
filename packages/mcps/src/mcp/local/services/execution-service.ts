@@ -22,6 +22,7 @@ import {
   resolveElectronAppPathOrNull,
 } from "../../../shared/config.js";
 import { applyLlmEnvOverrides } from "../../../shared/llm-env-service.js";
+import { applySafeRefsToEnv } from "./secret-safe/resolve-secret-ref.js";
 import { getLogger } from "../../../shared/logger.js";
 import type { PinnedAccount, TestCaseDetails, TestScriptDetails } from "../contracts/project-schemas.js";
 import type { DisplayResolution } from "../types/enums.js";
@@ -612,6 +613,8 @@ async function executeElectronAppAsync(params: {
   freshSession?: boolean;
   /** Told each session state Studio prints; a Studio that prints none never calls it. */
   onStudioSessionScopeState?: StudioSessionScopeStateListener;
+  /** Field name to `safe:<name>`, resolved here into `MUGGLE_SAFE_<FIELD>` variables. */
+  safeRefs?: Record<string, string>;
 }): Promise<IElectronExecutionResult> {
   const mode = params.runType === "replay" ? "engine" : "explore";
   const electronAppPath = requireElectronAppPath(params.electronAppPath);
@@ -627,9 +630,11 @@ async function executeElectronAppAsync(params: {
 
   // Resolved per spawn, not at server start, so an edited preference applies to the next run
   // instead of waiting for the MCP host to restart.
-  const { env: electronEnv, appliedNames: llmEnvOverrideNames } = applyLlmEnvOverrides({
+  const { env: llmEnv, appliedNames: llmEnvOverrideNames } = applyLlmEnvOverrides({
     ...process.env,
   });
+  // Safe values exist only in this process and the runner's environment; the log names the variables, never values.
+  const { env: electronEnv, appliedNames: safeEnvNames } = await applySafeRefsToEnv(llmEnv, params.safeRefs);
   delete electronEnv.ELECTRON_RUN_AS_NODE;
 
   logger.info("Spawning electron-app for local execution", {
@@ -638,6 +643,7 @@ async function executeElectronAppAsync(params: {
     electronAppPath: electronAppPath,
     spawnArgs: spawnArgs,
     llmEnvOverrideNames: llmEnvOverrideNames,
+    safeEnvNames: safeEnvNames,
   });
 
   const electronCwd = path.dirname(electronAppPath);
@@ -785,6 +791,7 @@ export async function executeTestGeneration(params: {
   runSettingsId?: string;
   isLightMode?: boolean;
   priority?: StudioJobPriorityEnum;
+  safeRefs?: Record<string, string>;
 }): Promise<ILocalRunResult> {
   const lockHandle = await acquireLocalExecutionLock({
     cwd: params.cwd,
@@ -811,6 +818,7 @@ async function runTestGenerationLocked(params: {
   displayResolution?: DisplayResolution;
   runSettingsId?: string;
   isLightMode?: boolean;
+  safeRefs?: Record<string, string>;
   onStudioSessionScopeState: StudioSessionScopeStateListener;
 }): Promise<ILocalRunResult> {
   const { testCase, localUrl } = params;
@@ -904,6 +912,7 @@ async function runTestGenerationLocked(params: {
         showUi: params.showUi,
         freshSession: effectiveFreshSession,
         onStudioSessionScopeState: params.onStudioSessionScopeState,
+        safeRefs: params.safeRefs,
       });
 
       const completedAt = Date.now();
@@ -1082,6 +1091,7 @@ export async function executeReplay(params: {
   displayResolution?: DisplayResolution;
   isLightMode?: boolean;
   priority?: StudioJobPriorityEnum;
+  safeRefs?: Record<string, string>;
 }): Promise<ILocalRunResult> {
   const lockHandle = await acquireLocalExecutionLock({
     cwd: params.cwd,
@@ -1107,6 +1117,7 @@ async function runReplayLocked(params: {
   pinnedAccount?: PinnedAccount | null;
   displayResolution?: DisplayResolution;
   isLightMode?: boolean;
+  safeRefs?: Record<string, string>;
   onStudioSessionScopeState: StudioSessionScopeStateListener;
 }): Promise<ILocalRunResult> {
   const { testScript, actionScript, localUrl } = params;
@@ -1186,6 +1197,7 @@ async function runReplayLocked(params: {
         showUi: params.showUi,
         freshSession: params.freshSession,
         onStudioSessionScopeState: params.onStudioSessionScopeState,
+        safeRefs: params.safeRefs,
       });
 
       const completedAt = Date.now();

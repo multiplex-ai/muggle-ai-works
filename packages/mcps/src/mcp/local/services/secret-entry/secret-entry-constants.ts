@@ -28,6 +28,9 @@ export const SECRET_ENTRY_CSP_NONCE_BYTE_LENGTH = 16;
 /** A project secret name the form may write. Safe entry names follow the stricter `SECRET_SAFE_ENTRY_NAME_PATTERN`. */
 export const SECRET_ENTRY_PROJECT_SECRET_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
+/** Heading and page title of the entry form; a secret here is any value the user holds, such as an API key, a token or a password. */
+export const SECRET_ENTRY_PAGE_HEADING = "Enter secrets";
+
 /** Label the page shows in place of a project name for the safe destination. */
 export const SECRET_ENTRY_SAFE_TARGET_LABEL = "Local safe on this computer";
 

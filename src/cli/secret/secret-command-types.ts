@@ -4,7 +4,7 @@ export interface ISecretEnterCommandOptions {
   project?: string;
   /** `project` (default) or `safe`. */
   destination?: string;
-  /** Why the credentials are needed, shown on the form. */
+  /** Why the secrets are needed, shown on the form. */
   purpose: string;
   /** Field specs, each `<name>=<description>[:masked][:file]`. */
   field: string[];

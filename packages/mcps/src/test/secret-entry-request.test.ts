@@ -83,7 +83,10 @@ vi.mock("../mcp/local/services/secret-safe/secret-safe-key-store.js", async (imp
 
 import { GatewayError, McpErrorCode } from "../mcp/e2e/types.js";
 import { requestSecretEntry } from "../mcp/local/services/secret-entry/request-secret-entry.js";
-import { SECRET_ENTRY_TOKEN_HEADER } from "../mcp/local/services/secret-entry/secret-entry-constants.js";
+import {
+  SECRET_ENTRY_PAGE_HEADING,
+  SECRET_ENTRY_TOKEN_HEADER,
+} from "../mcp/local/services/secret-entry/secret-entry-constants.js";
 import {
   SecretEntryDestination,
   SecretEntryFailureReason,
@@ -249,6 +252,32 @@ describe("requestSecretEntry — project destination", () => {
     expect(pageSeen.html).toContain('type="password"');
     expect(pageSeen.html).toContain("A secret named devto_password already exists; saving replaces it.");
     expect(pageSeen.html).not.toContain("A secret named devto_email already exists");
+  });
+
+  it("collects a secret that is not a sign-in, such as an API key, under a generic heading", async () => {
+    const fakeGateway = createFakeGateway();
+    const pageSeen: { html?: string; replies: IPageReply[] } = { replies: [] };
+    scriptUser([[{ name: "openai_api_key", value: SENTINEL_VALUE }]], pageSeen);
+
+    const entryOutcome = await requestSecretEntry(
+      {
+        destination: SecretEntryDestination.Project,
+        projectId: PROJECT_ID,
+        purpose: "Call the OpenAI API from the test run",
+        fields: [{ name: "openai_api_key", description: "OpenAI API key", isMasked: true, source: SecretEntryFieldSource.Typed }],
+      },
+      { createProjectSecretGateway: () => fakeGateway.gateway },
+    );
+
+    expect(entryOutcome).toEqual({
+      status: SecretEntryStatus.Created,
+      destination: SecretEntryDestination.Project,
+      projectId: PROJECT_ID,
+      fields: [{ name: "openai_api_key", outcome: SecretEntryFieldOutcome.Created, secretId: "new-openai_api_key" }],
+    });
+    expect(pageSeen.html).toContain(`<title>${SECRET_ENTRY_PAGE_HEADING} — Muggle AI</title>`);
+    expect(pageSeen.html).toContain(`<h1>${SECRET_ENTRY_PAGE_HEADING}</h1>`);
+    expect(pageSeen.html).not.toMatch(/credential/i);
   });
 
   it("returns cancelled and stores nothing when the user cancels", async () => {

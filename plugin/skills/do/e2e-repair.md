@@ -34,7 +34,7 @@ Read the Stage 6 run-level verdict, defined in [`../_shared/failure-mode-handlin
 
 Per failing test case, assemble evidence and a diagnosis with [`../_shared/debug-failed-run.md`](../_shared/debug-failed-run.md) Steps 1–2 — attempted steps, halt reason, the failing step's screenshot, then the bucket. For a local run that is one `muggle-local-run-steps-get` call. That doc's Step 3 is the interactive debug card; this stage is autonomous and does not run it.
 
-Check the steps against the verdict before repairing anything. A run whose frames show the element its verdict calls missing is a false negative — repairing working code against one wastes the cycle.
+Check the steps against the verdict before repairing anything. A run whose frames, or the app itself fetched directly, show what its verdict calls missing is a false negative — repairing working code against one wastes the cycle. A false negative is never `infra`: the runner ran and answered, so there is no outage to wait out. Its bucket is `agent-course` for a generation run and `unclassified` for a replay, both `ask`, and the decision's `feedback` option is how the run gets steered.
 
 Stage 6 already wrote this evidence into its Failed block. Re-derive a bucket only for entries that arrived without one.
 

@@ -10,9 +10,9 @@ import { SECRET_SAFE_ENTRY_NAME_PATTERN } from "../services/secret-safe/secret-s
 
 /** One field the entry form collects. */
 export const SecretEntryFieldInputSchema = z.object({
-  name: z.string().min(1).describe("Secret name, e.g. devto_password; an existing secret of this name is replaced after a warning"),
+  name: z.string().min(1).describe("Secret name, e.g. openai_api_key or devto_password; an existing secret of this name is replaced after a warning"),
   description: z.string().min(1).describe("What the value is, shown under the input"),
-  isMasked: z.boolean().default(true).describe("Mask the input as a password (default true)"),
+  isMasked: z.boolean().default(true).describe("Hide the typed value (default true)"),
   source: z
     .enum(SecretEntryFieldSource)
     .default(SecretEntryFieldSource.Typed)
@@ -28,7 +28,7 @@ export const SecretEntryRequestInputSchema = z
       .default(SecretEntryDestination.Project)
       .describe("project (default): the project's secrets. safe: the local safe on this machine"),
     projectId: z.string().min(1).optional().describe("Project ID (UUID); required for the project destination"),
-    purpose: z.string().min(1).describe("Why the credentials are needed, shown at the top of the form"),
+    purpose: z.string().min(1).describe("Why the secrets are needed, shown at the top of the form"),
     fields: z.array(SecretEntryFieldInputSchema).min(1).describe("Fields to collect, in display order"),
     timeoutSeconds: z
       .number()

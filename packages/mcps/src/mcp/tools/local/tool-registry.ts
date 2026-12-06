@@ -1123,7 +1123,7 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   tasteProfileGetTool,
   tasteProfileSetTool,
   tasteProfileClearTool,
-  // Agent-blind credential entry and the local safe; no tool takes or returns a value
+  // Agent-blind secret entry and the local safe; no tool takes or returns a value
   secretEntryRequestTool,
   secretSafeListTool,
   secretSafeRemoveTool,

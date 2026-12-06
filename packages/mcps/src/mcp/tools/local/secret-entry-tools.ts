@@ -22,7 +22,7 @@ import {
 export const secretEntryRequestTool: ILocalMcpTool = {
   name: SECRET_ENTRY_REQUEST_TOOL_NAME,
   description:
-    "Collect credentials from the user without seeing them: opens a local form in the user's browser where they type each value, which is stored straight in the project's secrets (destination project) or the local safe on this machine (destination safe). Blocks until they save, cancel, or the timeout passes. Returns metadata only: status (created, cancelled, timed-out, failed) and per field its name, outcome and secretId (project) or ref safe:<name> (safe). Never ask for a secret value in chat; call this instead. On failed with reason browser-not-opened, show the user entryUrl.",
+    "Collect secrets from the user without seeing them (an API key, token, password or any other value): opens a local form in the user's browser where they type each value, which is stored straight in the project's secrets (destination project) or the local safe on this machine (destination safe). Blocks until they save, cancel, or the timeout passes. Returns metadata only: status (created, cancelled, timed-out, failed) and per field its name, outcome and secretId (project) or ref safe:<name> (safe). Never ask for a secret value in chat; call this instead. On failed with reason browser-not-opened, show the user entryUrl.",
   inputSchema: SecretEntryRequestInputSchema,
   execute: async (ctx) => {
     const input = SecretEntryRequestInputSchema.parse(ctx.input);

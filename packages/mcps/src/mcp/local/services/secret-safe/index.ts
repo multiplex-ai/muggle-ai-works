@@ -1,5 +1,5 @@
 /**
- * Local safe: credentials sealed on this machine under a data key in the OS credential store, addressed as `safe:<name>`.
+ * Local safe: secrets sealed on this machine under a data key in the OS credential store, addressed as `safe:<name>`.
  */
 
 export * from "./secret-safe-types.js";

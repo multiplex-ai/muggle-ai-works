@@ -1,6 +1,7 @@
 import { escapeHtml } from "../../../../shared/escape-html.js";
 import {
   SECRET_ENTRY_CANCEL_PATH,
+  SECRET_ENTRY_PAGE_HEADING,
   SECRET_ENTRY_SUBMIT_PATH,
   SECRET_ENTRY_TOKEN_HEADER,
 } from "./secret-entry-constants.js";
@@ -48,7 +49,7 @@ export function renderSecretEntryHtml(pageModel: ISecretEntryPageModel, cspNonce
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Enter credentials — Muggle AI</title>
+<title>${SECRET_ENTRY_PAGE_HEADING} — Muggle AI</title>
 <style nonce="${cspNonce}">
   :root { color-scheme: light dark; --bg:#ffffff; --fg:#1a1a1a; --muted:#666; --line:#e2e2e2; --chip:#f4f4f7;
           --accent:#3b5bdb; --ok:#2b8a3e; --warn:#b35c00; --error:#c0392b; }
@@ -83,7 +84,7 @@ export function renderSecretEntryHtml(pageModel: ISecretEntryPageModel, cspNonce
 </head>
 <body>
 <main class="wrap">
-  <h1>Enter credentials</h1>
+  <h1>${SECRET_ENTRY_PAGE_HEADING}</h1>
   <p class="target">${escapeHtml(pageModel.targetLabel)}</p>
   <p class="purpose">${escapeHtml(pageModel.purpose)}</p>
   <p class="note">${destinationLine} This form closes in ${timeoutMinutes} minute${timeoutMinutes === 1 ? "" : "s"}.</p>

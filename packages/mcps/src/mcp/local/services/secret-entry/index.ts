@@ -1,5 +1,5 @@
 /**
- * Agent-blind secret entry: a one-shot local form that stores credential values in a project's secrets or the local safe.
+ * Agent-blind secret entry: a one-shot local form that stores secret values (API keys, tokens, passwords) in a project's secrets or the local safe.
  */
 
 export * from "./secret-entry-types.js";

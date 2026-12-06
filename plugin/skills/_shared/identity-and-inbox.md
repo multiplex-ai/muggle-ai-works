@@ -20,7 +20,7 @@ The product sends real mail to a real address. Nothing in the app under test nee
 
 Managed login profiles carry stored secrets, injected at run time. A flow behind a password, a paywall, or a seat licence is reachable — "there is no logged-in session" is not a reason to decline, nor to narrow scope to logged-out pages.
 
-A credential only the user has — their own account's login, an API token — is collected per [`collect-user-secret.md`](collect-user-secret.md), never asked for in chat.
+A secret only the user has — their own account's login, an API key or token — is collected per [`collect-user-secret.md`](collect-user-secret.md), never asked for in chat.
 
 ## Pinned accounts
 

@@ -274,14 +274,14 @@ function createProgram (): Command {
 
   const secret = program
     .command("secret")
-    .description("Enter credentials without an agent seeing them, and manage the local safe");
+    .description("Enter secrets (API keys, tokens, passwords) without an agent seeing them, and manage the local safe");
 
   secret
     .command("enter")
-    .description("Open a local form where you type credentials; they go to the project's secrets or the local safe")
+    .description("Open a local form where you type secret values; they go to the project's secrets or the local safe")
     .option("--project <id>", "Project the secrets belong to (required for --destination project)")
     .option("--destination <where>", "project (default) or safe")
-    .requiredOption("--purpose <text>", "Why the credentials are needed, shown on the form")
+    .requiredOption("--purpose <text>", "Why the secrets are needed, shown on the form")
     .option(
       "--field <spec>",
       "A field as <name>=<description>[:masked][:file]; repeat per field",
@@ -293,7 +293,7 @@ function createProgram (): Command {
 
   const safe = secret
     .command("safe")
-    .description("The local safe: credentials kept encrypted on this machine, addressed as safe:<name>");
+    .description("The local safe: secrets kept encrypted on this machine, addressed as safe:<name>");
 
   safe
     .command("list")

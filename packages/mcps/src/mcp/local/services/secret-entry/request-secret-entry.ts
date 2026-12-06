@@ -30,7 +30,7 @@ import {
 import { describeUpstreamFailure, uploadSecretEntryFields } from "./secret-entry-upload.js";
 
 /**
- * Collect credential values from the user in a local form and store them in a project's secrets or the local safe.
+ * Collect secret values from the user in a local form and store them in a project's secrets or the local safe.
  * Blocks until the user saves, cancels, or the timeout passes. The result carries metadata only, never a value.
  * Shared by the `muggle-local-secret-entry-request` tool and `muggle secret enter`.
  * @param request - Destination, project, purpose, fields and timeout.

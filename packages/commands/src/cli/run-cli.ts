@@ -24,6 +24,9 @@ import {
   localScanCommand,
   loginCommand,
   logoutCommand,
+  secretEnterCommand,
+  secretSafeListCommand,
+  secretSafeRemoveCommand,
   serveCommand,
   setupCommand,
   stackCheckCommand,
@@ -268,6 +271,40 @@ function createProgram (): Command {
     .option("--priority <class>", "Class in the local Studio line: paid, free, internal (default) or promotion")
     .option("--json", "Print the result as one JSON line")
     .action(generateCommand);
+
+  const secret = program
+    .command("secret")
+    .description("Enter credentials without an agent seeing them, and manage the local safe");
+
+  secret
+    .command("enter")
+    .description("Open a local form where you type credentials; they go to the project's secrets or the local safe")
+    .option("--project <id>", "Project the secrets belong to (required for --destination project)")
+    .option("--destination <where>", "project (default) or safe")
+    .requiredOption("--purpose <text>", "Why the credentials are needed, shown on the form")
+    .option(
+      "--field <spec>",
+      "A field as <name>=<description>[:masked][:file]; repeat per field",
+      (fieldSpec: string, previousFieldSpecs: string[]) => [...previousFieldSpecs, fieldSpec],
+      [] as string[],
+    )
+    .option("--timeout <seconds>", "Seconds to wait for the form (default 300, max 900)")
+    .action(secretEnterCommand);
+
+  const safe = secret
+    .command("safe")
+    .description("The local safe: credentials kept encrypted on this machine, addressed as safe:<name>");
+
+  safe
+    .command("list")
+    .description("List the safe's entries by name; values are never shown")
+    .action(secretSafeListCommand);
+
+  safe
+    .command("remove")
+    .argument("<name>", "Entry name, without the safe: prefix")
+    .description("Remove one entry from the safe")
+    .action(secretSafeRemoveCommand);
 
   program
     .command("ci-install")

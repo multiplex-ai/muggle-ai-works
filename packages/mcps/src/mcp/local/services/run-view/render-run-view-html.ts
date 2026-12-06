@@ -1,15 +1,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
+import { escapeHtml } from "../../../../shared/escape-html.js";
 import { RUN_VIEW_DASHBOARD_LINK_LABEL } from "./run-view-constants.js";
 import type { IRunView, IRunViewStep } from "./run-view-types.js";
-
-const escapeHtml = (value: string): string =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 
 /**
  * Inline a frame as a data URI.

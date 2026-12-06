@@ -14,6 +14,8 @@ export * from "./shared/electron-app-install-dir.js";
 export * from "./shared/logger.js";
 export * from "./shared/open-browser.js";
 export * from "./mcp/local/services/run-view/index.js";
+export * from "./mcp/local/services/secret-entry/index.js";
+export * from "./mcp/local/services/secret-safe/index.js";
 export * from "./shared/api-key.js";
 export * from "./shared/config.js";
 export * from "./shared/auth.js";

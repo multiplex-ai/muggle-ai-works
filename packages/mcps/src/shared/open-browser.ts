@@ -26,6 +26,8 @@ export interface IBrowserOpenResult {
 export interface IBrowserOpenOptions {
   /** URL to open. */
   url: string;
+  /** Logged in place of `url`, for a URL that carries a token. */
+  displayUrl?: string;
 }
 
 /**
@@ -55,30 +57,33 @@ function getOpenCommand(url: string): string {
  */
 export async function openBrowserUrl(options: IBrowserOpenOptions): Promise<IBrowserOpenResult> {
   return new Promise((resolve) => {
+    const loggedUrl = options.displayUrl ?? options.url;
     try {
       const command = getOpenCommand(options.url);
 
-      logger.debug("[Browser] Opening URL", { url: options.url, command: command });
+      logger.debug("[Browser] Opening URL", { url: loggedUrl });
 
       exec(command, { windowsHide: true }, (error) => {
         if (error) {
+          // The failed command line quotes the URL; report it with the display URL instead.
+          const redactedMessage = error.message.split(options.url).join(loggedUrl);
           logger.warn("[Browser] Failed to open URL", {
-            url: options.url,
-            error: error.message,
+            url: loggedUrl,
+            error: redactedMessage,
           });
           resolve({
             opened: false,
-            error: error.message,
+            error: redactedMessage,
           });
         } else {
-          logger.info("[Browser] URL opened successfully", { url: options.url });
+          logger.info("[Browser] URL opened successfully", { url: loggedUrl });
           resolve({ opened: true });
         }
       });
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.warn("[Browser] Failed to open URL", {
-        url: options.url,
+        url: loggedUrl,
         error: errorMessage,
       });
       resolve({

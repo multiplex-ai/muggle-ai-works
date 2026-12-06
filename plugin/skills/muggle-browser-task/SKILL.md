@@ -39,6 +39,8 @@ Load and call `muggle-remote-project-list`. Find a project whose URL contains `d
 
 Tell the user: `Created project: <name>`.
 
+**Sign-in credentials.** When the task needs an account on the site and the project holds no secret for it, collect the credentials per [`_shared/collect-user-secret.md`](../_shared/collect-user-secret.md) before Step 3. Never ask for a password or token in chat or put one in `mutations`.
+
 ## Step 3 — Find or create Use Case
 
 Load and call `muggle-remote-use-case-list` filtered by `projectId`. Fuzzy-match against `useCaseName`:

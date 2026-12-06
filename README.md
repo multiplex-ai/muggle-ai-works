@@ -395,7 +395,7 @@ Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-
 
 **Reporting** — `muggle-remote-report-stats-summary-get`, `-cost-query`, `-final-generate` (PDF/HTML/Markdown), `-preferences-upsert`.
 
-**Administration** — `muggle-remote-prd-file-*` (upload, list and delete requirements docs), `muggle-remote-secret-*` (credentials for test environments, with `-secret-group-*` and `-secret-type-list`), `muggle-remote-wallet-*` (top-ups, payment methods, auto-topup), `muggle-remote-recommend-cicd-setup` / `-recommend-schedule`, `muggle-remote-user-feedback-*`, `muggle-remote-bug-report-*` (file, list, read and reply to bug reports about Muggle AI, with `muggle-local-bug-report-context-get` gathering the harness context they carry), `muggle-remote-taste-profile-*` (upload, get and delete the taste profile, kept locally by `muggle-local-taste-signal-*` and `muggle-local-taste-profile-*`).
+**Administration** — `muggle-remote-prd-file-*` (upload, list and delete requirements docs), `muggle-remote-secret-*` (credentials for test environments, with `-secret-group-*` and `-secret-type-list`), `muggle-local-secret-entry-request` (the user types credentials into a local form, stored in the project or the local safe without the agent seeing them) with `muggle-local-secret-safe-list` / `-remove`, `muggle-remote-wallet-*` (top-ups, payment methods, auto-topup), `muggle-remote-recommend-cicd-setup` / `-recommend-schedule`, `muggle-remote-user-feedback-*`, `muggle-remote-bug-report-*` (file, list, read and reply to bug reports about Muggle AI, with `muggle-local-bug-report-context-get` gathering the harness context they carry), `muggle-remote-taste-profile-*` (upload, get and delete the taste profile, kept locally by `muggle-local-taste-signal-*` and `muggle-local-taste-profile-*`).
 
 **Resources** — `muggle://docs/agents` ([AGENTS.md](AGENTS.md)) and `muggle://docs/llms` ([llms.txt](llms.txt)), read from the installed package through `resources/list` and `resources/read`.
 
@@ -429,6 +429,12 @@ muggle checkout-freshness [--base <branch>] [--no-fetch]  # Fetch the base and c
 muggle login [--key-name <name>] [--key-expiry 30d|90d|1y|never]
 muggle logout
 muggle status
+
+# Credentials
+muggle secret enter --project <id> --purpose <text> --field <name>=<description>[:masked] ...  # Type credentials into a local form; they go to the project's secrets
+muggle secret enter --destination safe --purpose <text> --field <name>=<description>[:masked][:file] ...  # Or keep them encrypted on this machine, as safe:<name>
+muggle secret safe list       # The local safe's entries by name; values are never shown
+muggle secret safe remove <name>  # Remove one entry
 
 # Pricing
 muggle pricing [--json]       # Plans, token price and token packages from the live catalog

@@ -15,6 +15,7 @@
 import type { IMcpTool } from "../../shared/types.js";
 
 import { allLocalQaTools } from "../tools/local/index.js";
+import { SECRET_SAFE_LIST_TOOL_NAME, SECRET_SAFE_REMOVE_TOOL_NAME } from "../tools/local/tool-name-constants.js";
 
 // Re-export types
 export * from "./types/index.js";
@@ -79,6 +80,9 @@ function isLocalOnlyTool(toolName: string): boolean {
     "muggle-local-telemetry-event-emit",
     // Reads only local install and run state, so context shows before sign-in
     "muggle-local-bug-report-context-get",
+    // The local safe lives on this machine only
+    SECRET_SAFE_LIST_TOOL_NAME,
+    SECRET_SAFE_REMOVE_TOOL_NAME,
   ];
 
   return localOnlyTools.includes(toolName);

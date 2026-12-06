@@ -70,7 +70,7 @@ env:
   CLAUDE_CLI_VERSION: ${{ inputs.claude_cli_version || '2.1.273' }}
   # Paths that can make a muggle-do cycle or its watcher wait on a person: the
   # watch scripts, hooks, decision and guard code, the watch service and the
-  # skills. A PR touching any runs never-block-eval, and the never-block.*
+  # skills. A PR touching any runs never-block-eval, and the *.never-block.*
   # scenarios in agent-gate-eval and muggle-do-eval.
   NEVER_BLOCK_PATH_PREFIXES: plugin/scripts/pr-watch- plugin/hooks/ src/pr-watch/ src/pr-decision/ src/guardrails/ src/watch/ plugin/skills/ internal/never-block-eval/
 
@@ -339,8 +339,8 @@ jobs:
           done < <(git diff --name-only "$base...HEAD")
           if [ "$is_never_block_touched" = "true" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
-            echo "suite_prefix=never-block." >> "$GITHUB_OUTPUT"
-            echo "Never-block paths changed — running the never-block.* agent suites only."
+            echo "suite_glob=*.never-block.*" >> "$GITHUB_OUTPUT"
+            echo "Never-block paths changed — running the *.never-block.* agent suites only."
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
             echo "No agent-relevant changes — agent-gate eval not required."
@@ -403,7 +403,7 @@ jobs:
       - name: Run agent-gate evals (every scenario file)
         if: steps.scope.outputs.should_run == 'true'
         env:
-          SUITE_PREFIX: ${{ steps.scope.outputs.suite_prefix }}
+          SUITE_GLOB: ${{ steps.scope.outputs.suite_glob }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -416,7 +416,7 @@ jobs:
             case "$scenarios" in *.results.json) continue ;; esac
             agent="$(basename "$scenarios" .json)"
             # A never-block-only change runs just the suites named for it.
-            case "$agent" in "$SUITE_PREFIX"*) ;; *) continue ;; esac
+            case "$agent" in ${SUITE_GLOB:-*}) ;; *) continue ;; esac
             # --agent refuses a skill target; skill suites are muggle-do-eval's.
             kind="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).target.kind)' "$scenarios")"
             if [ "$kind" != "agent" ]; then
@@ -436,8 +436,8 @@ jobs:
             fi
             echo "::endgroup::"
           done
-          if [ "$total" -eq 0 ] && [ -n "$SUITE_PREFIX" ]; then
-            echo "No $SUITE_PREFIX* agent suite under $AGENT_SCENARIOS_DIR — nothing to run."
+          if [ "$total" -eq 0 ] && [ -n "$SUITE_GLOB" ]; then
+            echo "No $SUITE_GLOB agent suite under $AGENT_SCENARIOS_DIR — nothing to run."
             exit 0
           fi
           if [ "$total" -eq 0 ]; then
@@ -668,7 +668,7 @@ jobs:
             const watcherPaths = prefixesOf("WATCHER_PATH_PREFIXES");
             const suitePaths = { "muggle-pr-followup.tick": [...watcherPaths, ...prefixesOf("WATCHER_TICK_PATH_PREFIXES")] };
             const defaultPaths = [...prefixesOf("MUGGLE_DO_PATH_PREFIXES"), ...watcherPaths];
-            const pathsOf = (stem) => (stem.startsWith("never-block.") ? prefixesOf("NEVER_BLOCK_PATH_PREFIXES") : suitePaths[stem] ?? defaultPaths);
+            const pathsOf = (stem) => (stem.includes(".never-block.") ? prefixesOf("NEVER_BLOCK_PATH_PREFIXES") : suitePaths[stem] ?? defaultPaths);
             const suites = [];
             let skippedScenarios = 0;
             for (const name of fs.readdirSync(dir).sort()) {

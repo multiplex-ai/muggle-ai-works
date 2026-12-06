@@ -43,6 +43,8 @@ The agent knows only its brief. Pass every value itself, never a pointer to the 
 
 Dispatch it as `subagent_type: "muggle:acceptance-tester"` (bare `acceptance-tester` where the plugin namespace is absent), in the background. A harness with no background agents runs every change's Stage 6 inline, one after another.
 
+While the agent runs, the main session leaves it alone. A queue position or a "waiting" notice from it is not a result and not a fault: never stop the agent, dispatch another, or run that change's Stage 6 inline because of one. Only a final report, or an agent that ended without one (below), changes what the session does.
+
 ## The agent's run
 
 1. Start the stack from the change's worktree: [`muggle-test-prepare`](../muggle-test-prepare/SKILL.md) with the worktree as the directory override for the repo's services — for a wave, every member's worktree for its own repo's services, per [`wave-e2e.md`](wave-e2e.md) Stage 6. Confirm by process cwd that each service runs its worktree — a port that answers may be serving another change's branch.

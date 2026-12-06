@@ -62,7 +62,7 @@ Record each reply's outcome: a conversation comment whose reply failed is still 
 ## Failure modes
 
 - `gh api` returns an error for an individual reply → log to `followup.log`, continue with the remaining comments. Do not abort the whole step over one failure; the push has already happened and other replies still need posting.
-- All replies fail → surface the most-recent `gh` error to the user, but do not abort the overall `/muggle-do` invocation. The resolve-reminder stage still runs; the watcher still respawns. The next cycle on this PR will produce more replies and the missing ones can be picked up by the human reviewer.
+- A reply the provider refuses — a permission denial, or a 422 while the reviewer's own pending review is open — is a decision, never a session question. Once the remaining replies are posted, record each refused one and post the decision per [`respawn-watcher.md`](respawn-watcher.md); the resolve-reminder stage still runs and the watcher still respawns. A bare `MUGGLE_REPLY_SKIP` without that decision leaves the refused reply with nobody to answer it.
 
 ## Enforcement
 

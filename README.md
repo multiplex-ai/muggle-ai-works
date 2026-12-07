@@ -15,37 +15,59 @@ AI agents: start with [AGENTS.md](AGENTS.md) (install, sign-in, flows, skills, e
 
 ## Install
 
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=muggle&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBtdWdnbGVhaS93b3JrcyIsInNlcnZlIl19)
-[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP_server-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=muggle&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40muggleai%2Fworks%22%2C%22serve%22%5D%7D)
+Pick your client. Every path needs Node 22+.
 
-One click adds the MCP tools (`npx -y @muggleai/works serve`). The skills and guardrail hooks come with the full install for your client:
-
-**Claude Code** — full plugin: skills, MCP tools, and the browser runner. In a terminal:
+### Claude Code
 
 ```bash
-claude plugin marketplace add multiplex-ai/muggle-ai-works && claude plugin install muggleai@muggle-works
+claude plugin marketplace add multiplex-ai/muggle-ai-works
+claude plugin install muggleai@muggle-works
 ```
 
-Or inside a session:
+Installs the skills, MCP tools, browser runner, and guardrail hooks. Skills appear as `/muggle:<skill>`.
+
+<details>
+<summary>Install from inside a Claude Code session</summary>
 
 ```
 /plugin marketplace add multiplex-ai/muggle-ai-works
 /plugin install muggleai@muggle-works
 ```
 
-The marketplace is `muggle-works` and its entry is `muggleai`; the installed plugin is named `muggle`, so its skills appear as `/muggle:<skill>`.
+The marketplace is `muggle-works`, its entry is `muggleai`, and the installed plugin is named `muggle`.
 
-**Cursor** — `npm install -g @muggleai/works`. The postinstall writes `~/.cursor/mcp.json` and syncs the `muggle-*` skills into `~/.cursor/skills/`. Restart Cursor.
+</details>
 
-**Codex** — full plugin: skills, MCP tools, and the guardrail hooks.
+### OpenAI Codex
 
 ```bash
-codex plugin marketplace add multiplex-ai/muggle-ai-works && codex plugin add muggle@muggle-works
+codex plugin marketplace add multiplex-ai/muggle-ai-works
+codex plugin add muggle@muggle-works
 ```
 
-Restart Codex and trust the plugin's hooks when it asks (or later, in `/hooks`). Skills are invoked as `$muggle:<skill>` — `$muggle:muggle-do`, `$muggle:muggle-test` — or picked from `/skills`. See [Codex](#codex) for what differs.
+Restart Codex and trust the plugin's hooks when it asks (or later, in `/hooks`). Skills run as `$muggle:<skill>`, such as `$muggle:muggle-do`, or pick one from `/skills`. See [Codex](#codex) for what differs.
 
-**Windsurf, any other MCP client** — install the package as above, then register the server:
+### Cursor
+
+```bash
+npm install -g @muggleai/works
+```
+
+Writes `~/.cursor/mcp.json` and syncs the `muggle-*` skills into `~/.cursor/skills/`. Restart Cursor.
+
+MCP tools only, no skills: [![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=muggle&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBtdWdnbGVhaS93b3JrcyIsInNlcnZlIl19)
+
+### Other MCP clients
+
+**VS Code** — one click adds the MCP tools: [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP_server-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=muggle&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40muggleai%2Fworks%22%2C%22serve%22%5D%7D)
+
+**Windsurf and any other client** — install the package:
+
+```bash
+npm install -g @muggleai/works
+```
+
+Then register the server in the client's MCP config:
 
 ```json
 {
@@ -61,7 +83,7 @@ Restart Codex and trust the plugin's hooks when it asks (or later, in `/hooks`).
 }
 ```
 
-Next: [set up and run your first cycle](#quick-start).
+**Next:** [set up and run your first cycle](#quick-start).
 
 ---
 

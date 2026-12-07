@@ -1,5 +1,5 @@
 ---
-description: Run a real-browser E2E acceptance test against localhost (alias for /muggle-test-feature-local)
+description: Run a real-browser E2E acceptance test against localhost
 argument-hint: [feature or flow to test]
 allowed-tools: [Skill]
 ---

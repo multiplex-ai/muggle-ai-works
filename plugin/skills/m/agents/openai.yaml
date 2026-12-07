@@ -2,6 +2,6 @@
 # the model to pick on its own: Codex's equivalent of disable-model-invocation.
 interface:
   display_name: "m"
-  short_description: "Short alias for the muggle skill"
+  short_description: "Muggle AI command router and menu"
 policy:
   allow_implicit_invocation: false

@@ -1,6 +1,6 @@
 ---
 name: mtest
-description: Explicit short alias for the `muggle-test` skill. ONLY invoke when the user explicitly types `mtest` or `/mtest` — never auto-trigger from any other phrasing.
+description: Real-browser E2E on your changes — no Playwright code, screenshots on the PR. Runs the `muggle-test` skill — invoke only when the user types `mtest` or `/mtest`.
 disable-model-invocation: true
 ---
 

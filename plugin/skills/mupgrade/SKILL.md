@@ -1,6 +1,6 @@
 ---
 name: mupgrade
-description: Explicit short alias for the `muggle-upgrade` skill. ONLY invoke when the user explicitly types `mupgrade` or `/mupgrade` — never auto-trigger from any other phrasing.
+description: Update Muggle AI to the latest version. Runs the `muggle-upgrade` skill — invoke only when the user types `mupgrade` or `/mupgrade`.
 disable-model-invocation: true
 ---
 

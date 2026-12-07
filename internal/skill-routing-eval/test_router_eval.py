@@ -402,7 +402,7 @@ class TestBuildAliasToCanonical(unittest.TestCase):
             self._write_skill(
                 skills_dir,
                 "xshort",
-                "Explicit short alias for the `example-canonical` skill. ONLY invoke when"
+                "Does the canonical work. Runs the `example-canonical` skill — invoke only when"
                 " the user explicitly types `xshort`.",
             )
             self._write_skill(
@@ -420,7 +420,7 @@ class TestBuildAliasToCanonical(unittest.TestCase):
             body = skills_dir / "example-canonical" / "SKILL.md"
             body.write_text(
                 body.read_text(encoding="utf-8")
-                + "Users may reach this via an alias for the `example-canonical` skill.",
+                + "Users may reach this when an alias Runs the `example-canonical` skill.",
                 encoding="utf-8",
             )
             self.assertEqual(router_eval.build_alias_to_canonical(skills_dir), {})

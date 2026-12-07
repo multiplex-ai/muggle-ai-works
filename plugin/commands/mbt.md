@@ -1,5 +1,5 @@
 ---
-description: Run a browser automation task on a website in natural language (alias for /muggle-browser-task)
+description: Run a browser automation task on a website in natural language
 argument-hint: [task description and target site]
 allowed-tools: [Skill]
 ---

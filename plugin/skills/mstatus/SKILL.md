@@ -1,6 +1,6 @@
 ---
 name: mstatus
-description: Explicit short alias for the `muggle-status` skill. ONLY invoke when the user explicitly types `mstatus` or `/mstatus` — never auto-trigger from any other phrasing.
+description: Check Muggle AI installation health. Runs the `muggle-status` skill — invoke only when the user types `mstatus` or `/mstatus`.
 disable-model-invocation: true
 ---
 

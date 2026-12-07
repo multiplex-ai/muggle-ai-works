@@ -1,6 +1,6 @@
 ---
 name: mregister
-description: Explicit short alias for the `muggle-register` skill. ONLY invoke when the user explicitly types `mregister` or `/mregister` — never auto-trigger from any other phrasing.
+description: Create a new Muggle AI account. Runs the `muggle-register` skill — invoke only when the user types `mregister` or `/mregister`.
 disable-model-invocation: true
 ---
 

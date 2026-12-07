@@ -1,6 +1,6 @@
 ---
 name: mbt
-description: Explicit short alias for the `muggle-browser-task` skill. ONLY invoke when the user explicitly types `mbt` or `/mbt` — never auto-trigger from any other phrasing.
+description: Run a browser automation task on a website in natural language. Runs the `muggle-browser-task` skill — invoke only when the user types `mbt` or `/mbt`.
 disable-model-invocation: true
 ---
 

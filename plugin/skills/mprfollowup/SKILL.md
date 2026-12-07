@@ -1,6 +1,6 @@
 ---
 name: mprfollowup
-description: Explicit short alias for the `muggle-pr-followup` skill. ONLY invoke when the user explicitly types `mprfollowup` or `/mprfollowup` — never auto-trigger from any other phrasing.
+description: Watch a PR for review follow-ups. Runs the `muggle-pr-followup` skill — invoke only when the user types `mprfollowup` or `/mprfollowup`.
 disable-model-invocation: true
 ---
 

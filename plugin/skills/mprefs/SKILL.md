@@ -1,6 +1,6 @@
 ---
 name: mprefs
-description: Explicit short alias for the `muggle-preferences` skill. ONLY invoke when the user explicitly types `mprefs` or `/mprefs` — never auto-trigger from any other phrasing.
+description: View, set, or reset Muggle AI preferences. Runs the `muggle-preferences` skill — invoke only when the user types `mprefs` or `/mprefs`.
 disable-model-invocation: true
 ---
 

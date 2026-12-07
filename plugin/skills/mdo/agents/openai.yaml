@@ -2,6 +2,6 @@
 # the model to pick on its own: Codex's equivalent of disable-model-invocation.
 interface:
   display_name: "mdo"
-  short_description: "Short alias for the muggle-do skill"
+  short_description: "Autonomous dev pipeline: requirements, code, unit tests, E2E acceptance tests, PR"
 policy:
   allow_implicit_invocation: false

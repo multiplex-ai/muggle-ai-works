@@ -1,5 +1,5 @@
 ---
-description: View, set, or reset Muggle AI preferences (alias for /muggle-preferences)
+description: View, set, or reset Muggle AI preferences
 argument-hint: [optional preference key or action]
 allowed-tools: [Skill]
 ---

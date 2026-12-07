@@ -1,5 +1,5 @@
 ---
-description: Check Muggle AI installation health (alias for /muggle-status)
+description: Check Muggle AI installation health
 argument-hint: [no args]
 allowed-tools: [Skill]
 ---

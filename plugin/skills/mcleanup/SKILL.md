@@ -1,6 +1,6 @@
 ---
 name: mcleanup
-description: Explicit short alias for the `muggle-cleanup` skill. ONLY invoke when the user explicitly types `mcleanup` or `/mcleanup` — never auto-trigger from any other phrasing.
+description: Remove old Muggle runner versions. Runs the `muggle-cleanup` skill — invoke only when the user types `mcleanup` or `/mcleanup`.
 disable-model-invocation: true
 ---
 

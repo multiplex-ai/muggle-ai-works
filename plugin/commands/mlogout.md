@@ -1,5 +1,5 @@
 ---
-description: Sign out of Muggle AI (alias for /muggle-logout)
+description: Sign out of Muggle AI
 argument-hint: [no args]
 allowed-tools: [Skill]
 ---

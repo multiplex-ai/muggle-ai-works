@@ -1,6 +1,6 @@
 ---
 name: mtaste
-description: Explicit short alias for the `muggle-taste-profile` skill. ONLY invoke when the user explicitly types `mtaste` or `/mtaste` — never auto-trigger from any other phrasing.
+description: Build, view, upload or clear your taste profile. Runs the `muggle-taste-profile` skill — invoke only when the user types `mtaste` or `/mtaste`.
 disable-model-invocation: true
 ---
 

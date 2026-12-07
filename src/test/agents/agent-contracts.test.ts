@@ -47,6 +47,7 @@ describe("plugin agent contracts", () => {
   it("finds the pinned execution agents", () => {
     expect(agentFiles).toContain("visual-walkthrough-builder.md");
     expect(agentFiles).toContain("test-prepare-runner.md");
+    expect(agentFiles).toContain("taste-profile-builder.md");
   });
 
   it.each(agentFiles)("%s frontmatter name matches its filename", (file) => {
@@ -111,6 +112,30 @@ describe("visual-walkthrough-builder contract", () => {
   });
 });
 
+describe("taste-profile-builder contract", () => {
+  const agentPath = path.join(agentsDir, "taste-profile-builder.md");
+  const body = fs.readFileSync(agentPath, "utf8");
+  const skillBody = fs.readFileSync(path.join(skillsDir, "muggle-taste-profile", "SKILL.md"), "utf8");
+  const buildSection = skillBody.slice(skillBody.indexOf("## Build"), skillBody.indexOf("## View"));
+
+  it("pins sonnet", () => {
+    expect(parseFrontmatter(agentPath).model).toBe("sonnet");
+  });
+
+  it("reads the journal, writes the profile and leaves the ask consent to the dispatcher", () => {
+    expect(body).toContain("muggle-local-taste-signal-list");
+    expect(body).toContain("muggle-local-taste-profile-set");
+    expect(body).toContain("muggle-remote-taste-profile-upload");
+    expect(body).toContain("needs-input:");
+    expect(body).not.toContain("AskUserQuestion");
+  });
+
+  it("is dispatched in the background so a rebuild never holds the user's session", () => {
+    expect(buildSection).toContain("run_in_background: true");
+    expect(buildSection).not.toContain("muggle-local-taste-profile-set");
+  });
+});
+
 describe("acceptance-tester contract", () => {
   const agentPath = path.join(agentsDir, "acceptance-tester.md");
   const body = fs.readFileSync(agentPath, "utf8");
@@ -134,6 +159,7 @@ describe("skill -> agent dispatch consistency", () => {
   const dispatchPairs = [
     { skill: "muggle-test-prepare", agent: "test-prepare-runner" },
     { skill: "muggle-pr-visual-walkthrough", agent: "visual-walkthrough-builder" },
+    { skill: "muggle-taste-profile", agent: "taste-profile-builder" },
   ];
 
   it.each(dispatchPairs)("$skill dispatches $agent by its exact frontmatter name", ({ skill, agent }) => {
@@ -160,10 +186,11 @@ describe("skill -> agent dispatch consistency", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("model-tiers doc names both execution agents", () => {
+  it("model-tiers doc names every execution agent", () => {
     const tiersDoc = fs.readFileSync(path.join(skillsDir, "CLAUDE.md"), "utf8");
     expect(tiersDoc).toContain("visual-walkthrough-builder");
     expect(tiersDoc).toContain("test-prepare-runner");
+    expect(tiersDoc).toContain("taste-profile-builder");
   });
 });
 

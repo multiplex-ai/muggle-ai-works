@@ -229,7 +229,8 @@ Runs on every tick that idles — both Step 7 branches and a Step 2.5 held block
 Check the slot's `watch.pid` lease ([`state-schemas.md`](state-schemas.md#watchpid)):
 
 - **Dead or missing** — arm per [`arm-watcher.md`](arm-watcher.md) and append a `re-armed` line to `followup.log`. The arm carries the slot's review, comment and thread floors forward, so anything that landed after this tick's read still reaches the session.
-- **Live** — a loop already owns the cadence (this tick was not its wake). Nothing to arm.
+- **Live** — a loop already owns the cadence (this tick was not its wake). Nothing to arm: the loop reads `forward_stages_in_flight` from `last_seen.json` on every poll, so a hold lifted since it was armed reaches it on its next poll.
+- **Live, holding a lifted hold** — `last_seen[<pr>]` has no `forward_stages_in_flight`, yet the slot's `watch-watermark.env` still carries `FORWARD_HOLD="1"`. A release that copied the hold into the watermark armed that loop, and it stays held — conflicts, red CI and the blocked probe silent — until it exits. Arm per [`arm-watcher.md`](arm-watcher.md) without its dedup (the new loop supersedes it) and append a `re-armed stale-forward-hold` line to `followup.log`.
 
 Then, when a **recovery cron** targets this slot — Step 0 recorded one, or `CronList` lists a job whose prompt ends `<slug> <n>` — cancel it per [`cancel-cron.md`](cancel-cron.md), after the arm. That cron is what delivered this tick, and its job ends there, never as the poller: every cron fire is a full model turn, while the loop polls token-free at the same `1m` cadence. The recorded cron is the signal: a cron-delivered tick carries no `--wake` or other flag saying a cron fired it.
 

@@ -117,4 +117,5 @@ export const PR_WATCH_VERDICT_USAGE =
   "usage: pr-watch-verdict.mjs arm-floors --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> " +
   "[--body-reviews <ids>] [--conversation-comments <ids>] [--unanswered-threads <comment:review,...>] < last_seen.json\n" +
   "       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> " +
-  "--rebase-due <yes|no> --ci <red|pending|green> < last_seen.json";
+  "--rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n" +
+  "       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json";

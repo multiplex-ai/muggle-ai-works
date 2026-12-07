@@ -161,6 +161,29 @@ describe("the shipped pr-watch-verdict.mjs", () => {
     expect(run.stdout).toBe(`VERDICT=${WatchTickVerdict.DispatchRebase}\n`);
   });
 
+  it.each([
+    [{ forward_stages_in_flight: true }, "FORWARD_HOLD=1\n"],
+    [{ forward_stages_in_flight: false }, "FORWARD_HOLD=0\n"],
+    [{ lastBodyReviewId: 0 }, "FORWARD_HOLD=0\n"],
+  ])("forward-hold reads the hold from last_seen.json %j", (entry, expectedStdout) => {
+    const run = spawnSync(process.execPath, [SHIPPED_BUNDLE, "forward-hold", "--pr-key", "o/r#7"], {
+      input: lastSeen(entry),
+      encoding: "utf-8",
+      windowsHide: true,
+    });
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe(expectedStdout);
+  });
+
+  it("forward-hold reads another PR's hold as not held", () => {
+    const run = spawnSync(process.execPath, [SHIPPED_BUNDLE, "forward-hold", "--pr-key", "o/r#8"], {
+      input: lastSeen({ forward_stages_in_flight: true }),
+      encoding: "utf-8",
+      windowsHide: true,
+    });
+    expect(run.stdout).toBe("FORWARD_HOLD=0\n");
+  });
+
   it("treats empty stdin as nothing recorded", () => {
     const run = spawnSync(
       process.execPath,

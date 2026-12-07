@@ -1,5 +1,6 @@
 import { ciRepairWaitRetryAt, isCiHeadSettled, isRebaseBudgetExhausted, isRebaseKeyAttempted } from "./attempts.js";
 import { LINE_BREAK } from "./constants.js";
+import { isForwardStagesInFlight } from "./forwardHold.js";
 import { resolveOpenDecisions } from "./openDecisions.js";
 import type { ArmFeedbackObservation, ArmFloorEvidence, LastSeenPrEntry } from "./types.js";
 import { resolveUnhandledFeedback } from "./unhandledFeedback.js";
@@ -39,7 +40,7 @@ export function resolveArmFloorEvidence(
     blockedCiDigest: typeof blockedCiDigest === "string" && !LINE_BREAK.test(blockedCiDigest) ? blockedCiDigest : "",
     ciRetryAt: ciRetryAt === undefined ? "" : String(ciRetryAt),
     unhandledFeedback: resolveUnhandledFeedback(lastSeenEntry, feedbackObservation),
-    isForwardHold: lastSeenEntry.forward_stages_in_flight === true,
+    isForwardHold: isForwardStagesInFlight(lastSeenEntry),
     openDecisions: resolveOpenDecisions(lastSeenEntry),
   };
 }

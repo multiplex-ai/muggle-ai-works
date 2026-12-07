@@ -1485,6 +1485,11 @@ function isRebaseBudgetExhausted(lastSeenEntry, maxCatchUpRebases) {
   return maxCatchUpRebases !== null && typeof catchUpRebases === "number" && catchUpRebases >= maxCatchUpRebases;
 }
 
+// src/pr-watch/forwardHold.ts
+function isForwardStagesInFlight(lastSeenEntry) {
+  return lastSeenEntry.forward_stages_in_flight === true;
+}
+
 // src/transcript/constants.ts
 var USER_ENTRY_TYPE = "user";
 var HUMAN_ORIGIN_KIND = "human";
@@ -1573,7 +1578,7 @@ function owedWorkInSlot(slotPath, slug, sessionId2, preferences) {
   if (!slotPr?.repo || typeof prUrl !== "string" || typeof prNumber !== "number") return [];
   if (TERMINAL_SLOT_PR_STATES.includes((slotPr.state ?? "").toLowerCase())) return [];
   const lastSeenEntry = lastSeenEntryFor(readSlotText(join(slotPath, LAST_SEEN_FILE_NAME)), `${slotPr.repo}#${prNumber}`);
-  if (lastSeenEntry.forward_stages_in_flight === true) return [];
+  if (isForwardStagesInFlight(lastSeenEntry)) return [];
   const workOn = (kind, dueOn) => ({
     kind,
     slug,

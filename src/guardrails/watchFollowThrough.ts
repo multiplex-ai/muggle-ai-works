@@ -2,6 +2,7 @@ import { existsSync, readdirSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { isCiHeadAttempted, isRebaseBudgetExhausted, isRebaseKeyAttempted } from "../pr-watch/attempts.js";
+import { isForwardStagesInFlight } from "../pr-watch/forwardHold.js";
 import {
   ALWAYS_PREFERENCE_VALUE,
   LAST_SEEN_FILE_NAME,
@@ -113,7 +114,7 @@ export function owedWorkInSlot(
   if ((TERMINAL_SLOT_PR_STATES as readonly string[]).includes((slotPr.state ?? "").toLowerCase())) return [];
 
   const lastSeenEntry = lastSeenEntryFor(readSlotText(join(slotPath, LAST_SEEN_FILE_NAME)), `${slotPr.repo}#${prNumber}`);
-  if (lastSeenEntry.forward_stages_in_flight === true) return [];
+  if (isForwardStagesInFlight(lastSeenEntry)) return [];
   const workOn = (kind: OwedWatchWorkKind, dueOn: string): OwedWatchWork => ({
     kind: kind,
     slug: slug,

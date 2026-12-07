@@ -1,5 +1,5 @@
 ---
-description: Build, view, upload or clear your taste profile (alias for /muggle-taste-profile)
+description: Build, view, upload or clear your taste profile
 argument-hint: [build | view | clear]
 allowed-tools: [Skill]
 ---

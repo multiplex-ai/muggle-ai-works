@@ -1,5 +1,5 @@
 ---
-description: Diagnose and fix a broken Muggle AI installation (alias for /muggle-repair)
+description: Diagnose and fix a broken Muggle AI installation
 argument-hint: [no args]
 allowed-tools: [Skill]
 ---

@@ -1,6 +1,6 @@
 ---
 name: mtestlocal
-description: Explicit short alias for the `muggle-test-feature-local` skill. ONLY invoke when the user explicitly types `mtestlocal` or `/mtestlocal` — never auto-trigger from any other phrasing.
+description: Run a real-browser E2E acceptance test against localhost. Runs the `muggle-test-feature-local` skill — invoke only when the user types `mtestlocal` or `/mtestlocal`.
 disable-model-invocation: true
 ---
 

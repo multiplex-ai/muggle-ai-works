@@ -1,5 +1,5 @@
 ---
-description: Import existing tests/PRDs/specs INTO Muggle Test (alias for /muggle-test-import)
+description: Import existing tests/PRDs/specs INTO Muggle Test
 argument-hint: [path or source of tests to import]
 allowed-tools: [Skill]
 ---

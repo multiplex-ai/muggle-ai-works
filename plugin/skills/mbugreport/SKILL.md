@@ -1,6 +1,6 @@
 ---
 name: mbugreport
-description: Explicit short alias for the `muggle-bug-report` skill. ONLY invoke when the user explicitly types `mbugreport` or `/mbugreport` — never auto-trigger from any other phrasing.
+description: File, list, check, or reply to a Muggle AI bug report. Runs the `muggle-bug-report` skill — invoke only when the user types `mbugreport` or `/mbugreport`.
 disable-model-invocation: true
 ---
 

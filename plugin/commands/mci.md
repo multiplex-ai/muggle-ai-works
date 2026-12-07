@@ -1,5 +1,5 @@
 ---
-description: Add the Muggle walkthrough check to GitHub Actions (alias for /muggle-ci-install)
+description: Add the Muggle walkthrough check to GitHub Actions
 argument-hint: [no args]
 allowed-tools: [Skill]
 ---

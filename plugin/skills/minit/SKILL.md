@@ -1,6 +1,6 @@
 ---
 name: minit
-description: Explicit short alias for the `muggle-init` skill. ONLY invoke when the user explicitly types `minit` or `/minit` — never auto-trigger from any other phrasing.
+description: Run the Muggle onboarding walkthrough. Runs the `muggle-init` skill — invoke only when the user types `minit` or `/minit`.
 disable-model-invocation: true
 ---
 

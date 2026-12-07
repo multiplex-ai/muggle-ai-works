@@ -1,5 +1,5 @@
 ---
-description: View a local test run (alias for /muggle-run-view)
+description: View a local test run
 argument-hint: [run id]
 allowed-tools: [Skill]
 ---

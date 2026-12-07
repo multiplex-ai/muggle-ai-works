@@ -1,5 +1,5 @@
 ---
-description: Bulk-regenerate test scripts for test cases missing one (alias for /muggle-test-regenerate-missing)
+description: Bulk-regenerate test scripts for test cases missing one
 argument-hint: [optional project hint]
 allowed-tools: [Skill]
 ---

@@ -1,6 +1,6 @@
 ---
 name: mfeedback
-description: Explicit short alias for the `muggle-feedback` skill. ONLY invoke when the user explicitly types `mfeedback` or `/mfeedback` — never auto-trigger from any other phrasing.
+description: Submit, list, or delete Muggle Test feedback. Runs the `muggle-feedback` skill — invoke only when the user types `mfeedback` or `/mfeedback`.
 disable-model-invocation: true
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: mlogin
-description: Explicit short alias for the `muggle-login` skill. ONLY invoke when the user explicitly types `mlogin` or `/mlogin` — never auto-trigger from any other phrasing.
+description: Sign in to Muggle AI. Runs the `muggle-login` skill — invoke only when the user types `mlogin` or `/mlogin`.
 disable-model-invocation: true
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: mdo
-description: Explicit short alias for the `muggle-do` skill. ONLY invoke when the user explicitly types `mdo` or `/mdo` — never auto-trigger from any other phrasing.
+description: Autonomous dev pipeline: requirements, code, unit tests, E2E acceptance tests, PR. Runs the `muggle-do` skill — invoke only when the user types `mdo` or `/mdo`.
 disable-model-invocation: true
 ---
 

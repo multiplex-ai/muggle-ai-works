@@ -1,5 +1,5 @@
 ---
-description: Create a new Muggle AI account (alias for /muggle-register)
+description: Create a new Muggle AI account
 argument-hint: [email]
 allowed-tools: [Skill]
 ---

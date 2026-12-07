@@ -189,7 +189,9 @@ if [ -n "$has_unhandled_feedback" ]; then
 fi
 # While the forward stages own the PR the tick defers every cycle, so a red head
 # or a stale branch is not work to dispatch: Stage 6 is about to run the expected
-# red walkthrough, and the Stage 8 handoff re-arms, which re-seeds these floors.
+# red walkthrough. The hold is not copied into the watermark: the loop reads it
+# from last_seen.json each poll, so the Stage 8 handoff lifting it reaches a
+# loop already running, whose next poll reports whatever is then due.
 forward_hold_flag=""
 [ "$forward_hold" = "1" ] && forward_hold_flag="1"
 if [ -n "$forward_hold_flag" ] && { [ -n "$ci_red_head" ] || [ -n "$rebase_due_key" ]; }; then
@@ -251,7 +253,6 @@ conversation_floor="$(floor_capped_at "$conversation_floor" "$conversation_floor
     printf 'BLOCKED_CIDIGEST="%s"\n' "$blocked_digest_floor"
     printf 'REBASE_HELD="%s"\n' "$rebase_held"
     printf 'CI_RETRY_AT="%s"\n' "$ci_retry_at"
-    printf 'FORWARD_HOLD="%s"\n' "$forward_hold_flag"
     printf 'DECISIONS="%s"\n' "$open_decisions"
 } > "${slot}/watch-watermark.env"
 

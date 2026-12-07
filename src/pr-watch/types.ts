@@ -158,6 +158,8 @@ export enum PrWatchVerdictCommand {
   ArmFloors = "arm-floors",
   /** The tick's dispatch-or-hold verdict, for `contract.md` Steps 5-7. */
   Tick = "tick",
+  /** Whether the forward stages still own the PR, for `pr-watch-loop.sh`'s per-poll read. */
+  ForwardHold = "forward-hold",
 }
 
 /** The `--flag value` pairs a `pr-watch-verdict.mjs` invocation carries, by flag name without the dashes. */

@@ -124,6 +124,20 @@ read_watermark() {
     watch_read_slot_value "$slot" watch-watermark.env "$1"
 }
 
+verdict_script="${script_dir}/pr-watch-verdict.mjs"
+last_seen_file="${slot}/last_seen.json"
+
+# Whether the forward stages still own the PR, read from last_seen.json on every
+# poll. The handoff lifts the hold by rewriting that file while this loop runs,
+# so a hold copied in at arm time kept a released PR silent through conflicts
+# and red CI for the rest of the loop's life. Lifting removes the key, so a file
+# without it is not held and starts no node. A missing file or a failed read is
+# not held either: a wake the tick defers costs a turn, a silence costs the PR.
+forward_stages_in_flight() {
+    [ -f "$last_seen_file" ] && grep -q '"forward_stages_in_flight"' "$last_seen_file" 2>/dev/null || return 1
+    [ "$(node "$verdict_script" forward-hold --pr-key "${repo}#${pr_number}" < "$last_seen_file" 2>/dev/null)" = "FORWARD_HOLD=1" ]
+}
+
 higher_id() {
     if [ "${1:-0}" -gt "${2:-0}" ] 2>/dev/null; then printf '%s' "${1:-0}"; else printf '%s' "${2:-0}"; fi
 }
@@ -189,7 +203,7 @@ while :; do
     watermark_ci_retry_at=$(read_watermark CI_RETRY_AT)
     watermark_decisions=$(read_watermark DECISIONS)
     is_forward_held=""
-    [ "$(read_watermark FORWARD_HOLD)" = "1" ] && is_forward_held=1
+    forward_stages_in_flight && is_forward_held=1
 
     state_line=$(watch_fetch_state "$repo" "$pr_number" "$slot" "$state_projection")
 
@@ -296,7 +310,8 @@ while :; do
     # Either floor quiets the red verdict: the watermark's when fix-ci settled
     # it, the reported one when a loop already told the session about it.
     # A held PR's red is the walkthrough Stage 6 is about to run, and the tick
-    # defers every cycle until the Stage 8 handoff re-arms, so no CI wake fires.
+    # defers every cycle until the Stage 8 handoff lifts the hold, so no CI wake
+    # fires. The first poll after it lifts judges the PR as it stands then.
     ci_red_floor="$watermark_ci_red"
     [ "$floor_ci_red" = "$ci_red_key" ] && ci_red_floor="$floor_ci_red"
     if [ -z "$is_forward_held" ] \

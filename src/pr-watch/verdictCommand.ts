@@ -12,6 +12,7 @@ import {
   UNANSWERED_THREADS_FLAG,
   USAGE_EXIT_CODE,
 } from "./constants.js";
+import { isForwardStagesInFlight } from "./forwardHold.js";
 import { formatOpenDecisions } from "./openDecisions.js";
 import { lastSeenEntryFor } from "./slotFiles.js";
 import { resolveWatchTickVerdict } from "./tickVerdict.js";
@@ -52,7 +53,8 @@ const usageFailure = (problem: string): PrWatchVerdictOutcome => ({
  * `UNHANDLED_REVIEW_IDS=41 57\nUNHANDLED_CONVERSATION_IDS=\nREVIEW_FLOOR_CEILING=40\nCOMMENT_FLOOR_CEILING=\n` and
  * `CONVERSATION_FLOOR_CEILING=\nFORWARD_HOLD=0\nOPEN_DECISIONS=e2e-repair:6809364360\n` — a ceiling is empty when
  * nothing below it is unhandled;
- * `tick` prints `VERDICT=dispatch-rebase\n`.
+ * `tick` prints `VERDICT=dispatch-rebase\n`;
+ * `forward-hold` prints `FORWARD_HOLD=1\n`.
  */
 export function runPrWatchVerdictCommand(
   commandLine: string[],
@@ -104,6 +106,10 @@ export function runPrWatchVerdictCommand(
       resolvePreferences(),
     );
     return { stdout: `VERDICT=${verdict}\n`, stderr: "", exitCode: 0 };
+  }
+
+  if (subcommand === PrWatchVerdictCommand.ForwardHold) {
+    return { stdout: `FORWARD_HOLD=${isForwardStagesInFlight(lastSeenEntry) ? 1 : 0}\n`, stderr: "", exitCode: 0 };
   }
 
   return usageFailure(`unknown subcommand ${subcommand ?? "(none)"}`);

@@ -33,7 +33,7 @@ var STATE_LIST_SEPARATOR = ",";
 var THREAD_COMMENT_REVIEW_SEPARATOR = ":";
 var REBASE_DUE_YES = "yes";
 var USAGE_EXIT_CODE = 2;
-var PR_WATCH_VERDICT_USAGE = "usage: pr-watch-verdict.mjs arm-floors --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> [--body-reviews <ids>] [--conversation-comments <ids>] [--unanswered-threads <comment:review,...>] < last_seen.json\n       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> --rebase-due <yes|no> --ci <red|pending|green> < last_seen.json";
+var PR_WATCH_VERDICT_USAGE = "usage: pr-watch-verdict.mjs arm-floors --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> [--body-reviews <ids>] [--conversation-comments <ids>] [--unanswered-threads <comment:review,...>] < last_seen.json\n       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> --rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json";
 
 // src/pr-watch/attempts.ts
 function recordedCount(counts, key) {
@@ -83,6 +83,11 @@ function hasEscalatedReviewFeedback(lastSeenEntry) {
   return [lastSeenEntry.escalated_review_ids, lastSeenEntry.escalated_conversation_comment_ids].some(
     (escalatedIds) => Array.isArray(escalatedIds) && escalatedIds.length > 0
   );
+}
+
+// src/pr-watch/forwardHold.ts
+function isForwardStagesInFlight(lastSeenEntry) {
+  return lastSeenEntry.forward_stages_in_flight === true;
 }
 
 // src/pr-watch/openDecisions.ts
@@ -163,7 +168,7 @@ function resolveArmFloorEvidence(lastSeenEntry, headSha, rebaseKey, maxCatchUpRe
     blockedCiDigest: typeof blockedCiDigest === "string" && !LINE_BREAK.test(blockedCiDigest) ? blockedCiDigest : "",
     ciRetryAt: ciRetryAt === void 0 ? "" : String(ciRetryAt),
     unhandledFeedback: resolveUnhandledFeedback(lastSeenEntry, feedbackObservation),
-    isForwardHold: lastSeenEntry.forward_stages_in_flight === true,
+    isForwardHold: isForwardStagesInFlight(lastSeenEntry),
     openDecisions: resolveOpenDecisions(lastSeenEntry)
   };
 }
@@ -196,7 +201,7 @@ var CiRollupBucket = /* @__PURE__ */ ((CiRollupBucket2) => {
 // src/pr-watch/tickVerdict.ts
 function resolveWatchTickVerdict(lastSeenEntry, observation, preferences) {
   const { headSha, rebaseKey } = observation;
-  if (lastSeenEntry.forward_stages_in_flight === true) return "hold-forward-stages" /* HoldForwardStages */;
+  if (isForwardStagesInFlight(lastSeenEntry)) return "hold-forward-stages" /* HoldForwardStages */;
   if (observation.isRebaseDue) {
     if (isRebaseBudgetExhausted(lastSeenEntry, preferences.maxCatchUpRebases)) {
       return "block-rebase-budget-exhausted" /* BlockRebaseBudgetExhausted */;
@@ -279,6 +284,10 @@ OPEN_DECISIONS=${formatOpenDecisions(evidence.openDecisions)}
       resolvePreferences()
     );
     return { stdout: `VERDICT=${verdict}
+`, stderr: "", exitCode: 0 };
+  }
+  if (subcommand === "forward-hold" /* ForwardHold */) {
+    return { stdout: `FORWARD_HOLD=${isForwardStagesInFlight(lastSeenEntry) ? 1 : 0}
 `, stderr: "", exitCode: 0 };
   }
   return usageFailure(`unknown subcommand ${subcommand ?? "(none)"}`);

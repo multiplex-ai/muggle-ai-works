@@ -619,6 +619,7 @@ pnpm run dev              # Watch mode
 Verification gates (run in CI, the weekly upgrade check, or the publish workflow):
 
 ```bash
+pnpm run verify:versions   # Committed manifests carry package.json's version (run before build)
 pnpm run verify:plugin     # Plugin and marketplace metadata agree
 pnpm run verify:contracts  # CLI/MCP/plugin/skill surface contracts hold
 pnpm run verify:skill-deps # Skill dependencies stay one-way

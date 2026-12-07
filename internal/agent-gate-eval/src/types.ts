@@ -333,7 +333,7 @@ export type ScenarioDefaults = Partial<
 export interface AgentScenarioFile {
   /** The file stem is the target's name, or starts with `<name>.` for a second suite on one target. */
   target: EvalTarget;
-  /** Per-scenario pass-rate floor; unset, PASS_THRESHOLD. */
+  /** Per-scenario pass-rate floor for an agent target; unset, PASS_THRESHOLD. A skill target's gate policy ignores it. */
   passThreshold?: number;
   /** Shared by every scenario in the file; applied when it loads. */
   defaults?: ScenarioDefaults;
@@ -431,6 +431,25 @@ export interface AgentScenarioReport extends ScenarioReport {
   /** Null when no rep reported usage. */
   meanCostUsd: number | null;
   meanDurationMs: number | null;
+  /** Reps the confirmation round added to `runs`; 0 when the scenario needed none. */
+  confirmationRuns: number;
+  /** True when the report was copied from an earlier attempt's results, where the scenario passed, and nothing ran. */
+  isCarriedForward: boolean;
+}
+
+/** How a suite's reps become a scenario verdict. */
+export enum GatePolicyKind {
+  /** Passes at a strict majority of conclusive reps; one confirmation round for a scenario that can still reach it. */
+  MajorityWithConfirmation = "majority-with-confirmation",
+  /** Passes when the pass rate meets `passThreshold`. */
+  Threshold = "threshold",
+}
+
+/** The gate policy one suite is judged by. */
+export interface GatePolicy {
+  kind: GatePolicyKind;
+  /** The pass-rate floor under `Threshold`; null under `MajorityWithConfirmation`. */
+  passThreshold: number | null;
 }
 
 /** One scenario run under the agent SDK. */
@@ -521,12 +540,22 @@ export interface HostStubSpec {
   shape: ZodRawShape;
 }
 
-/** A suite the runner will run: its file, loaded target, selected scenarios, and pass bar. */
+/** A suite the runner will run: its file, loaded target, scenarios to run, and gate policy. */
 export interface PlannedSuite {
   suite: ScenarioSuite;
   definition: TargetDefinition;
+  /** The selected scenarios still to run: those an earlier attempt passed are in `carriedReports` instead. */
   scenarios: AgentScenario[];
-  passThreshold: number;
+  gatePolicy: GatePolicy;
+  carriedReports: AgentScenarioReport[];
+}
+
+/** A batch of reps of one planned scenario. */
+export interface RepRequest {
+  suiteIndex: number;
+  scenarioIndex: number;
+  repCount: number;
+  isConfirmationRound: boolean;
 }
 
 /** A suite's results file, `scenarios/<stem>.results.json` (or `.codex.results.json`). */
@@ -540,7 +569,9 @@ export interface SuiteResults {
   /** The target's frontmatter pin, or null when a skill pins none. */
   modelAlias: string | null;
   runsPerScenario: number;
-  passThreshold: number;
+  gatePolicy: GatePolicyKind;
+  /** The agent suite's pass-rate floor; null for a skill suite, judged by majority. */
+  passThreshold: number | null;
   recordedAt: string;
   scenarios: AgentScenarioReport[];
 }
@@ -565,4 +596,6 @@ export interface EvalCliArgs {
   model?: string;
   codexHome?: string;
   codexConfig: string[];
+  /** A directory of an earlier attempt's results files: the scenarios they record as passed are carried, not run. */
+  carryForwardDir?: string;
 }

@@ -5,36 +5,49 @@ import * as path from "node:path";
 import { summarizeJudgedReps } from "../../skill-gate-eval/src/scenario-report.js";
 import { EvalHost } from "../../skill-gate-eval/src/types.js";
 import { CODEX_RESULTS_INFIX, RESULTS_FILE_SUFFIX } from "./constants.js";
-import type { AgentRunVerdict, AgentScenarioReport, ScenarioSuite } from "./types.js";
+import { isPassingUnderPolicy } from "./gate-policy.js";
+import type { AgentRunVerdict, AgentScenarioReport, GatePolicy, ScenarioSuite } from "./types.js";
 
 function meanOf(values: number[]): number | null {
   return values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 /**
- * One scenario's pass rate over its conclusive reps, judged against the suite's pass threshold, with a rep's mean
+ * One scenario's pass rate over its conclusive reps, judged by the suite's gate policy, with a rep's mean
  * cost and time. A scenario with no conclusive rep fails: a usage limit is never evidence the target works.
+ *
+ * @param verdicts - Every rep the scenario ran, its confirmation round included.
+ * @param confirmationRuns - How many of `verdicts` the confirmation round added.
  */
 export function summarizeScenarioVerdicts(
   scenarioName: string,
   verdicts: AgentRunVerdict[],
-  passThreshold: number,
+  gatePolicy: GatePolicy,
+  confirmationRuns = 0,
 ): AgentScenarioReport {
   const usages = verdicts.flatMap((verdict) => (verdict.usage ? [verdict.usage] : []));
+  const judged = summarizeJudgedReps(scenarioName, verdicts, gatePolicy.passThreshold ?? 1);
   return {
-    ...summarizeJudgedReps(scenarioName, verdicts, passThreshold),
+    ...judged,
+    passed: isPassingUnderPolicy(gatePolicy, judged.passes, judged.runs),
     meanCostUsd: meanOf(usages.map((usage) => usage.costUsd)),
     meanDurationMs: meanOf(usages.map((usage) => usage.durationMs)),
+    confirmationRuns: confirmationRuns,
+    isCarriedForward: false,
   };
 }
 
 /**
- * Where a suite's results land, beside its scenario file. Both names end in
- * `.results.json`, so CI's scenario loop and the coverage test skip them.
+ * A suite's results file name. It ends in `.results.json`, so CI's scenario loop and the coverage test skip it.
  *
- * Output shape: `<dir>/muggle-do.handoff.results.json`, or `<dir>/<stem>.codex.results.json` under Codex.
+ * Output shape: `muggle-do.handoff.results.json`, or `<stem>.codex.results.json` under Codex.
  */
-export function suiteResultsPath(suite: ScenarioSuite, host: EvalHost): string {
+export function suiteResultsFileName(suiteStem: string, host: EvalHost): string {
   const hostInfix = host === EvalHost.Codex ? CODEX_RESULTS_INFIX : "";
-  return path.join(path.dirname(suite.filePath), `${suite.stem}${hostInfix}${RESULTS_FILE_SUFFIX}`);
+  return `${suiteStem}${hostInfix}${RESULTS_FILE_SUFFIX}`;
+}
+
+/** Where a suite's results land: beside its scenario file. Output shape: `<dir>/muggle-do.handoff.results.json`. */
+export function suiteResultsPath(suite: ScenarioSuite, host: EvalHost): string {
+  return path.join(path.dirname(suite.filePath), suiteResultsFileName(suite.stem, host));
 }

@@ -38,7 +38,7 @@ pnpm run test:agents:behavioral -- --suite visual-walkthrough-builder --runs 5 -
 pnpm run test:agents:behavioral -- --suite muggle-do.handoff --cadence pr --model claude-opus-5-5
 ```
 
-`--suite <stem>` names one file; `--agent <name>` is the same but refuses a skill target. `--cadence pr` drops `cadence: "nightly"` scenarios. `--concurrency N` (or `AGENT_GATE_EVAL_CONCURRENCY`) bounds parallel reps across all suites. Each suite's results land beside its scenario file, in `<stem>.results.json` (ignored by the brain repo); exit 0 iff every scenario's pass rate meets its file's `passThreshold` (default `PASS_THRESHOLD`).
+`--suite <stem>` names one file; `--agent <name>` is the same but refuses a skill target. `--cadence pr` drops `cadence: "nightly"` scenarios. `--concurrency N` (or `AGENT_GATE_EVAL_CONCURRENCY`) bounds parallel reps across all suites. Each suite's results land beside its scenario file, in `<stem>.results.json` (ignored by the brain repo); exit 0 iff every scenario passes its suite's gate policy (`src/gate-policy.ts`). An agent suite passes a scenario whose pass rate meets its file's `passThreshold` (default `PASS_THRESHOLD`). A skill suite ignores `passThreshold`, saying so in one line: a scenario passes at a strict majority of its conclusive reps, and one below it runs a confirmation round of `--runs` more reps when the pooled reps can still reach a majority, judged on all of them (at 3 reps, 1/3 then 3/3 passes; 0/3 fails without a second round). `--carry-forward <dir>` reads an earlier attempt's results files from `<dir>`: the scenarios they record as passed are not run and land in the new results with `isCarriedForward: true`.
 
 ## Under Codex
 
@@ -67,7 +67,6 @@ In `muggle-ai-brain/eval/agent-gate-eval/`: `scenarios/<target>.json`, or `scena
 ```json
 {
   "target": { "kind": "skill", "name": "muggle-do" },
-  "passThreshold": 1,
   "scenarios": [{
     "name": "…", "prompt": "…", "cadence": "pr", "maxTurns": 40,
     "preferences": { "autoCreatePR": "never" },

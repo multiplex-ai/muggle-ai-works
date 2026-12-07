@@ -19,12 +19,13 @@
  *     [--host codex]              # run the reps in the Codex CLI (codex-harness.ts); agent targets only
  *     [--codex-home <dir>]        # under Codex: a Codex home the eval may own (default: a fresh one)
  *     [--codex-config <key=value>] # under Codex: a config override for every run (repeatable)
+ *     [--carry-forward <dir>]     # an earlier attempt's results files: scenarios they passed are carried, not run
  *
  * An agent target always runs on its frontmatter pin — the pinned model
  * honoring the contract IS what this eval gates — so `--model` leaves agents
  * alone under the agent SDK. Codex ignores the pin and runs every agent on the
- * session's model, so under Codex `--model` picks that model. Each suite's
- * pass bar is its file's `passThreshold`, else PASS_THRESHOLD.
+ * session's model, so under Codex `--model` picks that model. gate-policy.ts
+ * decides how each suite's reps become a verdict.
  */
 
 import * as fs from "node:fs";
@@ -37,23 +38,23 @@ import {
   withThrottleRetry,
 } from "../../skill-gate-eval/src/concurrency.js";
 import { CodexLoginPool, withLoginRotation } from "../../skill-gate-eval/src/codex-login-pool.js";
-import { PASS_THRESHOLD } from "../../skill-gate-eval/src/constants.js";
 import { formatNoResultNote } from "../../skill-gate-eval/src/scenario-report.js";
 import { EvalHost } from "../../skill-gate-eval/src/types.js";
 import { isUsageLimitError } from "../../skill-gate-eval/src/usage-limit.js";
 import { parseEvalCliArgs } from "./cli-args.js";
-import { codexUnsupportedFeatures, prepareCodexAgentHome, runAgentScenarioOnceInCodex } from "./codex-harness.js";
+import { prepareCodexAgentHome, runAgentScenarioOnceInCodex } from "./codex-harness.js";
 import { formatFailedRunTrace } from "./failed-run-trace.js";
+import { confirmationRepCount, describeGatePolicy } from "./gate-policy.js";
 import { runAgentScenarioOnce } from "./harness.js";
-import { loadScenarioSuites, scenariosForCadence } from "./scenario.js";
+import { planSuites } from "./plan-suites.js";
 import { suiteResultsPath, summarizeScenarioVerdicts } from "./suite-report.js";
-import { loadTargetDefinition } from "./target-definition.js";
 import {
   EvalTargetKind,
   type AgentRunVerdict,
   type AgentScenario,
+  type AgentScenarioReport,
   type EvalCliArgs,
-  type PlannedSuite,
+  type RepRequest,
   type SuiteResults,
   type TargetDefinition,
 } from "./types.js";
@@ -63,64 +64,26 @@ function oneLine(msg: unknown): string {
   return s.length > 500 ? s.slice(0, 500) + "…" : s;
 }
 
-function modelLabelOf(definition: TargetDefinition, args: EvalCliArgs): string {
-  return args.host === EvalHost.Codex ? (args.model ?? "codex default") : definition.model;
+/**
+ * The note a report line carries for a confirmation round or a carried scenario.
+ *
+ * Output shape: `, 3 in the confirmation round`, `, carried forward from an earlier attempt`, or ``.
+ */
+function formatRoundNote(report: AgentScenarioReport): string {
+  if (report.isCarriedForward) return ", carried forward from an earlier attempt";
+  return report.confirmationRuns > 0 ? `, ${report.confirmationRuns} in the confirmation round` : "";
 }
 
-function planSuites(args: EvalCliArgs): PlannedSuite[] {
-  const planned: PlannedSuite[] = [];
-  let droppedByCadence = 0;
-  for (const suite of loadScenarioSuites(args.scenariosDir, args.suite)) {
-    const target = suite.file.target;
-    if (args.requireAgentTarget && target.kind !== EvalTargetKind.Agent) {
-      throw new Error(`--agent runs agent suites; ${suite.stem} targets ${target.kind} ${target.name} — name it with --suite`);
-    }
-    if (args.host === EvalHost.Codex && target.kind !== EvalTargetKind.Agent) {
-      throw new Error(`${suite.stem} targets ${target.kind} ${target.name}; the Codex harness runs agent targets only`);
-    }
-    const definition = loadTargetDefinition(
-      target,
-      { agentsDir: args.agentsDir, skillsDir: args.skillsDir },
-      args.host === EvalHost.Claude ? args.model : undefined,
-    );
-    const byCadence = scenariosForCadence(suite.file.scenarios, args.cadence);
-    droppedByCadence += suite.file.scenarios.length - byCadence.length;
-    const scenarios = args.scenarioFilter
-      ? byCadence.filter((scenario) => scenario.name.includes(args.scenarioFilter!))
-      : byCadence;
-    if (args.host === EvalHost.Codex) {
-      for (const scenario of scenarios) {
-        const unsupported = codexUnsupportedFeatures(scenario);
-        if (unsupported.length > 0) {
-          throw new Error(`${suite.stem}/${scenario.name} uses ${unsupported.join(", ")}, which the Codex harness cannot run`);
-        }
-      }
-    }
-    if (scenarios.length === 0) continue;
-    planned.push({
-      suite: suite,
-      definition: definition,
-      scenarios: scenarios,
-      passThreshold: suite.file.passThreshold ?? PASS_THRESHOLD,
-    });
-  }
-  if (droppedByCadence > 0) {
-    console.error(`[agent-gate-eval] --cadence ${args.cadence} dropped ${droppedByCadence} nightly-only scenario(s)`);
-  }
-  if (planned.length === 0) {
-    throw new Error(
-      `Nothing to run: no scenario matches${args.suite ? ` in suite ${args.suite}` : ""}${args.scenarioFilter ? ` --scenario "${args.scenarioFilter}"` : ""}${args.cadence ? ` at --cadence ${args.cadence}` : ""}`,
-    );
-  }
-  return planned;
+function modelLabelOf(definition: TargetDefinition, args: EvalCliArgs): string {
+  return args.host === EvalHost.Codex ? (args.model ?? "codex default") : definition.model;
 }
 
 async function main(): Promise<void> {
   const args = parseEvalCliArgs(process.argv.slice(2));
   const planned = planSuites(args);
-  for (const { suite, definition, scenarios, passThreshold } of planned) {
+  for (const { suite, definition, scenarios, gatePolicy } of planned) {
     console.error(
-      `[agent-gate-eval] ${suite.stem} (${definition.kind} ${definition.name}) — host=${args.host} model=${modelLabelOf(definition, args)} (pin: ${definition.modelAlias ?? "none"}) scenarios=${scenarios.length} runs=${args.runs} threshold=${passThreshold} concurrency=${args.concurrency}`,
+      `[agent-gate-eval] ${suite.stem} (${definition.kind} ${definition.name}) — host=${args.host} model=${modelLabelOf(definition, args)} (pin: ${definition.modelAlias ?? "none"}) scenarios=${scenarios.length} runs=${args.runs} gate=${describeGatePolicy(gatePolicy)} concurrency=${args.concurrency}`,
     );
   }
 
@@ -155,11 +118,14 @@ async function main(): Promise<void> {
   };
 
   const throttleGate = new ThrottleGate();
-  const repJobs = planned.flatMap((plannedSuite, suiteIndex) =>
-    plannedSuite.scenarios.flatMap((scenario, scenarioIndex) =>
-      Array.from({ length: args.runs }, (_, repIndex) => {
-        const repLabel = `${plannedSuite.suite.stem}/${scenario.name} (rep ${repIndex + 1}/${args.runs})`;
-        return async (): Promise<{ suiteIndex: number; scenarioIndex: number; verdict: AgentRunVerdict }> => {
+  const runRepRequests = async (requests: RepRequest[]): Promise<AgentRunVerdict[][][]> => {
+    const repJobs = requests.flatMap((request) =>
+      Array.from({ length: request.repCount }, (_, repIndex) => {
+        const plannedSuite = planned[request.suiteIndex];
+        const scenario = plannedSuite.scenarios[request.scenarioIndex];
+        const roundLabel = request.isConfirmationRound ? "confirmation rep" : "rep";
+        const repLabel = `${plannedSuite.suite.stem}/${scenario.name} (${roundLabel} ${repIndex + 1}/${request.repCount})`;
+        return async (): Promise<{ request: RepRequest; verdict: AgentRunVerdict }> => {
           console.error(`[agent-gate-eval] running ${repLabel}…`);
           // A rep the SDK kills mid-run (context breaker, transport error) is a
           // failed rep, not a crashed suite — the other reps' evidence must
@@ -217,24 +183,58 @@ async function main(): Promise<void> {
           } else {
             for (const line of formatFailedRunTrace(verdict)) console.error(line);
           }
-          return { suiteIndex: suiteIndex, scenarioIndex: scenarioIndex, verdict: verdict };
+          return { request: request, verdict: verdict };
         };
       }),
+    );
+    const repOutcomes = await runWithConcurrencyLimit(repJobs, args.concurrency);
+    const verdictsBySuite: AgentRunVerdict[][][] = planned.map((plannedSuite) => plannedSuite.scenarios.map(() => []));
+    for (const outcome of repOutcomes) {
+      verdictsBySuite[outcome.request.suiteIndex][outcome.request.scenarioIndex].push(outcome.verdict);
+    }
+    return verdictsBySuite;
+  };
+
+  const verdictsBySuite = await runRepRequests(
+    planned.flatMap((plannedSuite, suiteIndex) =>
+      plannedSuite.scenarios.map((_, scenarioIndex) => ({
+        suiteIndex: suiteIndex,
+        scenarioIndex: scenarioIndex,
+        repCount: args.runs,
+        isConfirmationRound: false,
+      })),
     ),
   );
-  const repOutcomes = await runWithConcurrencyLimit(repJobs, args.concurrency);
-
-  const verdictsBySuite: AgentRunVerdict[][][] = planned.map((plannedSuite) => plannedSuite.scenarios.map(() => []));
-  for (const outcome of repOutcomes) {
-    verdictsBySuite[outcome.suiteIndex][outcome.scenarioIndex].push(outcome.verdict);
+  const confirmationRequests = planned.flatMap((plannedSuite, suiteIndex) =>
+    plannedSuite.scenarios.flatMap((_, scenarioIndex) => {
+      const repCount = confirmationRepCount(plannedSuite.gatePolicy, verdictsBySuite[suiteIndex][scenarioIndex], args.runs);
+      return repCount === 0
+        ? []
+        : [{ suiteIndex: suiteIndex, scenarioIndex: scenarioIndex, repCount: repCount, isConfirmationRound: true }];
+    }),
+  );
+  if (confirmationRequests.length > 0) {
+    console.error(
+      `[agent-gate-eval] confirmation round: ${confirmationRequests.map((request) => `${planned[request.suiteIndex].suite.stem}/${planned[request.suiteIndex].scenarios[request.scenarioIndex].name}`).join(", ")} × ${args.runs} reps`,
+    );
   }
+  const confirmationVerdictsBySuite = await runRepRequests(confirmationRequests);
 
   let allPassed = true;
   planned.forEach((plannedSuite, suiteIndex) => {
-    const { suite, definition, scenarios, passThreshold } = plannedSuite;
-    const reports = scenarios.map((scenario, scenarioIndex) =>
-      summarizeScenarioVerdicts(scenario.name, verdictsBySuite[suiteIndex][scenarioIndex], passThreshold),
-    );
+    const { suite, definition, scenarios, gatePolicy, carriedReports } = plannedSuite;
+    const reports = [
+      ...carriedReports,
+      ...scenarios.map((scenario, scenarioIndex) => {
+        const confirmationVerdicts = confirmationVerdictsBySuite[suiteIndex][scenarioIndex];
+        return summarizeScenarioVerdicts(
+          scenario.name,
+          [...verdictsBySuite[suiteIndex][scenarioIndex], ...confirmationVerdicts],
+          gatePolicy,
+          confirmationVerdicts.length,
+        );
+      }),
+    ];
     const results: SuiteResults = {
       suite: suite.stem,
       target: suite.file.target,
@@ -243,7 +243,8 @@ async function main(): Promise<void> {
       model: modelLabelOf(definition, args),
       modelAlias: definition.modelAlias ?? null,
       runsPerScenario: args.runs,
-      passThreshold: passThreshold,
+      gatePolicy: gatePolicy.kind,
+      passThreshold: gatePolicy.passThreshold,
       recordedAt: new Date().toISOString(),
       scenarios: reports,
     };
@@ -251,7 +252,7 @@ async function main(): Promise<void> {
 
     allPassed = allPassed && reports.every((report) => report.passed);
     console.log(
-      `[agent-gate-eval] ${suite.stem}: ${reports.filter((report) => report.passed).length}/${reports.length} scenarios passed @ ≥${(passThreshold * 100).toFixed(0)}%`,
+      `[agent-gate-eval] ${suite.stem}: ${reports.filter((report) => report.passed).length}/${reports.length} scenarios passed @ ${describeGatePolicy(gatePolicy)}`,
     );
     for (const report of reports) {
       const meanSpend =
@@ -259,7 +260,7 @@ async function main(): Promise<void> {
           ? ""
           : `, mean $${report.meanCostUsd.toFixed(2)} / ${Math.round(report.meanDurationMs / 1000)}s per run`;
       console.log(
-        `  ${report.passed ? "PASS" : "FAIL"}  ${report.name}  (${report.passes}/${report.runs} = ${(report.passRate * 100).toFixed(1)}%${formatNoResultNote(report)}${meanSpend})`,
+        `  ${report.passed ? "PASS" : "FAIL"}  ${report.name}  (${report.passes}/${report.runs} = ${(report.passRate * 100).toFixed(1)}%${formatRoundNote(report)}${formatNoResultNote(report)}${meanSpend})`,
       );
       for (const reason of report.failureReasons) {
         console.log(`    - ${reason}`);

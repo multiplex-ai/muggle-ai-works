@@ -2,7 +2,7 @@
 
 > Acceptance test agent for coding agents: real-browser tests, with screenshots on the PR.
 
-Muggle Works is the npm package `@muggleai/works` (CLI `muggle`) from Muggle AI. It ships an MCP server (`muggle serve`, stdio, 130 tools: `muggle-remote-*` for cloud projects, test cases, scripts and workflows; `muggle-local-*` for real-browser runs on this machine) and a plugin of skills for Claude Code (`muggle`), Codex and Cursor. Install with `npm install -g @muggleai/works`. Prices change: read them with `muggle pricing` or the `muggle-remote-pricing-get` MCP tool, which needs no sign-in.
+Muggle Works is the npm package `@muggleai/works` (CLI `muggle`) from Muggle AI. It ships an MCP server (`muggle serve`, stdio, 179 tools: `muggle-remote-*` for cloud projects, test cases, scripts and workflows; `muggle-local-*` for real-browser runs on this machine) and a plugin of skills for Claude Code (`muggle`), Codex and Cursor. Install with `npm install -g @muggleai/works`. Prices change: read them with `muggle pricing` or the `muggle-remote-pricing-get` MCP tool, which needs no sign-in.
 
 ## Agent guide
 
@@ -10,7 +10,7 @@ Muggle Works is the npm package `@muggleai/works` (CLI `muggle`) from Muggle AI.
 - [Install](https://github.com/multiplex-ai/muggle-ai-works#install): one-click MCP install for Cursor and VS Code, full install per client
 - [Quick start](https://github.com/multiplex-ai/muggle-ai-works#quick-start): setup, first run
 - [Commands](https://github.com/multiplex-ai/muggle-ai-works#commands): every slash-command skill and its alias
-- [MCP tool reference](https://github.com/multiplex-ai/muggle-ai-works#mcp-tool-reference): the 130 MCP tools by area
+- [MCP tool reference](https://github.com/multiplex-ai/muggle-ai-works#mcp-tool-reference): the 179 MCP tools by area
 - [CLI reference](https://github.com/multiplex-ai/muggle-ai-works#cli-reference): every `muggle` command
 - [Architecture](https://github.com/multiplex-ai/muggle-ai-works#architecture): entity model, execution flow, data directory
 - [Troubleshooting](https://github.com/multiplex-ai/muggle-ai-works#troubleshooting): login, runner and credential fixes

@@ -1,6 +1,6 @@
 # Muggle Works for AI agents
 
-Muggle Works (`@muggleai/works`, CLI `muggle`) is an acceptance test agent for coding agents: it drives a real browser through the user flows a change touches and puts the evidence, with screenshots, on the pull request. It ships an MCP server with 130 tools, a CLI, and a plugin of slash-command skills for Claude Code, Codex and Cursor.
+Muggle Works (`@muggleai/works`, CLI `muggle`) is an acceptance test agent for coding agents: it drives a real browser through the user flows a change touches and puts the evidence, with screenshots, on the pull request. It ships an MCP server with 179 tools, a CLI, and a plugin of slash-command skills for Claude Code, Codex and Cursor.
 
 ## Install
 
@@ -112,7 +112,7 @@ Never quote a price from memory. Read the live catalog: `muggle pricing [--json]
 
 | What | Where |
 | :--- | :---- |
-| Local run | `~/.muggle-ai/sessions/{runId}/`: `action-script.json`, `results.md`, `electron-runtime/screenshot/` |
+| Local run | `~/.muggle-ai/sessions/{runId}/`: `action-script.json`, `stdout.log`, `stderr.log`, `electron-runtime/screenshot/` |
 | Local run, in the terminal | `muggle run-view [runId]` (`--html`, `--open`) |
 | Dashboard link | `viewUrl` in `muggle-local-run-result-get`; `muggle-remote-local-run-upload` publishes a run that has none |
 | Cloud runs | `muggle-remote-wf-get-*`, `muggle-remote-project-test-runs-summary-get`, `muggle-remote-report-final-generate` (PDF, HTML, Markdown) |

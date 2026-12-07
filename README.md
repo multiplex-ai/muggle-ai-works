@@ -2,50 +2,72 @@
 
 **Acceptance test agent for coding agents: real-browser tests, with screenshots on the PR.**
 
-Coding agents are good at producing a diff. They are bad at knowing whether the diff works, whether it broke the login flow, and what still has to happen before a human can merge it. Muggle Works is the harness around the agent that answers those questions: it freezes requirements, delegates the design and build, runs the unit suite, drives a **real browser** through the affected user flows, opens the pull request with screenshots attached, and then keeps watching that PR — picking up review comments, red CI, and a stale base branch until the change is genuinely mergeable.
+Coding agents write the diff; Muggle Works proves it works.
 
 [![npm](https://img.shields.io/npm/v/@muggleai/works.svg)](https://www.npmjs.com/package/@muggleai/works)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org)
-[![MCP tools](https://img.shields.io/badge/MCP%20tools-130-blue.svg)](#mcp-tool-reference)
+[![MCP tools](https://img.shields.io/badge/MCP%20tools-179-blue.svg)](#mcp-tool-reference)
 
 Works in Claude Code, Cursor, Codex, Windsurf, and any MCP client. Powered by [Muggle AI](https://www.muggle-ai.com).
 
-AI agents: start with [AGENTS.md](AGENTS.md) (install, sign-in, flows, skills, errors) or [llms.txt](llms.txt). `muggle serve` also serves both as MCP resources, `muggle://docs/agents` and `muggle://docs/llms`.
+AI agents: read [AGENTS.md](AGENTS.md) or [llms.txt](llms.txt).
 
 ## Install
 
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=muggle&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBtdWdnbGVhaS93b3JrcyIsInNlcnZlIl19)
-[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP_server-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=muggle&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40muggleai%2Fworks%22%2C%22serve%22%5D%7D)
+Pick your client. Every path needs Node 22+.
 
-One click adds the MCP tools (`npx -y @muggleai/works serve`). The skills and guardrail hooks come with the full install for your client:
-
-**Claude Code** — full plugin: skills, MCP tools, and the browser runner. In a terminal:
+### Claude Code
 
 ```bash
-claude plugin marketplace add multiplex-ai/muggle-ai-works && claude plugin install muggleai@muggle-works
+claude plugin marketplace add multiplex-ai/muggle-ai-works
+claude plugin install muggleai@muggle-works
 ```
 
-Or inside a session:
+Installs the skills, MCP tools, browser runner, and guardrail hooks. Skills appear as `/muggle:<skill>`.
+
+<details>
+<summary>Install from inside a Claude Code session</summary>
 
 ```
 /plugin marketplace add multiplex-ai/muggle-ai-works
 /plugin install muggleai@muggle-works
 ```
 
-The marketplace is `muggle-works` and its entry is `muggleai`; the installed plugin is named `muggle`, so its skills appear as `/muggle:<skill>`.
+The marketplace is `muggle-works`, its entry is `muggleai`, and the installed plugin is named `muggle`.
 
-**Cursor** — `npm install -g @muggleai/works`. The postinstall writes `~/.cursor/mcp.json` and syncs the `muggle-*` skills into `~/.cursor/skills/`. Restart Cursor.
+</details>
 
-**Codex** — full plugin: skills, MCP tools, and the guardrail hooks.
+### OpenAI Codex
 
 ```bash
-codex plugin marketplace add multiplex-ai/muggle-ai-works && codex plugin add muggle@muggle-works
+codex plugin marketplace add multiplex-ai/muggle-ai-works
+codex plugin add muggle@muggle-works
 ```
 
-Restart Codex and trust the plugin's hooks when it asks (or later, in `/hooks`). Skills are invoked as `$muggle:<skill>` — `$muggle:muggle-do`, `$muggle:muggle-test` — or picked from `/skills`. See [Codex](#codex) for what differs.
+Restart Codex and trust the plugin's hooks when it asks (or later, in `/hooks`). Skills run as `$muggle:<skill>`, such as `$muggle:muggle-do`, or pick one from `/skills`. See [Codex](#codex) for what differs.
 
-**Windsurf, any other MCP client** — install the package as above, then register the server:
+### Cursor
+
+```bash
+npm install -g @muggleai/works
+```
+
+Writes `~/.cursor/mcp.json`, syncs the `muggle-*` skills and their short aliases into `~/.cursor/skills/`, and downloads the browser runner. Restart Cursor.
+
+MCP tools only, no skills: [![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=muggle&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBtdWdnbGVhaS93b3JrcyIsInNlcnZlIl19)
+
+### Other MCP clients
+
+**VS Code** — one click adds the MCP tools: [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP_server-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=muggle&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40muggleai%2Fworks%22%2C%22serve%22%5D%7D)
+
+**Windsurf and any other client** — install the package:
+
+```bash
+npm install -g @muggleai/works
+```
+
+Then register the server in the client's MCP config:
 
 ```json
 {
@@ -61,33 +83,103 @@ Restart Codex and trust the plugin's hooks when it asks (or later, in `/hooks`).
 }
 ```
 
-Next: [set up and run your first cycle](#quick-start).
+---
+
+## Quick start
+
+In your agent:
+
+```
+/minit                                     # Save preferences; optionally add the PR walkthrough check
+/mtest                                     # Test your current change in a real browser
+/mdo "Add a logout button to the header"   # Build it, test it, open the PR
+```
+
+The first command that needs an account opens a browser sign-in. In Codex, write `$muggle:` in place of `/` (`$muggle:mtest`). From a terminal: `muggle init`, `muggle login`.
+
+Not working? `/mstatus` checks the install, `/mrepair` fixes it.
+
+<details>
+<summary>What a <code>/mdo</code> run prints</summary>
+
+```
+PRE-FLIGHT    → repo: frontend · branch: users/me/logout-button · target: localhost:3000
+REQUIREMENTS  → Goal: logout button in header. AC: visible, ends session, redirects to /login.
+DESIGN        → trivial — requirements.md is the spec
+BUILD         → src/components/Header.tsx, src/hooks/useLogout.ts (+ unit tests)
+IMPACT        → affects "User Login" and "Session" flows
+UNIT TESTS    → 12/12 pass
+PULL REQUEST  → #42 opened
+ACCEPTANCE    → 3/3 test cases pass · runId a1b2c3 · 14 screenshots
+WALKTHROUGH   → posted on #42
+WATCHER       → armed on #42
+```
+
+</details>
+
+---
+
+## Commands
+
+Every command is a skill with a short alias; both spellings work. In Codex, use `$muggle:<alias>`, such as `$muggle:mdo`.
+
+| Command | Alias | What it does |
+| :------ | :---- | :----------- |
+| `/muggle:muggle-test` | `/mtest` | Change-driven acceptance testing on your diff, PR, or branch |
+| `/muggle:muggle-do` | `/mdo` | The full cycle: request → pull request |
+| `/muggle:muggle-test-feature-local` | `/mtestlocal` | Test one named flow against localhost |
+| `/muggle:muggle-browser-task` | `/mbt` | Perform a real action on a website from plain English |
+| `/muggle:muggle-pr-visual-walkthrough` | `/mpr` | Post screenshots and a pass/fail summary to a PR |
+| `/muggle:muggle-pr-followup` | `/mprfollowup` | Watch a PR's reviews, CI, and base drift |
+| `/muggle:muggle-status` | `/mstatus` | Health check: runner, MCP server, auth |
+| `/muggle:muggle-repair` | `/mrepair` | Diagnose and fix a broken install |
+
+<details>
+<summary>All other commands</summary>
+
+| Command | Alias | What it does |
+| :------ | :---- | :----------- |
+| `/muggle:muggle` | `/m` | Command router and menu |
+| `/muggle:muggle-test-prepare` | `/mtestprep` | Verify and start the dev servers a run needs |
+| `/muggle:muggle-test-import` | `/mimport` | Import Playwright, Cypress, Gherkin, or PRDs |
+| `/muggle:muggle-test-regenerate-missing` | `/mregen` | Bulk-regenerate scripts for cases that have none |
+| `/muggle:muggle-feedback` | `/mfeedback` | Flag a generated script or step as wrong |
+| `/muggle:muggle-bug-report` | `/mbugreport` | Report a bug in Muggle AI and follow the ticket |
+| `/muggle:muggle-taste-profile` | `/mtaste` | Build, view, upload, or clear your taste profile |
+| `/muggle:muggle-preferences` | `/mprefs` | View, set, or reset preferences |
+| `/muggle:muggle-upgrade` | `/mupgrade` | Update to the latest version |
+| `/muggle:muggle-init` | `/minit` | Run the onboarding walkthrough |
+| `/muggle:muggle-ci-install` | `/mci` | Add the walkthrough check to GitHub Actions |
+| `/muggle:muggle-login` | `/mlogin` | Sign in, or switch accounts |
+| `/muggle:muggle-logout` | `/mlogout` | Sign out |
+| `/muggle:muggle-run-view` | `/mrun` | View a local run's steps and frames |
+| `/muggle:muggle-cleanup` | `/mcleanup` | Remove old runner versions |
+| `/muggle:muggle-register` | `/mregister` | Create a new account from the terminal |
+
+</details>
 
 ---
 
 ## Highlights
 
-- **One request, one pull request.** `/mdo "add a logout button"` runs requirements → design → build → impact analysis → unit tests → browser acceptance → PR. You answer one questionnaire up front, then walk away.
-- **A real browser under a real identity.** Not a headless stub. Every managed login profile owns a live inbox, so magic links, emailed OTPs, email 2FA, verification mail, and password resets are all testable — no mail catcher, no test-only backdoor, no `SKIP_AUTH` flag.
-- **GitHub and GitLab as peers.** Pull requests and merge requests, review threads and discussions, Actions and pipelines, signed commits on both. Self-hosted GitLab included — the provider is detected from the remote, not hardcoded.
-- **The loop keeps running after you close the laptop.** A watcher polls the PR and re-enters the cycle when a reviewer comments, CI goes red, or the branch falls behind its base. Feedback becomes commits without you relaying it.
-- **A gate, not a vibe.** No PR is opened until requirements are written, the build typechecks and lints, new logic carries unit tests, the suite passes, and a browser verdict is recorded — or a waiver reason is written down. Silence is not a waiver.
-- **Plain English in, replayable scripts out.** Describe a flow in a sentence; get a script that persists across sessions and re-runs as a regression test after every change.
-- **130 MCP tools** if you'd rather assemble your own pipeline than use the packaged one.
+- **Know the change works before you merge.** A real browser runs the user flows your diff touches; no Playwright or Cypress code to write.
+- **Proof on the PR.** Each run posts a step-by-step screenshot walkthrough; the walkthrough check fails until it does.
+- **Logins and emailed codes just work.** Every test profile owns a live inbox: magic links, OTPs, email 2FA, and password resets need no mail stub.
+- **Tests that stay.** Describe a flow in plain English once; it replays as a regression test on every later change.
+- **Request to merge-ready PR.** `/mdo` designs, builds, unit-tests, opens the PR, and runs browser acceptance, then handles reviews, red CI, and stale branches while your session is open.
+- **Fits your stack.** Claude Code, Codex, Cursor, or any MCP client; GitHub or GitLab, self-hosted included.
 
-### Built for two kinds of people
-
-**If you write code for a living,** this is the discipline you'd apply yourself if you had the patience to apply it every time: frozen requirements, a Definition of Done that blocks the PR, evidence attached to the review, and a follow-up loop that doesn't forget.
-
-**If you vibe-code,** this is the part you can't easily judge by reading the diff. You don't have to know Playwright, or what a fixture is, or why the checkout page broke on mobile. Describe the feature; the harness builds it, clicks through it like a user, shows you the screenshots, and tells you what failed in English.
-
+**Write code for a living?** It's the discipline you'd apply every time if you had the patience. **Vibe-coding?** You see the feature clicked through like a user, with screenshots, and failures explained in plain English.
 ---
 
 ## Benchmark
 
-The test agent that drives the browser in every Muggle Works run completes **83.0%** of [WebVoyager](https://arxiv.org/abs/2401.13919): 524 of 631 scored tasks across 15 live websites, from booking a hotel to reading a GitHub repository.
+The browser agent behind every run completes **83.0%** of [WebVoyager](https://arxiv.org/abs/2401.13919): 524 of 631 scored tasks across 15 live websites.
 
 ![WebVoyager completion on the same 86 tasks: 47.7% in September 2026, 66.3% in November 2026, 82.6% in December 2026](assets/benchmark/webvoyager-progress.svg)
+
+<details>
+<summary>Method, per-site results, and caveats</summary>
 
 ![WebVoyager completion by site, November 2026 versus December 2026, on the 627 tasks scored in both runs](assets/benchmark/webvoyager-by-site.svg)
 
@@ -102,387 +194,27 @@ The test agent that drives the browser in every Muggle Works run completes **83.
 
 Each chart compares runs on identical tasks. The November-to-December gain combines agent fixes (recovering from a crashed page, custom date pickers, consent dialogs served from another site) with the higher step limit: 60 of the December passes took more than 15 steps. Published WebVoyager scores from other agents use different judges, task subsets and step limits, so they are not shown here. Scoring a site's generic error page in place of results as blocked rather than failed puts the December run at 85.6% (527 of 616): 15 more tasks drop out as site refusals, 14 of them on Google Flights, and 3 failures are rescored as passes.
 
+</details>
 ---
 
-## The cycle
+## Troubleshooting
 
-| # | Stage | What it does | Evidence it leaves |
-| :- | :---- | :----------- | :----------------- |
-| 1 | Pre-flight | Detects repo, branch, dev server, project, credentials; asks everything it can't detect in **one** turn | `state.md` |
-| 2 | Requirements | Freezes goal and acceptance criteria before a line is written | `requirements.md` |
-| 2.5 | Design | Opens a `[DESIGN]` PR with the spec — merging it approves the design and starts the build; no code before it | Design PR |
-| 3 | Build | Builds the approved design through a plan → subagent build, then commits (signed) | Conventional commits |
-| 4 | Impact analysis | Maps the diff to the user flows it can break | Affected-flow list |
-| 5 | Unit tests | Runs the suite authored in stage 3 | Exit code |
-| 5.5 | Pull request | Opens the PR/MR before the browser run, its walkthrough check red until stage 7 | PR URL |
-| 6 | Acceptance | Drives a real browser through the affected flows, its progress showing on the PR | Verdict + `runId` + per-step screenshots |
-| 7 | Walkthrough | Settles the PR's walkthrough comment with the run's evidence | Walkthrough comment |
-| 7.5 | Repair | Investigates and fixes acceptance failures, up to 3 iterations | Repair log |
-| 8 | Watcher | Polls reviews, CI, and base-branch drift; re-enters the cycle on each | `followup.log` |
+**`unauthorized_client` during login** — the MCP server is pointed at one environment and you're authenticating against another. Fix `MUGGLE_MCP_PROMPT_SERVICE_TARGET` and restart the client.
 
-Stage 5.5 refuses to open the PR until build and unit tests meet the Definition of Done, and stage 7 refuses to settle its walkthrough without an E2E verdict. Stage 8 is dispatched only once stage 7.5 clears — a cycle with unrepaired failures never reaches a watcher.
-
----
-
-## Quick start
-
-### 1. Set up
+**Browser runner not found**
 
 ```bash
-muggle init
+muggle setup --force
+muggle doctor
 ```
 
-Explains how the harness works, saves your preferences, and offers to install the pull-request walkthrough check. Then confirm the install is healthy:
-
-```
-/mstatus                  # Claude Code
-$muggle:muggle-status     # Codex
-muggle doctor             # anywhere — also checks the Codex plugin or MCP entry
-```
-
-Broken? `/mrepair`, or `muggle setup --force`.
-
-### 2. Build something
-
-```
-/mdo "Add a logout button to the header"
-```
-
-```
-PRE-FLIGHT    → repo: frontend · branch: users/me/logout-button · target: localhost:3000
-REQUIREMENTS  → Goal: logout button in header. AC: visible, ends session, redirects to /login.
-BUILD         → src/components/Header.tsx, src/hooks/useLogout.ts (+ unit tests)
-IMPACT        → affects "User Login" and "Session" flows
-UNIT TESTS    → 12/12 pass
-ACCEPTANCE    → 3/3 test cases pass · runId a1b2c3 · 14 screenshots
-PULL REQUEST  → #42 opened, walkthrough posted
-WATCHER       → armed on #42
-```
-
-Authentication starts on the first protected call: a browser opens with a verification code, you sign in, and the call continues. Credentials persist in `~/.muggle-ai/`.
-
----
-
-## Commands
-
-Every skill has a short alias. Both spellings work in Claude Code. In Codex, mention the skill with `$`: `$muggle:muggle-do`, or the alias `$muggle:mdo`.
-
-| Command | Alias | What it does |
-| :------ | :---- | :----------- |
-| `/muggle:muggle` | `/m` | Command router and menu |
-| `/muggle:muggle-do` | `/mdo` | The full cycle: request → pull request |
-| `/muggle:muggle-test` | `/mtest` | Change-driven acceptance testing on your diff, PR, or branch |
-| `/muggle:muggle-test-feature-local` | `/mtestlocal` | Test one named flow against localhost |
-| `/muggle:muggle-test-prepare` | `/mtestprep` | Verify and start the dev servers a run needs |
-| `/muggle:muggle-test-import` | `/mimport` | Import Playwright, Cypress, Gherkin, or PRDs |
-| `/muggle:muggle-test-regenerate-missing` | `/mregen` | Bulk-regenerate scripts for cases that have none |
-| `/muggle:muggle-browser-task` | `/mbt` | Perform a real action on a website from plain English |
-| `/muggle:muggle-pr-visual-walkthrough` | `/mpr` | Post screenshots and a pass/fail summary to a PR |
-| `/muggle:muggle-pr-followup` | `/mprfollowup` | Watch a PR's reviews, CI, and base drift |
-| `/muggle:muggle-feedback` | `/mfeedback` | Flag a generated script or step as wrong |
-| `/muggle:muggle-bug-report` | `/mbugreport` | Report a bug in Muggle AI and follow the ticket |
-| `/muggle:muggle-taste-profile` | `/mtaste` | Build, view, upload, or clear your taste profile |
-| `/muggle:muggle-preferences` | `/mprefs` | View, set, or reset preferences |
-| `/muggle:muggle-status` | `/mstatus` | Health check: runner, MCP server, auth |
-| `/muggle:muggle-repair` | `/mrepair` | Diagnose and fix a broken install |
-| `/muggle:muggle-upgrade` | `/mupgrade` | Update to the latest version |
-| `/muggle:muggle-init` | `/minit` | Run the onboarding walkthrough |
-| `/muggle:muggle-ci-install` | `/mci` | Add the walkthrough check to GitHub Actions |
-| `/muggle:muggle-login` | `/mlogin` | Sign in, or switch accounts |
-| `/muggle:muggle-logout` | `/mlogout` | Sign out |
-| `/muggle:muggle-run-view` | `/mrun` | View a local run's steps and frames |
-| `/muggle:muggle-cleanup` | `/mcleanup` | Remove old runner versions |
-| `/muggle:muggle-register` | `/mregister` | Create a new account from the terminal |
-
----
-
-## GitHub and GitLab
-
-The harness resolves one provider token — `github` or `gitlab` — from the URL you passed or the `origin` remote, then picks the matching recipe set. GitHub goes through `gh`, GitLab through `glab`. Self-hosted GitLab resolves by matching the remote host against `glab`'s configured host, so `git.acme.com` works without configuration.
-
-| Capability | GitHub | GitLab |
-| :--------- | :----- | :----- |
-| Open and update the change | Pull request | Merge request |
-| Read review feedback | Review threads + line comments | Discussions + notes |
-| Reply per comment, resolve threads | Yes | Yes |
-| Read CI status and re-enter on red | Actions | Pipelines |
-| Rebase onto a drifted base | Yes | Yes |
-| Signed commits | Yes | Yes |
-
-Nested GitLab namespaces of any depth are handled — the project path is everything before the `/-/` segment, never assumed to be two levels.
-
-### The pull-request walkthrough check
-
-When a PR is opened from a session running this plugin, Muggle reserves a comment for the acceptance walkthrough and holds the turn open until it's settled. The comment moves through three stages, edited in place: **waiting for the E2E feasibility check**; then **E2E running — waiting for the report** or **E2E not feasible** with the reason; then the E2E report. A PR that changes only docs, tests, lint/format config, or CI config opens straight at its reason. A session that ends without a run or a reason leaves the comment at the stage it reached, and the check stays unsettled.
-
-A PR opened any other way — the web UI, a teammate without the plugin — never passes through that session, so the same check also runs in GitHub Actions. It fails while the comment is still empty, and whenever the walkthrough reports a failed or inconclusive test case; the check's summary names each one with its failing step and a link to the run. While a new E2E run is underway on the PR, the check stays in progress until that run's walkthrough replaces the previous one. When the Muggle PR watcher sees it red, it repairs the cases, re-runs the whole suite, and re-settles the comment.
-
-The `autoInstallCiWorkflow` preference, chosen during `muggle init`, decides whether Muggle adds the workflow itself: `always` installs it in the repository `muggle init` runs in and in any repository `/muggle-do` opens a PR from, `ask` (the default) asks first, `never` leaves CI alone. To add it to a repository by hand:
+**Authentication keeps expiring**
 
 ```bash
-muggle ci-install
-```
-
-That writes `.github/workflows/muggle-walkthrough.yml`. Run again later, it replaces a copy an earlier release wrote with the current one, and leaves a copy you edited alone unless you pass `--force`; `muggle init` and `/muggle-do` do the same refresh on their own unless `autoInstallCiWorkflow` is `never`. To add it by hand instead:
-
-<!-- muggle:ci-workflow-snippet -->
-```yaml
-name: muggle-walkthrough
-
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  issue_comment:
-    types: [created, edited]
-
-permissions:
-  contents: read
-  checks: write
-  pull-requests: write
-
-concurrency:
-  group: muggle-walkthrough-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: false
-
-jobs:
-  walkthrough-comment:
-    if: github.event_name == 'pull_request' || github.event.issue.pull_request
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check the walkthrough comment
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx -y -p @muggleai/works muggle pr-walkthrough-check --check-run
-```
-<!-- /muggle:ci-workflow-snippet -->
-
-Four things worth knowing:
-
-- The verdict is published as a check run against the pull request's head commit, not as this job's own status. An `issue_comment` run executes against the default branch, and only a head-commit check reaches the pull request from there — which is what lets settling the comment turn the check green without a new push.
-- GitHub reads the `issue_comment` trigger from the **default branch's** copy of the workflow, so comment-driven re-runs start working only once it is merged.
-- Runs for one pull request queue rather than cancel. Settling the comment starts a run while the one checking the push may still be going, and cancelling that run would leave a cancelled job on the pull request — red beside a green check. An installed copy that still says `cancel-in-progress: true` shows exactly that; `muggle ci-install` updates it.
-- On a pull request from a fork, `GITHUB_TOKEN` is read-only and the check run cannot be published. The command fails open and reports nothing rather than blocking the pull request.
-
----
-
-## Architecture
-
-Test management lives in the cloud; execution is local and stateless. `muggle-remote-*` tools own projects, use cases, test cases, and scripts. `muggle-local-*` tools receive what they need and run the browser — so a local run never waits on cloud replay capacity.
-
-### Entity model
-
-```
-Project ("My App")
-  └── Use Case ("User Login Flow")
-       └── Test Case ("Login with valid credentials")
-            └── Test Script (recorded browser steps)
-                 └── Run Result (pass/fail + screenshots)
-```
-
-### Execution flow
-
-```
-Your agent describes what to test
-         │
-         ▼
-muggle-remote-*  create or find the test cases
-         │
-         ▼
-muggle-local-execute-test-generation  launches the browser runner
-         │
-         ▼
-An agent drives the browser step by step (click, type, navigate, assert)
-         │
-         ▼
-Per-step screenshots → action-script.json recorded
-         │
-         ▼
-Results at ~/.muggle-ai/sessions/{runId}/ — published during the run,
-so the result carries a viewUrl straight to the dashboard
-```
-
-### Data directory
-
-```
-~/.muggle-ai/
-├── oauth-session.json    # OAuth tokens (short-lived, auto-refresh)
-├── api-key.json          # Long-lived key for service calls
-├── projects/             # Local project cache
-├── sessions/             # Run sessions — read one with `muggle run-view [runId]`
-│   └── {runId}/
-│       ├── action-script.json            # Recorded browser steps
-│       ├── results.md                    # Step-by-step report
-│       └── electron-runtime/screenshot/  # Per-step images
-├── muggle-do/sessions/   # Cycle state, iterations, PR watchers
-└── electron-app/{version}/
-```
-
----
-
-## MCP tool reference
-
-130 tools across authentication, projects, use cases, test cases, test states, scripts, workflows, local execution, reporting, secrets, pricing, billing, and administration. Call them directly from any MCP client to build your own pipeline.
-
-**Authentication** — `muggle-remote-auth-status`, `-login`, `-poll`, `-logout`, `-register` (create an account from an email and password, no browser), plus `-api-key-create`, `-list`, `-get`, `-revoke`.
-
-**Projects** — `muggle-remote-organization-list` names the organizations an `organizationId` can make a project belong to. `muggle-remote-project-create`, `-list`, `-get`, `-update`, `-delete`, plus per-project rollups: `-test-results-summary-get`, `-test-runs-summary-get`, `-test-scripts-summary-get`. Pass `primaryResolution`, `compatibleResolutions` and `runStrategy` (`primaryOnly`, the default, `primaryFirst` or `allAtOnce`) to `-create` or `-update` to verify every test case at more than one viewport; `muggle-remote-project-display-resolutions-get` reads a lane's primary, compatible and enabled resolutions and its run strategy.
-
-| Use cases | Purpose |
-| :-------- | :------ |
-| `muggle-remote-use-case-list` / `-get` | Read use cases |
-| `muggle-remote-use-case-create` / `-update` | Persist a fully-specified use case (no LLM) |
-| `muggle-remote-use-case-create-from-prompts` | Create from natural language |
-| `muggle-remote-use-case-prompt-preview` | Preview before creating |
-| `muggle-remote-use-case-update-from-prompt` | Regenerate from a new prompt |
-| `muggle-remote-use-case-discovery-memory-get` | Candidates a site scan discovered |
-| `muggle-remote-use-case-candidates-approve` | Approve discovered candidates |
-| `muggle-remote-use-case-bulk-preview-submit` | Async batch preview (~50% cheaper) |
-| `muggle-remote-use-case-delete` | Delete (cascades to test cases + scripts) |
-
-| Test cases | Purpose |
-| :--------- | :------ |
-| `muggle-remote-test-case-list` / `-list-by-use-case` / `-get` | Read test cases |
-| `muggle-remote-test-case-create` / `-update` / `-delete` | Manage test cases |
-| `muggle-remote-test-case-generate-from-prompt` | Generate from a prompt |
-| `muggle-remote-test-case-ancestors-get` | Walk prerequisite chains |
-| `muggle-remote-run-settings-list` | A test case's runSettings records in one lane |
-| `muggle-remote-test-case-display-resolutions-get` | The resolutions a test case runs at in one lane, primary first |
-| `muggle-remote-test-case-display-resolutions-update` | Set the resolutions a test case is generated and run at in one lane |
-| `muggle-remote-fan-out-plan` | A lane's records in start order, and whether the rest wait on the primary |
-| `muggle-remote-test-case-bulk-preview-submit` | Async batch preview (~50% cheaper) |
-| `muggle-remote-test-plan-graph-rebuild` | Rebuild the prerequisite graph |
-
-| Test states | Purpose |
-| :---------- | :------ |
-| `muggle-remote-test-chaining-catalog-get` / `-settings-update` | Read a project's states and roles; set its fresh account set state and parallel account set limit |
-| `muggle-remote-test-state-create` / `-update` / `-delete` | Manage states: facts about one account set's data, plus a check |
-| `muggle-remote-test-role-create` / `-update` / `-delete` | Manage roles: created or supplied accounts a test acts as |
-| `muggle-remote-test-chaining-plan-get` | Preview the account set plan without running anything |
-
-Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-preview-job-get` until terminal, then persist with the matching `-create` tool. `-list` and `-cancel` round out the set.
-
-| Scripts and workflows | Purpose |
-| :-------------------- | :------ |
-| `muggle-remote-test-script-list` / `-get` / `-delete` | Manage test scripts |
-| `muggle-remote-action-script-get` / `-delete` | Manage recorded action scripts |
-| `muggle-remote-workflow-start-website-scan` | Scan a site for use cases |
-| `muggle-remote-workflow-start-test-case-detection` | Generate test cases |
-| `muggle-remote-workflow-start-test-script-generation` | Generate a script |
-| `muggle-remote-workflow-start-test-script-generation-bulk` | Generate in bulk |
-| `muggle-remote-workflow-start-test-script-replay` | Replay one script |
-| `muggle-remote-workflow-start-test-script-replay-bulk` | Batch replay |
-| `muggle-remote-workflow-start-prd-file-process` | Turn an uploaded requirements doc into use cases |
-| `muggle-remote-workflow-cancel-run` / `-cancel-runtime` | Cancel in flight |
-| `muggle-remote-workflow-get-website-scan-latest-run`, `muggle-remote-wf-get-*` | Poll the latest run of each workflow type |
-| `muggle-remote-workflow-list-website-scan-runtimes`, `muggle-remote-wf-list-*` | List a workflow type's runtimes |
-
-| Local execution | Purpose |
-| :-------------- | :------ |
-| `muggle-local-check-status` | Browser runner status |
-| `muggle-local-list-sessions` | Stored local run sessions |
-| `muggle-local-execute-test-generation` | Generate a script by driving the browser |
-| `muggle-local-execute-replay` | Replay an existing script |
-| `muggle-local-cancel-execution` | Cancel the active run |
-| `muggle-local-run-result-list` / `-get` | Results, screenshots, and cloud refs (`viewUrl`) |
-| `muggle-local-run-steps-get` | A run's ordered steps beside the frame each produced |
-| `muggle-local-test-script-list` / `-get` | Read locally cached scripts |
-| `muggle-local-last-host-*` / `-last-project-*` | Remember the host and project between runs |
-| `muggle-local-preferences-set` | Set harness preferences |
-| `muggle-local-telemetry-skill-emit` / `-event-emit` | Usage telemetry the skills record |
-| `muggle-remote-local-run-upload` | Publish a local run to the cloud |
-
-**Pricing and billing** — `muggle-remote-pricing-get` reads the live plans, token price and token packages without sign-in. `muggle-remote-wallet-package-list` lists the packages the signed-in user can buy, with the `packageId` that `muggle-remote-wallet-topup` and `-wallet-auto-topup-update` take.
-
-**Reporting** — `muggle-remote-report-stats-summary-get`, `-cost-query`, `-final-generate` (PDF/HTML/Markdown), `-preferences-upsert`.
-
-**Administration** — `muggle-remote-prd-file-*` (upload, list and delete requirements docs), `muggle-remote-secret-*` (credentials for test environments, with `-secret-group-*` and `-secret-type-list`), `muggle-local-secret-entry-request` (the user types secrets such as API keys, tokens or passwords into a local form, stored in the project or the local safe without the agent seeing them) with `muggle-local-secret-safe-list` / `-remove`, `muggle-remote-wallet-*` (top-ups, payment methods, auto-topup), `muggle-remote-recommend-cicd-setup` / `-recommend-schedule`, `muggle-remote-user-feedback-*`, `muggle-remote-bug-report-*` (file, list, read and reply to bug reports about Muggle AI, with `muggle-local-bug-report-context-get` gathering the harness context they carry), `muggle-remote-taste-profile-*` (upload, get and delete the taste profile, kept locally by `muggle-local-taste-signal-*` and `muggle-local-taste-profile-*`).
-
-**Resources** — `muggle://docs/agents` ([AGENTS.md](AGENTS.md)) and `muggle://docs/llms` ([llms.txt](llms.txt)), read from the installed package through `resources/list` and `resources/read`.
-
----
-
-## CLI reference
-
-```bash
-# Server
-muggle serve                  # Start the MCP server with all tools
-muggle serve --e2e            # Cloud tools only (muggle-remote-*)
-muggle serve --local          # Local tools only (muggle-local-*)
-
-# Setup and diagnostics
-muggle init [--json | --apply <file>]  # Guided setup; saves preferences, offers the CI check
-muggle llm-source [--show]    # Who supplies the model for local runs: Muggle AI credit, your Anthropic key, a local model, or your Claude Code
-muggle llm-source --use <source> [--base-url <url> --model <name>]  # Set it without prompting
-muggle setup [--force]        # Download or update the browser runner
-muggle upgrade [--check | --version <v>] [--force]  # Update the runner (or install a given one), then @muggleai/works on its release lane
-muggle versions               # List installed runner versions
-muggle cleanup [--dry-run] [--all] [--skills]  # Remove old versions and obsolete skills
-muggle doctor                 # Diagnose installation problems
-
-# Inspecting runs
-muggle run-view [runId]       # A run's steps beside the frames they produced (newest run by default)
-muggle run-view --html [--out-dir <dir>]  # Render those frames as a self-contained page
-muggle run-view --open        # Render it and open it in the browser
-muggle checkout-freshness [--base <branch>] [--no-fetch]  # Fetch the base and check this checkout is built on its latest commit
-
-# Authentication
-muggle login [--key-name <name>] [--key-expiry 30d|90d|1y|never]
 muggle logout
-muggle status
-
-# Secrets
-muggle secret enter --project <id> --purpose <text> --field <name>=<description>[:masked] ...  # Type API keys, tokens or passwords into a local form; they go to the project's secrets
-muggle secret enter --destination safe --purpose <text> --field <name>=<description>[:masked][:file] ...  # Or keep them encrypted on this machine, as safe:<name>
-muggle secret safe list       # The local safe's entries by name; values are never shown
-muggle secret safe remove <name>  # Remove one entry
-
-# Pricing
-muggle pricing [--json]       # Plans, token price and token packages from the live catalog
-
-# Pull requests
-muggle ci-install [--force]   # Add or update the walkthrough check in GitHub Actions
-muggle pr-walkthrough-check [--pr <n>] [--check-run]  # Verify a PR's walkthrough comment is settled
-muggle build-pr-section [--base <branch>]  # Render a PR evidence block from a report on stdin
-muggle e2e-plan [--pr <url>]  # Post the test cases a local run is about to execute (JSON on stdin) to the walkthrough
-
-# Shared local services, between agents in different checkouts
-muggle stack claim [--wait <seconds>]  # Claim the ports this checkout's E2E run needs
-muggle stack check [--port <port>]     # Confirm the stack still serves this checkout's claim
-muggle stack release                   # Give up the lease and place in line
-muggle stack status                    # Every lease, the line, and tracked services
-
-# Session and PR-watcher supervision
-muggle watch install [--uninstall]     # Schedule the watch with the OS scheduler
-muggle watch tick                      # Run one watch pass
-muggle watch status                    # Last pass: sessions, processes, PR watches, findings
-muggle watch reload-plugins [--dry-run]  # Reload plugins across active Claude sessions
-muggle watch register --slot <dir>     # Opt a PR-watch slot into out-of-session recovery
-muggle watch unregister --slot <dir>   # Withdraw it
-
-muggle --version
-muggle --help
+rm ~/.muggle-ai/oauth-session*.json ~/.muggle-ai/api-key.json
+muggle login
 ```
-
----
-
-## Configuration
-
-**Environment targeting.** Set `MUGGLE_MCP_PROMPT_SERVICE_TARGET` (`production` or `dev`) in the MCP server's `env` block — in Codex, export it in your shell; the plugin forwards it. Mismatching it against the account you log in with is the usual cause of `unauthorized_client`.
-
-**Multi-repo cycles.** Drop a `muggle-repos.json` in your working directory so a single request can span services:
-
-```json
-[
-  { "name": "frontend", "path": "/absolute/path/to/frontend", "testCommand": "pnpm test" },
-  { "name": "backend",  "path": "/absolute/path/to/backend",  "testCommand": "pnpm test" }
-]
-```
-
-**Preferences.** `/mprefs` (or `muggle init`) controls the gates — whether to use a worktree, rebase onto the base branch, run acceptance tests every cycle, open the PR automatically, and arm the watcher. Each gate takes `always`, `ask`, or `never`.
-
-**Chat capture.** Off until `tasteChatCapture` is `always`. Muggle Watch then records your product, writing and way-of-working choices from Claude Code chat in the local taste journal: only what you type or pick from the opt-in on, screened for secrets and personal data, read by a small model on your own agent allowance, and not uploaded. `/mtaste` shows what was captured, turns capture off and deletes it.
-
-When installed as a Claude Code plugin, MCP configuration ships with the plugin (`plugin/.mcp.json`; Codex reads `plugin/.codex-mcp.json`) — there is nothing to copy by hand.
 
 ---
 
@@ -536,23 +268,326 @@ env_vars = ["MUGGLE_MCP_PROMPT_SERVICE_TARGET"]
 
 ---
 
-## Troubleshooting
+## Configuration
 
-**`unauthorized_client` during login** — the MCP server is pointed at one environment and you're authenticating against another. Fix `MUGGLE_MCP_PROMPT_SERVICE_TARGET` and restart the client.
+**Environment targeting.** Set `MUGGLE_MCP_PROMPT_SERVICE_TARGET` (`production`, `staging`, or `dev`) in the MCP server's `env` block — in Codex, export it in your shell; the plugin forwards it. Mismatching it against the account you log in with is the usual cause of `unauthorized_client`.
 
-**Browser runner not found**
+**Multi-repo cycles.** Name several repos in one `/muggle-do` request. Pre-flight decides whether they ship as a wave — one PR per repo, one E2E run against the combined stack, the same result posted to every PR — or as independent changes.
+
+**Preferences.** `/mprefs` (or `muggle init`) controls the gates — whether to use a worktree, rebase onto the base branch, run acceptance tests every cycle, open the PR automatically, and arm the watcher. Each gate takes `always`, `ask`, or `never`.
+
+**Chat capture.** Off until `tasteChatCapture` is `always`. Muggle Watch then records your product, writing and way-of-working choices from Claude Code chat in the local taste journal: only what you type or pick from the opt-in on, screened for secrets and personal data, read by a small model on your own agent allowance, and not uploaded. `/mtaste` shows what was captured, turns capture off and deletes it.
+
+When installed as a Claude Code plugin, MCP configuration ships with the plugin (`plugin/.mcp.json`; Codex reads `plugin/.codex-mcp.json`) — there is nothing to copy by hand.
+
+---
+
+## GitHub and GitLab
+
+The harness resolves one provider token — `github` or `gitlab` — from the URL you passed or the `origin` remote, then picks the matching recipe set. GitHub goes through `gh`, GitLab through `glab`. Self-hosted GitLab resolves by matching the remote host against `glab`'s configured host, so `git.acme.com` works without configuration.
+
+| Capability | GitHub | GitLab |
+| :--------- | :----- | :----- |
+| Open and update the change | Pull request | Merge request |
+| Read review feedback | Review threads + line comments | Discussions + notes |
+| Reply per comment, resolve threads | Yes | Yes |
+| Read CI status and re-enter on red | Actions | Pipelines |
+| Rebase onto a drifted base | Yes | Yes |
+| Signed commits | Yes | Yes |
+
+Nested GitLab namespaces of any depth are handled — the project path is everything before the `/-/` segment, never assumed to be two levels.
+
+### The pull-request walkthrough check
+
+When a PR is opened from a session running this plugin, Muggle reserves a comment for the acceptance walkthrough and holds the turn open until it's settled. The comment moves through three stages, edited in place: **waiting for the E2E feasibility check**; then **E2E running — waiting for the report** or **E2E not feasible** with the reason; then the E2E report. A PR that changes only docs, tests, lint/format config, or CI config opens straight at its reason. A session that ends without a run or a reason leaves the comment at the stage it reached, and the check stays unsettled.
+
+A PR opened any other way — the web UI, a teammate without the plugin — never passes through that session, so the same check also runs in GitHub Actions. It fails while the comment is still empty, and whenever the walkthrough reports a failed or inconclusive test case — unless every failure is verified to fail on the base branch too, in which case the check is neutral and lists them. The check's summary names each one with its failing step and a link to the run. While a new E2E run is underway on the PR, the check stays in progress until that run's walkthrough replaces the previous one. When the Muggle PR watcher sees it red, it repairs the cases, re-runs the whole suite, and re-settles the comment.
+
+The `autoInstallCiWorkflow` preference, chosen during `muggle init`, decides whether Muggle adds the workflow itself: `always` installs it in the repository `muggle init` runs in and in any repository `/muggle-do` opens a PR from, `ask` (the default) asks first, `never` leaves CI alone. To add it to a repository by hand:
 
 ```bash
-muggle setup --force
-muggle doctor
+muggle ci-install
 ```
 
-**Authentication keeps expiring**
+That writes `.github/workflows/muggle-walkthrough.yml`. Run again later, it replaces a copy an earlier release wrote with the current one, and leaves a copy you edited alone unless you pass `--force`; `muggle init` and `/muggle-do` do the same refresh on their own unless `autoInstallCiWorkflow` is `never`. To add it by hand instead:
+
+<!-- muggle:ci-workflow-snippet -->
+```yaml
+name: muggle-walkthrough
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+concurrency:
+  group: muggle-walkthrough-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  walkthrough-comment:
+    if: github.event_name == 'pull_request' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the walkthrough comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx -y -p @muggleai/works muggle pr-walkthrough-check --check-run
+```
+<!-- /muggle:ci-workflow-snippet -->
+
+Four things worth knowing:
+
+- The verdict is published as a check run against the pull request's head commit, not as this job's own status. An `issue_comment` run executes against the default branch, and only a head-commit check reaches the pull request from there — which is what lets settling the comment turn the check green without a new push.
+- GitHub reads the `issue_comment` trigger from the **default branch's** copy of the workflow, so comment-driven re-runs start working only once it is merged.
+- Runs for one pull request queue rather than cancel. Settling the comment starts a run while the one checking the push may still be going, and cancelling that run would leave a cancelled job on the pull request — red beside a green check. An installed copy that still says `cancel-in-progress: true` shows exactly that; `muggle ci-install` updates it.
+- On a pull request from a fork, `GITHUB_TOKEN` is read-only and the check run cannot be published. The command fails open and reports nothing rather than blocking the pull request.
+
+---
+
+## The cycle
+
+| # | Stage | What it does | Evidence it leaves |
+| :- | :---- | :----------- | :----------------- |
+| 1 | Pre-flight | Detects repo, branch, dev server, project, credentials; takes your saved defaults and asks nothing — open decisions go on the PR as comments | `state.md` |
+| 2 | Requirements | Freezes goal and acceptance criteria before a line is written | `requirements.md` |
+| 2.5 | Design | Opens a `[DESIGN]` PR with the spec — merging it approves the design and starts the build; no code before it. Skipped when you supply the spec or the change is trivial | Design PR |
+| 3 | Build | Builds the approved design through a plan → subagent build, then commits (signed) | Conventional commits |
+| 4 | Impact analysis | Maps the diff to the user flows it can break | Affected-flow list |
+| 5 | Unit tests | Runs the suite authored in stage 3 | Exit code |
+| 5.5 | Pull request | Opens the PR/MR before the browser run, its walkthrough check red until stage 7 | PR URL |
+| 6 | Acceptance | Drives a real browser through the affected flows, its progress showing on the PR | Verdict + `runId` + per-step screenshots |
+| 7 | Walkthrough | Settles the PR's walkthrough comment with the run's evidence | Walkthrough comment |
+| 7.5 | Repair | Investigates and fixes acceptance failures, up to 3 iterations | Repair log |
+| 8 | Watcher | Polls reviews, CI, and base-branch drift; re-enters the cycle on each | `followup.log` |
+
+Stage 5.5 refuses to open the PR until build and unit tests meet the Definition of Done, and stage 7 refuses to settle its walkthrough without an E2E verdict. Stage 8 arms once stage 7.5 finishes: failures it could not repair stay on the PR, retitled `[E2E FAILING]` with a decision comment, and the watcher resumes the cycle when you answer it.
+
+---
+
+## CLI reference
 
 ```bash
+# Server
+muggle serve                  # Start the MCP server with all tools
+muggle serve --e2e            # Cloud tools only (muggle-remote-*)
+muggle serve --local          # Local tools only (muggle-local-*)
+
+# Setup and diagnostics
+muggle init [--json | --apply <file>]  # Guided setup; saves preferences, offers the CI check
+muggle llm-source [--show]    # Who supplies the model for local runs: Muggle AI credit, your Anthropic key, a local model, or your Claude Code
+muggle llm-source --use <source> [--base-url <url> --model <name>]  # Set it without prompting
+muggle setup [--force]        # Download or update the browser runner
+muggle upgrade [--check | --version <v>] [--force]  # Update the runner (or install a given one), then @muggleai/works on its release lane
+muggle versions               # List installed runner versions
+muggle cleanup [--dry-run] [--all] [--skills]  # Remove old versions and obsolete skills
+muggle doctor                 # Diagnose installation problems
+
+# Local generation
+muggle scan --project-id <id> --url <siteUrl> [--local] [--max-candidates <n>] [--json]  # Scan a site for use-case candidates (never approves them)
+muggle generate --local --project-id <id> --test-case-id <id> [--light] [--show-ui] [--json]  # Generate one cloud test case's script in the local runner and upload the run
+
+# Inspecting runs
+muggle run-view [runId]       # A run's steps beside the frames they produced (newest run by default)
+muggle run-view --html [--out-dir <dir>]  # Render those frames as a self-contained page
+muggle run-view --open        # Render it and open it in the browser
+muggle checkout-freshness [--base <branch>] [--no-fetch]  # Fetch the base and check this checkout is built on its latest commit
+
+# Authentication
+muggle login [--key-name <name>] [--key-expiry 30d|90d|1y|never]
 muggle logout
-rm ~/.muggle-ai/oauth-session.json ~/.muggle-ai/api-key.json
-muggle login
+muggle status
+
+# Secrets
+muggle secret enter --project <id> --purpose <text> --field <name>=<description>[:masked] ...  # Type API keys, tokens or passwords into a local form; they go to the project's secrets
+muggle secret enter --destination safe --purpose <text> --field <name>=<description>[:masked][:file] ...  # Or keep them encrypted on this machine, as safe:<name>
+muggle secret safe list       # The local safe's entries by name; values are never shown
+muggle secret safe remove <name>  # Remove one entry
+
+# Pricing
+muggle pricing [--json]       # Plans, token price and token packages from the live catalog
+
+# Pull requests
+muggle ci-install [--force]   # Add or update the walkthrough check in GitHub Actions
+muggle pr-walkthrough-check [--pr <n>] [--check-run]  # Verify a PR's walkthrough comment is settled
+muggle build-pr-section [--base <branch>]  # Render a PR evidence block from a report on stdin
+muggle e2e-plan [--pr <url>]  # Post the test cases a local run is about to execute (JSON on stdin) to the walkthrough
+
+# Shared local services, between agents in different checkouts
+muggle stack claim --need <port>=<run-dir>[@sha] ... [--label <name>] [--wait <seconds>]  # Claim the ports this checkout's E2E run needs
+muggle stack check [--port <port>]     # Confirm the stack still serves this checkout's claim
+muggle stack release                   # Give up the lease and place in line
+muggle stack status                    # Every lease, the line, and tracked services
+
+# Session and PR-watcher supervision
+muggle watch install [--uninstall]     # Schedule the watch with the OS scheduler
+muggle watch tick                      # Run one watch pass
+muggle watch status                    # Last pass: sessions, processes, PR watches, findings
+muggle watch reload-plugins [--dry-run]  # Reload plugins across active Claude sessions
+muggle watch register --slot <dir>     # Opt a PR-watch slot into out-of-session recovery
+muggle watch unregister --slot <dir>   # Withdraw it
+muggle decision post --slot <dir> --repo <owner/repo> --pr <n> --id <id> --question <text> --option <text> ... --blocks <directive> [--default <n>]  # Ask the user on the PR
+muggle decision read --slot <dir> --repo <owner/repo> --pr <n> [--id <id>]  # Read the answers
+
+muggle --version
+muggle --help
+```
+
+---
+
+## MCP tool reference
+
+179 tools across authentication, projects, project access, use cases, test cases, test states, scripts, workflows, local execution, iOS runs, schedules, integrations, reporting, secrets, pricing, billing, and administration. Call them directly from any MCP client to build your own pipeline.
+
+**Authentication** — `muggle-remote-auth-status`, `-login`, `-poll`, `-logout`, `-register` (create an account from an email and password, no browser), plus `-api-key-create`, `-list`, `-get`, `-revoke`.
+
+**Projects** — `muggle-remote-organization-list` names the organizations an `organizationId` can make a project belong to. `muggle-remote-project-create`, `-list`, `-get`, `-update`, `-delete`, plus per-project rollups: `-test-results-summary-get`, `-test-runs-summary-get`, `-test-scripts-summary-get`. Pass `primaryResolution`, `compatibleResolutions` and `runStrategy` (`primaryOnly`, the default, `primaryFirst` or `allAtOnce`) to `-create` or `-update` to verify every test case at more than one viewport; `muggle-remote-project-display-resolutions-get` reads a lane's primary, compatible and enabled resolutions and its run strategy.
+
+| Use cases | Purpose |
+| :-------- | :------ |
+| `muggle-remote-use-case-list` / `-get` | Read use cases |
+| `muggle-remote-use-case-create` / `-update` | Persist a fully-specified use case (no LLM) |
+| `muggle-remote-use-case-create-from-prompts` | Create from natural language |
+| `muggle-remote-use-case-prompt-preview` | Preview before creating |
+| `muggle-remote-use-case-update-from-prompt` | Regenerate from a new prompt |
+| `muggle-remote-use-case-discovery-memory-get` | Candidates a site scan discovered |
+| `muggle-remote-use-case-candidates-approve` | Approve discovered candidates |
+| `muggle-remote-use-case-bulk-preview-submit` | Async batch preview (~50% cheaper) |
+| `muggle-remote-use-case-delete` | Delete (cascades to test cases + scripts) |
+
+| Test cases | Purpose |
+| :--------- | :------ |
+| `muggle-remote-test-case-list` / `-list-by-use-case` / `-get` | Read test cases |
+| `muggle-remote-test-case-create` / `-update` / `-delete` | Manage test cases |
+| `muggle-remote-test-case-generate-from-prompt` | Generate from a prompt |
+| `muggle-remote-test-case-ancestors-get` | Walk prerequisite chains |
+| `muggle-remote-run-settings-list` | A test case's runSettings records in one lane |
+| `muggle-remote-test-case-display-resolutions-get` | The resolutions a test case runs at in one lane, primary first |
+| `muggle-remote-test-case-display-resolutions-update` | Set the resolutions a test case is generated and run at in one lane |
+| `muggle-remote-fan-out-plan` | A lane's records in start order, and whether the rest wait on the primary |
+| `muggle-remote-test-case-bulk-preview-submit` | Async batch preview (~50% cheaper) |
+| `muggle-remote-test-plan-graph-rebuild` | Rebuild the prerequisite graph |
+
+| Test states | Purpose |
+| :---------- | :------ |
+| `muggle-remote-test-chaining-catalog-get` / `-settings-update` | Read a project's states and roles; set its fresh account set state, parallel account set limit, and whether test case changes start the test state graph agent |
+| `muggle-remote-test-state-create` / `-update` / `-delete` | Manage states: facts about one account set's data, plus a check |
+| `muggle-remote-test-role-create` / `-update` / `-delete` | Manage roles: created or supplied accounts a test acts as |
+| `muggle-remote-test-chaining-plan-get` | Preview the account set plan without running anything |
+
+Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-preview-job-get` until terminal, then persist with the matching `-create` tool. `-list` and `-cancel` round out the set.
+
+| Scripts and workflows | Purpose |
+| :-------------------- | :------ |
+| `muggle-remote-test-script-list` / `-get` / `-delete` | Manage test scripts |
+| `muggle-remote-action-script-get` / `-delete` | Manage recorded action scripts |
+| `muggle-remote-workflow-start-website-scan` | Scan a site for use cases |
+| `muggle-remote-workflow-start-test-case-detection` | Generate test cases |
+| `muggle-remote-workflow-start-test-script-generation` | Generate a script |
+| `muggle-remote-workflow-start-test-script-generation-bulk` | Generate in bulk |
+| `muggle-remote-workflow-start-test-script-replay` | Replay one script |
+| `muggle-remote-workflow-start-test-script-replay-bulk` | Batch replay |
+| `muggle-remote-workflow-start-prd-file-process` | Turn an uploaded requirements doc into use cases |
+| `muggle-remote-workflow-cancel-run` / `-cancel-runtime` | Cancel in flight |
+| `muggle-remote-workflow-get-website-scan-latest-run`, `muggle-remote-wf-get-*` | Poll the latest run of each workflow type |
+| `muggle-remote-workflow-list-website-scan-runtimes`, `muggle-remote-wf-list-*` | List a workflow type's runtimes |
+
+| Local execution | Purpose |
+| :-------------- | :------ |
+| `muggle-local-check-status` | Browser runner status |
+| `muggle-local-list-sessions` | Stored local run sessions |
+| `muggle-local-execute-test-generation` | Generate a script by driving the browser |
+| `muggle-local-execute-replay` | Replay an existing script |
+| `muggle-local-cancel-execution` | Cancel the active run |
+| `muggle-local-run-result-list` / `-get` | Results, screenshots, and cloud refs (`viewUrl`) |
+| `muggle-local-run-steps-get` | A run's ordered steps beside the frame each produced |
+| `muggle-local-test-script-list` / `-get` | Read locally cached scripts |
+| `muggle-local-last-host-*` / `-last-project-*` | Remember the host and project between runs |
+| `muggle-local-preferences-set` | Set harness preferences |
+| `muggle-local-telemetry-skill-emit` / `-event-emit` | Usage telemetry the skills record |
+| `muggle-remote-local-run-upload` | Publish a local run to the cloud |
+
+**Pricing and billing** — `muggle-remote-pricing-get` reads the live plans, token price and token packages without sign-in. `muggle-remote-wallet-package-list` lists the packages the signed-in user can buy, with the `packageId` that `muggle-remote-wallet-topup` and `-wallet-auto-topup-update` take.
+
+**Reporting** — `muggle-remote-report-stats-summary-get`, `-cost-query`, `-final-generate` (PDF/HTML/Markdown), `-preferences-upsert`, and `-generation-list` / `-get` / `-update` for generated reports.
+
+**Project access** — `muggle-remote-project-access-list`, `-access-grant`, `-access-revoke`, `muggle-remote-project-invite` and `-invitation-list` (invite by email), `-ownership-transfer`, `-pin` / `-unpin`.
+
+**Project settings** — `muggle-remote-project-feature-flags-get` / `-update`, `muggle-remote-project-workflow-config-get` / `-update` / `-delete`, `muggle-remote-run-settings-bump`, and `muggle-remote-managed-profile-regenerate` / `-field-set` for a lane's managed login profile.
+
+**iOS** — `muggle-remote-ios-build-upload` (a zipped simulator `.app`), `-ios-build-list`, `-ios-run-create`, `-ios-run-get`, `-ios-run-steps-get`.
+
+**Schedules** — `muggle-remote-schedule-update` (change or pause) and `-schedule-delete` for scheduled bulk replays.
+
+**Integrations** — Slack: `muggle-remote-slack-channel-list`, `-slack-channel-set`, `-slack-disconnect`. GitHub: `muggle-remote-github-repository-list`, `-github-config-set`, `-github-disconnect`.
+
+**Administration** — `muggle-remote-prd-file-*` (upload, list and delete requirements docs), `muggle-remote-secret-*` (credentials for test environments, with `-secret-group-*` and `-secret-type-list`), `muggle-local-secret-entry-request` (the user types secrets such as API keys, tokens or passwords into a local form, stored in the project or the local safe without the agent seeing them) with `muggle-local-secret-safe-list` / `-remove`, `muggle-remote-wallet-*` (top-ups, payment methods, auto-topup), `muggle-remote-recommend-cicd-setup` / `-recommend-schedule`, `muggle-remote-user-feedback-*`, `muggle-remote-bug-report-*` (file, list, read and reply to bug reports about Muggle AI, with `muggle-local-bug-report-context-get` gathering the harness context they carry), `muggle-remote-taste-profile-*` (upload, get and delete the taste profile, kept locally by `muggle-local-taste-signal-*` and `muggle-local-taste-profile-*`).
+
+**Resources** — `muggle://docs/agents` ([AGENTS.md](AGENTS.md)) and `muggle://docs/llms` ([llms.txt](llms.txt)), read from the installed package through `resources/list` and `resources/read`.
+
+---
+
+## Architecture
+
+Test management lives in the cloud; execution is local and stateless. `muggle-remote-*` tools own projects, use cases, test cases, and scripts. `muggle-local-*` tools receive what they need and run the browser — so a local run never waits on cloud replay capacity.
+
+### Entity model
+
+```
+Project ("My App")
+  └── Use Case ("User Login Flow")
+       └── Test Case ("Login with valid credentials")
+            └── Test Script (recorded browser steps)
+                 └── Run Result (pass/fail + screenshots)
+```
+
+### Execution flow
+
+```
+Your agent describes what to test
+         │
+         ▼
+muggle-remote-*  create or find the test cases
+         │
+         ▼
+muggle-local-execute-test-generation  launches the browser runner
+         │
+         ▼
+An agent drives the browser step by step (click, type, navigate, assert)
+         │
+         ▼
+Per-step screenshots → action-script.json recorded
+         │
+         ▼
+Results at ~/.muggle-ai/sessions/{runId}/ — published during the run,
+so the result carries a viewUrl straight to the dashboard
+```
+
+### Data directory
+
+```
+~/.muggle-ai/
+├── oauth-session.json    # OAuth tokens (short-lived, auto-refresh); -staging / -dev variants per target
+├── api-key.json          # Long-lived key for service calls
+├── preferences.json      # Harness preferences
+├── sessions/             # Run sessions — read one with `muggle run-view [runId]`
+│   └── {runId}/
+│       ├── action-script.json            # Recorded browser steps
+│       ├── stdout.log / stderr.log       # Runner output
+│       └── electron-runtime/screenshot/  # Per-step images
+├── run-results/          # One record per local run, read by muggle-local-run-result-*
+├── test-scripts/         # Locally generated scripts, read by muggle-local-test-script-*
+├── safe/                 # Local secret safe
+├── taste/                # Local taste profile and signals
+├── telemetry/            # Local telemetry event log
+├── muggle-do/sessions/   # Cycle state, iterations, PR watchers
+└── electron-app/{version}/
 ```
 
 ---
@@ -581,13 +616,13 @@ pnpm run typecheck        # Type check
 pnpm run dev              # Watch mode
 ```
 
-Verification gates, all run in CI:
+Verification gates (run in CI, the weekly upgrade check, or the publish workflow):
 
 ```bash
 pnpm run verify:plugin     # Plugin and marketplace metadata agree
 pnpm run verify:contracts  # CLI/MCP/plugin/skill surface contracts hold
 pnpm run verify:skill-deps # Skill dependencies stay one-way
-pnpm run verify:signatures # Shipped artifacts are signed
+pnpm run verify:signatures # Skill recipes that post to a PR sign the body
 pnpm run verify:upgrade-experience        # Existing-user upgrade still works
 pnpm run verify:electron-release-checksums
 ```
@@ -609,16 +644,18 @@ muggle-ai-works/
 │   ├── .codex-mcp.json   #   The same server, with Codex's timeouts and env passthrough
 │   └── .codex-plugin/    #   Codex manifest
 ├── src/
-│   ├── cli/              # CLI entrypoint
+│   ├── cli/              # CLI entrypoint and command implementations
 │   └── server/           # MCP server — tool registration, stdio transport
 ├── packages/
 │   ├── mcps/             # Tool registries, schemas, services
-│   ├── commands/         # CLI command contracts
+│   ├── commands/         # CLI program: subcommand and flag registration
 │   └── workflows/        # Workflow contracts
 ├── scripts/              # Build, verification, postinstall
 ├── config/compatibility/ # Surface contract baselines
-├── internal/             # Maintainer-only skills (not published)
+├── internal/             # Eval harnesses and maintainer docs (not published)
+├── .claude/skills/       # Maintainer skills (/mrelease)
 ├── .claude-plugin/       # Marketplace catalog (Claude Code)
+├── .cursor-plugin/       # Marketplace catalog (Cursor)
 └── .agents/plugins/      # Marketplace catalog (Codex)
 ```
 
@@ -626,11 +663,11 @@ muggle-ai-works/
 
 | Workflow | Trigger | What it does |
 | :------- | :------ | :----------- |
-| `ci.yml` | Push/PR to `master` | Lint, test, build, contract verification across platforms |
-| `verify-end-user-upgrade.yml` | Weekly + manual | Existing-user upgrade validation |
-| `publish-works-to-npm.yml` | Tag `v*` or manual | Verify, audit, smoke-install, publish |
+| `ci.yml` | Push/PR to `master` | Lint, test, build, contract verification across platforms; on `master`, dispatches a staging pre-release |
+| `verify-end-user-upgrade.yml` | Weekly, manual, and PRs touching upgrade code | Existing-user upgrade validation |
+| `publish-works-to-npm.yml` | Tag `v*`, CI dispatch (staging), or manual (defaults to staging) | Verify, audit, smoke-install, publish to npm and the MCP registry |
 
-Two independent tag tracks: `vX.Y.Z` publishes `@muggleai/works` to npm; `electron-app-vX.Y.Z` publishes browser-runner binaries consumed by `muggle setup` and `muggle upgrade`.
+Tag tracks: `vX.Y.Z` publishes `@muggleai/works` to npm; `electron-app-vX.Y.Z` publishes browser-runner binaries consumed by `muggle setup` and `muggle upgrade`; `electron-app-staging-vX.Y.Z` is the staging runner stream.
 
 Maintainers cut releases with the repo-local `/mrelease` skill rather than tagging by hand — CI can otherwise publish a version that disagrees with the checked-in manifests.
 

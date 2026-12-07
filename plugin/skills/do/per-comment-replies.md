@@ -62,7 +62,7 @@ Record each reply's outcome: a conversation comment whose reply failed is still 
 ## Failure modes
 
 - `gh api` returns an error for an individual reply → log to `followup.log`, continue with the remaining comments. Do not abort the whole step over one failure; the push has already happened and other replies still need posting.
-- A reply the provider refuses — a permission denial, or a 422 while the reviewer's own pending review is open — is a decision, never a session question. Once the remaining replies are posted, record each refused one and post the decision per [`respawn-watcher.md`](respawn-watcher.md); the resolve-reminder stage still runs and the watcher still respawns. A bare `MUGGLE_REPLY_SKIP` without that decision leaves the refused reply with nobody to answer it.
+- A reply the provider refuses — a permission denial, or a 422 while the reviewer's own pending review is open — is a decision, never a session question. Once the remaining replies are posted, record each refused one and run `muggle decision post --id replies-<review id> --blocks replies` per [`respawn-watcher.md`](respawn-watcher.md). A denied `gh` call says nothing about `muggle decision post`, a different command: run it before the turn ends; the resolve-reminder stage still runs and the watcher still respawns. A bare `MUGGLE_REPLY_SKIP` without that decision leaves the refused reply with nobody to answer it.
 
 ## Enforcement
 
@@ -73,7 +73,7 @@ Two properties worth knowing while writing replies:
 - **A comment is answered only when the provider confirms the reply.** A reply that fails leaves the obligation open, which is why the failure mode above says to log and continue rather than assume the thread is settled.
 - **One reply may answer several comments.** A thread carrying three consecutive questions is three obligations; a single reply that addresses all three settles all three, while a reply addressing only the newest leaves the other two open and named.
 
-A thread the round deferred to the user instead of answering (the ambiguous escalation in [`address-reviews.md`](address-reviews.md) Step 3) is cleared with `echo "MUGGLE_REPLY_SKIP: <comment-id> <reason>"`. The deferral is recorded durably against those comments, so it survives the session; naming no tracked comment degrades to a session-wide skip.
+A thread the round deferred to the user instead of answering (the ambiguous escalation in [`address-reviews.md`](address-reviews.md) Step 3, or a refused reply once its decision is posted) is cleared with `echo "MUGGLE_REPLY_SKIP: <comment-id> <reason>"`. The deferral is recorded durably against those comments, so it survives the session; naming no tracked comment degrades to a session-wide skip.
 
 ## Invariants
 

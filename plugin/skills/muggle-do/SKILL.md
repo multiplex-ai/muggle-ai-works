@@ -39,7 +39,7 @@ Runs an autonomous dev cycle from requirements to PR. **Fire and review:** the u
 
 **Streams — several changes in one session.** Unrelated fixes — several bugs in one request, or a second task while the first is still in flight — are separate changes, each with its own session directory, worktree, PR, and E2E run; a wave is one change among them. When a change reaches Stage 6 while other work is in front of the session, its run goes to a background `acceptance-tester` and the session moves on; the report comes back to the main session, which carries that change through Stages 7–8. One local run at a time, and a PR's walkthrough only ever carries its own change's run. See [`../do/background-e2e.md`](../do/background-e2e.md).
 
-Stage 7 dispatches one watcher per opened PR as its last action, gated on Stage 7.5's clearance — a cycle with unrepaired E2E failures never reaches a watcher.
+Stage 7 dispatches one watcher per opened PR as its last action, once Stage 7.5 finishes. Unrepaired E2E failures reach the watcher as an open decision on the `[E2E FAILING]` PR, and the watcher resumes the cycle when it is answered; only a `stop` answer leaves the PR unwatched.
 
 ## Execution protocol (non-negotiable)
 

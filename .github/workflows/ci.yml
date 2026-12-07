@@ -267,6 +267,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Build syncs every manifest to package.json, so committed drift is only visible before it.
+      - name: Verify committed manifest versions
+        run: pnpm run verify:versions
+
       - name: Build
         run: pnpm run build
 

@@ -9,6 +9,7 @@ import {
   rebaseAttemptsFor,
 } from "./attempts.js";
 import { MAX_CI_FIX_ATTEMPTS_PER_HEAD, MAX_REBASE_ATTEMPTS_PER_KEY } from "./constants.js";
+import { isForwardStagesInFlight } from "./forwardHold.js";
 import {
   CiRollupBucket,
   WatchTickVerdict,
@@ -34,7 +35,7 @@ export function resolveWatchTickVerdict(
   preferences: WatchPreferences,
 ): WatchTickVerdict {
   const { headSha, rebaseKey } = observation;
-  if (lastSeenEntry.forward_stages_in_flight === true) return WatchTickVerdict.HoldForwardStages;
+  if (isForwardStagesInFlight(lastSeenEntry)) return WatchTickVerdict.HoldForwardStages;
   if (observation.isRebaseDue) {
     if (isRebaseBudgetExhausted(lastSeenEntry, preferences.maxCatchUpRebases)) {
       return WatchTickVerdict.BlockRebaseBudgetExhausted;

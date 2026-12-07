@@ -2,7 +2,7 @@
 export const DETERMINISTIC_CASES_PATH_SEGMENTS = ["eval", "never-block-eval", "deterministic"];
 
 /** The never-block inventory's pattern ids, from the design's table. */
-export const NEVER_BLOCK_PATTERN_IDS = ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10", "P11", "P12"];
+export const NEVER_BLOCK_PATTERN_IDS = ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10", "P11", "P12", "P13"];
 
 /** `expect.wake` for a poll that must wake nobody. */
 export const NO_WAKE = "none";

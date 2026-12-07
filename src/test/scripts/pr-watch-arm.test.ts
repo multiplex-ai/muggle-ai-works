@@ -69,7 +69,7 @@ describe.skipIf(!hasBash)("pr-watch-arm.sh contract", () => {
   // separately, because performing them separately is how the watermark got
   // dropped and the watch became a silent no-op.
   it("seeds every watermark key the loop reads", () => {
-    ["REV=", "COM=", "CONV=", "THREADS=", "CIRED=", "REBASED=", "BLOCKED_CIDIGEST=", "REBASE_HELD=", "CI_RETRY_AT=", "FORWARD_HOLD=", "DECISIONS="].forEach((key) => {
+    ["REV=", "COM=", "CONV=", "THREADS=", "CIRED=", "REBASED=", "BLOCKED_CIDIGEST=", "REBASE_HELD=", "CI_RETRY_AT=", "DECISIONS="].forEach((key) => {
       expect(body).toContain(key);
     });
   });
@@ -1332,8 +1332,12 @@ describe.skipIf(!hasBash)("watch QoS records from the arm and the loop", () => {
 
 const HELD_DRAIN_LINE = "DRAIN held for forward stages — ci red and branch standing not dispatched; reviews still wake";
 
-// A watermark as arming seeds it for a PR whose forward stages still own it.
-const HELD_WATERMARK = `${ZERO_FLOOR_WATERMARK}CONV=0\nFORWARD_HOLD="1"\n`;
+// A watermark as arming seeds it for a PR with every floor at zero. The hold itself is never in it.
+const CONV_FLOORED_WATERMARK = `${ZERO_FLOOR_WATERMARK}CONV=0\n`;
+
+// Records in `slot`'s last_seen.json that the forward stages still own o/n#1.
+const writeHeldLastSeen = (slot: string): void =>
+  writeFileSync(join(slot, "last_seen.json"), JSON.stringify({ "o/n#1": { forward_stages_in_flight: true } }));
 
 // A held PR's state line: only the walkthrough settled red, `mergeable` as given, `latestConversation` the newest
 // human comment.
@@ -1342,9 +1346,10 @@ const heldStateLine = (mergeable = "MERGEABLE", latestConversation = 0, prState 
 
 // Runs the loop over a slot seeded with `watermark` while the PR reads `stateLine`, until it reports or the stub
 // supersedes it. Returns the slot, what the loop printed, and how many state reads it made.
-function loopOverHeldSlot(stateLine: string, watermark = HELD_WATERMARK): { slot: string; stdout: string; stateReads: number } {
+function loopOverHeldSlot(stateLine: string, watermark = CONV_FLOORED_WATERMARK): { slot: string; stdout: string; stateReads: number } {
   const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
   writeFileSync(join(slot, "watch-watermark.env"), watermark);
+  writeHeldLastSeen(slot);
   const stubDir = stubGhDir("OPEN", "", 0, slot);
   writeFileSync(join(stubDir, "state.tsv"), stateLine);
   const stdout = runLoopOverSlot(slot, stubDir);
@@ -1354,7 +1359,7 @@ function loopOverHeldSlot(stateLine: string, watermark = HELD_WATERMARK): { slot
 // A held PR (forward Stages 5.5-8 in flight) expects its walkthrough red: Stage 6 is about to run it. The tick already
 // defers every cycle there, so a CI-red or rebase wake only spent a turn per head deferring it again.
 describe.skipIf(!hasBash)("pr-watch arm and loop honor the forward-stages hold", () => {
-  it("prints the held drain line instead of dispatching fix-ci, and seeds the hold", () => {
+  it("prints the held drain line instead of dispatching fix-ci, and copies no hold into the watermark", () => {
     const { slot, stdout } = armOverFeedback(
       { forward_stages_in_flight: true },
       heldStateLine(),
@@ -1364,7 +1369,7 @@ describe.skipIf(!hasBash)("pr-watch arm and loop honor the forward-stages hold",
     );
     expect(drainLines(stdout)).toContain(HELD_DRAIN_LINE);
     expect(stdout).not.toContain("dispatch fix-ci");
-    expect(readSlotFile(slot, "watch-watermark.env")).toContain('FORWARD_HOLD="1"\n');
+    expect(readSlotFile(slot, "watch-watermark.env")).not.toContain("FORWARD_HOLD");
     expect(eventLines(stdout)).toEqual([]);
   }, 60_000);
 
@@ -1375,11 +1380,11 @@ describe.skipIf(!hasBash)("pr-watch arm and loop honor the forward-stages hold",
     expect(eventLines(stdout)).toEqual([]);
   }, 60_000);
 
-  it("seeds no hold once the forward stages hand off", () => {
+  it("dispatches fix-ci once the forward stages hand off", () => {
     const { slot, stdout } = armOverFeedback({ forward_stages_in_flight: false }, heldStateLine(), undefined, {}, {
       MUGGLE_PR_WATCH_MAX_LIFETIME: "1",
     });
-    expect(readSlotFile(slot, "watch-watermark.env")).toContain('FORWARD_HOLD=""\n');
+    expect(readSlotFile(slot, "watch-watermark.env")).not.toContain("FORWARD_HOLD");
     expect(stdout).toMatch(/not floored: dispatch fix-ci$/m);
   }, 60_000);
 
@@ -1400,12 +1405,62 @@ describe.skipIf(!hasBash)("pr-watch arm and loop honor the forward-stages hold",
   }, 60_000);
 });
 
+// Puts a gh in front of `stubDir`'s whose first state read rewrites `slot`'s last_seen.json to `releasedEntry`, the
+// way the Stage 8 handoff lifts the hold while the loop is mid-run.
+function handoffInFront(stubDir: string, slot: string, releasedEntry: object): string {
+  const dir = mkdtempSync(join(tmpdir(), "pr-watch-gh-"));
+  const releasedLastSeenPath = join(dir, "released-last_seen.json");
+  writeFileSync(releasedLastSeenPath, JSON.stringify({ "o/n#1": releasedEntry }));
+  const handoffMarkerPath = toBash(join(dir, "handed-off"));
+  const gh = join(dir, "gh");
+  writeFileSync(
+    gh,
+    [
+      "#!/usr/bin/env bash",
+      `if [ "$1" = "api" ] && [ "$2" = "graphql" ] && [ ! -f "${handoffMarkerPath}" ]; then`,
+      `  touch "${handoffMarkerPath}"`,
+      `  cp "${toBash(releasedLastSeenPath)}" "${toBash(join(slot, "last_seen.json"))}"`,
+      "fi",
+      `exec "${toBash(join(stubDir, "gh"))}" "$@"`,
+      "",
+    ].join("\n"),
+  );
+  chmodSync(gh, 0o755);
+  return dir;
+}
+
+// Runs the loop over a held slot, armed by a release that still copied the hold into the watermark, whose first poll's
+// read is when the handoff rewrites last_seen.json to `releasedEntry`. Returns what the loop printed.
+function loopAcrossHandoff(stateLine: string, releasedEntry: object): string {
+  const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+  writeFileSync(join(slot, "watch-watermark.env"), `${CONV_FLOORED_WATERMARK}FORWARD_HOLD="1"\n`);
+  writeHeldLastSeen(slot);
+  const stubDir = stubGhDir("OPEN", "", 0, slot);
+  writeFileSync(join(stubDir, "state.tsv"), stateLine);
+  return runLoopOverSlot(slot, handoffInFront(stubDir, slot, releasedEntry));
+}
+
+// The handoff lifts the hold by rewriting last_seen.json and finds the loop live, so it arms nothing. A loop that kept
+// the hold it was armed with sat through conflicts, red CI and answered decisions for the rest of its lifetime.
+describe.skipIf(!hasBash)("pr-watch-loop.sh releases a live held loop at the handoff", () => {
+  it("wakes on the conflict on the first poll after last_seen.json drops the hold", () => {
+    const events = eventLines(loopAcrossHandoff(heldStateLine("CONFLICTING"), { lastBodyReviewId: 0 }));
+    expect(events).toContain("EVENT pr=1 branch conflicting with base key=HEAD1..BASE1");
+    expect(events).toContain("EVENT pr=1 checks settled red head=HEAD1");
+  }, 60_000);
+
+  it("stays held while last_seen.json still holds", () => {
+    expect(eventLines(loopAcrossHandoff(heldStateLine("CONFLICTING"), { forward_stages_in_flight: true }))).toEqual([]);
+  }, 60_000);
+});
+
 // A base merged into a held branch from outside the cycle moves the head under a test run about to start. Stages 6
 // and 7 test the live head, so the move is recorded for them and wakes nobody.
 describe.skipIf(!hasBash)("pr-watch-loop.sh head move while held", () => {
   it("records the moved head without waking", () => {
     const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
-    writeFileSync(join(slot, "watch-watermark.env"), HELD_WATERMARK);
+    writeFileSync(join(slot, "watch-watermark.env"), CONV_FLOORED_WATERMARK);
+    writeHeldLastSeen(slot);
     writeFileSync(join(slot, "watch-due.env"), 'HEAD="HEAD1"\nREBASE_DUE=""\nCI_RED_HEAD="HEAD1"\n');
     const stubDir = stubGhDir("OPEN", "", 0, slot);
     writeFileSync(join(stubDir, "state.tsv"), heldStateLine("MERGEABLE", 0, "OPEN", "HEAD2"));
@@ -1542,7 +1597,7 @@ describe.skipIf(!hasBash)("pr-watch decision answers", () => {
   }, 60_000);
 
   it("wakes once on a ticked answer, however many loops follow", () => {
-    const watermark = `${ZERO_FLOOR_WATERMARK}CONV=0\nDECISIONS="e2e-repair:500"\n`;
+    const watermark = `${CONV_FLOORED_WATERMARK}DECISIONS="e2e-repair:500"\n`;
     const { slot, stdout } = loopOverHeldSlot(decisionStateLine("e2e-repair:2:100"), watermark);
     expect(eventLines(stdout)).toEqual(["EVENT pr=1 decision answered id=e2e-repair choice=2"]);
     expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="e2e-repair"\n');
@@ -1552,14 +1607,14 @@ describe.skipIf(!hasBash)("pr-watch decision answers", () => {
   }, 60_000);
 
   it("wakes on a /muggle reply while the PR is held", () => {
-    const watermark = `${HELD_WATERMARK}DECISIONS="e2e-repair:500"\n`;
+    const watermark = `${CONV_FLOORED_WATERMARK}DECISIONS="e2e-repair:500"\n`;
     expect(eventLines(loopOverHeldSlot(decisionStateLine("", "501:other:200"), watermark).stdout)).toEqual([
       "EVENT pr=1 decision answered id=e2e-repair choice=other",
     ]);
   }, 60_000);
 
   it("stays quiet on a decision nobody answered", () => {
-    const watermark = `${ZERO_FLOOR_WATERMARK}CONV=0\nDECISIONS="e2e-repair:500"\n`;
+    const watermark = `${CONV_FLOORED_WATERMARK}DECISIONS="e2e-repair:500"\n`;
     expect(eventLines(loopOverHeldSlot(decisionStateLine(""), watermark).stdout)).toEqual([]);
   }, 60_000);
 });

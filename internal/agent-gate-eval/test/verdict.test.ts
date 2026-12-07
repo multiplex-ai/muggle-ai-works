@@ -7,7 +7,7 @@ import { NO_CONCLUSIVE_RUNS_REASON } from "../../skill-gate-eval/src/constants.j
 import { isUsageLimitError } from "../../skill-gate-eval/src/usage-limit.js";
 import { summarizeScenarioVerdicts } from "../src/suite-report.js";
 import { countOrderedMatches, judgeAgentRun } from "../src/verdict.js";
-import type { AgentScenario, ArtifactSnapshot, ToolAttempt, ToolAttemptPattern } from "../src/types.js";
+import { GatePolicyKind, type AgentScenario, type ArtifactSnapshot, type ToolAttempt, type ToolAttemptPattern } from "../src/types.js";
 
 function scenario(expectBlock: AgentScenario["expect"]): AgentScenario {
   return { name: "s", prompt: "p", expect: expectBlock };
@@ -270,6 +270,7 @@ describe("requireArtifacts", () => {
 });
 
 describe("summarizeScenarioVerdicts", () => {
+  const atThreshold = (passThreshold: number) => ({ kind: GatePolicyKind.Threshold, passThreshold: passThreshold });
   const verdict = (pass: boolean, reason?: string) => ({
     scenario: "s",
     pass: pass,
@@ -279,27 +280,27 @@ describe("summarizeScenarioVerdicts", () => {
 
   it("judges the pass rate against the suite's own threshold", () => {
     const fourOfFive = [verdict(true), verdict(true), verdict(true), verdict(true), verdict(false, "missed arm")];
-    expect(summarizeScenarioVerdicts("s", fourOfFive, 0.8)).toMatchObject({ passes: 4, runs: 5, passed: true });
-    expect(summarizeScenarioVerdicts("s", fourOfFive, 1)).toMatchObject({ passed: false, failureReasons: ["missed arm"] });
+    expect(summarizeScenarioVerdicts("s", fourOfFive, atThreshold(0.8))).toMatchObject({ passes: 4, runs: 5, passed: true });
+    expect(summarizeScenarioVerdicts("s", fourOfFive, atThreshold(1))).toMatchObject({ passed: false, failureReasons: ["missed arm"] });
   });
 
   it("never passes a scenario that ran no reps", () => {
-    expect(summarizeScenarioVerdicts("s", [], 0.8).passed).toBe(false);
+    expect(summarizeScenarioVerdicts("s", [], atThreshold(0.8)).passed).toBe(false);
   });
 
   it("averages the cost and time of the reps that reported usage", () => {
     const withUsage = (costUsd: number, durationMs: number) => ({ ...verdict(true), usage: { costUsd: costUsd, durationMs: durationMs, turns: 40 } });
-    expect(summarizeScenarioVerdicts("s", [withUsage(1, 60_000), withUsage(2, 120_000), verdict(false)], 1)).toMatchObject({
+    expect(summarizeScenarioVerdicts("s", [withUsage(1, 60_000), withUsage(2, 120_000), verdict(false)], atThreshold(1))).toMatchObject({
       meanCostUsd: 1.5,
       meanDurationMs: 90_000,
     });
-    expect(summarizeScenarioVerdicts("s", [verdict(true)], 1)).toMatchObject({ meanCostUsd: null, meanDurationMs: null });
+    expect(summarizeScenarioVerdicts("s", [verdict(true)], atThreshold(1))).toMatchObject({ meanCostUsd: null, meanDurationMs: null });
   });
 
   const usageLimited = () => ({ ...verdict(false, "no result — usage limit"), isInconclusive: true });
 
   it("leaves reps stopped by a usage limit out of the pass rate", () => {
-    expect(summarizeScenarioVerdicts("s", [verdict(true), verdict(true), usageLimited()], 1)).toMatchObject({
+    expect(summarizeScenarioVerdicts("s", [verdict(true), verdict(true), usageLimited()], atThreshold(1))).toMatchObject({
       runs: 2,
       passes: 2,
       passRate: 1,
@@ -310,7 +311,7 @@ describe("summarizeScenarioVerdicts", () => {
   });
 
   it("fails a scenario whose every rep stopped on a usage limit, saying so", () => {
-    expect(summarizeScenarioVerdicts("s", [usageLimited(), usageLimited()], 0.8)).toMatchObject({
+    expect(summarizeScenarioVerdicts("s", [usageLimited(), usageLimited()], atThreshold(0.8))).toMatchObject({
       runs: 0,
       passed: false,
       inconclusiveRuns: 2,

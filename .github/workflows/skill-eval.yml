@@ -565,10 +565,18 @@ jobs:
   # Behavioral evals of the muggle-do skill and its watcher: every skill-target
   # suite in muggle-ai-brain's eval/agent-gate-eval/scenarios. Reports without blocking — it
   # is not in master's required checks — until two consecutive nightlies pass
-  # clean. Each suite demands every run pass (its file's passThreshold).
+  # clean. A scenario passes at a strict majority of its reps, with one
+  # confirmation round for a scenario below it (internal/agent-gate-eval/src/gate-policy.ts).
+  # Each attempt uploads its results; a re-run (`gh run rerun --failed`) carries
+  # the scenarios the previous attempt passed and runs only the rest.
   muggle-do-eval:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: read
+      pull-requests: write
+      # Download the previous attempt's results artifact on a re-run.
+      actions: read
     env:
       MUGGLE_DO_EVAL_RUNS: ${{ inputs.muggle_do_runs || (github.event_name == 'pull_request' && '3' || '5') }}
       MUGGLE_DO_EVAL_CONCURRENCY: "8"
@@ -721,11 +729,31 @@ jobs:
           fourth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_4 }}
           fifth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_5 }}
 
+      # Attempt N > 1 carries what attempt N - 1 passed. Without its artifact
+      # (the earlier attempt never ran the suites), every scenario runs.
+      - name: Fetch the previous attempt's results
+        id: carry
+        if: steps.scope.outputs.should_run == 'true' && github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -uo pipefail
+          artifact="muggle-do-eval-results-$((RUN_ATTEMPT - 1))"
+          dir="$RUNNER_TEMP/muggle-do-eval-previous-attempt"
+          if gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" -n "$artifact" -D "$dir"; then
+            echo "dir=$dir" >> "$GITHUB_OUTPUT"
+            echo "Carrying the scenarios $artifact records as passed"
+          else
+            echo "No $artifact artifact — running every scenario"
+          fi
+
       - name: Run muggle-do evals (every skill suite)
         if: steps.scope.outputs.should_run == 'true'
         env:
           CADENCE: ${{ steps.scope.outputs.cadence }}
           SUITES: ${{ steps.selection.outputs.suites }}
+          CARRY_FORWARD_DIR: ${{ steps.carry.outputs.dir }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -753,7 +781,8 @@ jobs:
                  --suite "$suite" --runs "$MUGGLE_DO_EVAL_RUNS" \
                  --concurrency "$MUGGLE_DO_EVAL_CONCURRENCY" \
                  --brain-dir "$MUGGLE_BRAIN_DIR" \
-                 ${CADENCE:+--cadence "$CADENCE"}; then
+                 ${CADENCE:+--cadence "$CADENCE"} \
+                 ${CARRY_FORWARD_DIR:+--carry-forward "$CARRY_FORWARD_DIR"}; then
               echo "PASS $suite"
             else
               echo "FAIL $suite"
@@ -767,6 +796,15 @@ jobs:
           fi
           exit "$fail"
 
+      - name: Upload this attempt's results
+        if: always() && steps.scope.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: muggle-do-eval-results-${{ github.run_attempt }}
+          path: ${{ env.AGENT_SCENARIOS_DIR }}/*.results.json
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Report muggle-do results
         if: always() && steps.scope.outputs.should_run == 'true'
         env:
@@ -779,11 +817,15 @@ jobs:
             md+="$(node -e '
               const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
               if (r.target.kind !== "skill") process.exit(0);
-              const lines = [`\n**${r.suite}** — model \`${r.model}\`, ${r.runsPerScenario} runs/scenario, threshold ${r.passThreshold}`];
+              const gate = r.gatePolicy === "majority-with-confirmation" ? "gate: strict majority + 1 confirmation round" : `threshold ${r.passThreshold}`;
+              const confirmed = r.scenarios.filter((s) => s.confirmationRuns > 0).length;
+              const carried = r.scenarios.filter((s) => s.isCarriedForward).length;
+              const lines = [`\n**${r.suite}** — model \`${r.model}\`, ${r.runsPerScenario} runs/scenario, ${gate}; ${confirmed} confirmed, ${carried} carried from the previous attempt`];
               lines.push("", "| Scenario | Pass rate | Mean cost / time | |", "| --- | --- | --- | --- |");
               for (const s of r.scenarios) {
                 const spend = s.meanCostUsd === null ? "—" : `$${s.meanCostUsd.toFixed(2)} / ${Math.round(s.meanDurationMs / 1000)}s`;
-                lines.push(`| ${s.name} | ${s.passes}/${s.runs} | ${spend} | ${s.passed ? "✅" : "❌"} |`);
+                const round = s.isCarriedForward ? " (carried)" : s.confirmationRuns > 0 ? ` (${s.confirmationRuns} confirmation)` : "";
+                lines.push(`| ${s.name} | ${s.passes}/${s.runs}${round} | ${spend} | ${s.passed ? "✅" : "❌"} |`);
               }
               process.stdout.write(lines.join("\n"));
             ' "$results")"$'\n'

@@ -69,5 +69,6 @@ export function parseEvalCliArgs(argv: string[]): EvalCliArgs {
     model: values.model,
     codexHome: values["codex-home"],
     codexConfig: codexConfig,
+    carryForwardDir: values["carry-forward"],
   };
 }

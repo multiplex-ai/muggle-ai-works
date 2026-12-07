@@ -115,7 +115,7 @@ Never quote a price from memory. Read the live catalog: `muggle pricing [--json]
 | Local run | `~/.muggle-ai/sessions/{runId}/`: `action-script.json`, `stdout.log`, `stderr.log`, `electron-runtime/screenshot/` |
 | Local run, in the terminal | `muggle run-view [runId]` (`--html`, `--open`) |
 | Dashboard link | `viewUrl` in `muggle-local-run-result-get`; `muggle-remote-local-run-upload` publishes a run that has none |
-| Cloud runs | `muggle-remote-wf-get-*`, `muggle-remote-project-test-runs-summary-get`, `muggle-remote-report-final-generate` (PDF, HTML, Markdown) |
+| Cloud runs | `muggle-remote-wf-get-*`, `muggle-remote-project-test-runs-summary-get`, `muggle-remote-report-final-generate` (PDF, HTML, Markdown), then `muggle-remote-report-export-get` for the download link |
 | `muggle-do` cycle state | `~/.muggle-ai/muggle-do/sessions/` |
 
 ## Common errors

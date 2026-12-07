@@ -359,7 +359,15 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-report-cost-query",
   },
   {
-    "description": "Generate a final test report for a project.",
+    "description": "Export an existing final report as a file in exportFormat and language (default en) without regenerating it: no AI cost and no report email. Returns the export { exportId, reportId, state, exportFormat, language, fileName, byteSize, downloadUrl, downloadUrlExpiresAt, failureReason, createdAt, readyAt }: state READY with a downloadUrl valid about 15 minutes, or FAILED with failureReason.",
+    "name": "muggle-remote-report-export-create",
+  },
+  {
+    "description": "Get a report export. Returns { exportId, reportId, state, exportFormat, language, fileName, byteSize, downloadUrl, downloadUrlExpiresAt, failureReason, createdAt, readyAt }. state is PENDING (the report is still generating; poll again), READY (each read carries a fresh downloadUrl valid about 15 minutes), FAILED (see failureReason) or EXPIRED (the file was deleted; export it again with muggle-remote-report-export-create).",
+    "name": "muggle-remote-report-export-get",
+  },
+  {
+    "description": "Generate a final test report for a project and render it as a file in exportFormat and language (default en). Returns { workflowRuntimeId, exportId } before the file exists: poll muggle-remote-report-export-get with exportId until state is READY to get a short-lived downloadUrl. To export a report that already exists, use muggle-remote-report-export-create.",
     "name": "muggle-remote-report-final-generate",
   },
   {
@@ -812,6 +820,8 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-remote-recommend-cicd-setup",
   "muggle-remote-recommend-schedule",
   "muggle-remote-report-cost-query",
+  "muggle-remote-report-export-create",
+  "muggle-remote-report-export-get",
   "muggle-remote-report-final-generate",
   "muggle-remote-report-generation-get",
   "muggle-remote-report-generation-list",

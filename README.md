@@ -515,7 +515,7 @@ Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-
 
 **Pricing and billing** — `muggle-remote-pricing-get` reads the live plans, token price and token packages without sign-in. `muggle-remote-wallet-package-list` lists the packages the signed-in user can buy, with the `packageId` that `muggle-remote-wallet-topup` and `-wallet-auto-topup-update` take.
 
-**Reporting** — `muggle-remote-report-stats-summary-get`, `-cost-query`, `-final-generate` (PDF/HTML/Markdown), `-preferences-upsert`, and `-generation-list` / `-get` / `-update` for generated reports.
+**Reporting** — `muggle-remote-report-stats-summary-get`, `-cost-query`, `-final-generate` (PDF/HTML/Markdown), `-export-create` (re-export an existing report) / `-export-get` (export state and download link), `-preferences-upsert`, and `-generation-list` / `-get` / `-update` for generated reports.
 
 **Project access** — `muggle-remote-project-access-list`, `-access-grant`, `-access-revoke`, `muggle-remote-project-invite` and `-invitation-list` (invite by email), `-ownership-transfer`, `-pin` / `-unpin`.
 

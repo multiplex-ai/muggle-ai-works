@@ -18,3 +18,6 @@ export const REPORT_GENERATION_WORKFLOWS_PATH = `${MUGGLE_TEST_PREFIX}/workflow/
 
 /** Prompt-service route prefix of the iOS pool relay. */
 export const IOS_POOL_PREFIX = "/v1/protected/ios-pool";
+
+/** Prompt-service route of report exports (POST creates one; GET `/<exportId>` reads one). */
+export const REPORT_EXPORTS_PATH = `${MUGGLE_TEST_PREFIX}/report/exports`;

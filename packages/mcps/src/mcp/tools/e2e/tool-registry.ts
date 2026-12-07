@@ -44,6 +44,8 @@ import { mapOrganizationList } from "./organization-list-transform.js";
 import { mapPricingCatalog, mapWalletPackageList } from "./pricing-transform.js";
 import { PRICING_GET_TOOL_NAME, WALLET_PACKAGES_PATH } from "./pricing-transform-constants.js";
 import {
+  REPORT_EXPORT_CREATE_TOOL_NAME,
+  REPORT_EXPORT_GET_TOOL_NAME,
   TEST_CASE_GET_TOOL_NAME,
   USE_CASE_DISCOVERY_MEMORY_GET_TOOL_NAME,
 } from "./tool-name-constants.js";
@@ -52,6 +54,7 @@ import {
   toProjectResolutionUpstreamFields,
 } from "./project-display-resolutions-transform.js";
 import { mapProjectFeatureFlags } from "./project-feature-flags-transform.js";
+import { REPORT_EXPORT_VIEW_SHAPE } from "./report-export-constants.js";
 import {
   buildFeatureFlagsUpdateBody,
   buildProjectAccessPath,
@@ -97,6 +100,7 @@ import { uploadTasteProfileAsync } from "./taste-profile-upload.js";
 import {
   IOS_POOL_PREFIX,
   MUGGLE_TEST_PREFIX,
+  REPORT_EXPORTS_PATH,
   REPORT_GENERATION_WORKFLOWS_PATH,
   SLACK_CHANNEL_PATH,
   SLACK_CHANNELS_PATH,
@@ -1361,18 +1365,50 @@ const reportTools: IQaToolDefinition[] = [
   },
   {
     name: "muggle-remote-report-final-generate",
-    description: "Generate a final test report for a project.",
+    description: `Generate a final test report for a project and render it as a file in exportFormat and language (default en). Returns { workflowRuntimeId, exportId } before the file exists: poll ${REPORT_EXPORT_GET_TOOL_NAME} with exportId until state is READY to get a short-lived downloadUrl. To export a report that already exists, use ${REPORT_EXPORT_CREATE_TOOL_NAME}.`,
     inputSchema: schemas.ReportFinalGenerateInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.ReportFinalGenerateInputSchema>;
+      const body: Record<string, unknown> = {
+        projectId: toolInput.projectId,
+        exportFormat: toolInput.exportFormat,
+      };
+      if (toolInput.language !== undefined) body.language = toolInput.language;
       return {
         method: "POST",
         path: `${MUGGLE_TEST_PREFIX}/report/final/generate`,
-        body: {
-          projectId: toolInput.projectId,
-          exportFormat: toolInput.exportFormat,
-        },
+        body: body,
         timeoutMs: getWorkflowTimeoutMs(),
+      };
+    },
+  },
+  {
+    name: REPORT_EXPORT_CREATE_TOOL_NAME,
+    description: `Export an existing final report as a file in exportFormat and language (default en) without regenerating it: no AI cost and no report email. Returns the export ${REPORT_EXPORT_VIEW_SHAPE}: state READY with a downloadUrl valid about 15 minutes, or FAILED with failureReason.`,
+    inputSchema: schemas.ReportExportCreateInputSchema,
+    mapToUpstream: (input) => {
+      const toolInput = input as z.infer<typeof schemas.ReportExportCreateInputSchema>;
+      const body: Record<string, unknown> = {
+        reportId: toolInput.reportId,
+        exportFormat: toolInput.exportFormat,
+      };
+      if (toolInput.language !== undefined) body.language = toolInput.language;
+      return {
+        method: "POST",
+        path: REPORT_EXPORTS_PATH,
+        body: body,
+      };
+    },
+  },
+  {
+    name: REPORT_EXPORT_GET_TOOL_NAME,
+    description: `Get a report export. Returns ${REPORT_EXPORT_VIEW_SHAPE}. state is PENDING (the report is still generating; poll again), READY (each read carries a fresh downloadUrl valid about 15 minutes), FAILED (see failureReason) or EXPIRED (the file was deleted; export it again with ${REPORT_EXPORT_CREATE_TOOL_NAME}).`,
+    inputSchema: schemas.ReportExportGetInputSchema,
+    mapToUpstream: (input) => {
+      const toolInput = input as z.infer<typeof schemas.ReportExportGetInputSchema>;
+      return {
+        method: "GET",
+        path: `${REPORT_EXPORTS_PATH}/${encodeURIComponent(toolInput.exportId)}`,
       };
     },
   },

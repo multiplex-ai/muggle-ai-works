@@ -1,7 +1,7 @@
 import { fileURLToPath } from "url";
 import { EVENT_HOOK_RUNTIME_BUDGET_MS, HOOK_RUNTIME_BUDGET_MS } from "../../../hook-budget/constants.js";
 import { watchSlotFiles } from "../support/watchSlotFixture.js";
-import { HomeSeed, HookEvent, type HookRuntimeScenario, type HookSlotCap, type HookTimeoutCaps } from "./types.js";
+import { HomeSeed, HookEvent, PlatformFamily, type HookRuntimeScenario, type HookSlotCap, type HookTimeoutCaps } from "./types.js";
 
 /** The plugin tree whose hooks.json and scripts the harness fires. */
 export const PLUGIN_ROOT = fileURLToPath(new URL("../../../../plugin", import.meta.url));
@@ -66,17 +66,32 @@ const NOOP_SESSION_ID = "footprint-noop";
 /** Stands in for transcript_path; the harness swaps in a real file, since Claude Code always sends one. */
 export const NOOP_TRANSCRIPT_PLACEHOLDER = "<footprint-transcript>";
 
-/** Wall-time budget for one no-op firing of a slot on Linux and macOS runners. */
-export const NOOP_FIRING_BUDGET_MS = 100;
-
 /**
- * The same budget on Windows, where every Git Bash start costs about 20ms before a hook runs a line: Stop's two
- * commands measured near 100ms and UserPromptSubmit's near 40ms on a developer machine, so this leaves room for a
- * slower runner yet fails a hook that grows several-fold.
+ * Budget for a no-op firing's overhead: the median of hook minus calibration firing, per OS family. The calibration
+ * makes the slot's shell launches and forks with nothing in them, so the runner's process-start cost cancels out and
+ * this bounds only the hook's own work. Each value is at least twice the highest batch median the CI runners recorded,
+ * always on the Stop slot, the only one whose no-op path forks:
+ * - Windows (windows-latest): 53, 40, 65 and 65ms.
+ * - POSIX: macos-latest 30, 38, 17 and 27ms; ubuntu-latest 8–25ms across platform-compat, lint-and-test and node-compat.
  */
-export const WINDOWS_NOOP_FIRING_BUDGET_MS = 250;
+export const NOOP_FIRING_OVERHEAD_BUDGET_MS: Record<PlatformFamily, number> = {
+  [PlatformFamily.Windows]: 140,
+  [PlatformFamily.Posix]: 80,
+};
 
-/** Firings timed per batch; the batch median is compared with the budget so one noisy run cannot fail CI. */
+/** The program each calibration fork execs: an external binary on every OS, so the fork is followed by a real exec. */
+export const NOOP_CALIBRATION_PROGRAM = "true";
+
+/** How each calibration launch reads the payload: guardrail-lib.sh's builtin read, double-quoted to sit inside `bash -c '…'`. */
+export const NOOP_CALIBRATION_PAYLOAD_READ = 'IFS= read -r -d "" payload || true';
+
+/** Delay the live regression check injects into the Stop no-op path; above every overhead budget, so it must fail. */
+export const NOOP_INJECTED_DELAY_SECONDS = 0.5;
+
+/** Pairs timed and discarded before the first batch: the first process starts of a run are cold on every runner. */
+export const NOOP_FIRING_WARM_UP_PAIRS = 1;
+
+/** Pairs timed per batch; the batch's median overhead is compared with the budget so one noisy pair cannot fail CI. */
 export const NOOP_FIRING_TIMING_RUNS = 5;
 
 /**

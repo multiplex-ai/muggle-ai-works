@@ -6,20 +6,27 @@ import { performance } from "perf_hooks";
 import {
   CASE_INSENSITIVE_IF_RULE_TOOLS,
   HOOK_IF_RULE,
+  NOOP_CALIBRATION_PAYLOAD_READ,
+  NOOP_CALIBRATION_PROGRAM,
+  NOOP_FIRING_OVERHEAD_BUDGET_MS,
+  NOOP_FIRING_WARM_UP_PAIRS,
   NOOP_TRANSCRIPT_PLACEHOLDER,
   PLUGIN_ROOT,
   REGEXP_SYNTAX_CHARACTERS,
   SHIMMED_PROGRAMS,
 } from "./constants.js";
-import type {
-  FiringBatch,
-  HookCommand,
-  HookGroup,
-  HookShellOstype,
-  HookSlot,
-  HookSlotCap,
-  HooksManifest,
-  SlotFootprint,
+import {
+  PlatformFamily,
+  type FiringBatch,
+  type FiringPair,
+  type HookCommand,
+  type HookEvent,
+  type HookGroup,
+  type HookShellOstype,
+  type HookSlot,
+  type HookSlotCap,
+  type HooksManifest,
+  type SlotFootprint,
 } from "./types.js";
 
 const MANIFEST_PATH = join(PLUGIN_ROOT, "hooks", "hooks.json");
@@ -158,17 +165,74 @@ export function hookPayloadJson(payload: Record<string, unknown>, home: string):
   return JSON.stringify({ ...payload, transcript_path: transcriptPath });
 }
 
+function noopFiringInput(cap: HookSlotCap): { payload: string; env: NodeJS.ProcessEnv } {
+  const home = createInstalledUserHome();
+  return {
+    payload: hookPayloadJson(cap.noopPayload, home),
+    env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PLUGIN_ROOT: toBashPathArg(PLUGIN_ROOT) },
+  };
+}
+
+function timeBashScripts(scripts: string[], input: { payload: string; env: NodeJS.ProcessEnv }): number {
+  const startedAt = performance.now();
+  for (const script of scripts) runBash(script, input.env, input.payload);
+  return performance.now() - startedAt;
+}
+
 /**
  * Wall time, in milliseconds, for one no-op firing of every command in a slot with the real PATH:
  * what the harness makes a user wait on each tool call, prompt or turn end.
  */
 export function timeSlotNoopFiring(manifest: HooksManifest, cap: HookSlotCap): number {
-  const home = createInstalledUserHome();
-  const payload = hookPayloadJson(cap.noopPayload, home);
-  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PLUGIN_ROOT: toBashPathArg(PLUGIN_ROOT) };
-  const startedAt = performance.now();
-  for (const command of commandsForSlot(manifest, cap.slot, cap.noopPayload)) runBash(command.command, env, payload);
-  return performance.now() - startedAt;
+  const commands = commandsForSlot(manifest, cap.slot, cap.noopPayload).map((command) => command.command);
+  return timeBashScripts(commands, noopFiringInput(cap));
+}
+
+/**
+ * One `bash -c` body per command a slot launches, holding no hook logic: each starts a second bash off Git Bash as
+ * hook-entry.sh does, reads the payload as guardrail-lib.sh does, and forks its share of the slot's no-op spawns, the
+ * first launches taking the remainder.
+ *
+ * Output shape: `["case ${OSTYPE:-} in msys* | cygwin*) IFS= read -r -d \"\" payload || true; x=$(exec true) ;; *) exec bash -c '…' ;; esac"]`
+ */
+export function calibrationScriptsFor(commandCount: number, spawnCount: number): string[] {
+  return Array.from({ length: commandCount }, (_, launchIndex) => {
+    const spawnShare = Math.floor(spawnCount / commandCount) + (launchIndex < spawnCount % commandCount ? 1 : 0);
+    // Reading stdin is what a hook does first; a launch that skipped it could exit before the harness finished
+    // writing the payload, and the write would fail with EPIPE.
+    const body = [NOOP_CALIBRATION_PAYLOAD_READ, ...Array.from({ length: spawnShare }, () => `x=$(exec ${NOOP_CALIBRATION_PROGRAM})`)].join("; ");
+    return `case \${OSTYPE:-} in msys* | cygwin*) ${body} ;; *) exec bash -c '${body}' ;; esac`;
+  });
+}
+
+/** Wall time, in milliseconds, for a slot's calibration firing: its launches and spawn ceiling, fed its no-op payload. */
+export function timeCalibrationFiring(manifest: HooksManifest, cap: HookSlotCap): number {
+  const commandCount = commandsForSlot(manifest, cap.slot, cap.noopPayload).length;
+  return timeBashScripts(calibrationScriptsFor(commandCount, cap.maxNoopSpawns), noopFiringInput(cap));
+}
+
+/** One no-op firing of a slot, then its calibration firing. */
+export function timeNoopFiringPair(manifest: HooksManifest, cap: HookSlotCap): FiringPair {
+  return { hookMs: timeSlotNoopFiring(manifest, cap), calibrationMs: timeCalibrationFiring(manifest, cap) };
+}
+
+/** `manifest` with every command of `event` made to sleep `delaySeconds` first: a no-op path that grew. */
+export function manifestWithCommandDelay(manifest: HooksManifest, event: HookEvent, delaySeconds: number): HooksManifest {
+  const delayedGroups = (manifest.hooks[event] ?? []).map((group) => ({
+    ...group,
+    hooks: group.hooks.map((hook) => ({ ...hook, command: `sleep ${delaySeconds}; ${hook.command}` })),
+  }));
+  return { hooks: { ...manifest.hooks, [event]: delayedGroups } };
+}
+
+/** The OS family whose overhead budget applies on `nodePlatform`. */
+export function platformFamilyOf(nodePlatform: NodeJS.Platform): PlatformFamily {
+  return nodePlatform === "win32" ? PlatformFamily.Windows : PlatformFamily.Posix;
+}
+
+/** The no-op firing overhead budget for `platformFamily`. */
+export function noopFiringOverheadBudgetMs(platformFamily: PlatformFamily): number {
+  return NOOP_FIRING_OVERHEAD_BUDGET_MS[platformFamily];
 }
 
 /** The middle of `values` once sorted; the upper of the two middles for an even count. */
@@ -178,23 +242,46 @@ export function medianOf(values: number[]): number {
 }
 
 /**
- * Times `timeFiring` in batches of `runsPerBatch`, stopping at the first batch whose median is within `budgetMs` or
- * after `maxBatches`; the last batch is the verdict.
+ * Times `timeFiringPair` in batches of `runsPerBatch` after discarding the warm-up pairs, stopping at the first batch
+ * whose median overhead (hook minus calibration) is within `budgetMs` or after `maxBatches`; the last batch is the verdict.
  *
- * Output shape: `[{ timesMs: [101, 106, 111, 128, 141], medianMs: 111 }, { timesMs: [62, 64, 65, 66, 70], medianMs: 65 }]`
+ * Output shape: `[{ pairs: [{ hookMs: 24, calibrationMs: 11 }, ...], hookMedianMs: 24, calibrationMedianMs: 11, overheadMedianMs: 13 }]`
  */
 export function timeFiringBatches(
-  timeFiring: () => number,
+  timeFiringPair: () => FiringPair,
   runsPerBatch: number,
   maxBatches: number,
   budgetMs: number,
 ): FiringBatch[] {
+  for (let warmUpIndex = 0; warmUpIndex < NOOP_FIRING_WARM_UP_PAIRS; warmUpIndex++) timeFiringPair();
   const batches: FiringBatch[] = [];
   do {
-    const timesMs = Array.from({ length: runsPerBatch }, () => timeFiring()).sort((a, b) => a - b);
-    batches.push({ timesMs: timesMs, medianMs: medianOf(timesMs) });
-  } while (batches.length < maxBatches && batches[batches.length - 1].medianMs > budgetMs);
+    const pairs = Array.from({ length: runsPerBatch }, () => timeFiringPair());
+    batches.push({
+      pairs: pairs,
+      hookMedianMs: medianOf(pairs.map((pair) => pair.hookMs)),
+      calibrationMedianMs: medianOf(pairs.map((pair) => pair.calibrationMs)),
+      overheadMedianMs: medianOf(pairs.map((pair) => pair.hookMs - pair.calibrationMs)),
+    });
+  } while (batches.length < maxBatches && batches[batches.length - 1].overheadMedianMs > budgetMs);
   return batches;
+}
+
+/**
+ * One line per batch with its medians and every pair, rounded to whole milliseconds.
+ *
+ * Output shape: `batch 1: hook 24ms, calibration 11ms, overhead 13ms (hook/calibration pairs: 22/10, 23/11)`
+ */
+export function describeFiringBatches(batches: FiringBatch[]): string {
+  return batches
+    .map((batch, batchIndex) => {
+      const pairs = batch.pairs.map((pair) => `${Math.round(pair.hookMs)}/${Math.round(pair.calibrationMs)}`).join(", ");
+      return (
+        `batch ${batchIndex + 1}: hook ${Math.round(batch.hookMedianMs)}ms, calibration ${Math.round(batch.calibrationMedianMs)}ms, ` +
+        `overhead ${Math.round(batch.overheadMedianMs)}ms (hook/calibration pairs: ${pairs})`
+      );
+    })
+    .join("\n");
 }
 
 /**

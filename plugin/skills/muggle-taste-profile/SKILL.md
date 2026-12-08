@@ -10,9 +10,11 @@ description: "Build, view, upload or clear the user's taste profile, which test 
 
 > Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
 
-Muggle flows append **signals** to a local journal (`~/.muggle-ai/taste/signals.jsonl`): review comments a `/muggle-do` cycle addressed, E2E feedback, approved requests. This skill distills them, in the background, into the **profile** (`~/.muggle-ai/taste/profile.json`): one user-wide section plus one section per Muggle Test project, rendered for reading as `~/.muggle-ai/taste/profile.md` on every change. Each preference names the **discipline** it belongs to (`WebUi`, `MobileApp`, `VideoEditing`, `ImageGeneration`, `General`), so each consumer applies only its own discipline's taste plus `General`. Each preference keeps its conclusion together with its context and the evidence behind it, so a wrong summary can be caught and a preference is applied only where it holds. Once uploaded, Muggle Test runs read it as guidance; a test case's steps and assertions always win over it. The journal never leaves the machine; only the short screened excerpts a preference cites as evidence do.
+Muggle flows append **signals** to a local journal (`~/.muggle-ai/taste/signals.jsonl`): review comments a `/muggle-do` cycle addressed, E2E feedback, approved requests. This skill distills them, in the background, into the **profile** (`~/.muggle-ai/taste/profile.json`): one user-wide section plus one section per Muggle Test project, rendered for reading as `~/.muggle-ai/taste/profile.md` on every change. Each preference names the **discipline** it belongs to (`WebUi`, `MobileApp`, `VideoEditing`, `ImageGeneration`, `Code`, `General`), so each consumer applies only its own discipline's taste plus `General`; `Code` guides coding agents, never a test run. Each preference keeps its conclusion together with its context and the evidence behind it, so a wrong summary can be caught and a preference is applied only where it holds. Once uploaded, Muggle Test runs read it as guidance; a test case's steps and assertions always win over it. The journal never leaves the machine; only the short screened excerpts a preference cites as evidence do.
 
 With `tasteChatCapture` set to `always`, Muggle Watch also journals the user's choices and rejections from coding-agent chat as `ChatChoice` signals. They stay on this machine: Build leaves them out until the backend accepts the kind.
+
+With `tasteReviewCollection` set to `always`, Muggle Watch also journals the review comments the user writes on pull and merge requests, as `ReviewComment` signals marked `isCollected`, each with what it answered (`decided`). Build uses them like any other review comment.
 
 ## Preferences
 
@@ -22,6 +24,7 @@ Gates run per `preference-gates/README.md`.
 |------------|------|-------------------|
 | `tasteProfileUpload` | Build 1 (passed to the builder), Build 3 (`ask`) | Upload the screened profile (see [`tasteProfileUpload.md`](../muggle-preferences/preference-gates/tasteProfileUpload.md)) |
 | `tasteChatCapture` | Capture off | Whether chat capture runs; this skill only turns it off (see [`tasteChatCapture.md`](../muggle-preferences/preference-gates/tasteChatCapture.md)) |
+| `tasteReviewCollection` | Collection off | Whether review comment collection runs; this skill only turns it off (see [`tasteReviewCollection.md`](../muggle-preferences/preference-gates/tasteReviewCollection.md)) |
 
 ## Routing
 
@@ -32,6 +35,8 @@ Gates run per `preference-gates/README.md`.
 | "clear" / "delete" / "forget my taste" | Clear |
 | "stop capturing my chat" / "turn chat capture off" | Capture off |
 | "delete what you captured from chat" | Delete captured |
+| "stop collecting my review comments" | Collection off |
+| "delete the review comments you collected" | Delete collected |
 
 If intent is ambiguous, use `AskUserQuestion` once with **Build / View / Clear**.
 
@@ -41,14 +46,15 @@ A rebuild never holds the user's session: it runs in the background and the user
 
 1. **Dispatch** the `taste-profile-builder` agent (subagent type `muggle:taste-profile-builder`; bare `taste-profile-builder` where the plugin namespace is absent) **in the background** (`run_in_background: true`), passing `upload` — the `tasteProfileUpload` value from `~/.muggle-ai/preferences.json` — and any `corrections` the user gave. In a harness with no background agents, execute `plugin/agents/taste-profile-builder.md` inline instead. Tell the user in one line that the profile is rebuilding in the background, then return to what they were doing.
 2. **Report**, when the agent's notification arrives: its report as it came back, in a few lines — sections, preference counts, the `profile.md` path, upload status. `no-signals` → say that Muggle records signals as the user addresses reviews, gives E2E feedback and approves requests. Point to View for the full tables and say that a preference whose statement, context or discipline misreads its evidence can be corrected; a correction goes back to step 1 with it as `corrections`.
-3. **Upload**, only when `upload` was `ask`: gate `tasteProfileUpload`. `muggle-remote-taste-profile-upload` first: it returns `needs-consent` with the screened profile. Show what will be sent, evidence excerpts included, then run Picker 1 and Picker 2. On `Upload it` or `Ask me next time`, call it again with `hasUserApprovedThisUpload: true`. Report the tool's `message`; when `redactionCount` > 0, say how many spans were redacted. `over-budget` → back to step 1 with the named sections to shorten as `corrections`.
+3. **Upload**, only when `upload` was `ask`: gate `tasteProfileUpload`. `muggle-remote-taste-profile-upload` first: it returns `needs-consent` with the screened profile. Show what will be sent, evidence excerpts included, then run Picker 1 and Picker 2. On `Upload it` or `Ask me next time`, call it again with `hasUserApprovedThisUpload: true`. Report the tool's `message`; when `redactionCount` > 0, say how many spans were redacted or masked. `heldBackDisciplines` not empty → tell the user that taste in those disciplines stayed on this machine because the server does not accept it yet. `over-budget` → back to step 1 with the named allowance of each named section to shorten as `corrections`.
 4. `needs-input: login` or `UNAUTHORIZED` → hand off to the `muggle-login` skill, then retry the upload.
 
 ## View
 
-1. `muggle-local-taste-profile-get`. Tell the user the readable copy is at its `viewPath` (`profile.md`), and for each section its `sectionUploadStatus`: never uploaded, matches the uploaded copy, or changed since the upload at `uploadedAt`, and its character count against the 8,000 budget. Print each section, grouped by discipline, as a table: statement, applies when, category, signals, last seen; under each row, its evidence excerpts with their source. Empty → offer Build.
+1. `muggle-local-taste-profile-get`. Tell the user the readable copy is at its `viewPath` (`profile.md`), and for each section its `sectionUploadStatus`: never uploaded, matches the uploaded copy (all of it, or all but a discipline the server does not accept yet, which stayed on this machine), or changed since the upload at `uploadedAt`, and its two character counts, `Code` and other disciplines, each against the 8,000 budget. Print each section, grouped by discipline, as a table: statement, applies when, category, signals, last seen; under each row, its evidence excerpts with their source. Empty → offer Build.
 2. When the user asks what the server holds and is signed in, `muggle-remote-taste-profile-get` and print it.
 3. **Captured from chat.** `muggle-local-taste-signal-list` with `kind: "ChatChoice"`. Print a table: polarity, subject, quote (`text`, verbatim), what was decided (`decided`). Under it, the newest capture time: `lastCaptureAt` in `~/.muggle-ai/taste/capture/state.json`. None → say so.
+4. **Collected review comments.** `muggle-local-taste-signal-list` with `kind: "ReviewComment"`, those with `isCollected` only. Print how many there are and the newest ten as a table: comment (`text`, verbatim), what it answered (`decided`), source. Under it, `lastCollectionAt` in `~/.muggle-ai/taste/capture/review-state.json`. None → say so.
 
 ## Capture off
 
@@ -58,6 +64,14 @@ A rebuild never holds the user's session: it runs in the background and the user
 
 `AskUserQuestion` to confirm, naming how many signals `muggle-local-taste-signal-list` with `kind: "ChatChoice"` returns. On yes, `muggle-local-taste-signal-clear` with `kind: "ChatChoice"` and report `removedCount`. Deleting does not turn capture off.
 
+## Collection off
+
+`muggle-local-preferences-set` with `tasteReviewCollection` = `never`. Say that what was already collected stays until deleted.
+
+## Delete collected
+
+`AskUserQuestion` to confirm, naming how many `isCollected` signals `muggle-local-taste-signal-list` with `kind: "ReviewComment"` returns. On yes, `muggle-local-taste-signal-clear` with `kind: "ReviewComment"` and report `removedCount`. Review comments a `/muggle-do` cycle recorded are kept. Deleting does not turn collection off.
+
 ## Clear
 
 `AskUserQuestion`: **Local profile / Uploaded profile / Both**, then whether to clear one project (`projectId`) or everything.
@@ -65,4 +79,4 @@ A rebuild never holds the user's session: it runs in the background and the user
 - Local → `muggle-local-taste-profile-clear`. Clearing everything also removes `profile.md` and the record of what was uploaded.
 - Uploaded → `muggle-remote-taste-profile-delete`. Future runs stop using what was deleted.
 
-The journal is kept, so a later Build can restore the profile. Captured chat signals go through Delete captured. To forget the other signals too, the user deletes `~/.muggle-ai/taste/signals.jsonl` themselves; say so, never delete it for them.
+The journal is kept, so a later Build can restore the profile. Captured chat signals go through Delete captured, collected review comments through Delete collected. To forget the other signals too, the user deletes `~/.muggle-ai/taste/signals.jsonl` themselves; say so, never delete it for them.

@@ -109,6 +109,31 @@ describe("screenTasteProfile", () => {
     expect(preference.evidence[0].excerpt).toBe("ask ops@example.com, errors go inline");
   });
 
+  it("masks profanity in what is uploaded, keeping its length, the source and the local words", () => {
+    const profile = buildProfile(["No fucking drafts"]);
+    const preference = profile.userSection!.preferences[0];
+    preference.appliesWhen = "Whenever the bullshit PR is opened";
+    preference.evidence = [{ ...preference.evidence[0], excerpt: "WTF, this is Shit", sourceRef: "octo/damn#4" }];
+
+    const screenResult = screenTasteProfile(profile);
+    const screenedPreference = screenResult.screenedProfile.userSection!.preferences[0];
+
+    expect(screenedPreference.statement).toBe("No f****** drafts");
+    expect(screenedPreference.appliesWhen).toBe("Whenever the b******* PR is opened");
+    expect(screenedPreference.evidence[0].excerpt).toBe("W**, this is S***");
+    expect(screenedPreference.evidence[0].sourceRef).toBe("octo/damn#4");
+    expect(screenResult.redactionCount).toBe(4);
+    expect(preference.evidence[0].excerpt).toBe("WTF, this is Shit");
+  });
+
+  it.each([
+    "Assert the class passes, then assess the assets",
+    "Scunthorpe, shiitake and Dickens stay",
+    "Scrap the crapaud and the passage",
+  ])("masks nothing in %s", (statement) => {
+    expect(screenOne(statement)).toEqual({ statement: statement, redactionCount: 0 });
+  });
+
   it("keeps a null user section null", () => {
     const screenResult = screenTasteProfile({ userSection: null, projectSections: {} });
     expect(screenResult).toEqual({ screenedProfile: { userSection: null, projectSections: {} }, redactionCount: 0 });

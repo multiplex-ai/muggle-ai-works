@@ -1,5 +1,6 @@
 /**
- * Shapes for chat capture: the persisted positions, the turns read from transcripts and what the step depends on.
+ * Shapes for chat capture: the persisted positions, the turns read from transcripts, the model call and what the
+ * step depends on.
  */
 
 import type { SpawnSyncOptionsWithStringEncoding } from "child_process";
@@ -25,17 +26,25 @@ export interface CaptureState {
   captureSince?: string;
   /** Positions keyed by transcript path. */
   transcripts: Record<string, TranscriptPosition>;
-  /** UTC day `modelCallCount` counts. */
-  modelCallDay?: string;
-  modelCallCount: number;
   /** ISO-8601 time signals were last written. */
   lastCaptureAt?: string;
+}
+
+/**
+ * Model calls spent in one UTC day.
+ *
+ * Output shape: `{ modelCallDay: "2026-12-01", modelCallCount: 3 }`
+ */
+export interface ModelCallLedger {
+  modelCallDay: string;
+  modelCallCount: number;
 }
 
 /** Files and directories capture owns under the Muggle home directory. */
 export interface CapturePaths {
   statePath: string;
   lockPath: string;
+  modelCallLedgerPath: string;
   /** Working directory of the model call. */
   runDir: string;
 }
@@ -98,6 +107,17 @@ export interface ExtractedChoice {
 /** One model call over a batch of turns. */
 export interface ChoiceExtractionRequest {
   turns: ChatTurn[];
+  runDir: string;
+  timeoutMs: number;
+}
+
+/** One tool-less question to the small model, answered as a list under `answerKey`. */
+export interface SmallModelQuery {
+  systemPrompt: string;
+  outputSchema: object;
+  answerKey: string;
+  /** Sent as JSON on standard input. */
+  input: unknown;
   runDir: string;
   timeoutMs: number;
 }

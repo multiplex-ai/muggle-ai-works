@@ -138,7 +138,7 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
   {
     header: "Taste profile",
     key: PreferenceKey.TasteProfileUpload,
-    prompt: "Upload your taste profile so test runs judge your app the way you would? It is a short summary distilled on this machine, screened for secrets first.",
+    prompt: "Upload your taste profile? It is a short summary distilled on this machine, with short quotes of your feedback, screened for secrets first. Test runs judge your app by it; your code taste is stored with it.",
     optionLabels: [
       { value: PreferenceValue.Always, label: "Always — upload it whenever it is rebuilt" },
       { value: PreferenceValue.Ask, label: "Ask me each time" },
@@ -153,6 +153,16 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
       { value: PreferenceValue.Always, label: "Always — capture my choices" },
       { value: PreferenceValue.Ask, label: "Not now" },
       { value: PreferenceValue.Never, label: "Never — leave my chat unread" },
+    ],
+  },
+  {
+    header: "Review comments",
+    key: PreferenceKey.TasteReviewCollection,
+    prompt: "Collect the review comments you write on pull and merge requests? Needs Muggle Watch, reads the last 12 months and then new ones in repositories you used a coding agent in here, keeps only your own words, and uses a small model on your own agent allowance.",
+    optionLabels: [
+      { value: PreferenceValue.Always, label: "Always — collect my review comments" },
+      { value: PreferenceValue.Ask, label: "Not now" },
+      { value: PreferenceValue.Never, label: "Never — leave my reviews unread" },
     ],
   },
   {

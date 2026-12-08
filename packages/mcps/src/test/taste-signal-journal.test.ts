@@ -6,6 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { getTasteSignalJournalPath } from "../shared/taste-profile/taste-paths.js";
+import { reviewCommentKeyOf } from "../shared/taste-profile/taste-review-comment-key.js";
 import { appendTasteSignal, deleteTasteSignalsOfKind, listTasteSignals } from "../shared/taste-profile/taste-signal-journal.js";
 import { TasteDiscipline, TastePolarity, TasteSignalKind, TasteSubject } from "../shared/taste-profile/types.js";
 import { TASTE_UPLOADABLE_SIGNAL_KINDS } from "../shared/taste-profile/constants.js";
@@ -150,13 +151,58 @@ describe("chat choice signals", () => {
     expect(TasteEvidenceSchema.safeParse({ ...evidence, kind: "ReviewComment" }).success).toBe(true);
   });
 
-  it("can be cleared through the tools, and only that kind can", () => {
+  it("can be cleared through the tools, as only captured kinds can", () => {
     expect(TasteSignalClearInputSchema.safeParse({ kind: "ChatChoice" }).success).toBe(true);
-    expect(TasteSignalClearInputSchema.safeParse({ kind: "ReviewComment" }).success).toBe(false);
+    expect(TasteSignalClearInputSchema.safeParse({ kind: "E2eFeedback" }).success).toBe(false);
     expect(TasteSignalClearInputSchema.safeParse({}).success).toBe(false);
   });
 
   it("lists the three uploadable kinds", () => {
     expect([...TASTE_UPLOADABLE_SIGNAL_KINDS]).toEqual(["ReviewComment", "E2eFeedback", "ApprovedRequest"]);
+  });
+});
+
+describe("review comments in the journal", () => {
+  it.each([
+    ["https://github.com/o/r/pull/4#discussion_r12", "line:12"],
+    ["https://api.github.com/repos/o/r/pulls/comments/12", "line:12"],
+    ["https://github.com/o/r/pull/4#issuecomment-13", "conversation:13"],
+    ["https://api.github.com/repos/o/r/issues/comments/13", "conversation:13"],
+    ["https://github.com/o/r/pull/4#pullrequestreview-14", "review:14"],
+    ["https://gitlab.com/g/p/-/merge_requests/4#note_15", "note:15"],
+    ["https://github.com/o/r/pull/4", undefined],
+  ])("names the comment of %s", (sourceRef, commentKey) => {
+    expect(reviewCommentKeyOf(sourceRef)).toBe(commentKey);
+  });
+
+  it("appends a comment once, while signals naming only a PR are all kept", () => {
+    const commentUrl = "https://github.com/o/r/pull/4#discussion_r12";
+    appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "first", sourceRef: commentUrl }, dataDir);
+    appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "again", sourceRef: commentUrl }, dataDir);
+    appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "one", sourceRef: "https://github.com/o/r/pull/4" }, dataDir);
+    appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "two", sourceRef: "https://github.com/o/r/pull/4" }, dataDir);
+
+    expect(listTasteSignals({}, dataDir).map((signal) => signal.text)).toEqual(["first", "one", "two"]);
+  });
+
+  it("deletes only the collected ones", () => {
+    appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "cycle" }, dataDir);
+    appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "collected", isCollected: true }, dataDir);
+
+    expect(deleteTasteSignalsOfKind(TasteSignalKind.ReviewComment, dataDir)).toBe(1);
+    expect(listTasteSignals({}, dataDir).map((signal) => signal.text)).toEqual(["cycle"]);
+  });
+});
+
+describe("paging through the journal", () => {
+  it("reads batches newest first by recorded time, whatever order they were appended in", () => {
+    for (const day of ["05", "04", "03", "02", "01", "06"]) {
+      appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: day, recordedAt: `2026-11-${day}T00:00:00Z` }, dataDir);
+    }
+    const batch = (offset: number) => listTasteSignals({ limit: 4, offset: offset }, dataDir).map((signal) => signal.text);
+
+    expect(batch(0)).toEqual(["03", "04", "05", "06"]);
+    expect(batch(4)).toEqual(["01", "02"]);
+    expect(batch(8)).toEqual([]);
   });
 });

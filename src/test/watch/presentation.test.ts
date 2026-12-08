@@ -143,6 +143,11 @@ describe("defaultCommandRunner", () => {
     const script = "process.stdout.write('out '); process.stderr.write('why it failed'); process.exit(1)";
     expect(defaultCommandRunner(process.execPath, ["-e", script])?.stdout).toBe("out ");
     expect(defaultCommandRunner(process.execPath, ["-e", script], { isStderrCaptured: true })).toEqual({ exitCode: 1, stdout: "out why it failed" });
+    expect(defaultCommandRunner(process.execPath, ["-e", script], { isStderrSeparated: true })).toEqual({
+      exitCode: 1,
+      stdout: "out ",
+      stderr: "why it failed",
+    });
   });
 
   it("runs in the requested cwd and returns null for an executable that does not exist", () => {

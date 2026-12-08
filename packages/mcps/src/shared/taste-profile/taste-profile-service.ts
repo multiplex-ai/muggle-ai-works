@@ -11,7 +11,7 @@ import { clearTasteProfile, readTasteProfile, writeTasteProfileSections } from "
 import { renderTasteProfileView } from "./taste-profile-view-renderer.js";
 import { clearTasteUploadState, readTasteUploadState, recordTasteSectionUploads } from "./taste-upload-state-store.js";
 import { buildTasteSectionUploadStates, resolveTasteProfileUploadReports } from "./taste-upload-status.js";
-import type { ITasteProfile, ITasteProfileOverview, ITasteProfileSectionUpdate } from "./types.js";
+import type { ITasteProfile, ITasteProfileOverview, ITasteProfileSectionUpdate, TasteDiscipline } from "./types.js";
 
 function renderTasteProfileViewFile(tasteProfile: ITasteProfile, dataDirOverride?: string): void {
   const sectionUploadReports = resolveTasteProfileUploadReports(tasteProfile, readTasteUploadState(dataDirOverride));
@@ -63,13 +63,18 @@ export function setLocalTasteProfileSections(
  * @param screenedProfile - The screened profile the backend accepted.
  * @param uploadedAt - ISO-8601 upload time.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @param heldBackDisciplines - Disciplines whose preferences the backend refused and were not sent.
  */
 export function recordTasteProfileUploadAndRender(
   screenedProfile: ITasteProfile,
   uploadedAt: string,
   dataDirOverride?: string,
+  heldBackDisciplines: readonly TasteDiscipline[] = [],
 ): void {
-  recordTasteSectionUploads(buildTasteSectionUploadStates(screenedProfile, uploadedAt), dataDirOverride);
+  recordTasteSectionUploads(
+    buildTasteSectionUploadStates(screenedProfile, uploadedAt, heldBackDisciplines),
+    dataDirOverride,
+  );
   renderTasteProfileViewFile(readTasteProfile(dataDirOverride), dataDirOverride);
 }
 

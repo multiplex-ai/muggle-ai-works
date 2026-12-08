@@ -10,7 +10,11 @@ import {
   TASTE_SECTION_CHARACTER_BUDGET,
 } from "../shared/taste-profile/constants.js";
 import { getTasteProfilePath } from "../shared/taste-profile/taste-paths.js";
-import { findOverBudgetSections } from "../shared/taste-profile/taste-profile-budget.js";
+import {
+  countSectionCharacters,
+  describeBudgetViolations,
+  findOverBudgetSections,
+} from "../shared/taste-profile/taste-profile-budget.js";
 import {
   clearTasteProfile,
   isTasteProfileEmpty,
@@ -18,6 +22,7 @@ import {
   writeTasteProfileSections,
 } from "../shared/taste-profile/taste-profile-store.js";
 import {
+  TasteAllowance,
   TasteCategory,
   TasteDiscipline,
   TasteSignalKind,
@@ -116,9 +121,49 @@ describe("taste section budget", () => {
 
     expect(findOverBudgetSections({ userSection: atBudget, projectSections: { p1: atBudget } })).toEqual([]);
     expect(findOverBudgetSections({ userSection: overBudget, projectSections: { p1: overBudget } })).toEqual([
-      { sectionName: "user", characterCount: TASTE_SECTION_CHARACTER_BUDGET + 1 },
-      { sectionName: "p1", characterCount: TASTE_SECTION_CHARACTER_BUDGET + 1 },
+      { sectionName: "user", allowance: TasteAllowance.OtherDisciplines, characterCount: TASTE_SECTION_CHARACTER_BUDGET + 1 },
+      { sectionName: "p1", allowance: TasteAllowance.OtherDisciplines, characterCount: TASTE_SECTION_CHARACTER_BUDGET + 1 },
     ]);
+  });
+
+  function buildMixedSection(codeStatementLength: number, otherStatementLength: number): ITasteSection {
+    const basePreference = buildSection("x").preferences[0];
+    return {
+      preferences: [
+        { ...basePreference, discipline: TasteDiscipline.Code, statement: "c".repeat(codeStatementLength) },
+        { ...basePreference, discipline: TasteDiscipline.General, statement: "o".repeat(otherStatementLength) },
+      ],
+      distilledAt: "2026-11-02T00:00:00.000Z",
+    };
+  }
+
+  it("gives Code and every other discipline an allowance of the full budget each", () => {
+    const fullStatementLength = TASTE_SECTION_CHARACTER_BUDGET - 2;
+    const bothFull = buildMixedSection(fullStatementLength, fullStatementLength);
+
+    expect(countSectionCharacters(bothFull)).toEqual({
+      [TasteAllowance.Code]: TASTE_SECTION_CHARACTER_BUDGET,
+      [TasteAllowance.OtherDisciplines]: TASTE_SECTION_CHARACTER_BUDGET,
+    });
+    expect(findOverBudgetSections({ userSection: bothFull })).toEqual([]);
+  });
+
+  it("names the allowance that is over", () => {
+    const overCode = buildMixedSection(TASTE_SECTION_CHARACTER_BUDGET, 1);
+    const violations = findOverBudgetSections({ userSection: overCode });
+
+    expect(violations).toEqual([
+      { sectionName: "user", allowance: TasteAllowance.Code, characterCount: TASTE_SECTION_CHARACTER_BUDGET + 2 },
+    ]);
+    expect(describeBudgetViolations(violations)).toBe("user (Code)");
+  });
+
+  it("counts a preference without a discipline with the other disciplines", () => {
+    const { discipline: _omitted, ...legacyPreference } = buildSection("legacy").preferences[0];
+    const legacySection = { preferences: [legacyPreference], distilledAt: "2026-11-02T00:00:00.000Z" } as ITasteSection;
+
+    expect(countSectionCharacters(legacySection)[TasteAllowance.Code]).toBe(0);
+    expect(countSectionCharacters(legacySection)[TasteAllowance.OtherDisciplines]).toBeGreaterThan(0);
   });
 });
 

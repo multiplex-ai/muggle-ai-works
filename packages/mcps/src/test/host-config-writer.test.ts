@@ -90,6 +90,31 @@ describe("installHostConfig", () => {
       enabled: true,
     });
   });
+
+  it("writes DeepSeek TUI's entry under its own servers key", () => {
+    const deepSeekTuiEntry = findHostEntry(HostId.DeepSeekTui)!;
+    installHostConfig(deepSeekTuiEntry, pathEnvironment);
+    const deepSeekTuiConfig = readJson(path.join(pathEnvironment.homeDirectory, ".deepseek", "mcp.json"));
+    expect(deepSeekTuiConfig.servers.muggle).toEqual({
+      command: "muggle",
+      args: ["serve"],
+      env: { MUGGLE_MCP_HOST: "deepseek-tui" },
+    });
+    expect(deepSeekTuiConfig.mcpServers).toBeUndefined();
+  });
+
+  it.each([
+    { hostId: HostId.QwenCode, configSegments: [".qwen", "settings.json"] },
+    { hostId: HostId.KimiCode, configSegments: [".kimi-code", "mcp.json"] },
+  ])("writes $hostId's entry under mcpServers at its documented path", ({ hostId, configSegments }) => {
+    installHostConfig(findHostEntry(hostId)!, pathEnvironment);
+    const hostConfig = readJson(path.join(pathEnvironment.homeDirectory, ...configSegments));
+    expect(hostConfig.mcpServers.muggle).toEqual({
+      command: "muggle",
+      args: ["serve"],
+      env: { MUGGLE_MCP_HOST: hostId },
+    });
+  });
 });
 
 describe("uninstallHostConfig", () => {

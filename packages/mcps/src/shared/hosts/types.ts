@@ -14,6 +14,9 @@ export enum HostId {
   OpenCode = "opencode",
   Cline = "cline",
   ClaudeDesktop = "claude-desktop",
+  QwenCode = "qwen-code",
+  KimiCode = "kimi-code",
+  DeepSeekTui = "deepseek-tui",
   Unknown = "unknown",
 }
 

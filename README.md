@@ -8,8 +8,9 @@ Coding agents write the diff; Muggle Works proves it works.
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org)
 [![MCP tools](https://img.shields.io/badge/MCP%20tools-179-blue.svg)](#mcp-tool-reference)
+[![Glama](https://img.shields.io/badge/Glama-MCP%20server-blue.svg)](https://glama.ai/mcp/servers/multiplex-ai/muggle-ai-works)
 
-Works in Claude Code, Cursor, Codex, Windsurf, and any MCP client. Powered by [Muggle AI](https://www.muggle-ai.com).
+Works in Claude Code, Cursor, Codex, Gemini CLI, Windsurf, and any MCP client. Powered by [Muggle AI](https://www.muggle-ai.com).
 
 AI agents: read [AGENTS.md](AGENTS.md) or [llms.txt](llms.txt).
 
@@ -56,6 +57,14 @@ npm install -g @muggleai/works
 Writes `~/.cursor/mcp.json`, syncs the `muggle-*` skills and their short aliases into `~/.cursor/skills/`, and downloads the browser runner. Restart Cursor.
 
 MCP tools only, no skills: [![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=muggle&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBtdWdnbGVhaS93b3JrcyIsInNlcnZlIl19)
+
+### Gemini CLI
+
+```bash
+gemini extensions install https://github.com/multiplex-ai/muggle-ai-works
+```
+
+Adds the MCP tools and loads [AGENTS.md](AGENTS.md) as context. Restart Gemini CLI.
 
 ### Other MCP clients
 

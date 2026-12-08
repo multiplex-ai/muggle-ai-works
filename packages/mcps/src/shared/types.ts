@@ -201,6 +201,12 @@ export interface IMcpToolResult {
 }
 
 /**
+ * Sends the host that called a tool one progress update with a human-readable message. Never rejects: a host that
+ * cannot take the update must not fail the tool.
+ */
+export type ToolProgressReporter = (progressMessage: string) => Promise<void>;
+
+/**
  * MCP tool definition.
  */
 export interface IMcpTool {
@@ -212,6 +218,6 @@ export interface IMcpTool {
   inputSchema: unknown;
   /** Whether tool requires authentication (default: true for cloud E2E acceptance tools). */
   requiresAuth?: boolean;
-  /** Execute the tool. */
-  execute: (params: { input: unknown; correlationId: string }) => Promise<IMcpToolResult>;
+  /** Execute the tool; `reportProgress` is given only when the call asked for progress updates. */
+  execute: (params: { input: unknown; correlationId: string; reportProgress?: ToolProgressReporter }) => Promise<IMcpToolResult>;
 }

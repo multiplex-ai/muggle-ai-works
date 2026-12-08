@@ -44,6 +44,11 @@ function resolveStoredStatus(storedStatus: string | undefined): LocalGenerateSta
   }
 }
 
+/** Prints each handover line as the studio reports it, on stderr so stdout stays the one result line. */
+async function printToolProgressAsync(progressMessage: string): Promise<void> {
+  process.stderr.write(`${progressMessage}\n`);
+}
+
 /** Asks every run this process started to stop; the studio then publishes what it recorded. */
 function cancelActiveGenerations(): void {
   for (const activeExecution of localQa.listActiveExecutions()) {
@@ -64,7 +69,11 @@ export async function runLocalGenerateAsync(params: {
 }): Promise<ILocalGenerateResult> {
   const { args } = params;
   const correlationId = randomUUID();
-  const buildResult = (resultFields: Omit<ILocalGenerateResult, "testCaseId" | "durationMs">): ILocalGenerateResult => ({
+  const buildResult = (
+    resultFields: Omit<ILocalGenerateResult, "testCaseId" | "durationMs" | "userHandoverSummary"> & {
+      userHandoverSummary?: string | null;
+    },
+  ): ILocalGenerateResult => ({
     status: resultFields.status,
     runId: resultFields.runId,
     testCaseId: args.testCaseId,
@@ -72,6 +81,7 @@ export async function runLocalGenerateAsync(params: {
     testScriptId: resultFields.testScriptId,
     durationMs: Date.now() - params.commandStartedAt,
     error: resultFields.error,
+    userHandoverSummary: resultFields.userHandoverSummary ?? null,
   });
 
   for (const signal of LOCAL_GENERATE_CANCEL_SIGNALS) {
@@ -93,6 +103,7 @@ export async function runLocalGenerateAsync(params: {
         ...(args.priority !== undefined ? { priority: args.priority } : {}),
       },
       correlationId,
+      printToolProgressAsync,
     );
 
     const generationRun = toolResult.data as localQa.ILocalExecutionRunResult | undefined;
@@ -111,6 +122,7 @@ export async function runLocalGenerateAsync(params: {
     const actionScriptId = storedRun?.cloudActionScriptId ?? null;
     const testScriptId = storedRun?.cloudTestScriptId ?? null;
     const failureMessage = storedRun?.errorMessage ?? generationRun.errorMessage;
+    const userHandoverSummary = storedRun ? localQa.formatRunUserHandoverLine(storedRun) : "";
 
     return buildResult({
       status: status,
@@ -118,6 +130,7 @@ export async function runLocalGenerateAsync(params: {
       actionScriptId: actionScriptId,
       testScriptId: testScriptId,
       error: status === LocalGenerateStatus.Passed ? null : toErrorHeadline(failureMessage ?? `Run ended ${status}.`),
+      userHandoverSummary: userHandoverSummary === "" ? null : userHandoverSummary,
     });
   } catch (error) {
     return buildResult({
@@ -142,6 +155,7 @@ function renderLocalGenerateText(generationOutcome: ILocalGenerateResult): strin
     `  Action script: ${generationOutcome.actionScriptId ?? "not published"}`,
     `  Test script:   ${generationOutcome.testScriptId ?? "not uploaded"}`,
     `  Duration:      ${generationOutcome.durationMs}ms`,
+    ...(generationOutcome.userHandoverSummary ? [`  ${generationOutcome.userHandoverSummary}`] : []),
     ...(generationOutcome.error ? [`  Error:         ${generationOutcome.error}`] : []),
   ].join("\n");
 }

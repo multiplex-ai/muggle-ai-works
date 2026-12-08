@@ -184,6 +184,31 @@ describe("local-execution-lock", () => {
     await handle.release();
   });
 
+  it("moves a holder's deadline later while its Studio waits for the person, keeping other checkouts out", async () => {
+    const waitingRun = await acquire("/worktree/a");
+    const deadlineAtAcquire = (await readLockFile()).holdDeadlineAt;
+
+    await waitingRun.extendHoldDeadline(10 * 60_000);
+
+    const extendedState = await readLockFile();
+    expect(extendedState).toMatchObject({ holderCwd: normalized("/worktree/a"), holderPids: [process.pid] });
+    expect(extendedState.holdDeadlineAt).toBeGreaterThanOrEqual(deadlineAtAcquire + 10 * 60_000);
+    await waitingRun.release();
+    expect(fs.existsSync(lockFilePath())).toBe(false);
+  });
+
+  it("moves nothing in the lock state for a run that already released", async () => {
+    const releasedRun = await acquire("/worktree/a");
+    const otherRun = await acquire("/worktree/a");
+    await releasedRun.release();
+    const stateBeforeExtend = await readLockFile();
+
+    await releasedRun.extendHoldDeadline(10 * 60_000);
+
+    expect(await readLockFile()).toEqual(stateBeforeExtend);
+    await otherRun.release();
+  });
+
   it("serves the oldest open pull request first, whatever order the waiters asked in", async () => {
     const holder = await acquire("/worktree/holder");
     const served: string[] = [];
@@ -348,6 +373,25 @@ describe("local-execution-lock while Studio waits for its session", () => {
     expect(await readLockFile()).toMatchObject({ holderCwd: normalized("/worktree/c"), resumedHolders: [] });
     await servedRun.release();
     expect(fs.existsSync(lockFilePath())).toBe(false);
+  });
+
+  it("extends a resumed run's own deadline, keeping it beside the other checkout", async () => {
+    const waitingRun = await acquire("/worktree/a");
+    await waitingRun.yieldForSessionWait();
+    const otherRun = await acquire("/worktree/b");
+    await waitingRun.reclaimAfterSessionWait();
+    const resumedDeadlineAt = (await readLockFile()).resumedHolders[0].holdDeadlineAt;
+    const holderDeadlineAt = (await readLockFile()).holdDeadlineAt;
+
+    await waitingRun.extendHoldDeadline(5 * 60_000);
+
+    const extendedState = await readLockFile();
+    expect(extendedState).toMatchObject({ holderCwd: normalized("/worktree/b"), holdDeadlineAt: holderDeadlineAt });
+    expect(extendedState.resumedHolders).toEqual([
+      { cwd: normalized("/worktree/a"), pid: process.pid, holdDeadlineAt: resumedDeadlineAt + 5 * 60_000 },
+    ]);
+    await otherRun.release();
+    await waitingRun.release();
   });
 
   it("passes over a resumed run whose process exited", async () => {

@@ -91,6 +91,7 @@ describe("runLocalGenerateAsync", () => {
         timeoutMs: 600000,
       },
       expect.any(String),
+      expect.any(Function),
     );
     expect(generationOutcome).toEqual({
       status: LocalGenerateStatus.Passed,
@@ -100,6 +101,7 @@ describe("runLocalGenerateAsync", () => {
       testScriptId: "ts-1",
       durationMs: expect.any(Number),
       error: null,
+      userHandoverSummary: null,
     });
   });
 
@@ -136,6 +138,40 @@ describe("runLocalGenerateAsync", () => {
       error: "Electron exited with code 1.",
     });
     expect(executeQaTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports where a timed-out handover to the person at the computer ended", async () => {
+    remoteToolAnswers({ "muggle-remote-test-case-get": { content: remoteTestCase } });
+    executeTool.mockResolvedValue({ content: "", isError: true, data: { id: "local-run-6", status: "failed" } });
+    getRunResult.mockReturnValue({
+      status: "failed",
+      errorMessage: "Electron exited with code 26.",
+      userHandover: { state: "ended", instruction: "Type the code", stepNumber: 2, outcome: "timed_out" },
+    });
+
+    const generationOutcome = await runLocalGenerateAsync({ args: generateArgs, commandStartedAt: Date.now() });
+
+    expect(generationOutcome.userHandoverSummary).toBe(
+      "Handover at step 2: Stopped: no one resumed within the handover time limit",
+    );
+  });
+
+  it("prints each handover line on stderr while the run waits for the person", async () => {
+    remoteToolAnswers({ "muggle-remote-test-case-get": { content: remoteTestCase } });
+    executeTool.mockImplementation(
+      async (_toolName: string, _input: unknown, _correlationId: string, reportProgress: (line: string) => Promise<void>) => {
+        await reportProgress("Waiting for you in the Muggle Test window: Type the code");
+        return { content: "ok", isError: false, data: { id: "local-run-7", status: "passed" } };
+      },
+    );
+    getRunResult.mockReturnValue({ status: "passed" });
+    const stderrWrite = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    await runLocalGenerateAsync({ args: generateArgs, commandStartedAt: Date.now() });
+    const stderrLines = stderrWrite.mock.calls.map((call) => String(call[0]));
+    stderrWrite.mockRestore();
+
+    expect(stderrLines).toContain("Waiting for you in the Muggle Test window: Type the code\n");
   });
 
   it("reports a cancelled run as cancelled", async () => {
@@ -216,6 +252,7 @@ describe("generateCommand", () => {
       "testScriptId",
       "durationMs",
       "error",
+      "userHandoverSummary",
     ]);
     expect(process.exitCode).toBe(0);
   });

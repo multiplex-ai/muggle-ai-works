@@ -74,6 +74,8 @@ export interface ILocalExecutionLockHandle {
   yieldForSessionWait: () => Promise<void>;
   /** Count the run again once its Studio holds its session. */
   reclaimAfterSessionWait: () => Promise<void>;
+  /** Move the run's hold deadline later, so a run paused for the person at the computer is not taken as stuck. */
+  extendHoldDeadline: (extensionMs: number) => Promise<void>;
 }
 
 /**

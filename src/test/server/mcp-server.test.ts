@@ -168,6 +168,42 @@ describe("createUnifiedMcpServer handlers", () => {
     expect(parsed.message).toBe("boom");
   });
 
+  it("CallTool gives the tool a progress reporter when the call carries a progress token", async () => {
+    const execute = vi.fn(async (params: { reportProgress?: (progressMessage: string) => Promise<void> }) => {
+      await params.reportProgress?.("Waiting for you in the Muggle Test window: Approve the prompt");
+      return { content: "done", isError: false };
+    });
+    const sendNotification = vi.fn(async () => undefined);
+    registerTools([makeTool({ name: "progress", execute })]);
+    createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
+
+    await (handlerFor("callTool") as (req: unknown, extra: unknown) => unknown)(
+      { params: { name: "progress", arguments: { a: "1" }, _meta: { progressToken: "call-1" } } },
+      { sendNotification: sendNotification },
+    );
+
+    expect(sendNotification).toHaveBeenCalledWith({
+      method: "notifications/progress",
+      params: { progressToken: "call-1", progress: 1, message: "Waiting for you in the Muggle Test window: Approve the prompt" },
+    });
+  });
+
+  it("CallTool gives the tool no progress reporter, and sends nothing, without a progress token", async () => {
+    const execute = vi.fn(async () => ({ content: "done", isError: false }));
+    const sendNotification = vi.fn(async () => undefined);
+    registerTools([makeTool({ name: "quiet", execute })]);
+    createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
+
+    const res = (await (handlerFor("callTool") as (req: unknown, extra: unknown) => unknown)(
+      { params: { name: "quiet", arguments: { a: "1" } } },
+      { sendNotification: sendNotification },
+    )) as { isError: boolean };
+
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ reportProgress: undefined }));
+    expect(sendNotification).not.toHaveBeenCalled();
+    expect(res.isError).toBe(false);
+  });
+
   it("CallTool defaults arguments to an empty object", async () => {
     const execute = vi.fn(async () => ({ content: "x", isError: false }));
     registerTools([makeTool({ name: "noargs", execute })]);

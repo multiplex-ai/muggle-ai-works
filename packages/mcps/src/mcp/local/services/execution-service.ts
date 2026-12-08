@@ -46,8 +46,23 @@ import {
 } from "./execution-timeout-constants.js";
 import type { StudioJobPriorityEnum } from "../../../shared/queue-priority/queue-priority-types.js";
 import { acquireLocalExecutionLock } from "./local-execution-lock.js";
+import { startRunTimeoutTimer } from "./run-timeout-timer.js";
+import type { IRunTimeoutTimer } from "./run-timeout-timer-types.js";
 import { createSessionWaitLockListener, createStudioSessionScopeStdoutReader } from "./studio-session-scope-marker.js";
 import type { StudioSessionScopeStateListener } from "./studio-session-scope-types.js";
+import {
+  buildRunUserHandover,
+  createHandoverLockListener,
+  createStudioUserHandoverStdoutReader,
+  resolveLongestHandoverWaitMs,
+} from "./studio-user-handover-marker.js";
+import {
+  type IRunUserHandover,
+  type IStudioUserHandoverEvent,
+  type RunUserHandoverListener,
+  type StudioUserHandoverListener,
+  UserHandoverStateEnum,
+} from "./studio-user-handover-types.js";
 import { describeElectronSpawnFailure } from "./spawn-failure-message.js";
 import { resolveEffectiveFreshSession } from "./fresh-session.js";
 import { readStudioBuildAsync } from "./studio-build.js";
@@ -71,8 +86,8 @@ interface IInternalExecutionProcess {
   status: RunResultStatus;
   /** Started timestamp. */
   startedAt: number;
-  /** Timeout timer. */
-  timeoutTimer?: ReturnType<typeof setTimeout>;
+  /** The run's time limit, paused while Studio waits for the person at the computer. */
+  runTimeoutTimer?: IRunTimeoutTimer;
   /** Set once the MCP has asked the run to stop. */
   stopReason?: RunStopReasonEnum;
   /** Kills the process if it has not stopped by the end of the grace period. */
@@ -599,6 +614,36 @@ function resolveFailedRunStatus(executionResult: IElectronExecutionResult): RunR
 }
 
 /**
+ * Keep the run record's handover current as Studio reports each event, then tell the caller. The run's lock follows
+ * first; a record that cannot be written never stops the run.
+ */
+function createUserHandoverRunListener(params: {
+  runId: string;
+  keepLockThroughHandover: StudioUserHandoverListener;
+  onUserHandover?: RunUserHandoverListener;
+}): StudioUserHandoverListener {
+  let latestHandover: IRunUserHandover | undefined;
+  return (handoverEvent: IStudioUserHandoverEvent) => {
+    params.keepLockThroughHandover(handoverEvent);
+    latestHandover = buildRunUserHandover({
+      handoverEvent: handoverEvent,
+      previousHandover: latestHandover,
+      reportedAt: new Date().toISOString(),
+    });
+    try {
+      getRunResultStorageService().updateRunResult(params.runId, { userHandover: latestHandover });
+    } catch (error) {
+      logger.warn("Run record did not take the handover event", {
+        runId: params.runId,
+        stepNumber: handoverEvent.stepNumber,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    params.onUserHandover?.(latestHandover);
+  };
+}
+
+/**
  * Spawn electron-app in the requested mode and wait for completion.
  */
 async function executeElectronAppAsync(params: {
@@ -613,6 +658,8 @@ async function executeElectronAppAsync(params: {
   freshSession?: boolean;
   /** Told each session state Studio prints; a Studio that prints none never calls it. */
   onStudioSessionScopeState?: StudioSessionScopeStateListener;
+  /** Told each handover event Studio prints, after the run's time limit has paused or resumed for it. */
+  onStudioUserHandover?: StudioUserHandoverListener;
   /** Field name to `safe:<name>`, resolved here into `MUGGLE_SAFE_<FIELD>` variables. */
   safeRefs?: Record<string, string>;
 }): Promise<IElectronExecutionResult> {
@@ -671,9 +718,7 @@ async function executeElectronAppAsync(params: {
       }
       processInfo.hasSettled = true;
 
-      if (processInfo.timeoutTimer) {
-        clearTimeout(processInfo.timeoutTimer);
-      }
+      processInfo.runTimeoutTimer?.clear();
       if (processInfo.hardKillTimer) {
         clearTimeout(processInfo.hardKillTimer);
       }
@@ -691,18 +736,31 @@ async function executeElectronAppAsync(params: {
 
     // The run is asked to stop rather than killed, so the studio can publish what it recorded; the close handler
     // below then delivers it through the normal post-run path.
-    processInfo.timeoutTimer = setTimeout(() => {
-      void stopExecutionGracefullyAsync({ processInfo: processInfo, reason: RunStopReasonEnum.Timeout });
-    }, params.timeoutMs);
+    const runTimeoutTimer = startRunTimeoutTimer({
+      timeoutMs: params.timeoutMs,
+      onTimeout: () => {
+        void stopExecutionGracefullyAsync({ processInfo: processInfo, reason: RunStopReasonEnum.Timeout });
+      },
+    });
+    processInfo.runTimeoutTimer = runTimeoutTimer;
 
     if (child.stdout) {
       const readSessionScopeStates = params.onStudioSessionScopeState
         ? createStudioSessionScopeStdoutReader(params.onStudioSessionScopeState)
         : undefined;
+      const readUserHandovers = createStudioUserHandoverStdoutReader((handoverEvent: IStudioUserHandoverEvent) => {
+        if (handoverEvent.state === UserHandoverStateEnum.Waiting) {
+          runTimeoutTimer.pause(resolveLongestHandoverWaitMs(handoverEvent));
+        } else {
+          runTimeoutTimer.resume();
+        }
+        params.onStudioUserHandover?.(handoverEvent);
+      });
       child.stdout.on("data", (chunk: Buffer) => {
         const stdoutText = chunk.toString();
         processInfo.capturedStdout += stdoutText;
         readSessionScopeStates?.(stdoutText);
+        readUserHandovers(stdoutText);
       });
     }
 
@@ -777,6 +835,8 @@ async function executeElectronAppAsync(params: {
  * @param params.runSettingsId - Local runSettings record the cloud records the generation against.
  * @param params.isLightMode - Run Studio's prediction agent on the light tier.
  * @param params.priority - The run's class in the local-execution line; absent reads as Internal.
+ * @param params.userHandoverTimeoutSeconds - How long Studio waits for the person at a handover step; Studio's default when absent.
+ * @param params.onUserHandover - Told each change to the run's handover record while the run executes.
  * @returns Run result with generated script info.
  */
 export async function executeTestGeneration(params: {
@@ -792,6 +852,8 @@ export async function executeTestGeneration(params: {
   isLightMode?: boolean;
   priority?: StudioJobPriorityEnum;
   safeRefs?: Record<string, string>;
+  userHandoverTimeoutSeconds?: number;
+  onUserHandover?: RunUserHandoverListener;
 }): Promise<ILocalRunResult> {
   const lockHandle = await acquireLocalExecutionLock({
     cwd: params.cwd,
@@ -802,6 +864,7 @@ export async function executeTestGeneration(params: {
     return await runTestGenerationLocked({
       ...params,
       onStudioSessionScopeState: createSessionWaitLockListener(lockHandle),
+      onStudioUserHandover: createHandoverLockListener(lockHandle),
     });
   } finally {
     await lockHandle.release();
@@ -819,7 +882,10 @@ async function runTestGenerationLocked(params: {
   runSettingsId?: string;
   isLightMode?: boolean;
   safeRefs?: Record<string, string>;
+  userHandoverTimeoutSeconds?: number;
+  onUserHandover?: RunUserHandoverListener;
   onStudioSessionScopeState: StudioSessionScopeStateListener;
+  onStudioUserHandover: StudioUserHandoverListener;
 }): Promise<ILocalRunResult> {
   const { testCase, localUrl } = params;
   const timeoutMs = params.timeoutMs ?? DEFAULT_GENERATION_TIMEOUT_MS;
@@ -881,6 +947,7 @@ async function runTestGenerationLocked(params: {
       freshSession: effectiveFreshSession,
       runSettingsId: params.runSettingsId,
       isLightMode: params.isLightMode,
+      userHandoverTimeoutSeconds: params.userHandoverTimeoutSeconds,
     });
 
     // Write temp files
@@ -912,6 +979,11 @@ async function runTestGenerationLocked(params: {
         showUi: params.showUi,
         freshSession: effectiveFreshSession,
         onStudioSessionScopeState: params.onStudioSessionScopeState,
+        onStudioUserHandover: createUserHandoverRunListener({
+          runId: runId,
+          keepLockThroughHandover: params.onStudioUserHandover,
+          onUserHandover: params.onUserHandover,
+        }),
         safeRefs: params.safeRefs,
       });
 
@@ -1075,6 +1147,8 @@ async function runTestGenerationLocked(params: {
  * @param params.showUi - Optional flag to show electron-app UI during execution.
  * @param params.isLightMode - Run Studio's prediction agent on the light tier.
  * @param params.priority - The run's class in the local-execution line; absent reads as Internal.
+ * @param params.userHandoverTimeoutSeconds - How long Studio waits for the person at a handover step; Studio's default when absent.
+ * @param params.onUserHandover - Told each change to the run's handover record while the run executes.
  * @returns Run result.
  */
 export async function executeReplay(params: {
@@ -1092,6 +1166,8 @@ export async function executeReplay(params: {
   isLightMode?: boolean;
   priority?: StudioJobPriorityEnum;
   safeRefs?: Record<string, string>;
+  userHandoverTimeoutSeconds?: number;
+  onUserHandover?: RunUserHandoverListener;
 }): Promise<ILocalRunResult> {
   const lockHandle = await acquireLocalExecutionLock({
     cwd: params.cwd,
@@ -1099,7 +1175,11 @@ export async function executeReplay(params: {
     priority: params.priority,
   });
   try {
-    return await runReplayLocked({ ...params, onStudioSessionScopeState: createSessionWaitLockListener(lockHandle) });
+    return await runReplayLocked({
+      ...params,
+      onStudioSessionScopeState: createSessionWaitLockListener(lockHandle),
+      onStudioUserHandover: createHandoverLockListener(lockHandle),
+    });
   } finally {
     await lockHandle.release();
   }
@@ -1118,7 +1198,10 @@ async function runReplayLocked(params: {
   displayResolution?: DisplayResolution;
   isLightMode?: boolean;
   safeRefs?: Record<string, string>;
+  userHandoverTimeoutSeconds?: number;
+  onUserHandover?: RunUserHandoverListener;
   onStudioSessionScopeState: StudioSessionScopeStateListener;
+  onStudioUserHandover: StudioUserHandoverListener;
 }): Promise<ILocalRunResult> {
   const { testScript, actionScript, localUrl } = params;
   const timeoutMs = params.timeoutMs ?? DEFAULT_REPLAY_TIMEOUT_MS;
@@ -1166,6 +1249,7 @@ async function runReplayLocked(params: {
       pinnedAccount: params.pinnedAccount,
       freshSession: params.freshSession,
       isLightMode: params.isLightMode,
+      userHandoverTimeoutSeconds: params.userHandoverTimeoutSeconds,
     });
 
     // Write temp files
@@ -1197,6 +1281,11 @@ async function runReplayLocked(params: {
         showUi: params.showUi,
         freshSession: params.freshSession,
         onStudioSessionScopeState: params.onStudioSessionScopeState,
+        onStudioUserHandover: createUserHandoverRunListener({
+          runId: runId,
+          keepLockThroughHandover: params.onStudioUserHandover,
+          onUserHandover: params.onUserHandover,
+        }),
         safeRefs: params.safeRefs,
       });
 

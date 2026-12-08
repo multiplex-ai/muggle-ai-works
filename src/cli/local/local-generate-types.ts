@@ -67,6 +67,8 @@ export interface ILocalGenerateResult {
   durationMs: number;
   /** Why the run did not pass, or null. */
   error: string | null;
+  /** Where the run's handover to the person at the computer ended, or null when the run had none. */
+  userHandoverSummary: string | null;
 }
 
 /** Cloud test case fields the generation run reads, as `muggle-remote-test-case-get` returns them. */

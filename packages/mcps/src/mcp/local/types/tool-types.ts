@@ -4,6 +4,8 @@
 
 import type { ZodSchema } from "zod";
 
+import type { ToolProgressReporter } from "../../../shared/types.js";
+
 /**
  * MCP tool result.
  */
@@ -24,6 +26,8 @@ export interface IToolExecutionContext {
   input: unknown;
   /** Correlation ID for tracing. */
   correlationId: string;
+  /** Sends the calling host a progress update; absent when the call asked for none. */
+  reportProgress?: ToolProgressReporter;
 }
 
 /**

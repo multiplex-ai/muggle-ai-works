@@ -17,6 +17,7 @@ import type {
   IInstallEvalOptions,
   IInstallEvalResult,
   IInstallEvalRuntime,
+  IServerReadBack,
   IValidationChoice,
 } from "./types.js";
 import { checkBytesUnchanged, checkEntryShape, checkHostCommandChange, checkServerPresence, judgeInstallChecks } from "./verdict.js";
@@ -82,7 +83,7 @@ class InstallRun {
   }
 
   /** The evaluated servers the harness (or the parse) reads back from the config. */
-  readBackServerNames (): string[] | undefined {
+  readBackServers (): IServerReadBack {
     const configValidator = this.driver.configValidator;
     if (this.validationMethod === ConfigValidationMethod.HarnessCli && configValidator) {
       const listingRun = this.runtime.runCommand({
@@ -91,11 +92,14 @@ class InstallRun {
         env: this.childEnvironment,
         timeoutMs: HARNESS_VALIDATOR_TIMEOUT_MS,
       });
-      return findListedServers(`${listingRun.stdout}\n${listingRun.stderr}`, EVALUATED_SERVER_NAMES, configValidator.listedServerPattern);
+      return {
+        serverNames: findListedServers(`${listingRun.stdout}\n${listingRun.stderr}`, EVALUATED_SERVER_NAMES, configValidator.listedServerPattern),
+        listingRun: listingRun,
+      };
     }
     const configText = this.runtime.readTextFile(this.configPath);
     const configuredServers = configText === undefined ? undefined : readConfiguredServers(configText, this.configFile);
-    return configuredServers ? [...configuredServers.keys()] : undefined;
+    return { serverNames: configuredServers ? [...configuredServers.keys()] : undefined };
   }
 
   checkWorksEntryShape (): IInstallCheck {
@@ -109,7 +113,7 @@ class InstallRun {
     const checks: IInstallCheck[] = [];
     const firstInstall = this.runMuggleHostCommand("install");
     checks.push(checkHostCommandChange("first install adds Works", firstInstall, this.catalogEntry.id, HostConfigChange.Added));
-    checks.push(checkServerPresence("after install, both servers are configured", this.readBackServerNames(), EVALUATED_SERVER_NAMES, []));
+    checks.push(checkServerPresence("after install, both servers are configured", this.readBackServers(), EVALUATED_SERVER_NAMES, []));
     if (this.validationMethod === ConfigValidationMethod.ConfigParse) checks.push(this.checkWorksEntryShape());
 
     const textAfterInstall = this.runtime.readTextFile(this.configPath);
@@ -119,7 +123,7 @@ class InstallRun {
 
     const uninstall = this.runMuggleHostCommand("uninstall");
     checks.push(checkHostCommandChange("uninstall removes Works", uninstall, this.catalogEntry.id, HostConfigChange.Removed));
-    checks.push(checkServerPresence("after uninstall, only the foreign server remains", this.readBackServerNames(), [FOREIGN_SERVER_NAME], [MUGGLE_SERVER_NAME]));
+    checks.push(checkServerPresence("after uninstall, only the foreign server remains", this.readBackServers(), [FOREIGN_SERVER_NAME], [MUGGLE_SERVER_NAME]));
     return checks;
   }
 }

@@ -107,7 +107,9 @@ describe("runInstallEval", () => {
     });
     const result = runInstallEval(HostId.GeminiCli, options, runtime);
     expect(result.outcome).toBe(InstallEvalOutcome.Failed);
-    expect(result.checks.find((check) => !check.isPassed)?.detail).toBe("missing muggle");
+    expect(result.checks.find((check) => !check.isPassed)?.detail).toBe(
+      "missing muggle (harness CLI exit 0: ✓ foreign-server: node --version (stdio))",
+    );
   });
 
   it("fails when a reinstall rewrites the file", () => {
@@ -181,11 +183,18 @@ describe("verdict checks", () => {
   });
 
   it("fails when the config cannot be read back", () => {
-    expect(checkServerPresence("read", undefined, ["muggle"], []).isPassed).toBe(false);
+    expect(checkServerPresence("read", { serverNames: undefined }, ["muggle"], []).isPassed).toBe(false);
   });
 
   it("reports a server that should be gone", () => {
-    expect(checkServerPresence("read", ["muggle", "foreign-server"], ["foreign-server"], ["muggle"]).detail).toBe("still lists muggle");
+    expect(checkServerPresence("read", { serverNames: ["muggle", "foreign-server"] }, ["foreign-server"], ["muggle"]).detail).toBe("still lists muggle");
+  });
+
+  it("carries what the harness CLI printed when its listing disagrees", () => {
+    const listingRun = { exitCode: 1, stdout: "", stderr: "error: not logged in" };
+    const check = checkServerPresence("read", { serverNames: [], listingRun: listingRun }, ["muggle"], []);
+    expect(check.isPassed).toBe(false);
+    expect(check.detail).toBe("missing muggle (harness CLI exit 1: error: not logged in)");
   });
 });
 

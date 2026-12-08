@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { HostConfigChange, IHostConfigResult } from "../../../../packages/mcps/src/shared/hosts/types.js";
 import { InstallEvalOutcome } from "./types.js";
-import type { ICommandRun, IInstallCheck } from "./types.js";
+import type { ICommandRun, IInstallCheck, IServerReadBack } from "./types.js";
 
 /** A run passes only when every check passed. */
 export function judgeInstallChecks (checks: readonly IInstallCheck[]): InstallEvalOutcome {
@@ -35,14 +35,19 @@ export function checkHostCommandChange (
   };
 }
 
-/** Whether the servers read back include every expected name and none of the forbidden ones. */
+/**
+ * Whether the servers read back include every expected name and none of the forbidden ones. A failure read back
+ * through the harness's CLI carries what that CLI printed, since the listing is the only evidence of why it disagreed.
+ */
 export function checkServerPresence (
   description: string,
-  listedServerNames: readonly string[] | undefined,
+  serverReadBack: IServerReadBack,
   expectedPresent: readonly string[],
   expectedAbsent: readonly string[],
 ): IInstallCheck {
-  if (!listedServerNames) return { description: description, isPassed: false, detail: "the config could not be read back" };
+  const listedServerNames = serverReadBack.serverNames;
+  const listingEvidence = serverReadBack.listingRun ? ` (harness CLI ${describeCommandFailure(serverReadBack.listingRun)})` : "";
+  if (!listedServerNames) return { description: description, isPassed: false, detail: `the config could not be read back${listingEvidence}` };
   const missingNames = expectedPresent.filter((serverName) => !listedServerNames.includes(serverName));
   const unexpectedNames = expectedAbsent.filter((serverName) => listedServerNames.includes(serverName));
   const problems = [
@@ -52,7 +57,7 @@ export function checkServerPresence (
   return {
     description: description,
     isPassed: problems.length === 0,
-    detail: problems.length === 0 ? `sees ${listedServerNames.join(", ") || "no servers"}` : problems.join("; "),
+    detail: problems.length === 0 ? `sees ${listedServerNames.join(", ") || "no servers"}` : `${problems.join("; ")}${listingEvidence}`,
   };
 }
 

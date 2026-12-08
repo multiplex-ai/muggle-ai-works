@@ -44,6 +44,13 @@ export interface ICommandRun {
   stderr: string;
 }
 
+/** The servers a read-back found, and the harness CLI run that listed them when the harness itself did the reading. */
+export interface IServerReadBack {
+  /** Undefined when the config could not be read back at all. */
+  serverNames: string[] | undefined;
+  listingRun?: ICommandRun;
+}
+
 /** The side effects an Install run needs, injected so the verdict logic runs against fakes. */
 export interface IInstallEvalRuntime {
   /** Environment the isolated child environment is built from. */

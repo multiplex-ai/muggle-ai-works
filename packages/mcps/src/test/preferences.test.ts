@@ -34,9 +34,9 @@ import {
 } from "../shared/preferences-service.js";
 
 describe("PreferenceKey enum", () => {
-  it("has exactly 30 keys", () => {
+  it("has exactly 31 keys", () => {
     const keys = Object.values(PreferenceKey);
-    expect(keys).toHaveLength(30);
+    expect(keys).toHaveLength(31);
   });
 
   it("contains all expected keys", () => {
@@ -67,6 +67,7 @@ describe("PreferenceKey enum", () => {
     expect(PreferenceKey.TasteProfileUpload).toBe("tasteProfileUpload");
     expect(PreferenceKey.TasteChatCapture).toBe("tasteChatCapture");
     expect(PreferenceKey.TasteReviewCollection).toBe("tasteReviewCollection");
+    expect(PreferenceKey.AutoRunInBackground).toBe("autoRunInBackground");
     expect(PreferenceKey.WatcherLifetime).toBe("watcherLifetime");
     expect(PreferenceKey.MaxCatchUpRebases).toBe("maxCatchUpRebases");
   });
@@ -138,6 +139,7 @@ describe("DEFAULT_PREFERENCES", () => {
       [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
       [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
       [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
+      [PreferenceKey.AutoRunInBackground]: PreferenceValue.Never,
       [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
       [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
     };
@@ -366,6 +368,17 @@ describe("PreferencesService", () => {
 
     it("resolves frontloadQuestions to always when unset", () => {
       expect(DEFAULT_PREFERENCES[PreferenceKey.FrontloadQuestions]).toBe(PreferenceValue.Always);
+    });
+
+    it("accepts always/ask/never for autoRunInBackground and rejects anything else", () => {
+      expect(validatePreference("autoRunInBackground", "always")).toBe(true);
+      expect(validatePreference("autoRunInBackground", "ask")).toBe(true);
+      expect(validatePreference("autoRunInBackground", "never")).toBe(true);
+      expect(validatePreference("autoRunInBackground", "local")).toBe(false);
+    });
+
+    it("keeps autoRunInBackground off when unset, so runs stay in the session", () => {
+      expect(DEFAULT_PREFERENCES[PreferenceKey.AutoRunInBackground]).toBe(PreferenceValue.Never);
     });
 
     it("rejects invalid key", () => {

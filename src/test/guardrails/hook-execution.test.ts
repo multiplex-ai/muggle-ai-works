@@ -1149,11 +1149,12 @@ describe.skipIf(process.platform === "win32")("guardrail wrapper pre-filter (no 
     ).toBe("{}");
   });
 
-  it("record-delegation: skips Node for any other agent, spawns it for an acceptance-tester", () => {
+  it("record-delegation: skips Node for any other agent, spawns it for an acceptance-tester or a do-runner", () => {
     const dispatchOf = (subagentType: string): string =>
       event({ session_id: "d", tool_name: "Agent", tool_input: { subagent_type: subagentType, prompt: "go" } });
     expect(runWrapper("guardrail-record-delegation.sh", dispatchOf("general-purpose"))).toBe("{}");
     expect(runWrapper("guardrail-record-delegation.sh", dispatchOf("muggle:acceptance-tester"))).toContain(NODE_RAN);
+    expect(runWrapper("guardrail-record-delegation.sh", dispatchOf("muggle:do-runner"))).toContain(NODE_RAN);
   });
 
   it("pr-opened: skips Node on a plain command, spawns it on gh pr create", () => {

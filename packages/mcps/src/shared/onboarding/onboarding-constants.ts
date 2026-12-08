@@ -175,6 +175,16 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
     ],
   },
   {
+    header: "Background",
+    key: PreferenceKey.AutoRunInBackground,
+    prompt: "Run /muggle-do and /muggle-test in a background agent so you can keep working? You are notified when a run finishes; the agent sees only its brief, not this chat.",
+    optionLabels: [
+      { value: PreferenceValue.Always, label: "Always — run in the background" },
+      { value: PreferenceValue.Ask, label: "Ask me each run" },
+      { value: PreferenceValue.Never, label: "Never — run in the session" },
+    ],
+  },
+  {
     header: "PR watcher",
     key: PreferenceKey.WatcherLifetime,
     prompt: "How long should a PR watcher keep polling for new reviews?",

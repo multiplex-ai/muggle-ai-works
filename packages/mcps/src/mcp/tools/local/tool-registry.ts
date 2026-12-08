@@ -11,6 +11,7 @@ import * as path from "node:path";
 
 import { buildDashboardUrl, DashboardPage } from "../../../shared/dashboard-link/index.js";
 import { getLogger } from "../../../shared/logger.js";
+import type { ToolProgressReporter } from "../../../shared/types.js";
 import { TEST_CASE_LIMIT_GUIDANCE } from "../../../shared/test-case-limit-constants.js";
 import { readRunView, renderRunViewText, RunViewError } from "../../local/services/run-view/index.js";
 import { EventName, Outcome, ToolSurface, track } from "@muggleai/telemetry";
@@ -1185,11 +1186,14 @@ export function getTool(name: string): ILocalMcpTool | undefined {
 
 /**
  * Execute a tool by name.
+ *
+ * @param reportProgress - Receives the tool's progress lines, such as a handover to the person at the computer.
  */
 export async function executeTool(
   name: string,
   input: unknown,
   correlationId: string,
+  reportProgress?: ToolProgressReporter,
 ): Promise<IMcpToolResult> {
   const tool = getTool(name);
 
@@ -1207,7 +1211,7 @@ export async function executeTool(
     props: { toolName: name, toolSurface: ToolSurface.Local, correlationId: correlationId },
   });
   try {
-    const toolResult = await tool.execute({ input: input, correlationId: correlationId });
+    const toolResult = await tool.execute({ input: input, correlationId: correlationId, reportProgress: reportProgress });
     safeTrack({
       name: EventName.McpToolCompleted,
       props: {

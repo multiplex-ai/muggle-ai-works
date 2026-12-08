@@ -62,7 +62,7 @@ vi.mock("../mcp/local/services/run-stack-gate.js", () => ({
   runUnderStackLease: async (params: { execute: () => Promise<unknown> }) => await params.execute(),
 }));
 
-import { getTool } from "../mcp/tools/local/tool-registry.js";
+import { executeTool, getTool } from "../mcp/tools/local/tool-registry.js";
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const USE_CASE_ID = "22222222-2222-4222-8222-222222222222";
@@ -162,6 +162,14 @@ describe("the execute tools around a handover", () => {
     expect(mockExecuteReplay).toHaveBeenCalledWith(expect.objectContaining({ userHandoverTimeoutSeconds: 60 }));
     expect(reportProgress.mock.calls).toEqual([[WAITING_LINE], [RESUMED_LINE]]);
     expect(toolResult.content).toContain(RESUMED_LINE);
+  });
+
+  it("passes a caller's progress reporter through executeTool", async () => {
+    const reportProgress = vi.fn(async (_progressMessage: string) => undefined);
+
+    await executeTool("muggle-local-execute-test-generation", GENERATION_INPUT, "c5", reportProgress);
+
+    expect(reportProgress.mock.calls).toEqual([[WAITING_LINE], [RESUMED_LINE]]);
   });
 
   it("sends nothing and fails nothing for a call that asked for no progress", async () => {

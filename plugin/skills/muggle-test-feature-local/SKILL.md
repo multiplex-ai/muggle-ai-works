@@ -165,6 +165,8 @@ Gate `showElectronBrowser` (per `preference-gates/README.md`). Reuse the choice 
 
 So the execute call carries **no `showUi` key** for `always`, or `showUi: false` for `never` — never `showUi: true`.
 
+An attended run (window shown) may ask the person to act in the Muggle Test window (e.g. type a code their phone received) and waits for them; the run time limit does not count that wait.
+
 ### 8. Open the run on the dashboard (`viewUrl` gated by `openTestResultsAfterRun`)
 
 The studio publishes every completed run — pass or fail — to the cloud during execution, so the run result already carries the cloud refs. Failed runs are published too, so reviewers get the per-step screenshots, not just a generic "failed" link.

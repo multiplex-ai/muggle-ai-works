@@ -108,9 +108,11 @@ import {
   runUnderStackLease,
 } from "../../local/services/run-stack-gate.js";
 import { resolveElectronBrowserVisibilityFromPreferences } from "../../local/services/electron-browser-visibility.js";
+import { USER_HANDOVER_TOOL_GUIDANCE } from "../../local/services/studio-user-handover-constants.js";
 import { formatElectronBrowserVisibilityLine } from "./electron-browser-visibility-line.js";
 import { formatLlmTierLine } from "./llm-tier-line.js";
 import { formatStudioVerdictLine } from "./studio-verdict-line.js";
+import { createUserHandoverProgressListener, formatRunUserHandoverLine } from "./user-handover-line.js";
 import { formatRunCheckoutRefusal } from "./run-checkout-refusal.js";
 import { formatRunStackRefusal, formatStackChangedDuringRun } from "./run-stack-refusal.js";
 import { secretEntryRequestTool, secretSafeListTool, secretSafeRemoveTool } from "./secret-entry-tools.js";
@@ -216,7 +218,9 @@ const runResultListTool: ILocalMcpTool = {
     }
 
     const lines = results.map((r) => {
-      return `- **${r.id}** - ${r.runType} - ${r.status} (${r.executionTimeMs ?? 0}ms)`;
+      const userHandoverLine = formatRunUserHandoverLine(r);
+      const runLine = `- **${r.id}** - ${r.runType} - ${r.status} (${r.executionTimeMs ?? 0}ms)`;
+      return userHandoverLine ? `${runLine} - ${userHandoverLine}` : runLine;
     });
 
     const content = ["## Run Results", "", ...lines].join("\n");
@@ -289,6 +293,7 @@ const runResultGetTool: ILocalMcpTool = {
         studioReturnedResult: storedRunResult.studioReturnedResult,
         runStatus: storedRunResult.status,
       }),
+      formatRunUserHandoverLine(storedRunResult),
       `**Cloud Test Case:** ${storedRunResult.cloudTestCaseId}`,
       `**Duration:** ${storedRunResult.executionTimeMs ?? 0}ms`,
       storedRunResult.errorMessage ? `**Error:** ${storedRunResult.errorMessage}` : "",
@@ -432,9 +437,14 @@ function formatRunViewUrlLine(runId: string): string {
   return formatViewUrlLine(getRunResultStorageService().getRunResult(runId)?.viewUrl);
 }
 
+function formatRunUserHandoverReportLine(runId: string): string {
+  const storedRunResult = getRunResultStorageService().getRunResult(runId);
+  return storedRunResult ? formatRunUserHandoverLine(storedRunResult) : "";
+}
+
 const executeTestGenerationTool: ILocalMcpTool = {
   name: EXECUTE_TEST_GENERATION_TOOL_NAME,
-  description: `Generate an end-to-end (E2E) acceptance test script by launching a real browser against your web app. The browser navigates your app, executes the test case steps (like signing up, filling forms, clicking through flows), and produces a replayable test script with screenshots. Use this to create new browser tests for any user flow. Requires a test case (from muggle-remote-test-case-get) and a localhost URL. ${TEST_CASE_LIMIT_GUIDANCE} Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless.`,
+  description: `Generate an end-to-end (E2E) acceptance test script by launching a real browser against your web app. The browser navigates your app, executes the test case steps (like signing up, filling forms, clicking through flows), and produces a replayable test script with screenshots. Use this to create new browser tests for any user flow. Requires a test case (from muggle-remote-test-case-get) and a localhost URL. ${TEST_CASE_LIMIT_GUIDANCE} Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. ${USER_HANDOVER_TOOL_GUIDANCE}`,
   inputSchema: ExecuteTestGenerationInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
@@ -482,6 +492,8 @@ const executeTestGenerationTool: ILocalMcpTool = {
             isLightMode: input.lightMode,
             priority: input.priority,
             safeRefs: input.safeRefs,
+            userHandoverTimeoutSeconds: input.userHandoverTimeoutSeconds,
+            onUserHandover: createUserHandoverProgressListener(ctx.reportProgress),
           }),
       });
 
@@ -494,6 +506,7 @@ const executeTestGenerationTool: ILocalMcpTool = {
         `**Duration:** ${generationRun.executionTimeMs}ms`,
         formatLlmTierLine(input.lightMode),
         formatRunViewUrlLine(generationRun.id),
+        formatRunUserHandoverReportLine(generationRun.id),
         formatElectronBrowserVisibilityLine(browserVisibility),
         generationRun.errorMessage ? `**Error:** ${generationRun.errorMessage}` : "",
       ].filter(Boolean).join("\n");
@@ -517,7 +530,7 @@ const executeTestGenerationTool: ILocalMcpTool = {
 
 const executeReplayTool: ILocalMcpTool = {
   name: "muggle-local-execute-replay",
-  description: `Replay an existing E2E acceptance test script in a real browser to verify your app still works correctly — use this for regression testing after code changes. The browser executes each saved step and captures screenshots so you can see what happened. Requires: (1) test script metadata from muggle-remote-test-script-get, (2) actionScript content from muggle-remote-action-script-get using the testScript.actionScriptId, (3) testCaseDescription, the description from muggle-remote-test-case-get, and (4) a localhost URL. ${TEST_CASE_LIMIT_GUIDANCE} Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless.`,
+  description: `Replay an existing E2E acceptance test script in a real browser to verify your app still works correctly — use this for regression testing after code changes. The browser executes each saved step and captures screenshots so you can see what happened. Requires: (1) test script metadata from muggle-remote-test-script-get, (2) actionScript content from muggle-remote-action-script-get using the testScript.actionScriptId, (3) testCaseDescription, the description from muggle-remote-test-case-get, and (4) a localhost URL. ${TEST_CASE_LIMIT_GUIDANCE} Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. ${USER_HANDOVER_TOOL_GUIDANCE}`,
   inputSchema: ExecuteReplayInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
@@ -552,6 +565,7 @@ const executeReplayTool: ILocalMcpTool = {
       correlationId: ctx.correlationId,
     });
     const servedStack = await readServedStack({ cwd: input.cwd, localUrl: input.localUrl });
+    const onUserHandover = createUserHandoverProgressListener(ctx.reportProgress);
     try {
       const replayRun = await runUnderStackLease({
         cwd: input.cwd,
@@ -571,6 +585,8 @@ const executeReplayTool: ILocalMcpTool = {
                 isLightMode: input.lightMode,
                 priority: input.priority,
                 safeRefs: input.safeRefs,
+                userHandoverTimeoutSeconds: input.userHandoverTimeoutSeconds,
+                onUserHandover: onUserHandover,
               })
             : executeReplay({
                 testScript: input.testScript,
@@ -587,6 +603,8 @@ const executeReplayTool: ILocalMcpTool = {
                 isLightMode: input.lightMode,
                 priority: input.priority,
                 safeRefs: input.safeRefs,
+                userHandoverTimeoutSeconds: input.userHandoverTimeoutSeconds,
+                onUserHandover: onUserHandover,
               })
       });
 
@@ -602,6 +620,7 @@ const executeReplayTool: ILocalMcpTool = {
         `**Duration:** ${replayRun.executionTimeMs}ms`,
         formatLlmTierLine(input.lightMode),
         formatRunViewUrlLine(replayRun.id),
+        formatRunUserHandoverReportLine(replayRun.id),
         formatElectronBrowserVisibilityLine(browserVisibility),
         replayRun.errorMessage ? `**Error:** ${replayRun.errorMessage}` : "",
       ].filter(Boolean).join("\n");

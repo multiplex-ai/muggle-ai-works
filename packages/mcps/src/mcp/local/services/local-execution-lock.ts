@@ -12,7 +12,8 @@
  * so no live but unresponsive process holds every other session back.
  *
  * A run whose Studio waits for its session stops counting until Studio holds
- * it, so another run may start meanwhile.
+ * it, so another run may start meanwhile. A run whose Studio waits for the
+ * person at the computer keeps counting, its deadline moved later by the wait.
  *
  * Key identity = caller's absolute cwd. A "change" = a worktree path.
  */
@@ -324,6 +325,37 @@ async function reclaimHolder(params: {
   });
 }
 
+/** Move a counted run's deadline later in the lock state; a run no longer counted has nothing to move. */
+async function extendHolderDeadline(params: {
+  normalizedCwd: string;
+  pid: number;
+  holdState: LockHoldStateEnum;
+  holdDeadlineAt: number;
+}): Promise<void> {
+  await withModifyLock(async () => {
+    const existing = await readState();
+    if (existing === null) return;
+    const isThisRun = (resumedHolder: ILockResumedHolder) =>
+      resumedHolder.cwd === params.normalizedCwd && resumedHolder.pid === params.pid;
+
+    if (params.holdState === LockHoldStateEnum.ResumedBesidePeer) {
+      await writeState({
+        ...existing,
+        resumedHolders: (existing.resumedHolders ?? []).map((resumedHolder) =>
+          isThisRun(resumedHolder)
+            ? { ...resumedHolder, holdDeadlineAt: Math.max(resumedHolder.holdDeadlineAt, params.holdDeadlineAt) }
+            : resumedHolder,
+        ),
+      });
+      return;
+    }
+
+    if (existing.holderCwd !== params.normalizedCwd || !existing.holderPids.includes(params.pid)) return;
+    // Same-checkout holders share one deadline, so it only ever moves later.
+    await writeState({ ...existing, holdDeadlineAt: Math.max(existing.holdDeadlineAt ?? 0, params.holdDeadlineAt) });
+  });
+}
+
 // Session-wait states arrive from a stream handler and release from the run's end, so each change waits for the one before.
 function createLockHandle(params: {
   normalizedCwd: string;
@@ -331,6 +363,7 @@ function createLockHandle(params: {
   holdDeadlineAt: number;
 }): ILocalExecutionLockHandle {
   let holdState = LockHoldStateEnum.Holding;
+  let holdDeadlineAt = params.holdDeadlineAt;
   let pendingTransition: Promise<void> = Promise.resolve();
   const enqueueTransition = (applyTransition: () => Promise<void>): Promise<void> => {
     pendingTransition = pendingTransition.catch(() => undefined).then(applyTransition);
@@ -357,7 +390,13 @@ function createLockHandle(params: {
     reclaimAfterSessionWait: () =>
       enqueueTransition(async () => {
         if (holdState !== LockHoldStateEnum.YieldedForSessionWait) return;
-        holdState = await reclaimHolder({ ...holderIdentity, holdDeadlineAt: params.holdDeadlineAt });
+        holdState = await reclaimHolder({ ...holderIdentity, holdDeadlineAt: holdDeadlineAt });
+      }),
+    extendHoldDeadline: (extensionMs: number) =>
+      enqueueTransition(async () => {
+        holdDeadlineAt += extensionMs;
+        if (holdState !== LockHoldStateEnum.Holding && holdState !== LockHoldStateEnum.ResumedBesidePeer) return;
+        await extendHolderDeadline({ ...holderIdentity, holdState: holdState, holdDeadlineAt: holdDeadlineAt });
       }),
   };
 }

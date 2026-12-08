@@ -411,6 +411,77 @@ describe("light-tier workflowParams", () => {
   });
 });
 
+describe("handover time limit", () => {
+  const generationBase = {
+    testCase: makeTestCase(),
+    localUrl: "http://localhost:3999",
+    runId: "run-1",
+    localTestScriptId: "lts-1",
+    ownerUserId: "user-1",
+  };
+  const replayBase = {
+    testScript: makeTestScript(),
+    testCaseDescription: STORED_DESCRIPTION,
+    actionScript: [],
+    localUrl: "http://localhost:3999",
+    runId: "run-1",
+    ownerUserId: "user-1",
+  };
+
+  it("writes the caller's handover time limit for a generation and a replay", () => {
+    expect(actionParams(buildGenerationActionScript({ ...generationBase, userHandoverTimeoutSeconds: 600 }))).toMatchObject({
+      userHandoverTimeoutSeconds: 600,
+    });
+    expect(actionParams(buildReplayActionScript({ ...replayBase, userHandoverTimeoutSeconds: 60 }))).toMatchObject({
+      userHandoverTimeoutSeconds: 60,
+    });
+  });
+
+  it("writes exactly the params it always did when the caller sets none", () => {
+    const generationParamNames = Object.keys(
+      actionParams(buildGenerationActionScript({ ...generationBase, userHandoverTimeoutSeconds: undefined })),
+    );
+    const replayParamNames = Object.keys(actionParams(buildReplayActionScript(replayBase)));
+
+    expect(generationParamNames.sort()).toEqual(
+      [
+        "type",
+        "name",
+        "ownerId",
+        "projectId",
+        "useCaseId",
+        "testCaseId",
+        "testScriptId",
+        "actionScriptId",
+        "workflowRunId",
+        "url",
+        "productionUrl",
+        "executionSource",
+        "sharedTestMemoryId",
+        "runEnvironmentType",
+        "displayParams",
+      ].sort(),
+    );
+    expect(replayParamNames.sort()).toEqual(
+      [
+        "type",
+        "name",
+        "ownerId",
+        "projectId",
+        "useCaseId",
+        "testCaseId",
+        "testScriptId",
+        "workflowRunId",
+        "productionUrl",
+        "executionSource",
+        "sharedTestMemoryId",
+        "runEnvironmentType",
+        "displayParams",
+      ].sort(),
+    );
+  });
+});
+
 describe("buildWebsiteScanActionScript", () => {
   const script = buildWebsiteScanActionScript({
     projectId: PROJECT_ID,

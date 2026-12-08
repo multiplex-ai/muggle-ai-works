@@ -23,6 +23,7 @@ import {
 } from "../../packages/mcps/src/index.js";
 import type { ICallerCredentials, IMcpTool } from "../../packages/mcps/src/index.js";
 import { listAgentDocResources, readAgentDocResource } from "./docs-resources/docs-resources.js";
+import { createToolProgressReporter } from "./tool-progress-reporter.js";
 
 /** Options for creating the unified MCP server. */
 export interface IUnifiedMcpServerOptions {
@@ -293,7 +294,7 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
   });
 
   // Handle call tool request
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const correlationId = uuidv4();
     const childLogger = createChildLogger(correlationId);
 
@@ -344,6 +345,11 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
       const toolOutcome = await tool.execute({
         input: toolInput,
         correlationId: correlationId,
+        reportProgress: createToolProgressReporter({
+          progressToken: request.params._meta?.progressToken,
+          sendNotification: extra?.sendNotification,
+          correlationId: correlationId,
+        }),
       });
       const latency = Date.now() - startTime;
 

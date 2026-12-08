@@ -44,6 +44,14 @@ function buildLightModeWorkflowParams(isLightMode: boolean | undefined): Record<
 }
 
 /**
+ * Build the actionParams spread for the handover time limit. Studio keeps its own default when the caller sets none,
+ * so a run without one carries exactly the params it always did.
+ */
+function buildUserHandoverTimeoutParams(userHandoverTimeoutSeconds: number | undefined): Record<string, unknown> {
+  return userHandoverTimeoutSeconds !== undefined ? { userHandoverTimeoutSeconds: userHandoverTimeoutSeconds } : {};
+}
+
+/**
  * Resolve the description a local run carries: the test case's stored text, which holds the run's
  * limits, or the run's name when nothing is stored.
  */
@@ -59,6 +67,7 @@ function resolveRunDescription(params: { storedDescription: string; runName: str
  * @param params.freshSession - The run's effective fresh-session value; recorded only when true.
  * @param params.runSettingsId - The local runSettings record the run is recorded against; written only when given.
  * @param params.isLightMode - Run Studio's prediction agent on the light tier; written only when true.
+ * @param params.userHandoverTimeoutSeconds - How long Studio waits for the person at a handover step; written only when set.
  */
 export function buildGenerationActionScript(params: {
   testCase: TestCaseDetails;
@@ -70,6 +79,7 @@ export function buildGenerationActionScript(params: {
   freshSession?: boolean;
   runSettingsId?: string;
   isLightMode?: boolean;
+  userHandoverTimeoutSeconds?: number;
 }): Record<string, unknown> {
   const testCaseRecord = params.testCase as unknown as Record<string, unknown>;
   const projectId = getRequiredStringField({
@@ -125,6 +135,7 @@ export function buildGenerationActionScript(params: {
       // under it; without it the cloud picks the local record at displayParams.
       ...(params.runSettingsId ? { runSettingsId: params.runSettingsId } : {}),
       ...buildLightModeWorkflowParams(params.isLightMode),
+      ...buildUserHandoverTimeoutParams(params.userHandoverTimeoutSeconds),
     },
     goal: params.testCase.goal,
     url: params.localUrl,
@@ -198,6 +209,7 @@ export function buildWebsiteScanActionScript(params: {
  * @param params.pinnedAccount - The account the script was recorded as; when set, the run uses that account's browser session.
  * @param params.freshSession - Whether the script was recorded from an empty session; written only when true.
  * @param params.isLightMode - Run Studio's prediction agent on the light tier; written only when true.
+ * @param params.userHandoverTimeoutSeconds - How long Studio waits for the person at a handover step; written only when set.
  * @throws Error when `displayResolution` differs from the script's recorded size.
  */
 export function buildReplayActionScript(params: {
@@ -211,6 +223,7 @@ export function buildReplayActionScript(params: {
   pinnedAccount?: PinnedAccount | null;
   freshSession?: boolean;
   isLightMode?: boolean;
+  userHandoverTimeoutSeconds?: number;
 }): Record<string, unknown> {
   const testScriptRecord = params.testScript as unknown as Record<string, unknown>;
   const projectId = getRequiredStringField({
@@ -271,6 +284,7 @@ export function buildReplayActionScript(params: {
         ? { runSettingsId: params.testScript.runSettingsId }
         : {}),
       ...buildLightModeWorkflowParams(params.isLightMode),
+      ...buildUserHandoverTimeoutParams(params.userHandoverTimeoutSeconds),
     },
     goal: params.testScript.name,
     url: params.localUrl,

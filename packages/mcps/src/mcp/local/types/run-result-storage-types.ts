@@ -4,6 +4,7 @@
  */
 
 import type { IStackNeed } from "../../../shared/service-stack/service-stack-types.js";
+import type { IRunUserHandover } from "../services/studio-user-handover-types.js";
 
 /**
  * Run result status.
@@ -101,6 +102,8 @@ export interface IRunResult {
   updatedAt: string;
   /** Studio returned result (populated by electron-app after execution). */
   studioReturnedResult?: unknown;
+  /** The run's latest handover to the person at the computer, kept current as Studio reports it. */
+  userHandover?: IRunUserHandover;
 }
 
 /**

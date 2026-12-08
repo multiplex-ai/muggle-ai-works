@@ -1,5 +1,6 @@
 import { getLogger } from "../../../shared/logger.js";
 import type { ILocalExecutionLockHandle } from "./local-execution-lock-types.js";
+import { createStdoutLineReader } from "./stdout-line-reader.js";
 import { STUDIO_SESSION_SCOPE_STDOUT_PREFIX } from "./studio-session-scope-constants.js";
 import { StudioSessionScopeStateEnum, type StudioSessionScopeStateListener } from "./studio-session-scope-types.js";
 
@@ -28,15 +29,10 @@ export function parseStudioSessionScopeLine(stdoutLine: string): StudioSessionSc
  * across chunks is read once whole.
  */
 export function createStudioSessionScopeStdoutReader(listener: StudioSessionScopeStateListener): (stdoutChunk: string) => void {
-  let unterminatedLine = "";
-  return (stdoutChunk: string) => {
-    const lines = (unterminatedLine + stdoutChunk).split("\n");
-    unterminatedLine = lines.pop() ?? "";
-    for (const stdoutLine of lines) {
-      const sessionScopeState = parseStudioSessionScopeLine(stdoutLine);
-      if (sessionScopeState !== null) listener(sessionScopeState);
-    }
-  };
+  return createStdoutLineReader((stdoutLine: string) => {
+    const sessionScopeState = parseStudioSessionScopeLine(stdoutLine);
+    if (sessionScopeState !== null) listener(sessionScopeState);
+  });
 }
 
 /**

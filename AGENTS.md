@@ -1,6 +1,6 @@
 # Muggle Works for AI agents
 
-Muggle Works (`@muggleai/works`, CLI `muggle`) is an acceptance test agent for coding agents: it drives a real browser through the user flows a change touches and puts the evidence, with screenshots, on the pull request. It ships an MCP server with 179 tools, a CLI, and a plugin of slash-command skills for Claude Code, Codex and Cursor.
+Muggle Works (`@muggleai/works`, CLI `muggle`) is an acceptance test agent for coding agents: it drives a real browser through the user flows a change touches and puts the evidence, with screenshots, on the pull request. It ships an MCP server with 183 tools, a CLI, and a plugin of slash-command skills for Claude Code, Codex and Cursor; any other MCP harness gets the same skills through the server.
 
 ## Install
 
@@ -11,7 +11,8 @@ Muggle Works (`@muggleai/works`, CLI `muggle`) is an acceptance test agent for c
 | Codex plugin | `codex plugin marketplace add multiplex-ai/muggle-ai-works`, then `codex plugin add muggle@muggle-works` |
 | Cursor | `npm install -g @muggleai/works`; postinstall writes `~/.cursor/mcp.json` and syncs skills to `~/.cursor/skills/` |
 | Gemini CLI | `gemini extensions install https://github.com/multiplex-ai/muggle-ai-works` |
-| Other MCP clients | Register `muggle serve` (stdio), as below |
+| Every other harness | `npm install -g @muggleai/works` registers Works in each supported harness it detects; `muggle host list` names them, `muggle host install --host <id>` adds one later |
+| Any other MCP client | `muggle host print` prints the config; or register `muggle serve` (stdio), as below |
 
 ```json
 { "mcpServers": { "muggle": { "command": "muggle", "args": ["serve"], "env": { "MUGGLE_MCP_PROMPT_SERVICE_TARGET": "production" } } } }
@@ -77,7 +78,7 @@ A walkthrough is a PR comment with the pass/fail summary, per-step screenshots a
 
 ## Skills
 
-Claude Code: `/muggle:<name>` or the alias. Codex: `$muggle:<name>`. Source: `plugin/skills/<name>/SKILL.md`.
+Claude Code: `/muggle:<name>` or the alias. Codex: `$muggle:<name>`. Any other harness: the `muggle-local-skill-get` tool (no name lists them) or the server's prompts. Source: `plugin/skills/<name>/SKILL.md`.
 
 | Skill | Alias | Use when |
 | :---- | :---- | :------- |

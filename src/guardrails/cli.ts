@@ -157,7 +157,8 @@ import { evaluateReportPost } from "./reportGate.js";
 import { evaluateReviewThreadResolve } from "./reviewThreadResolve.js";
 import { evaluateDraftPr } from "./draftPr.js";
 import { evaluateLeaseBypass } from "./leaseBypass.js";
-import { envelope, blockStop, denyTool, mergeHookOutputs, type Host } from "./emit.js";
+import { HostId } from "../../packages/mcps/src/shared/hosts/types.js";
+import { envelope, blockStop, denyTool, mergeHookOutputs } from "./emit.js";
 import { normalizeHookInput } from "./hookInput.js";
 import { findSyncHookOutcome, payloadDigest, rewakeMessage, transcriptAnchor } from "./rewake.js";
 import { findCancelledRecorderEvents, recorderSubcommands } from "./reconcile.js";
@@ -200,7 +201,7 @@ function parseHookInput(rawHookPayload: string): HookInput {
   }
 }
 
-const host: Host = resolveHookHost();
+const host: HostId = resolveHookHost();
 const sub = process.argv[2];
 // A background job runs detached and a rewake companion runs async, so nothing waits on either and their lookups keep
 // their full timeouts.
@@ -247,11 +248,11 @@ function isMuggleSlotActive(): boolean {
 // pending one would hold the turn while the watcher goes unanswered — so there
 // the offer is a numbered list in the closing message, which is the only exit.
 function isOfferAskedInClosingMessage(): boolean {
-  return host === "codex" || isMuggleSlotActive();
+  return host === HostId.Codex || isMuggleSlotActive();
 }
 
 function nextOptionsOfferMethod(isAskedInClosingMessage: boolean): string {
-  if (host === "codex") return "by asking them in your closing message (request_user_input where it is available)";
+  if (host === HostId.Codex) return "by asking them in your closing message (request_user_input where it is available)";
   return isAskedInClosingMessage
     ? "as a numbered list in your closing message, posted on the PR as its closing comment too — not as a question: " +
         "a muggle-do slot is active, so the session asks nothing and an AskUserQuestion is denied"
@@ -259,7 +260,7 @@ function nextOptionsOfferMethod(isAskedInClosingMessage: boolean): string {
 }
 
 function closingMessageCarriesOffer(closingMessage: string): boolean {
-  return host === "codex" ? closingMessageAsksUser(closingMessage) : closingMessageOffersNextOptions(closingMessage);
+  return host === HostId.Codex ? closingMessageAsksUser(closingMessage) : closingMessageOffersNextOptions(closingMessage);
 }
 
 function prOpened(): string {
@@ -335,7 +336,7 @@ function prTerminal(): string {
 function offerRan(): string {
   if (!(NEXT_OPTIONS_OFFER_TOOL_NAMES as readonly string[]).includes(input.tool_name ?? "")) return "{}";
   // Under an active slot the closing message is the only offer; a question tool that got through is not one.
-  if (host !== "codex" && isMuggleSlotActive()) return "{}";
+  if (host !== HostId.Codex && isMuggleSlotActive()) return "{}";
   commitStateMutation(sessionId, { kind: StateMutationKind.NextOptionsOffered }, readState(sessionId));
   return "{}";
 }

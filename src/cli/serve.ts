@@ -19,6 +19,7 @@ import {
 } from "@muggleai/telemetry";
 import { startClientTelemetry } from "../client-telemetry/start-client-telemetry.js";
 import { createUnifiedMcpServer, registerTools, startStdioServer } from "../server/index.js";
+import { createSkillGetTool } from "../server/skill-resources/skill-resources.js";
 import { resolveDisclosureCopy } from "./disclosure/disclosure-copy.js";
 import {
   APPLICATIONINSIGHTS_CONNECTION_STRING,
@@ -100,6 +101,9 @@ export async function serveCommand (options: IServeOptions): Promise<void> {
       registerTools(localTools);
       logger.info("Registered local E2E acceptance tools", { count: localTools.length });
     }
+
+    // Served in every mode: it is how a harness that loads no skill files reaches the workflows.
+    registerTools([createSkillGetTool()]);
 
     // Create unified MCP server
     const mcpServer = createUnifiedMcpServer({

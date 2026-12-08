@@ -2500,7 +2500,7 @@ var WatchQosHost = /* @__PURE__ */ ((WatchQosHost2) => {
 
 // src/watch-qos/host.ts
 function watchQosHostOfHookHost(host2) {
-  return host2 === "codex" ? "codex" /* Codex */ : "claude-code" /* ClaudeCode */;
+  return host2 === "codex" /* Codex */ ? "codex" /* Codex */ : "claude-code" /* ClaudeCode */;
 }
 var DATA_DIR_NAME = ".muggle-ai";
 function getDataDir() {
@@ -3586,19 +3586,19 @@ function evaluateLeaseBypass(input2, readCurrent = readCurrentText) {
 // src/guardrails/emit.ts
 function envelope(eventName, context, host2) {
   if (!context) return "{}";
-  if (host2 === "cursor") return JSON.stringify({ additional_context: context });
+  if (host2 === "cursor" /* Cursor */) return JSON.stringify({ additional_context: context });
   return JSON.stringify({
     hookSpecificOutput: { hookEventName: eventName, additionalContext: context }
   });
 }
 function blockStop(reason, host2) {
   if (!reason) return "{}";
-  if (host2 === "cursor") return JSON.stringify({ additional_context: reason });
+  if (host2 === "cursor" /* Cursor */) return JSON.stringify({ additional_context: reason });
   return JSON.stringify({ decision: "block", reason });
 }
 function denyTool(reason, host2) {
   if (!reason) return "{}";
-  if (host2 === "cursor") return JSON.stringify({ additional_context: reason });
+  if (host2 === "cursor" /* Cursor */) return JSON.stringify({ additional_context: reason });
   return JSON.stringify({
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
@@ -3763,12 +3763,12 @@ function recorderSubcommands(command, readScript) {
 
 // src/guardrails/hookHost.ts
 function resolveHookHost(env = process.env) {
-  if (env[HOOK_HOST_ENV_VAR] === "codex") return "codex";
-  if (env.CURSOR_PLUGIN_ROOT) return "cursor";
-  return "claude";
+  if (env[HOOK_HOST_ENV_VAR] === "codex" /* Codex */) return "codex" /* Codex */;
+  if (env.CURSOR_PLUGIN_ROOT) return "cursor" /* Cursor */;
+  return "claude-code" /* ClaudeCode */;
 }
 function skillInvocation(slashCommand, host2) {
-  if (host2 !== "codex") return slashCommand;
+  if (host2 !== "codex" /* Codex */) return slashCommand;
   return `$muggle:${slashCommand.replace(/^\/(?:muggle:)?/, "")}`;
 }
 
@@ -3807,14 +3807,14 @@ function isMuggleSlotActive() {
   return findActiveMuggleSlots(sessionId, input.cwd).length > 0;
 }
 function isOfferAskedInClosingMessage() {
-  return host === "codex" || isMuggleSlotActive();
+  return host === "codex" /* Codex */ || isMuggleSlotActive();
 }
 function nextOptionsOfferMethod(isAskedInClosingMessage) {
-  if (host === "codex") return "by asking them in your closing message (request_user_input where it is available)";
+  if (host === "codex" /* Codex */) return "by asking them in your closing message (request_user_input where it is available)";
   return isAskedInClosingMessage ? "as a numbered list in your closing message, posted on the PR as its closing comment too \u2014 not as a question: a muggle-do slot is active, so the session asks nothing and an AskUserQuestion is denied" : "via AskUserQuestion";
 }
 function closingMessageCarriesOffer(closingMessage) {
-  return host === "codex" ? closingMessageAsksUser(closingMessage) : closingMessageOffersNextOptions(closingMessage);
+  return host === "codex" /* Codex */ ? closingMessageAsksUser(closingMessage) : closingMessageOffersNextOptions(closingMessage);
 }
 function prOpened() {
   const url = detectPrOpened(input);
@@ -3860,7 +3860,7 @@ function prTerminal() {
 }
 function offerRan() {
   if (!NEXT_OPTIONS_OFFER_TOOL_NAMES.includes(input.tool_name ?? "")) return "{}";
-  if (host !== "codex" && isMuggleSlotActive()) return "{}";
+  if (host !== "codex" /* Codex */ && isMuggleSlotActive()) return "{}";
   commitStateMutation(sessionId, { kind: "next-options-offered" /* NextOptionsOffered */ }, readState(sessionId));
   return "{}";
 }

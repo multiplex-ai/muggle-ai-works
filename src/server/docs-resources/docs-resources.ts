@@ -38,7 +38,8 @@ function readPackageName (packageJsonPath: string): string | undefined {
   }
 }
 
-function getWorksPackageRoot (): string {
+/** The installed `@muggleai/works` package root, resolved once per process. */
+export function getWorksPackageRoot (): string {
   cachedWorksPackageRoot ??= resolveWorksPackageRoot(path.dirname(fileURLToPath(import.meta.url)));
   return cachedWorksPackageRoot;
 }

@@ -1,5 +1,5 @@
+import { HostId } from "../../packages/mcps/src/shared/hosts/types.js";
 import { HOOK_HOST_ENV_VAR } from "./constants.js";
-import type { Host } from "./emit.js";
 
 /**
  * The agent host that fired this hook.
@@ -9,10 +9,10 @@ import type { Host } from "./emit.js";
  * any inference from the environment would read it as Claude Code. Cursor is
  * recognised by the plugin root it exports.
  */
-export function resolveHookHost(env: NodeJS.ProcessEnv = process.env): Host {
-  if (env[HOOK_HOST_ENV_VAR] === "codex") return "codex";
-  if (env.CURSOR_PLUGIN_ROOT) return "cursor";
-  return "claude";
+export function resolveHookHost(env: NodeJS.ProcessEnv = process.env): HostId {
+  if (env[HOOK_HOST_ENV_VAR] === HostId.Codex) return HostId.Codex;
+  if (env.CURSOR_PLUGIN_ROOT) return HostId.Cursor;
+  return HostId.ClaudeCode;
 }
 
 /**
@@ -22,9 +22,9 @@ export function resolveHookHost(env: NodeJS.ProcessEnv = process.env): Host {
  * commands for plugin skills — it invokes them by `$` mention of the plugin's
  * namespaced skill name.
  *
- * Output shape: `skillInvocation("/muggle-do", "codex")` → `"$muggle:muggle-do"`
+ * Output shape: `skillInvocation("/muggle-do", HostId.Codex)` → `"$muggle:muggle-do"`
  */
-export function skillInvocation(slashCommand: string, host: Host): string {
-  if (host !== "codex") return slashCommand;
+export function skillInvocation(slashCommand: string, host: HostId): string {
+  if (host !== HostId.Codex) return slashCommand;
   return `$muggle:${slashCommand.replace(/^\/(?:muggle:)?/, "")}`;
 }

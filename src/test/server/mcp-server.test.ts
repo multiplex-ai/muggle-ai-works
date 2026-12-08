@@ -39,6 +39,8 @@ vi.mock("@modelcontextprotocol/sdk/types.js", () => ({
   CallToolRequestSchema: { _capturedName: "callTool" },
   ListResourcesRequestSchema: { _capturedName: "listResources" },
   ReadResourceRequestSchema: { _capturedName: "readResource" },
+  ListPromptsRequestSchema: { _capturedName: "listPrompts" },
+  GetPromptRequestSchema: { _capturedName: "getPrompt" },
 }));
 
 import {
@@ -213,13 +215,32 @@ describe("createUnifiedMcpServer handlers", () => {
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ input: {} }));
   });
 
-  it("ListResources advertises the agent docs", () => {
+  it("ListResources advertises the agent docs, then the served skills", () => {
     createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
     const listing = handlerFor("listResources")({}) as { resources: Array<{ uri: string; mimeType: string }> };
-    expect(listing.resources).toEqual([
+    expect(listing.resources.slice(0, 2)).toEqual([
       expect.objectContaining({ uri: "muggle://docs/agents", mimeType: "text/markdown" }),
       expect.objectContaining({ uri: "muggle://docs/llms", mimeType: "text/plain" }),
     ]);
+    expect(listing.resources).toContainEqual(expect.objectContaining({ uri: "muggle://skills/muggle-test" }));
+  });
+
+  it("ListPrompts serves every model-invocable skill", () => {
+    createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
+    const listing = handlerFor("listPrompts")({}) as { prompts: Array<{ name: string }> };
+    expect(listing.prompts.map((prompt) => prompt.name)).toEqual(expect.arrayContaining(["muggle-test", "muggle-do"]));
+    expect(listing.prompts.map((prompt) => prompt.name)).not.toContain("mtest");
+  });
+
+  it("GetPrompt returns the skill as one user message, and rejects an unknown name", () => {
+    createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
+    const prompt = handlerFor("getPrompt")({ params: { name: "muggle-test" } }) as {
+      messages: Array<{ role: string; content: { type: string; text: string } }>;
+    };
+    expect(prompt.messages).toHaveLength(1);
+    expect(prompt.messages[0].role).toBe("user");
+    expect(prompt.messages[0].content.text).toContain("name: muggle-test");
+    expect(() => handlerFor("getPrompt")({ params: { name: "nope" } })).toThrow(/Unknown prompt: nope/);
   });
 
   it("ReadResource serves AGENTS.md from the package root", () => {

@@ -7,10 +7,10 @@ Coding agents write the diff; Muggle Works proves it works.
 [![npm](https://img.shields.io/npm/v/@muggleai/works.svg)](https://www.npmjs.com/package/@muggleai/works)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org)
-[![MCP tools](https://img.shields.io/badge/MCP%20tools-179-blue.svg)](#mcp-tool-reference)
+[![MCP tools](https://img.shields.io/badge/MCP%20tools-183-blue.svg)](#mcp-tool-reference)
 [![Glama](https://img.shields.io/badge/Glama-MCP%20server-blue.svg)](https://glama.ai/mcp/servers/multiplex-ai/muggle-ai-works)
 
-Works in Claude Code, Cursor, Codex, Gemini CLI, Windsurf, and any MCP client. Powered by [Muggle AI](https://www.muggle-ai.com).
+Works in Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, Windsurf, Kiro, JetBrains Junie, OpenCode, Cline, Factory, Augment, Qwen Code, Kimi Code, Codewhale, and any MCP client. Powered by [Muggle AI](https://www.muggle-ai.com).
 
 AI agents: read [AGENTS.md](AGENTS.md) or [llms.txt](llms.txt).
 
@@ -66,31 +66,24 @@ gemini extensions install https://github.com/multiplex-ai/muggle-ai-works
 
 Adds the MCP tools and loads [AGENTS.md](AGENTS.md) as context. Restart Gemini CLI.
 
-### Other MCP clients
-
-**VS Code** — one click adds the MCP tools: [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP_server-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=muggle&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40muggleai%2Fworks%22%2C%22serve%22%5D%7D)
-
-**Windsurf and any other client** — install the package:
+### Every other harness
 
 ```bash
 npm install -g @muggleai/works
 ```
 
-Then register the server in the client's MCP config:
+The install registers Works in every supported harness it finds on your machine — GitHub Copilot (VS Code and CLI), Windsurf, Gemini CLI, Kiro, JetBrains Junie, Factory, Augment, OpenCode, Cline, Claude Desktop, Qwen Code, Kimi Code CLI, Codewhale — and keeps every other server in their configs. Restart the harness.
 
-```json
-{
-  "mcpServers": {
-    "muggle": {
-      "command": "muggle",
-      "args": ["serve"],
-      "env": {
-        "MUGGLE_MCP_PROMPT_SERVICE_TARGET": "production"
-      }
-    }
-  }
-}
+```bash
+muggle host list                    # every supported harness, what it gets, and which are installed here
+muggle host install --host kiro     # add one you installed later
+muggle host uninstall --host kiro   # remove Works' entry, nothing else
+muggle host print                   # the config and AGENTS.md block for any other MCP client
 ```
+
+Harnesses that load no skill files still get every workflow: the MCP server serves the skills as prompts and through the `muggle-local-skill-get` tool.
+
+**VS Code without npm** — one click adds the MCP tools: [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP_server-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=muggle&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40muggleai%2Fworks%22%2C%22serve%22%5D%7D)
 
 ---
 
@@ -234,7 +227,8 @@ muggle login
 | **Claude Code** | Yes | Yes — slash commands | Yes |
 | **Codex** | Yes | Yes — `$muggle:<skill>` | Yes, once trusted |
 | **Cursor** | Yes, auto-configured | Synced to `~/.cursor/skills/` | Advisory |
-| **Windsurf, others** | Yes, via MCP config | No | No |
+| **Every harness in `muggle host list`** | Yes, auto-configured | Served by the MCP server — prompts and `muggle-local-skill-get` | No — the walkthrough CI check still gates PRs |
+| **Any other MCP client** | Yes, via `muggle host print` | Served by the MCP server | No |
 
 Slash commands are plugin-managed; update them with `/plugin update muggleai@muggle-works` (Claude Code) or `codex plugin marketplace upgrade muggle-works` (Codex).
 
@@ -454,7 +448,7 @@ muggle --help
 
 ## MCP tool reference
 
-179 tools across authentication, projects, project access, use cases, test cases, test states, scripts, workflows, local execution, iOS runs, schedules, integrations, reporting, secrets, pricing, billing, and administration. Call them directly from any MCP client to build your own pipeline.
+183 tools across authentication, projects, project access, use cases, test cases, test states, scripts, workflows, local execution, iOS runs, schedules, integrations, reporting, secrets, pricing, billing, and administration. Call them directly from any MCP client to build your own pipeline.
 
 **Authentication** — `muggle-remote-auth-status`, `-login`, `-poll`, `-logout`, `-register` (create an account from an email and password, no browser), plus `-api-key-create`, `-list`, `-get`, `-revoke`.
 
@@ -520,6 +514,7 @@ Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-
 | `muggle-local-run-steps-get` | A run's ordered steps beside the frame each produced |
 | `muggle-local-test-script-list` / `-get` | Read locally cached scripts |
 | `muggle-local-last-host-*` / `-last-project-*` | Remember the host and project between runs |
+| `muggle-local-skill-get` | A skill's instructions, or the skill list, for harnesses that load no skill files |
 | `muggle-local-preferences-set` | Set harness preferences |
 | `muggle-local-telemetry-skill-emit` / `-event-emit` | Usage telemetry the skills record |
 | `muggle-remote-local-run-upload` | Publish a local run to the cloud |

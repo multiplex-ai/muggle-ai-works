@@ -4,9 +4,9 @@
  */
 
 import { execFile } from "child_process";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { createWriteStream, existsSync, rmSync, writeFileSync } from "fs";
 import * as path from "path";
-import { arch, homedir, platform } from "os";
+import { arch, platform } from "os";
 import { pipeline } from "stream/promises";
 
 import {
@@ -37,6 +37,9 @@ import {
   resolveIntegrityPolicy,
 } from "../../scripts/release-integrity/index.mjs";
 import { extractZipArchive } from "../../scripts/zip-archive-extract.mjs";
+import { currentHostPathEnvironment } from "../../packages/mcps/src/shared/hosts/host-catalog.js";
+import { HostId } from "../../packages/mcps/src/shared/hosts/types.js";
+import { formatHostConfigResult, installHosts } from "./host.js";
 import {
   discardStudioStagingDir,
   getStudioStagingDir,
@@ -200,48 +203,11 @@ function writeInstallMetadata(params: {
   writeFileSync(params.metadataPath, `${JSON.stringify(metadata, null, 2)}\n`, "utf-8");
 }
 
-/**
- * Upsert the muggle MCP server entry into ~/.cursor/mcp.json.
- * Reads the existing config, merges in the muggle server, and writes back.
- * Preserves any other MCP servers the user has configured.
- */
-function upsertCursorMcpConfig(): void {
-  const cursorMcpConfigPath = path.join(homedir(), ".cursor", "mcp.json");
-  const cursorDir = path.join(homedir(), ".cursor");
-
-  let config: Record<string, unknown> = {};
-
-  if (existsSync(cursorMcpConfigPath)) {
-    try {
-      const raw = readFileSync(cursorMcpConfigPath, "utf-8");
-      const parsed: unknown = JSON.parse(raw);
-
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-        console.log("Warning: ~/.cursor/mcp.json has unexpected shape, skipping MCP config upsert.");
-        return;
-      }
-
-      config = parsed as Record<string, unknown>;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.log("Warning: ~/.cursor/mcp.json is invalid JSON, skipping MCP config upsert.");
-      console.log(`  Parse error: ${message}`);
-      return;
-    }
+/** Register Works' tool server in Cursor's config, keeping the user's other servers. */
+function installIntoCursor(): void {
+  for (const cursorInstallResult of installHosts([HostId.Cursor], currentHostPathEnvironment())) {
+    console.log(`MCP config:${formatHostConfigResult(cursorInstallResult)}`);
   }
-
-  if (!config.mcpServers || typeof config.mcpServers !== "object") {
-    config.mcpServers = {};
-  }
-
-  (config.mcpServers as Record<string, unknown>).muggle = {
-    command: "muggle",
-    args: ["serve"],
-  };
-
-  mkdirSync(cursorDir, { recursive: true });
-  writeFileSync(cursorMcpConfigPath, `${JSON.stringify(config, null, 2)}\n`, "utf-8");
-  console.log(`Cursor MCP config updated at ${cursorMcpConfigPath}`);
 }
 
 /**
@@ -254,7 +220,7 @@ export async function setupCommand(options: ISetupOptions): Promise<void> {
   const platformKey = getPlatformKey();
 
   // Ensure Cursor MCP config is up to date regardless of Electron state
-  upsertCursorMcpConfig();
+  installIntoCursor();
 
   // Runs before the defaults seed below: seeding first would create the global
   // file and turn a user's only copy of their settings into a shadowed one.

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { HostId } from "../../../packages/mcps/src/shared/hosts/types.js";
 import { spawn, spawnSync } from "child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -17,14 +18,14 @@ describe("mergeHookOutputs", () => {
     JSON.stringify({ hookSpecificOutput: { hookEventName: eventName, additionalContext: text } });
 
   it("returns {} when no gate had anything to say", () => {
-    expect(mergeHookOutputs(["{}", "{}"], "claude")).toBe("{}");
+    expect(mergeHookOutputs(["{}", "{}"], HostId.ClaudeCode)).toBe("{}");
   });
 
   it("joins every Stop block reason into one block", () => {
     const merged = JSON.parse(
       mergeHookOutputs(
         [JSON.stringify({ decision: "block", reason: "run E2E" }), "{}", JSON.stringify({ decision: "block", reason: "arm the watcher" })],
-        "claude",
+        HostId.ClaudeCode,
       ),
     );
     expect(merged).toEqual({ decision: "block", reason: "run E2E\n\narm the watcher" });
@@ -34,19 +35,19 @@ describe("mergeHookOutputs", () => {
     const deny = JSON.stringify({
       hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "bad heading" },
     });
-    const merged = JSON.parse(mergeHookOutputs([context("PreToolUse", "fyi"), deny], "claude"));
+    const merged = JSON.parse(mergeHookOutputs([context("PreToolUse", "fyi"), deny], HostId.ClaudeCode));
     expect(merged.hookSpecificOutput.permissionDecision).toBe("deny");
     expect(merged.hookSpecificOutput.permissionDecisionReason).toBe("bad heading");
   });
 
   it("concatenates context under the gates' own event name", () => {
-    const merged = JSON.parse(mergeHookOutputs([context("PostToolUse", "PR opened"), context("PostToolUse", "tests green")], "claude"));
+    const merged = JSON.parse(mergeHookOutputs([context("PostToolUse", "PR opened"), context("PostToolUse", "tests green")], HostId.ClaudeCode));
     expect(merged.hookSpecificOutput).toEqual({ hookEventName: "PostToolUse", additionalContext: "PR opened\n\ntests green" });
   });
 
   it("merges cursor advisories and ignores output that is not JSON", () => {
     const merged = JSON.parse(
-      mergeHookOutputs([JSON.stringify({ additional_context: "a" }), "not json", JSON.stringify({ additional_context: "b" })], "cursor"),
+      mergeHookOutputs([JSON.stringify({ additional_context: "a" }), "not json", JSON.stringify({ additional_context: "b" })], HostId.Cursor),
     );
     expect(merged).toEqual({ additional_context: "a\n\nb" });
   });

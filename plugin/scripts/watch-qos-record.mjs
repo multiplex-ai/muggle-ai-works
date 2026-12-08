@@ -19,9 +19,9 @@ mcpToolNamePattern("muggle-remote-user-feedback-create");
 
 // src/guardrails/hookHost.ts
 function resolveHookHost(env = process.env) {
-  if (env[HOOK_HOST_ENV_VAR] === "codex") return "codex";
-  if (env.CURSOR_PLUGIN_ROOT) return "cursor";
-  return "claude";
+  if (env[HOOK_HOST_ENV_VAR] === "codex" /* Codex */) return "codex" /* Codex */;
+  if (env.CURSOR_PLUGIN_ROOT) return "cursor" /* Cursor */;
+  return "claude-code" /* ClaudeCode */;
 }
 
 // src/watch-qos/constants.ts
@@ -75,7 +75,7 @@ var WatchQosHost = /* @__PURE__ */ ((WatchQosHost2) => {
 
 // src/watch-qos/host.ts
 function watchQosHostOfHookHost(host) {
-  return host === "codex" ? "codex" /* Codex */ : "claude-code" /* ClaudeCode */;
+  return host === "codex" /* Codex */ ? "codex" /* Codex */ : "claude-code" /* ClaudeCode */;
 }
 var DATA_DIR_NAME = ".muggle-ai";
 function getDataDir() {

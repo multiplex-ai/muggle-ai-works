@@ -2,23 +2,26 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   HOT_PATH_SLOT_CAPS,
   MAX_TOTAL_HOOK_COMMANDS,
-  NOOP_FIRING_BUDGET_MS,
   NOOP_FIRING_TIMING_BATCHES,
   NOOP_FIRING_TIMING_RUNS,
   NOOP_FORBIDDEN_PROGRAMS,
+  NOOP_INJECTED_DELAY_SECONDS,
   NOOP_MEASUREMENT_TIMEOUT_MS,
-  WINDOWS_NOOP_FIRING_BUDGET_MS,
 } from "./constants.js";
 import {
   commandsForSlot,
   createSpawnShimDirectory,
+  describeFiringBatches,
   distinctGroupCommands,
   loadHooksManifest,
+  manifestWithCommandDelay,
   measureSlotFootprint,
+  noopFiringOverheadBudgetMs,
+  platformFamilyOf,
   timeFiringBatches,
-  timeSlotNoopFiring,
+  timeNoopFiringPair,
 } from "./footprint.js";
-import { HookShellOstype, type HookSlotCap } from "./types.js";
+import { HookEvent, HookShellOstype, type FiringBatch, type HooksManifest, type HookSlotCap } from "./types.js";
 
 // Hooks run on every tool call, prompt and turn end in every open session, so their cost is paid
 // thousands of times a day on the user's machine. These caps turn the runtime-footprint design
@@ -102,23 +105,44 @@ describe("hook launches by shell", () => {
 });
 
 // Spawn counts are the deterministic cap; this is the felt one. A synchronous hook holds the prompt the user just
-// typed, and Windows is where its process starts cost most, so Windows is held to its own budget, not exempted.
-const noopFiringBudgetMs = process.platform === "win32" ? WINDOWS_NOOP_FIRING_BUDGET_MS : NOOP_FIRING_BUDGET_MS;
+// typed, so its work above the process starts it makes is held to a budget on every OS. Each hook firing is paired
+// with a calibration firing of the same launches and forks, so a runner's process-start cost cancels out.
+const noopFiringOverheadBudget = noopFiringOverheadBudgetMs(platformFamilyOf(process.platform));
+
+function timeNoopFiringBatches(label: string, hooksManifest: HooksManifest, cap: HookSlotCap): FiringBatch[] {
+  const batches = timeFiringBatches(
+    () => timeNoopFiringPair(hooksManifest, cap),
+    NOOP_FIRING_TIMING_RUNS,
+    NOOP_FIRING_TIMING_BATCHES,
+    noopFiringOverheadBudget,
+  );
+  // CI keeps these lines, so every run records the medians the budget is set from.
+  console.log(`${label} no-op firing on ${process.platform}, budget ${noopFiringOverheadBudget}ms\n${describeFiringBatches(batches)}`);
+  return batches;
+}
 
 describe("hook no-op path wall time", () => {
   it.each(HOT_PATH_SLOT_CAPS.map((cap) => [slotLabel(cap), cap] as const))(
-    `%s answers an irrelevant event within ${noopFiringBudgetMs}ms`,
+    `%s answers an irrelevant event within ${noopFiringOverheadBudget}ms above its calibration`,
     (label, cap) => {
-      const batches = timeFiringBatches(
-        () => timeSlotNoopFiring(manifest, cap),
-        NOOP_FIRING_TIMING_RUNS,
-        NOOP_FIRING_TIMING_BATCHES,
-        noopFiringBudgetMs,
-      );
-      const batchTimings = batches.map((batch) => batch.timesMs.map(Math.round).join(", ")).join(" | ");
-      expect(batches.at(-1)?.medianMs, `${label} median no-op firing in every batch (runs: ${batchTimings}ms)`).toBeLessThanOrEqual(
-        noopFiringBudgetMs,
-      );
+      const batches = timeNoopFiringBatches(label, manifest, cap);
+      expect(
+        batches.at(-1)?.overheadMedianMs,
+        `${label} median no-op overhead in every batch\n${describeFiringBatches(batches)}`,
+      ).toBeLessThanOrEqual(noopFiringOverheadBudget);
+    },
+    NOOP_MEASUREMENT_TIMEOUT_MS,
+  );
+
+  it(
+    `fails a Stop hook whose no-op path sleeps ${NOOP_INJECTED_DELAY_SECONDS}s`,
+    () => {
+      const stopCap = HOT_PATH_SLOT_CAPS.find((cap) => cap.slot.event === HookEvent.Stop);
+      if (!stopCap) throw new Error("HOT_PATH_SLOT_CAPS has no Stop slot");
+      const delayedManifest = manifestWithCommandDelay(manifest, HookEvent.Stop, NOOP_INJECTED_DELAY_SECONDS);
+      const batches = timeNoopFiringBatches("Stop with an injected delay", delayedManifest, stopCap);
+      expect(batches).toHaveLength(NOOP_FIRING_TIMING_BATCHES);
+      expect(batches.at(-1)?.overheadMedianMs).toBeGreaterThan(noopFiringOverheadBudget);
     },
     NOOP_MEASUREMENT_TIMEOUT_MS,
   );

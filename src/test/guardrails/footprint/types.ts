@@ -96,10 +96,25 @@ export interface HookRuntimeScenario {
   payload: Record<string, unknown>;
 }
 
-/** One batch of timed no-op firings of a slot, sorted, and its median. */
+/** OS families the no-op overhead budget distinguishes: Git Bash process starts cost several times a POSIX shell's. */
+export enum PlatformFamily {
+  Windows = "windows",
+  Posix = "posix",
+}
+
+/** One hook firing and the calibration firing timed right after it, so a runner slowdown lands on both. */
+export interface FiringPair {
+  hookMs: number;
+  calibrationMs: number;
+}
+
+/** One batch of paired no-op firings of a slot: each half's median, and the median of the per-pair differences. */
 export interface FiringBatch {
-  timesMs: number[];
-  medianMs: number;
+  pairs: FiringPair[];
+  hookMedianMs: number;
+  calibrationMedianMs: number;
+  /** Median of hook minus calibration across the batch's pairs: the hook's own cost above its process starts. */
+  overheadMedianMs: number;
 }
 
 /** Wall time of one hook command across a scenario's timed runs. */

@@ -16,6 +16,7 @@ import { FanOutChoiceInputSchema } from "./fan-out-choice.js";
 import { PaginationInputSchema } from "./pagination-schemas.js";
 import { ProjectResolutionSettingsInputSchema } from "./project-display-resolution-schemas.js";
 import { addProjectResolutionSettingsIssues } from "./project-resolution-settings-validation.js";
+import { ReportExportFormatSchema, ReportExportLanguageSchema } from "./report-export-schemas.js";
 import { RunEnvironmentInputSchema } from "./run-environment.js";
 import { SecretFieldEnum, SecretTypeEnum } from "./secret-group-types.js";
 import { TestCaseTestStateFieldsSchema } from "./test-state-schemas.js";
@@ -50,6 +51,8 @@ export * from "./project-access-schemas.js";
 export * from "./project-access-types.js";
 export * from "./report-generation-schemas.js";
 export * from "./report-generation-types.js";
+export * from "./report-export-schemas.js";
+export * from "./report-export-types.js";
 export * from "./project-pin-schemas.js";
 
 /**
@@ -650,7 +653,8 @@ export const ReportPreferencesUpsertInputSchema = z.object({
 
 export const ReportFinalGenerateInputSchema = z.object({
   projectId: IdSchema.describe("Project ID (UUID) to generate report for"),
-  exportFormat: z.enum(["pdf", "html", "markdown"]).describe("Export format for the report"),
+  exportFormat: ReportExportFormatSchema,
+  language: ReportExportLanguageSchema.optional(),
 });
 
 export const WalletTopUpInputSchema = z.object({

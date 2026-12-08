@@ -9,6 +9,10 @@ import {
   buildPrSectionCommand,
   checkoutFreshnessCommand,
   ciInstallCommand,
+  hostInstallCommand,
+  hostListCommand,
+  hostPrintCommand,
+  hostUninstallCommand,
   e2ePlanCommand,
   prWalkthroughCheckCommand,
   pricingCommand,
@@ -314,6 +318,36 @@ function createProgram (): Command {
     .description("Add the Muggle walkthrough check to this repository's GitHub Actions")
     .option("--force", "Replace an existing workflow file")
     .action(ciInstallCommand);
+
+  const host = program
+    .command("host")
+    .description("Install Muggle Works into coding harnesses: Cursor, Gemini CLI, Copilot, Windsurf, Kiro and more");
+
+  host
+    .command("list")
+    .description("List supported harnesses, what each gets, and which are installed here")
+    .option("--json", "Print the list as JSON")
+    .action(hostListCommand);
+
+  host
+    .command("install")
+    .description("Register Works' tool server in every detected harness, or the ones named")
+    .option("--host <id...>", "Harness ids to install into (see `muggle host list`)")
+    .option("--json", "Print the results as JSON")
+    .action(hostInstallCommand);
+
+  host
+    .command("uninstall")
+    .description("Remove Works' tool server entry from harness configs, leaving every other entry")
+    .option("--host <id...>", "Harness ids to remove from; default every harness Works writes")
+    .option("--json", "Print the results as JSON")
+    .action(hostUninstallCommand);
+
+  host
+    .command("print")
+    .description("Print the server config and AGENTS.md block for a harness, or for any MCP client")
+    .option("--host <id>", "Harness id whose config shape to print")
+    .action(hostPrintCommand);
 
   const watch = program
     .command("watch")

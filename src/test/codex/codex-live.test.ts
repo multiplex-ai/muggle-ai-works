@@ -19,6 +19,7 @@ import {
   toolCallOutput,
 } from "./support/mockResponsesServer.js";
 import { ALIASES, CANONICAL_SKILLS, SKILL_NAMES, skillDescription } from "./support/skills.js";
+import { SKILL_GET_TOOL_NAME } from "../../server/skill-resources/constants.js";
 import type { CodexExecResult, ModelRequest, ModelTool } from "./support/types.js";
 
 // The plugin under the real Codex CLI, end to end: installed from this
@@ -41,14 +42,16 @@ const SESSION_START_HOOK_COUNT = (
 ).hooks.SessionStart.flatMap((group) => group.hooks).length;
 
 const ADVERTISED_TOOLS = [
-  ...new Set(
-    [
+  ...new Set([
+    ...[
       ...readFileSync(
         join(REPO_ROOT, "packages", "mcps", "src", "test", "__snapshots__", "mcp-tool-surface.test.ts.snap"),
         "utf-8",
       ).matchAll(/"name": "(muggle-[a-z0-9-]+)"/g),
     ].map(([, name]) => name),
-  ),
+    // The server registers this one itself, outside the package's tool registry the snapshot pins.
+    SKILL_GET_TOOL_NAME,
+  ]),
 ];
 const CODEX_HOOKS = JSON.parse(readFileSync(join(REPO_ROOT, "plugin", "hooks", "codex-hooks.json"), "utf-8")) as {
   hooks: Record<string, Array<{ matcher?: string; hooks: unknown[] }>>;

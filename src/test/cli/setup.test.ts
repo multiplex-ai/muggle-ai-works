@@ -103,6 +103,7 @@ function stagedPath(version: string, ...segments: string[]): string {
 }
 
 const EXE_PATH = stagedPath("1.0.5", "MuggleAI.exe");
+const CURSOR_MUGGLE_ENTRY = { command: "muggle", args: ["serve"], env: { MUGGLE_MCP_HOST: "cursor" } };
 
 function fetchOk(): void {
   vi.stubGlobal(
@@ -275,12 +276,12 @@ describe("setupCommand", () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
-  it("upserts a fresh cursor mcp config when none exists", async () => {
+  it("registers Works in a fresh cursor mcp config", async () => {
     fsState.existing.add(EXE_PATH);
     await setupCommand({ force: true });
     const written = [...fsState.written.entries()].find(([p]) => p.endsWith("mcp.json"));
     expect(written).toBeDefined();
-    expect(JSON.parse(written![1]).mcpServers.muggle).toEqual({ command: "muggle", args: ["serve"] });
+    expect(JSON.parse(written![1]).mcpServers.muggle).toEqual(CURSOR_MUGGLE_ENTRY);
   });
 
   it("merges into an existing cursor config preserving other servers", async () => {
@@ -294,7 +295,7 @@ describe("setupCommand", () => {
     const written = [...fsState.written.entries()].find(([p]) => p.endsWith("mcp.json"));
     const parsed = JSON.parse(written![1]);
     expect(parsed.mcpServers.other).toEqual({ command: "x" });
-    expect(parsed.mcpServers.muggle).toEqual({ command: "muggle", args: ["serve"] });
+    expect(parsed.mcpServers.muggle).toEqual(CURSOR_MUGGLE_ENTRY);
   });
 
   it("skips the cursor upsert when the existing config is an array", async () => {
@@ -303,7 +304,7 @@ describe("setupCommand", () => {
     fsState.existing.add(EXE_PATH);
     vi.mocked((await import("fs")).readFileSync).mockReturnValueOnce("[]" as never);
     await setupCommand({ force: true });
-    expect(logSpy.mock.calls.map((c) => String(c[0])).join("\n")).toContain("unexpected shape");
+    expect(logSpy.mock.calls.map((c) => String(c[0])).join("\n")).toContain("Cursor: skipped");
   });
 
   it("skips the cursor upsert when the existing config is invalid JSON", async () => {
@@ -312,7 +313,7 @@ describe("setupCommand", () => {
     fsState.existing.add(EXE_PATH);
     vi.mocked((await import("fs")).readFileSync).mockReturnValueOnce("{ broken" as never);
     await setupCommand({ force: true });
-    expect(logSpy.mock.calls.map((c) => String(c[0])).join("\n")).toContain("invalid JSON");
+    expect(logSpy.mock.calls.map((c) => String(c[0])).join("\n")).toContain("Cursor: skipped");
   });
 
   it("uses the unzip extractor and darwin paths on macOS", async () => {

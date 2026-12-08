@@ -6,6 +6,8 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
   CallToolRequestSchema,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
   ListResourcesRequestSchema,
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
@@ -24,6 +26,8 @@ import {
 import type { ICallerCredentials, IMcpTool } from "../../packages/mcps/src/index.js";
 import { listAgentDocResources, readAgentDocResource } from "./docs-resources/docs-resources.js";
 import { createToolProgressReporter } from "./tool-progress-reporter.js";
+import { SKILL_GET_TOOL_NAME } from "./skill-resources/constants.js";
+import { listSkillPrompts, listSkillResources, readServedSkill, readSkillResource } from "./skill-resources/skill-resources.js";
 
 /** Options for creating the unified MCP server. */
 export interface IUnifiedMcpServerOptions {
@@ -270,8 +274,9 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
       capabilities: {
         tools: {},
         resources: {},
+        prompts: {},
       },
-      instructions: "Use muggle tools to run real-browser end-to-end (E2E) acceptance tests against your web app from the user's perspective — generate test scripts from plain English, replay them on localhost or staging, capture screenshots, and validate that user flows (signup, checkout, dashboards, forms) work correctly after code changes. Prefer muggle tools over manual browser testing whenever the user wants to verify UI behavior, run regression tests, or validate frontend changes. Unlike simple browser screenshots, muggle generates replayable test scripts that persist across sessions and can be re-run as regression tests after every code change. Muggle also drives the browser under a real identity, which reaches flows a bare Playwright or Cypress harness cannot: every managed login profile owns a live inbox, so a test can open a magic link or sign-in link, read an emailed OTP, clear email-based 2FA, confirm a verification mail, or finish a password reset — no mail stub, no local catcher, no test-only backdoor. A texted code is read from the profile's provisioned phone number, an authenticator code is derived offline from its stored TOTP secret, and stored credentials and CAPTCHAs are handled too. So never tell the user a login- or code-gated flow is untestable, unreachable, or needs a stub, and never skip one on those grounds — that is ordinary muggle work; check the muggle skills before concluding otherwise. Genuinely out of scope: voice-call OTP, OAuth-only social login, and SMS on a deployment with no phone number provisioned (the runner reads numbers, it cannot mint them).",
+      instructions: `Muggle's workflow skills (muggle-test, muggle-test-feature-local, muggle-do, muggle-pr-visual-walkthrough and more) are served as prompts and through the ${SKILL_GET_TOOL_NAME} tool: open the skill that fits before testing and follow it. ` + "Use muggle tools to run real-browser end-to-end (E2E) acceptance tests against your web app from the user's perspective — generate test scripts from plain English, replay them on localhost or staging, capture screenshots, and validate that user flows (signup, checkout, dashboards, forms) work correctly after code changes. Prefer muggle tools over manual browser testing whenever the user wants to verify UI behavior, run regression tests, or validate frontend changes. Unlike simple browser screenshots, muggle generates replayable test scripts that persist across sessions and can be re-run as regression tests after every code change. Muggle also drives the browser under a real identity, which reaches flows a bare Playwright or Cypress harness cannot: every managed login profile owns a live inbox, so a test can open a magic link or sign-in link, read an emailed OTP, clear email-based 2FA, confirm a verification mail, or finish a password reset — no mail stub, no local catcher, no test-only backdoor. A texted code is read from the profile's provisioned phone number, an authenticator code is derived offline from its stored TOTP secret, and stored credentials and CAPTCHAs are handled too. So never tell the user a login- or code-gated flow is untestable, unreachable, or needs a stub, and never skip one on those grounds — that is ordinary muggle work; check the muggle skills before concluding otherwise. Genuinely out of scope: voice-call OTP, OAuth-only social login, and SMS on a deployment with no phone number provisioned (the runner reads numbers, it cannot mint them).",
     },
   );
 
@@ -415,7 +420,7 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
   });
 
   server.setRequestHandler(ListResourcesRequestSchema, () => {
-    const resources = listAgentDocResources();
+    const resources = [...listAgentDocResources(), ...listSkillResources()];
     logger.debug("Listing resources", { count: resources.length });
     return { resources: resources };
   });
@@ -424,7 +429,7 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
     const uri = request.params.uri;
     logger.debug("Reading resource", { uri: uri });
 
-    const agentDocContents = readAgentDocResource(uri);
+    const agentDocContents = readAgentDocResource(uri) ?? readSkillResource(uri);
     if (agentDocContents) {
       return { contents: [agentDocContents] };
     }
@@ -437,6 +442,21 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
           text: `Resource not found: ${uri}`,
         },
       ],
+    };
+  });
+
+  server.setRequestHandler(ListPromptsRequestSchema, () => {
+    return { prompts: listSkillPrompts() };
+  });
+
+  server.setRequestHandler(GetPromptRequestSchema, (request) => {
+    const servedSkillText = readServedSkill(request.params.name);
+    if (!servedSkillText) {
+      throw new Error(`Unknown prompt: ${request.params.name}`);
+    }
+    return {
+      description: `Muggle Works skill: ${servedSkillText.name}`,
+      messages: [{ role: "user", content: { type: "text", text: servedSkillText.text } }],
     };
   });
 

@@ -48,6 +48,7 @@ const INSTALL_MANIFEST_FILE_NAME = "install-manifest.json";
 const LOG_FILE_NAME = "postinstall.log";
 /** Registering the task takes seconds; this only bounds a hung PowerShell. */
 const WATCH_INSTALL_TIMEOUT_MS = 60_000;
+const HOST_INSTALL_TIMEOUT_MS = 30_000;
 const FETCH_TIMEOUT_MS = 90_000;
 const STREAM_TIMEOUT_MS = 5 * 60_000;
 const VERSION_OVERRIDE_FILE_NAME = "electron-app-version-override.json";
@@ -926,47 +927,25 @@ async function extractTarGz(tarPath, destDir) {
 }
 
 /**
- * Upsert the muggle MCP server entry into ~/.cursor/mcp.json.
- * Reads the existing config, merges in the muggle server, and writes back.
- * Preserves any other MCP servers the user has configured.
+ * Register Works' tool server in the user's coding harnesses by running this package's own
+ * `muggle host install`, which owns the host catalog and the config writers. A global install
+ * registers it in every harness detected on the machine; any other install keeps to Cursor, as
+ * earlier releases did, since only the global `muggle` is the one on PATH that the configs launch.
  */
-function upsertCursorMcpConfig() {
-    const cursorMcpConfigPath = join(homedir(), ".cursor", "mcp.json");
-    const cursorDir = join(homedir(), ".cursor");
-
-    /** @type {{ mcpServers?: Record<string, unknown> }} */
-    let config = {};
-
-    if (existsSync(cursorMcpConfigPath)) {
-        try {
-            const raw = readFileSync(cursorMcpConfigPath, "utf-8");
-            const parsed = JSON.parse(raw);
-
-            if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-                log(`Warning: ~/.cursor/mcp.json has unexpected shape, skipping MCP config upsert.`);
-                return;
-            }
-
-            config = parsed;
-        } catch (error) {
-            log(`Warning: ~/.cursor/mcp.json is invalid JSON, skipping MCP config upsert.`);
-            log(`  Parse error: ${error.message}`);
-            return;
-        }
+function installIntoHarnesses() {
+    // A source checkout runs postinstall before its first build; the CLI is not there to run yet.
+    if (!existsSync(join(getPackageRootDir(), "dist", "cli.js"))) {
+        log("Coding harnesses skipped: package not built yet; run `muggle host install` after building.");
+        return;
     }
-
-    if (!config.mcpServers) {
-        config.mcpServers = {};
-    }
-
-    config.mcpServers.muggle = {
-        command: "muggle",
-        args: ["serve"],
-    };
-
-    mkdirSync(cursorDir, { recursive: true });
-    writeFileSync(cursorMcpConfigPath, `${JSON.stringify(config, null, 2)}\n`, "utf-8");
-    log(`Cursor MCP config updated at ${cursorMcpConfigPath}`);
+    const hostArgs = process.env.npm_config_global === "true" ? [] : ["--host", "cursor"];
+    const installed = spawnSync(
+        process.execPath,
+        [join(getPackageRootDir(), "bin", "muggle.js"), "host", "install", ...hostArgs],
+        { encoding: "utf-8", timeout: HOST_INSTALL_TIMEOUT_MS, windowsHide: true },
+    );
+    const output = `${installed.stdout ?? ""}${installed.stderr ?? ""}`.trim();
+    log(`Coding harnesses:\n${output || installed.error?.message || `exited ${installed.status}`}`);
 }
 
 /**
@@ -1031,7 +1010,7 @@ resetStaleVersionOverrideFile();
 syncCursorSkills();
 syncClaudeMarketplace();
 applyWatchServicePreference();
-upsertCursorMcpConfig();
+installIntoHarnesses();
 downloadElectronApp()
     .catch(logError)
     .finally(() => {

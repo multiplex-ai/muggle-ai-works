@@ -74,7 +74,8 @@ describe("serveCommand", () => {
 
     expect(getQaTools).toHaveBeenCalledOnce();
     expect(getLocalQaTools).toHaveBeenCalledOnce();
-    expect(registerTools).toHaveBeenCalledTimes(2);
+    expect(registerTools).toHaveBeenCalledTimes(3);
+    expect(registerTools).toHaveBeenCalledWith([expect.objectContaining({ name: "muggle-local-skill-get" })]);
     expect(createUnifiedMcpServer).toHaveBeenCalledWith({
       enableQaTools: true,
       enableLocalTools: true,

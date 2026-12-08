@@ -69,12 +69,14 @@ export const NOOP_TRANSCRIPT_PLACEHOLDER = "<footprint-transcript>";
 /**
  * Budget for a no-op firing's overhead: the median of hook minus calibration firing, per OS family. The calibration
  * makes the slot's shell launches and forks with nothing in them, so the runner's process-start cost cancels out and
- * this bounds only the hook's own work. Each value is at least twice the highest batch median the platform-compat
- * runners recorded.
+ * this bounds only the hook's own work. Each value is at least twice the highest batch median the CI runners recorded,
+ * always on the Stop slot, the only one whose no-op path forks:
+ * - Windows (windows-latest): 53ms and 40ms.
+ * - POSIX: macos-latest 30ms and 38ms; ubuntu-latest 8–19ms across platform-compat, lint-and-test and node-compat.
  */
 export const NOOP_FIRING_OVERHEAD_BUDGET_MS: Record<PlatformFamily, number> = {
-  [PlatformFamily.Windows]: 100,
-  [PlatformFamily.Posix]: 50,
+  [PlatformFamily.Windows]: 120,
+  [PlatformFamily.Posix]: 80,
 };
 
 /** The program each calibration fork execs: an external binary on every OS, so the fork is followed by a real exec. */

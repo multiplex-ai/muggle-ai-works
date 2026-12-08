@@ -1,9 +1,9 @@
-import { NO_CONCLUSIVE_RUNS_REASON } from "./constants.js";
+import { NO_CONCLUSIVE_RUNS_REASON, NO_USABLE_LOGIN_NOTE } from "./constants.js";
 import type { JudgedRep, ScenarioReport } from "./types.js";
 
 /**
  * One scenario's pass rate over its conclusive reps, judged against `passThreshold`. A scenario with no
- * conclusive rep fails: a usage limit is never evidence the target works.
+ * conclusive rep fails: a usage limit or a dead login is never evidence the target works.
  */
 export function summarizeJudgedReps(
   scenarioName: string,
@@ -28,10 +28,10 @@ export function summarizeJudgedReps(
 }
 
 /**
- * The note a report line carries for reps a usage limit stopped.
+ * The note a report line carries for reps that stopped on a usage limit or found no usable login.
  *
- * Output shape: `, 2 no result (usage limit)`, or `` when every rep was judged.
+ * Output shape: `, 2 no result (no usable login)`, or `` when every rep was judged.
  */
 export function formatNoResultNote(report: Pick<ScenarioReport, "inconclusiveRuns">): string {
-  return report.inconclusiveRuns > 0 ? `, ${report.inconclusiveRuns} no result (usage limit)` : "";
+  return report.inconclusiveRuns > 0 ? `, ${report.inconclusiveRuns} ${NO_USABLE_LOGIN_NOTE}` : "";
 }

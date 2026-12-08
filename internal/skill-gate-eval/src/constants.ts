@@ -39,11 +39,11 @@ export const DEFAULT_MODEL = "claude-sonnet-4-6";
  */
 export const DEFAULT_GATE_EVAL_CONCURRENCY = 8;
 
-/** An SDK error saying the account ran out of its session, weekly, org spend, or other usage allowance. */
-export const USAGE_LIMIT_SIGNATURE = /\bhit your (?:[\w']+ ){0,3}limit\b|\busage limit reached\b/i;
+/** How a log or report line counts a rep that stopped on a usage limit or found no usable login. */
+export const NO_USABLE_LOGIN_NOTE = "no result (no usable login)";
 
 /** Why a scenario fails when no rep produced a result to judge. */
-export const NO_CONCLUSIVE_RUNS_REASON = "no conclusive runs — every rep stopped on a usage limit";
+export const NO_CONCLUSIVE_RUNS_REASON = "no conclusive runs — every rep stopped on a usage limit or found no usable login";
 
 export const THROTTLE_MAX_RETRIES = 3;
 export const THROTTLE_BACKOFF_BASE_MS = 15_000;
@@ -83,15 +83,6 @@ export const CODEX_GATE_TRACE_ENV = "MUGGLE_GATE_EVAL_TRACE";
 
 /** The scenario's scripted answers, as a JSON file the Codex hook reads. */
 export const CODEX_GATE_ANSWERS_ENV = "MUGGLE_GATE_EVAL_ANSWERS";
-
-/** The env var naming resolve-codex-auth's ordered pool of subscription logins: `0.json`, `1.json`, … */
-export const CODEX_AUTH_POOL_ENV = "CODEX_AUTH_POOL_DIR";
-
-/** Beside a pool login, the marker saying it hit its usage limit; every eval process in the job then skips it. */
-export const CODEX_EXHAUSTED_LOGIN_SUFFIX = ".exhausted";
-
-/** In a Codex home, the file naming which pool login its auth.json holds; absent means login 0, which seed-home.sh copies. */
-export const CODEX_INSTALLED_LOGIN_FILENAME = "muggle-eval-login-index";
 
 /** First line of every config.toml an eval's Codex harness writes; each refuses to overwrite one without it. */
 export const CODEX_EVAL_HOME_MARKER = "# Written by a muggle eval harness, which owns this directory.";

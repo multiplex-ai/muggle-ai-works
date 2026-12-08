@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { CODEX_LOGIN_SECRET_NAME_SUFFIX } from "../../../internal/skill-gate-eval/src/codex-login-pool/constants.js";
+
 const actionDir = fileURLToPath(new URL("../../../.github/actions/resolve-codex-auth/", import.meta.url));
 const actionPath = join(actionDir, "action.yml");
 const seedHomePath = join(actionDir, "seed-home.sh");
@@ -107,13 +109,30 @@ describe.runIf(hasBash)("resolve-codex-auth", () => {
     expect(run.outputs).toContain("login-count=2");
     const poolDir = /^CODEX_AUTH_POOL_DIR=(.+)$/m.exec(run.exportedEnv)?.[1] as string;
     expect(poolDir).toBeDefined();
-    expect(readdirSync(poolDir).sort()).toEqual(["0.json", "1.json"]);
+    expect(readdirSync(poolDir).filter((filename) => filename.endsWith(".json")).sort()).toEqual(["0.json", "1.json"]);
     const pooledAccounts = ["0.json", "1.json"].map(
       (filename) => JSON.parse(readFileSync(join(poolDir, filename), "utf8")).tokens.account_id,
     );
     expect([...pooledAccounts].sort()).toEqual(["main", "one"]);
     const exportedAuthFile = /^CODEX_AUTH_FILE=(.+)$/m.exec(run.exportedEnv)?.[1] as string;
     expect(JSON.parse(readFileSync(exportedAuthFile, "utf8")).tokens.account_id).toBe(pooledAccounts[0]);
+  });
+
+  it("records which secret each pooled login came from, by name only", () => {
+    const subscriptionLogins = {
+      CODEX_AUTH_JSON: subscriptionLogin("main"),
+      CODEX_AUTH_JSON_0: subscriptionLogin("zero"),
+      CODEX_AUTH_JSON_1: subscriptionLogin("one"),
+    };
+    const run = runResolve({ subscriptionLogins: subscriptionLogins });
+    const poolDir = /^CODEX_AUTH_POOL_DIR=(.+)$/m.exec(run.exportedEnv)?.[1] as string;
+    for (const loginIndex of [0, 1, 2]) {
+      const secretName = readFileSync(join(poolDir, `${loginIndex}${CODEX_LOGIN_SECRET_NAME_SUFFIX}`), "utf8");
+      expect(SUBSCRIPTION_SECRET_NAMES).toContain(secretName);
+      expect(readFileSync(join(poolDir, `${loginIndex}.json`), "utf8")).toBe(
+        subscriptionLogins[secretName as keyof typeof subscriptionLogins],
+      );
+    }
   });
 
   it("starts on a randomly picked login across runs", () => {

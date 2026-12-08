@@ -27,18 +27,22 @@ import tempfile
 import time
 from pathlib import Path
 
+import codex_login_pool
 import throttle
 from codex_constants import (
     CODEX_EXEC_FLAGS,
     CODEX_PLUGIN_ID,
     DEFAULT_CODEX_SANDBOX,
+    LOGIN_FAILURE_STATUS_BY_REASON,
     ROUTE_TRACE_ENV,
     ROUTE_TRACE_EVENT_TYPE,
     ROUTE_TRACER_HOOK,
     SANDBOX_ENV,
     SESSION_MAX_TOOL_CALLS,
     TRACE_POLL_SECONDS,
+    UNPOOLED_STATUS_BY_REASON,
 )
+from codex_login_pool_types import LoginRetirementReason
 from scoring import THROTTLED
 
 # Codex has no skill tool: the model opens a skill by reading its SKILL.md,
@@ -140,7 +144,8 @@ def _stop(proc: subprocess.Popen) -> None:
 
 def run_codex_once(query: str, repo_root: str, timeout: int, model: str | None) -> tuple[str, str]:
     """One `codex exec` session, ended at its first route. Returns (status, stream)
-    where status is OK | TIMEOUT | THROTTLED | ERROR and the stream holds Codex's
+    where status is OK | TIMEOUT | THROTTLED | ERROR, or a LOGIN_FAILURE_STATUS_BY_REASON
+    status for a login that ran out or was rejected, and the stream holds Codex's
     JSONL followed by the traced tool calls."""
     cmd = codex_command(os.environ.get("CODEX_BIN", "codex")) + list(CODEX_EXEC_FLAGS)
     cmd += ["--sandbox", os.environ.get(SANDBOX_ENV, DEFAULT_CODEX_SANDBOX)]
@@ -185,16 +190,57 @@ def run_codex_once(query: str, repo_root: str, timeout: int, model: str | None) 
     # route it reached is already in the trace.
     failure = turn_failure_text(stream)
     if not ended_at_route and (proc.returncode != 0 or failure):
-        if throttle.is_throttle_text("\n".join([failure, *reported_error_texts(stream), err])):
+        failure_text = "\n".join([failure, *reported_error_texts(stream), err])
+        # Ahead of the throttle check, whose signature a usage limit's text also matches.
+        retirement_reason = codex_login_pool.login_retirement_reason_of(failure_text)
+        if retirement_reason is LoginRetirementReason.USAGE_LIMIT:
+            return (LOGIN_FAILURE_STATUS_BY_REASON[retirement_reason], "")
+        if retirement_reason is None and throttle.is_throttle_text(failure_text):
             return (THROTTLED, "")
+        status = LOGIN_FAILURE_STATUS_BY_REASON[retirement_reason] if retirement_reason else "ERROR"
         sys.stderr.write(
-            f"  [route ERROR] rc={proc.returncode}"
+            f"  [route {status}] rc={proc.returncode}"
             f" stderr={err.strip()[-1500:]!r}"
             f" stream={failure.strip()[:500]!r}\n"
         )
         sys.stderr.flush()
-        return ("ERROR", "")
+        return (status, "")
     return ("OK", f"{stream}\n{trace}")
+
+
+def run_codex_on_pooled_login(
+    query: str,
+    repo_root: str,
+    timeout: int,
+    model: str | None,
+    login_pool: codex_login_pool.CodexLoginPool | None,
+) -> tuple[str, str]:
+    """`run_codex_once` on the pool's first usable login, rerun on the next while the login in use
+    hits its usage limit or fails authentication. The first time a login is retired for an auth
+    failure, stderr gets the `::warning` naming the secret to re-upload.
+
+    Without a pool a usage limit returns THROTTLED and an auth failure ERROR, like any failed session.
+    Raises NoUsableCodexLoginError once every pool login is used up or unauthorized.
+    """
+    while True:
+        login_index = login_pool.install_active_login() if login_pool else None
+        if login_pool and login_index is None:
+            raise codex_login_pool.NoUsableCodexLoginError(login_pool.retired_logins())
+        status, stream = run_codex_once(query, repo_root, timeout, model)
+        retirement_reason = next(
+            (reason for reason, failure_status in LOGIN_FAILURE_STATUS_BY_REASON.items() if failure_status == status),
+            None,
+        )
+        if retirement_reason is None:
+            return (status, stream)
+        if login_pool is None:
+            return (UNPOOLED_STATUS_BY_REASON[retirement_reason], "")
+        rotation = login_pool.retire_login(login_index, retirement_reason)
+        if rotation.is_newly_retired and rotation.reason is LoginRetirementReason.AUTH_FAILURE:
+            print(codex_login_pool.unauthorized_login_warning(rotation), file=sys.stderr, flush=True)
+        if rotation.next_login_index is None:
+            raise codex_login_pool.NoUsableCodexLoginError(login_pool.retired_logins())
+        print(f"  {codex_login_pool.describe_login_rotation(rotation)}", file=sys.stderr, flush=True)
 
 
 def install_route_tracer(codex_home: Path) -> Path:

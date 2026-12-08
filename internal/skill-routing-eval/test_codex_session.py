@@ -89,7 +89,16 @@ switch (process.env.FAKE_CODEX_SCENARIO) {
     process.exitCode = 1;
     break;
   case "breaks":
-    say({ type: "turn.failed", error: { message: "unexpected status 401 Unauthorized" } });
+    say({ type: "turn.failed", error: { message: "unexpected status 500 Internal Server Error" } });
+    process.exitCode = 1;
+    break;
+  case "usage-limited":
+    say({ type: "error", message: "You've hit your usage limit. Upgrade to Pro, or try again in 3 days." });
+    say({ type: "turn.failed", error: { message: "You've hit your usage limit. Upgrade to Pro, or try again in 3 days." } });
+    process.exitCode = 1;
+    break;
+  case "unauthorized":
+    process.stderr.write("Error: workspace routing discovery unauthorized (401)\n");
     process.exitCode = 1;
     break;
   case "retries-then-answers":
@@ -284,9 +293,16 @@ class TestRunCodexOnce(unittest.TestCase):
     def test_a_rate_limited_turn_is_throttled(self):
         self.assertEqual(self._run("rate-limited"), ("THROTTLED", ""))
 
+    def test_a_used_up_login_is_told_apart_from_a_throttle(self):
+        self.assertEqual(self._run("usage-limited"), ("USAGE_LIMITED", ""))
+
+    def test_a_rejected_login_is_unauthorized_and_says_why(self):
+        self.assertEqual(self._run("unauthorized"), ("UNAUTHORIZED", ""))
+        self.assertIn("workspace routing discovery unauthorized (401)", self.stderr)
+
     def test_any_other_failed_turn_is_an_error_that_says_why(self):
         self.assertEqual(self._run("breaks"), ("ERROR", ""))
-        self.assertIn("401 Unauthorized", self.stderr)
+        self.assertIn("500 Internal Server Error", self.stderr)
 
     def test_a_session_past_its_deadline_times_out(self):
         self.assertEqual(self._run("hangs", timeout=1), ("TIMEOUT", ""))

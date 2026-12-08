@@ -17,6 +17,7 @@ export enum HostId {
   QwenCode = "qwen-code",
   KimiCode = "kimi-code",
   Codewhale = "codewhale",
+  MistralVibe = "mistral-vibe",
   Unknown = "unknown",
 }
 
@@ -65,6 +66,14 @@ export enum HostConfigBase {
   VsCodeUser = "vscode-user",
   /** The platform's per-user app-data directory: `%APPDATA%`, `~/Library/Application Support`, or `~/.config`. */
   AppData = "app-data",
+  /** `$VIBE_HOME`, else `~/.vibe`: Mistral Vibe's home, which the variable moves. */
+  VibeHome = "vibe-home",
+}
+
+/** The file format of a harness config. */
+export enum ConfigFormat {
+  Json = "json",
+  Toml = "toml",
 }
 
 /** The shape of the server entry a harness expects under its servers key. */
@@ -77,14 +86,17 @@ export enum ServerEntryShape {
   TypedLocalWithTools = "typed-local-with-tools",
   /** `{ type: "local", command: [command, ...args], environment, enabled: true }` */
   CommandArray = "command-array",
+  /** One array-of-tables element: `{ name, transport: "stdio", command, args, env }` */
+  NamedStdioTable = "named-stdio-table",
 }
 
-/** Where and how Works writes its server entry into a harness's JSON config. */
+/** Where and how Works writes its server entry into a harness's config. */
 export interface IHostConfigFile {
   base: HostConfigBase;
   /** Path segments below `base`. */
   relativeSegments: readonly string[];
-  /** Key of the object holding one entry per server. */
+  format: ConfigFormat;
+  /** Key holding the servers: an object keyed by server name (JSON), or an array of tables (TOML). */
   serversKey: string;
   entryShape: ServerEntryShape;
 }
@@ -129,6 +141,14 @@ export enum HostConfigChange {
   Absent = "absent",
   SkippedInvalidConfig = "skipped-invalid-config",
   SkippedPluginDelivered = "skipped-plugin-delivered",
+}
+
+/** A TOML config edit Works decided on: the outcome, and the whole new text when the file must be written. */
+export interface ITomlConfigEdit {
+  change: HostConfigChange;
+  /** Present only when the file must be written. */
+  nextConfigText?: string;
+  detail?: string;
 }
 
 /** One harness's result from an install or uninstall. */

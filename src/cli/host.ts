@@ -13,7 +13,8 @@ import {
   resolveHostConfigPath,
   resolveHostTier,
 } from "../../packages/mcps/src/shared/hosts/host-catalog.js";
-import { ServerEntryShape } from "../../packages/mcps/src/shared/hosts/types.js";
+import { renderTomlServerTable } from "../../packages/mcps/src/shared/hosts/host-config-toml.js";
+import { ConfigFormat, ServerEntryShape } from "../../packages/mcps/src/shared/hosts/types.js";
 import type { IHostCatalogEntry, IHostConfigResult, IHostPathEnvironment } from "../../packages/mcps/src/shared/hosts/types.js";
 import { AGENTS_MD_WORKS_BLOCK, HOST_CONFIG_CHANGE_LABELS, NO_HOST_DETECTED_MESSAGE } from "./host-constants.js";
 import type { IHostConfigFlags, IHostListFlags, IHostListing, IHostPrintFlags } from "./host-types.js";
@@ -71,7 +72,7 @@ export function uninstallHosts (requestedHostIds: readonly string[], pathEnviron
 }
 
 /**
- * The config a user pastes into a harness: the named one's own shape, or the generic MCP client form.
+ * The config a user pastes into a harness: the named one's own shape and format, or the generic MCP client form.
  *
  * Output shape: `{ "mcpServers": { "muggle": { "command": "muggle", "args": ["serve"], "env": {} } } }`
  */
@@ -82,7 +83,9 @@ export function renderHostConfigSnippet (requestedHostId: string | undefined): s
     : { command: MUGGLE_SERVER_COMMAND, args: MUGGLE_SERVER_ARGS, env: {} };
   const serversKey = entry?.configFile?.serversKey ?? "mcpServers";
   const entryShape = entry?.configFile?.entryShape ?? ServerEntryShape.CommandArgs;
-  return JSON.stringify({ [serversKey]: { [MUGGLE_SERVER_NAME]: buildServerEntry(entryShape, serverCommand) } }, null, 2);
+  const serverEntry = buildServerEntry(entryShape, serverCommand);
+  if (entry?.configFile?.format === ConfigFormat.Toml) return renderTomlServerTable(serversKey, serverEntry).trimEnd();
+  return JSON.stringify({ [serversKey]: { [MUGGLE_SERVER_NAME]: serverEntry } }, null, 2);
 }
 
 /**

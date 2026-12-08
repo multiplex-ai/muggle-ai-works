@@ -2,7 +2,14 @@ import { existsSync } from "fs";
 import { homedir } from "os";
 import path from "path";
 
-import { HOST_CATALOG, MCP_HOST_ENV_VAR, MUGGLE_SERVER_ARGS, MUGGLE_SERVER_COMMAND } from "./constants.js";
+import {
+  HOST_CATALOG,
+  MCP_HOST_ENV_VAR,
+  MUGGLE_SERVER_ARGS,
+  MUGGLE_SERVER_COMMAND,
+  VIBE_HOME_DEFAULT_SEGMENTS,
+  VIBE_HOME_ENV_VAR,
+} from "./constants.js";
 import { GuardrailDelivery, HostConfigBase, HostTier, KnowledgeDelivery } from "./types.js";
 import type { HostId, IHostCatalogEntry, IHostPathEnvironment, IMuggleServerCommand } from "./types.js";
 
@@ -51,6 +58,8 @@ export function resolveHostConfigBase (base: HostConfigBase, pathEnvironment: IH
       return xdgConfigDirectory;
     case HostConfigBase.VsCodeUser:
       return path.join(resolveHostConfigBase(HostConfigBase.AppData, pathEnvironment), "Code", "User");
+    case HostConfigBase.VibeHome:
+      return env[VIBE_HOME_ENV_VAR] || path.join(homeDirectory, ...VIBE_HOME_DEFAULT_SEGMENTS);
   }
 }
 

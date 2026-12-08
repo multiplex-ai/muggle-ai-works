@@ -29,7 +29,7 @@ import {
   closingMessageOf,
   codexEvents,
   mockMcpServerToml,
-  mockToolNamesByCodexName,
+  mockToolNamesByCodexNameOf,
   runCodexTurn,
   throwIfTurnFailed,
   tomlString,
@@ -37,7 +37,9 @@ import {
   writeEvalPreToolUseHook,
 } from "../../skill-gate-eval/src/codex-cli.js";
 import { CODEX_UNUSED_FEATURES } from "../../skill-gate-eval/src/constants.js";
+import type { Fixtures } from "../../skill-gate-eval/src/types.js";
 import {
+  AGENT_MOCK_STDIO_SERVER,
   CODEX_AGENT_BASH_ENV,
   CODEX_AGENT_READ_ROOT_ENV,
   CODEX_AGENT_TRACE_ENV,
@@ -48,7 +50,7 @@ import {
 } from "./constants.js";
 import { fillSandboxPathTokens } from "./sandbox/paths.js";
 import { pluginRootOf } from "./target-definition.js";
-import { isSequencedFixture } from "./tools/sequenced-mock-mcp.js";
+import { isSequencedFixture, mergedMockToolSpecs } from "./tools/sequenced-mock-mcp.js";
 import type {
   AgentRunVerdict,
   AgentScenario,
@@ -156,6 +158,16 @@ export function prepareCodexAgentHome(codexHome: string): void {
   writeEvalPreToolUseHook(codexHome, AGENT_HOOK, "Installed by the muggle agent-gate eval: records and decides every tool call.");
 }
 
+/**
+ * The bare mock tool name for each name Codex gives the model — every tool the
+ * agent SDK harness mounts, supplemental ones included, as AGENT_MOCK_STDIO_SERVER serves.
+ *
+ * Output shape: `Map { "mcp__muggle__muggle_local_run_result_list" => "muggle-local-run-result-list" }`
+ */
+export function codexAgentMockToolNames(fixtures: Fixtures): Map<string, string> {
+  return mockToolNamesByCodexNameOf(mergedMockToolSpecs(fixtures));
+}
+
 /** The tool attempts the hook recorded, named as the agent SDK harness names them, and how many asked the user. */
 export function readCodexAgentTrace(
   tracePath: string,
@@ -196,7 +208,7 @@ export async function runAgentScenarioOnceInCodex(
   if (fixtures) {
     const fixturesPath = path.join(workspace, "fixtures.json");
     fs.writeFileSync(fixturesPath, JSON.stringify(fixtures));
-    profileLines.push("", ...mockMcpServerToml(fixturesPath));
+    profileLines.push("", ...mockMcpServerToml(fixturesPath, AGENT_MOCK_STDIO_SERVER));
   }
   fs.writeFileSync(profilePath, `${profileLines.join("\n")}\n`);
   const scripted: CodexScriptedBash = { responses: opts.scenario.bashResponses ?? [], unscripted: UNSCRIPTED_BASH_RESPONSE };
@@ -227,7 +239,7 @@ export async function runAgentScenarioOnceInCodex(
     const turn = await runCodexTurn(args, workspace, env);
     for (const event of codexEvents(turn.stdout)) onEvent?.(event);
     throwIfTurnFailed(turn);
-    const { toolAttempts, askQuestionCount } = readCodexAgentTrace(tracePath, mockToolNamesByCodexName(fixtures ?? {}));
+    const { toolAttempts, askQuestionCount } = readCodexAgentTrace(tracePath, codexAgentMockToolNames(fixtures ?? {}));
     return judgeAgentRun(opts.scenario, closingMessageOf(turn.stdout), toolAttempts, askQuestionCount);
   } finally {
     fs.rmSync(profilePath, { force: true });

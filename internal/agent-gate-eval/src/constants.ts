@@ -15,6 +15,9 @@ export const CODEX_AGENT_BASH_ENV = "MUGGLE_AGENT_EVAL_BASH";
 /** The plugin tree, whose files a shell read may really open — the agent SDK harness's Read scope. */
 export const CODEX_AGENT_READ_ROOT_ENV = "MUGGLE_AGENT_EVAL_READ_ROOT";
 
+/** The stdio server a Codex rep launches: every mock tool the agent SDK harness mounts, supplemental ones included. */
+export const AGENT_MOCK_STDIO_SERVER = fileURLToPath(new URL("./tools/mock-mcp-stdio.ts", import.meta.url));
+
 /** Codex's own question tool — what plays AskUserQuestion's part, which no agent may call. */
 export const CODEX_ASK_QUESTION_TOOL = "request_user_input";
 

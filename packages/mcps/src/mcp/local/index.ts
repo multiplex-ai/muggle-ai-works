@@ -15,7 +15,11 @@
 import type { IMcpTool, ToolProgressReporter } from "../../shared/types.js";
 
 import { allLocalQaTools } from "../tools/local/index.js";
-import { SECRET_SAFE_LIST_TOOL_NAME, SECRET_SAFE_REMOVE_TOOL_NAME } from "../tools/local/tool-name-constants.js";
+import {
+  GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME,
+  SECRET_SAFE_LIST_TOOL_NAME,
+  SECRET_SAFE_REMOVE_TOOL_NAME,
+} from "../tools/local/tool-name-constants.js";
 
 // Re-export types
 export * from "./types/index.js";
@@ -84,6 +88,8 @@ function isLocalOnlyTool(toolName: string): boolean {
     // The local safe lives on this machine only
     SECRET_SAFE_LIST_TOOL_NAME,
     SECRET_SAFE_REMOVE_TOOL_NAME,
+    // Works-local Gmail grant: mints from an on-disk grant, no Muggle cloud auth
+    GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME,
   ];
 
   return localOnlyTools.includes(toolName);

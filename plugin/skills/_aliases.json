@@ -23,6 +23,7 @@
         "mrun",
         "mcleanup",
         "mbugreport",
-        "mtaste"
+        "mtaste",
+        "mgmail"
     ]
 }

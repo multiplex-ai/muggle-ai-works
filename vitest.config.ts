@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { GMAIL_OS_KEYSTORE_DISABLED_VALUE, GMAIL_OS_KEYSTORE_ENV_VAR } from "./packages/mcps/src/shared/gmail/gmail-constants";
 import { WATCH_QOS_LEDGER_DISABLED_VALUE, WATCH_QOS_LEDGER_ENV_VAR } from "./src/watch-qos/constants";
 
 /** Ceiling for a single test or hook. Sized for the suites that spawn a TypeScript-compiling subprocess per assertion, not for the median test. */
@@ -21,6 +22,7 @@ export const TEST_RUN_ENV = {
   MUGGLE_STACK_BACKEND_PROBE: "off",
   MUGGLE_PR_LOOKUP: "off",
   MUGGLE_NPM_COMMANDS: "off",
+  [GMAIL_OS_KEYSTORE_ENV_VAR]: GMAIL_OS_KEYSTORE_DISABLED_VALUE,
   [WATCH_QOS_LEDGER_ENV_VAR]: WATCH_QOS_LEDGER_DISABLED_VALUE,
 };
 
@@ -68,6 +70,8 @@ export default defineConfig({
     // may be ordered by whatever PR the contributor's own branch has.
     // `muggle upgrade` runs `npm install -g`; no run may replace the machine's
     // own global install.
+    // The Gmail cipher keeps its key in the OS credential store; no run may
+    // read or write the machine's own.
     env: TEST_RUN_ENV,
     // Hundreds of fixtures mkdtemp under os.tmpdir() and never remove it, so
     // every run left thousands of directories in the real temp dir. One root

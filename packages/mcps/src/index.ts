@@ -41,3 +41,4 @@ export * from "./shared/onboarding/onboarding-service.js";
 export * from "./shared/llm-source/llm-source-types.js";
 export * from "./shared/llm-source/llm-source-constants.js";
 export * from "./shared/llm-source/llm-source-service.js";
+export * from "./shared/gmail/index.js";

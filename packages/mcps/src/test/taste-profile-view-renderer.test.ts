@@ -90,6 +90,18 @@ describe("renderTasteProfileView", () => {
     expect(viewText).toContain(expectedLine);
   });
 
+  it("drops no preference of any discipline", () => {
+    const preferences = Object.values(TasteDiscipline).map((discipline) => buildPreference(`${discipline} taste`, discipline));
+
+    const viewText = renderTasteProfileView({ userSection: buildSection(preferences), projectSections: {} }, {});
+
+    for (const preference of preferences) {
+      expect(viewText).toContain(`#### ${preference.statement}`);
+    }
+    expect(viewText).toContain("### Code");
+    expect(viewText).toContain("### Email");
+  });
+
   it("says the profile is empty when it has no sections", () => {
     expect(renderTasteProfileView({ userSection: null, projectSections: {} }, {})).toContain("No sections yet.");
   });

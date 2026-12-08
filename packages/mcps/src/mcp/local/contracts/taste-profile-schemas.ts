@@ -50,7 +50,10 @@ export const TasteSectionSchema = z.object({
 /** Input for muggle-local-taste-signal-append. */
 export const TasteSignalAppendInputSchema = z.object({
   kind: z.enum(TASTE_UPLOADABLE_SIGNAL_KINDS).describe("Flow the signal came from."),
-  discipline: z.nativeEnum(TasteDiscipline).optional().describe("Kind of work the signal came from; omitted counts as WebUi."),
+  discipline: z
+    .nativeEnum(TasteDiscipline)
+    .optional()
+    .describe("What the signal is about; Code for how code is written. Omitted counts as WebUi."),
   text: z.string().trim().min(1).describe("The user's own words, or the approved goal and criteria."),
   projectId: z.string().min(1).optional().describe("Muggle Test project the signal belongs to; omit when none."),
   classification: z.string().min(1).optional().describe("How the flow classified it, e.g. actionable or ambiguous."),
@@ -64,16 +67,30 @@ export const TasteSignalListInputSchema = z.object({
   projectId: z.string().min(1).optional().describe("Only signals for this project."),
   kind: z.nativeEnum(TasteSignalKind).optional().describe("Only signals of this kind."),
   limit: z.number().int().positive().optional().describe("Only the newest N signals."),
+  offset: z.number().int().nonnegative().optional().describe("Skip this many of the newest first, to page back through older ones."),
 });
 
 export type TasteSignalListInput = z.infer<typeof TasteSignalListInputSchema>;
 
 /** Input for muggle-local-taste-signal-clear. */
 export const TasteSignalClearInputSchema = z.object({
-  kind: z.literal(TasteSignalKind.ChatChoice).describe("Only captured chat signals can be cleared."),
+  kind: z
+    .enum([TasteSignalKind.ChatChoice, TasteSignalKind.ReviewComment])
+    .describe("ChatChoice clears captured chat signals; ReviewComment clears only the collected review comments."),
 });
 
 export type TasteSignalClearInput = z.infer<typeof TasteSignalClearInputSchema>;
+
+/** Input for muggle-local-taste-profile-get. */
+export const TasteProfileGetInputSchema = z.object({
+  disciplines: z
+    .array(z.nativeEnum(TasteDiscipline))
+    .min(1)
+    .optional()
+    .describe("Return only these disciplines' preferences plus General; omit for all. Never write a filtered profile back."),
+});
+
+export type TasteProfileGetInput = z.infer<typeof TasteProfileGetInputSchema>;
 
 /** Input for muggle-local-taste-profile-set. */
 export const TasteProfileSetInputSchema = z

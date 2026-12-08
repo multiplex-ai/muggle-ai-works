@@ -34,9 +34,9 @@ import {
 } from "../shared/preferences-service.js";
 
 describe("PreferenceKey enum", () => {
-  it("has exactly 29 keys", () => {
+  it("has exactly 30 keys", () => {
     const keys = Object.values(PreferenceKey);
-    expect(keys).toHaveLength(29);
+    expect(keys).toHaveLength(30);
   });
 
   it("contains all expected keys", () => {
@@ -66,6 +66,7 @@ describe("PreferenceKey enum", () => {
     expect(PreferenceKey.FrontloadQuestions).toBe("frontloadQuestions");
     expect(PreferenceKey.TasteProfileUpload).toBe("tasteProfileUpload");
     expect(PreferenceKey.TasteChatCapture).toBe("tasteChatCapture");
+    expect(PreferenceKey.TasteReviewCollection).toBe("tasteReviewCollection");
     expect(PreferenceKey.WatcherLifetime).toBe("watcherLifetime");
     expect(PreferenceKey.MaxCatchUpRebases).toBe("maxCatchUpRebases");
   });
@@ -136,6 +137,7 @@ describe("DEFAULT_PREFERENCES", () => {
       [PreferenceKey.AutoInstallWatchService]: PreferenceValue.Ask,
       [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
       [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
+      [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
       [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
       [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
     };
@@ -512,6 +514,18 @@ describe("tasteProfileUpload", () => {
   it("is settable through validatePreference", () => {
     expect(validatePreference("tasteProfileUpload", "never")).toBe(true);
     expect(validatePreference("tasteProfileUpload", "local")).toBe(false);
+  });
+});
+
+describe("tasteReviewCollection", () => {
+  // It reads pull requests through the user's own sign-in; a default is not consent to do that.
+  it("defaults to ask and accepts always, ask and never", () => {
+    expect(DEFAULT_PREFERENCES[PreferenceKey.TasteReviewCollection]).toBe(PreferenceValue.Ask);
+    expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.TasteReviewCollection]).toEqual([
+      PreferenceValue.Always,
+      PreferenceValue.Ask,
+      PreferenceValue.Never,
+    ]);
   });
 });
 

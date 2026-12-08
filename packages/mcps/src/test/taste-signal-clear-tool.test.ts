@@ -1,4 +1,4 @@
-/** The signal clear tool deletes captured chat signals and reports how many it removed. */
+/** The signal clear tool deletes what Muggle Watch captured and reports how many it removed. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
@@ -48,5 +48,16 @@ describe("muggle-local-taste-signal-clear", () => {
     expect(toolResult.isError).toBe(false);
     expect(JSON.parse(toolResult.content)).toEqual({ removedCount: 1 });
     expect(listTasteSignals().map((signal) => signal.text)).toEqual(["kept"]);
+  });
+
+  it("removes collected review comments and keeps the ones a cycle recorded", async () => {
+    appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "cycle" });
+    appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "collected", isCollected: true });
+    const clearTool = allLocalQaTools.find((tool) => tool.name === "muggle-local-taste-signal-clear");
+
+    const toolResult = await clearTool!.execute({ input: { kind: "ReviewComment" }, correlationId: "test" });
+
+    expect(JSON.parse(toolResult.content)).toEqual({ removedCount: 1 });
+    expect(listTasteSignals().map((signal) => signal.text)).toEqual(["cycle"]);
   });
 });

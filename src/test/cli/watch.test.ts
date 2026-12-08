@@ -34,7 +34,14 @@ const captureMock = vi.hoisted(() => ({
   createDefaultCaptureDeps: vi.fn(() => ({ dataDir: "unused" })),
 }));
 
-// Never the real step: it reads the machine's own transcripts and preferences.
+const reviewMock = vi.hoisted(() => ({
+  runReviewStep: vi.fn(),
+  createDefaultReviewDeps: vi.fn(() => ({ dataDir: "unused-review" })),
+}));
+
+// Never the real steps: they read the machine's own transcripts and preferences, and call its code host CLIs.
+vi.mock("../../taste-review/review-step.js", () => reviewMock);
+vi.mock("../../taste-review/review-deps.js", () => reviewMock);
 vi.mock("../../taste-capture/capture-step.js", () => captureMock);
 vi.mock("../../taste-capture/capture-deps.js", () => captureMock);
 vi.mock("../../watch/watch-service.js", () => serviceMock);
@@ -129,6 +136,26 @@ describe("watchTickCommand", () => {
     serviceMock.runWatchTick.mockReturnValue(snapshot);
     captureMock.runCaptureStep.mockImplementationOnce(() => {
       throw new Error("no claude");
+    });
+    await watchTickCommand({ autoReload: false, recovery: false, remoteControl: false, limitResume: false, mcpRecover: false });
+    expect(stderr).toBe("");
+    expect(stdout).toContain("muggle watch: 0 sessions");
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it("collects review comments after chat capture", async () => {
+    serviceMock.runWatchTick.mockReset().mockReturnValue(snapshot);
+    captureMock.runCaptureStep.mockClear();
+    reviewMock.runReviewStep.mockClear();
+    await watchTickCommand({ autoReload: false, recovery: false, remoteControl: false, limitResume: false, mcpRecover: false });
+    expect(reviewMock.runReviewStep).toHaveBeenCalledWith({ dataDir: "unused-review" });
+    expect(reviewMock.runReviewStep.mock.invocationCallOrder[0]).toBeGreaterThan(captureMock.runCaptureStep.mock.invocationCallOrder[0]);
+  });
+
+  it("stays silent and keeps the tick successful when collection throws", async () => {
+    serviceMock.runWatchTick.mockReturnValue(snapshot);
+    reviewMock.runReviewStep.mockImplementationOnce(() => {
+      throw new Error("no gh");
     });
     await watchTickCommand({ autoReload: false, recovery: false, remoteControl: false, limitResume: false, mcpRecover: false });
     expect(stderr).toBe("");

@@ -26,6 +26,7 @@
   "frontloadQuestions": "always",
   "tasteProfileUpload": "ask",
   "tasteChatCapture": "ask",
+  "tasteReviewCollection": "ask",
   "watcherLifetime": "7d",
   "maxCatchUpRebases": "20"
 }

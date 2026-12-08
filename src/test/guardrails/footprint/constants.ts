@@ -71,11 +71,13 @@ export const NOOP_TRANSCRIPT_PLACEHOLDER = "<footprint-transcript>";
  * makes the slot's shell launches and forks with nothing in them, so the runner's process-start cost cancels out and
  * this bounds only the hook's own work. Each value is at least twice the highest batch median the CI runners recorded,
  * always on the Stop slot, the only one whose no-op path forks:
- * - Windows (windows-latest): 53, 40, 65 and 65ms.
- * - POSIX: macos-latest 30, 38, 17 and 27ms; ubuntu-latest 8–25ms across platform-compat, lint-and-test and node-compat.
+ * - Windows (windows-latest): 53, 40, 65, 65, 77 and 117ms. Git Bash forks copy the hook's loaded shell, so the
+ *   overhead grows with a contended runner rather than cancelling out fully.
+ * - POSIX: macos-latest 30, 38, 17, 27, 10 and 16ms; ubuntu-latest 8–25ms across platform-compat, lint-and-test and
+ *   node-compat.
  */
 export const NOOP_FIRING_OVERHEAD_BUDGET_MS: Record<PlatformFamily, number> = {
-  [PlatformFamily.Windows]: 140,
+  [PlatformFamily.Windows]: 240,
   [PlatformFamily.Posix]: 80,
 };
 

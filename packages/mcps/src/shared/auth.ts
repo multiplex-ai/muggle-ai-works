@@ -55,20 +55,19 @@ export async function startDeviceCodeFlow(config: IAuth0Config, options?: { forc
       },
     );
 
-    const data = response.data;
+    const deviceCodeBody = response.data;
 
     logger.info("[Auth] Device code flow started successfully", {
-      userCode: data.user_code,
-      expiresIn: data.expires_in,
+      userCode: deviceCodeBody.user_code,
+      expiresIn: deviceCodeBody.expires_in,
     });
 
-    // Try to open browser automatically
-    let browserUrl = data.verification_uri_complete;
+    let browserUrl = deviceCodeBody.verification_uri_complete;
 
     if (options?.forceNewSession) {
       const logoutUrl = new URL(`https://${config.domain}/v2/logout`);
       logoutUrl.searchParams.set("client_id", config.clientId);
-      logoutUrl.searchParams.set("returnTo", data.verification_uri_complete);
+      logoutUrl.searchParams.set("returnTo", deviceCodeBody.verification_uri_complete);
       browserUrl = logoutUrl.toString();
       logger.info("[Auth] Force new session: opening logout-redirect URL");
     }
@@ -82,17 +81,17 @@ export async function startDeviceCodeFlow(config: IAuth0Config, options?: { forc
     } else {
       logger.warn("[Auth] Failed to open browser", {
         error: browserOpenResult.error,
-        verificationUriComplete: data.verification_uri_complete,
+        verificationUriComplete: deviceCodeBody.verification_uri_complete,
       });
     }
 
     return {
-      deviceCode: data.device_code,
-      userCode: data.user_code,
-      verificationUri: data.verification_uri,
-      verificationUriComplete: data.verification_uri_complete,
-      expiresIn: data.expires_in,
-      interval: data.interval || 5,
+      deviceCode: deviceCodeBody.device_code,
+      userCode: deviceCodeBody.user_code,
+      verificationUri: deviceCodeBody.verification_uri,
+      verificationUriComplete: deviceCodeBody.verification_uri_complete,
+      expiresIn: deviceCodeBody.expires_in,
+      interval: deviceCodeBody.interval || 5,
       browserOpened: browserOpenResult.opened,
       browserOpenError: browserOpenResult.error,
     };
@@ -150,14 +149,14 @@ export async function pollDeviceCode(
     };
   } catch (error) {
     if (error instanceof AxiosError && error.response) {
-      const data = error.response.data;
-      const errorCode = data.error;
+      const pollErrorBody = error.response.data;
+      const errorCode = pollErrorBody.error;
 
       if (errorCode === "authorization_pending") {
         return {
           status: "authorization_pending",
           error: errorCode,
-          errorDescription: data.error_description || "User has not yet authorized",
+          errorDescription: pollErrorBody.error_description || "User has not yet authorized",
         };
       }
 
@@ -165,7 +164,7 @@ export async function pollDeviceCode(
         return {
           status: "slow_down",
           error: errorCode,
-          errorDescription: data.error_description || "Too many requests, slow down",
+          errorDescription: pollErrorBody.error_description || "Too many requests, slow down",
         };
       }
 
@@ -173,7 +172,7 @@ export async function pollDeviceCode(
         return {
           status: "expired_token",
           error: errorCode,
-          errorDescription: data.error_description || "Device code expired, please restart flow",
+          errorDescription: pollErrorBody.error_description || "Device code expired, please restart flow",
         };
       }
 
@@ -181,18 +180,18 @@ export async function pollDeviceCode(
         return {
           status: "access_denied",
           error: errorCode,
-          errorDescription: data.error_description || "User denied access",
+          errorDescription: pollErrorBody.error_description || "User denied access",
         };
       }
 
       logger.error("[Auth] Unexpected error during poll", {
         status: error.response.status,
         error: errorCode,
-        description: data.error_description,
+        description: pollErrorBody.error_description,
       });
 
       throw new Error(
-        `Device code poll failed: ${data.error_description || data.error || "Unknown error"}`,
+        `Device code poll failed: ${pollErrorBody.error_description || pollErrorBody.error || "Unknown error"}`,
         { cause: error },
       );
     }
@@ -312,7 +311,7 @@ export async function performLogin(
     });
 
     if (pollResult.status === "complete") {
-      // Auth stored by AuthService, get the stored credentials
+      // AuthService already persisted the tokens; load them for the return value.
       const storedAuth = authService.loadStoredAuth();
 
       // Build credentials object for return value
@@ -492,6 +491,8 @@ export function toolRequiresAuth(toolName: string): boolean {
     "muggle-local-get-screenshot",
     "muggle-local-run-result-list",
     "muggle-local-run-result-get",
+    // Fully-local Gmail grant: no Muggle cloud auth
+    "muggle-local-gmail-grant-access-token",
     "muggle-local-secret-create",
     "muggle-local-secret-list",
     "muggle-local-secret-get",

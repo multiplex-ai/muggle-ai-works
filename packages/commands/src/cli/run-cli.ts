@@ -18,6 +18,9 @@ import {
   decisionReadCommand,
   doctorCommand,
   generateCommand,
+  gmailConnectCommand,
+  gmailConnectionsCommand,
+  gmailDisconnectCommand,
   helpCommand,
   initCommand,
   llmSourceCommand,
@@ -391,6 +394,31 @@ function createProgram (): Command {
     .requiredOption("--pr <n>", "The PR number")
     .option("--id <decisionId>", "Read only this decision")
     .action((flags) => decisionReadCommand(flags));
+
+  const gmail = program
+    .command("gmail")
+    .description(
+      "Connect a Gmail inbox to a Muggle Test project for local Studio readEmail runs (bring your own Google OAuth client)",
+    );
+
+  gmail
+    .command("connect")
+    .description("Run local Google consent and store a gmail.readonly grant for a project")
+    .requiredOption("--project <projectId>", "Muggle Test project the inbox is for")
+    .option("--client-id <id>", "BYO Google OAuth client id (prompted if omitted)")
+    .option("--client-secret <secret>", "BYO Google OAuth client secret (prompted, hidden, if omitted)")
+    .action((options) => gmailConnectCommand(options));
+
+  gmail
+    .command("connections")
+    .description("List stored Gmail connections by project")
+    .action(() => gmailConnectionsCommand());
+
+  gmail
+    .command("disconnect")
+    .description("Remove a project's stored Gmail connection")
+    .requiredOption("--project <projectId>", "Muggle Test project whose connection to remove")
+    .action((options) => gmailDisconnectCommand(options));
 
   program.action(() => {
     helpCommand();

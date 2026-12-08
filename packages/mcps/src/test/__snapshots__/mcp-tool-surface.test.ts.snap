@@ -23,6 +23,10 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-local-execute-test-generation",
   },
   {
+    "description": "Mint a short-lived Gmail access token from the Works-local grant for a Muggle Test project, so Studio's readEmail action reads a real inbox on local runs with no hosted Gmail connection configured. Fully local: the refresh token and the user's own OAuth client secret never leave this machine; only the access token and connected email are returned. Returns a typed result instead when the project has no local grant (run \`muggle gmail connect\`) or when Google has rejected the grant and the user must reconnect.",
+    "name": "muggle-local-gmail-grant-access-token",
+  },
+  {
     "description": "Remove the cached last-used host for this repo. After this, \`autoSelectLocalHost = always\` will fall through to ask until the user picks a new URL. No-op if no cache exists.",
     "name": "muggle-local-last-host-clear",
   },
@@ -736,6 +740,7 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-local-check-status",
   "muggle-local-execute-replay",
   "muggle-local-execute-test-generation",
+  "muggle-local-gmail-grant-access-token",
   "muggle-local-last-host-clear",
   "muggle-local-last-host-get",
   "muggle-local-last-host-set",

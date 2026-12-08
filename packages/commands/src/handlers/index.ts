@@ -12,6 +12,11 @@ export { cleanupCommand, versionsCommand } from "../../../../src/cli/cleanup.js"
 export { decisionPostCommand, decisionReadCommand } from "../../../../src/cli/decision.js";
 export { doctorCommand } from "../../../../src/cli/doctor.js";
 export { e2ePlanCommand } from "../../../../src/cli/e2e-plan.js";
+export {
+  gmailConnectCommand,
+  gmailConnectionsCommand,
+  gmailDisconnectCommand,
+} from "../../../../src/cli/gmail.js";
 export { helpCommand } from "../../../../src/cli/help.js";
 export { initCommand } from "../../../../src/cli/init/init-command.js";
 export { llmSourceCommand } from "../../../../src/cli/llm-source/llm-source-command.js";

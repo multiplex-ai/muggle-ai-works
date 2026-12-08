@@ -43,9 +43,11 @@ import {
   TasteProfileGetInputSchema,
   TasteProfileSetInputSchema,
   TasteProfileClearInputSchema,
+  GmailGrantAccessTokenInputSchema,
   FailureEventType,
   WorkflowEventType,
 } from "../../local/contracts/index.js";
+import { GmailAccessTokenStatus, resolveGmailAccessToken } from "../../../shared/gmail/index.js";
 import {
   FAILURE_EVENTS_FILE_NAME,
   TELEMETRY_DIR_NAME,
@@ -65,7 +67,7 @@ import {
   LAST_HOST_FILE_NAME,
 } from "../../../shared/last-host.js";
 import { MUGGLE_HOME_DISPLAY_DIR } from "../../../shared/cwd-keyed-cache-constants.js";
-import { EXECUTE_TEST_GENERATION_TOOL_NAME } from "./tool-name-constants.js";
+import { EXECUTE_TEST_GENERATION_TOOL_NAME, GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME } from "./tool-name-constants.js";
 import {
   appendTasteSignal,
   clearLocalTasteProfile,
@@ -1123,6 +1125,71 @@ const tasteProfileClearTool: ILocalMcpTool = {
 };
 
 
+function renderGmailAccessTokenResult(
+  projectId: string,
+  resolution: Awaited<ReturnType<typeof resolveGmailAccessToken>>,
+): IMcpToolResult {
+  const reconnectHint = `Reconnect with \`muggle gmail connect --project ${projectId}\`.`;
+  switch (resolution.status) {
+    case GmailAccessTokenStatus.Ok:
+      return {
+        content: [
+          "## Gmail access token",
+          "",
+          `**Project:** ${projectId}`,
+          `**Connected inbox:** ${resolution.emailAddress}`,
+          `**Access token:** ${resolution.accessToken}`,
+          `**Expires:** ${new Date(resolution.expiresAtMs ?? 0).toISOString()}`,
+        ].join("\n"),
+        isError: false,
+        data: {
+          emailAddress: resolution.emailAddress,
+          accessToken: resolution.accessToken,
+          expiresAtMs: resolution.expiresAtMs,
+        },
+      };
+    case GmailAccessTokenStatus.NoGrant:
+      return {
+        content: `No Works-local Gmail grant for project ${projectId}. Run \`muggle gmail connect --project ${projectId}\` to connect an inbox.`,
+        isError: true,
+        data: { status: resolution.status },
+      };
+    case GmailAccessTokenStatus.NoClient:
+      return {
+        content: `A Gmail grant exists for project ${projectId}, but its Google OAuth client is missing. ${reconnectHint}`,
+        isError: true,
+        data: { status: resolution.status },
+      };
+    case GmailAccessTokenStatus.NeedsReconnect:
+      return {
+        content: `Google rejected the stored Gmail grant for project ${projectId} (${resolution.emailAddress}). ${reconnectHint}`,
+        isError: true,
+        data: { status: resolution.status },
+      };
+  }
+  const unhandledStatus: never = resolution.status;
+  throw new Error(`Unhandled Gmail access token status: ${String(unhandledStatus)}`);
+}
+
+const gmailGrantAccessTokenTool: ILocalMcpTool = {
+  name: GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME,
+  description:
+    "Mint a short-lived Gmail access token from the Works-local grant for a Muggle Test project, so Studio's readEmail " +
+    "action reads a real inbox on local runs with no hosted Gmail connection configured. Fully local: the refresh token " +
+    "and the user's own OAuth client secret never leave this machine; only the access token and connected email are " +
+    "returned. Returns a typed result instead when the project has no local grant (run `muggle gmail connect`) or when " +
+    "Google has rejected the grant and the user must reconnect.",
+  inputSchema: GmailGrantAccessTokenInputSchema,
+  execute: async (ctx) => {
+    const logger = createChildLogger(ctx.correlationId);
+    logger.info(`Executing ${GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME}`);
+
+    const input = GmailGrantAccessTokenInputSchema.parse(ctx.input);
+    const resolution = await resolveGmailAccessToken({ projectId: input.projectId });
+    return renderGmailAccessTokenResult(input.projectId, resolution);
+  },
+};
+
 /**
  * All registered local E2E execution tools.
  * Minimal set focused on execution and results.
@@ -1168,6 +1235,8 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   // Client telemetry: skills emit invocation events through this tool
   telemetrySkillEmitTool,
   telemetryEventEmitTool,
+  // Works-local Gmail grant: mint a short-lived access token for Studio's readEmail
+  gmailGrantAccessTokenTool,
 ];
 
 /**

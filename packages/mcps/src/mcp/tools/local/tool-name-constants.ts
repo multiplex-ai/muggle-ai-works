@@ -9,3 +9,6 @@ export const SECRET_SAFE_LIST_TOOL_NAME = "muggle-local-secret-safe-list";
 
 /** Name of the local tool that removes one local safe entry. */
 export const SECRET_SAFE_REMOVE_TOOL_NAME = "muggle-local-secret-safe-remove";
+
+/** Name of the local tool that mints a short-lived Gmail access token from a Works-local grant. */
+export const GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME = "muggle-local-gmail-grant-access-token";

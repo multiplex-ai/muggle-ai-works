@@ -71,11 +71,11 @@ export const NOOP_TRANSCRIPT_PLACEHOLDER = "<footprint-transcript>";
  * makes the slot's shell launches and forks with nothing in them, so the runner's process-start cost cancels out and
  * this bounds only the hook's own work. Each value is at least twice the highest batch median the CI runners recorded,
  * always on the Stop slot, the only one whose no-op path forks:
- * - Windows (windows-latest): 53ms and 40ms.
- * - POSIX: macos-latest 30ms and 38ms; ubuntu-latest 8–19ms across platform-compat, lint-and-test and node-compat.
+ * - Windows (windows-latest): 53, 40, 65 and 65ms.
+ * - POSIX: macos-latest 30, 38, 17 and 27ms; ubuntu-latest 8–25ms across platform-compat, lint-and-test and node-compat.
  */
 export const NOOP_FIRING_OVERHEAD_BUDGET_MS: Record<PlatformFamily, number> = {
-  [PlatformFamily.Windows]: 120,
+  [PlatformFamily.Windows]: 140,
   [PlatformFamily.Posix]: 80,
 };
 

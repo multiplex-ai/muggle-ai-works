@@ -32,9 +32,9 @@ describe("HARNESS_DRIVERS", () => {
     }
   });
 
-  it("validates through the harness's own CLI for the harnesses that document `mcp list`", () => {
+  it("validates through the harness's own CLI where its `mcp list` runs signed out", () => {
     const cliValidatedHostIds = HARNESS_DRIVERS.filter((driver) => driver.configValidator).map((driver) => driver.hostId);
-    expect(cliValidatedHostIds.sort()).toEqual([HostId.Codewhale, HostId.GeminiCli, HostId.Kiro, HostId.OpenCode, HostId.QwenCode].sort());
+    expect(cliValidatedHostIds.sort()).toEqual([HostId.Codewhale, HostId.GeminiCli, HostId.OpenCode, HostId.QwenCode].sort());
   });
 });
 

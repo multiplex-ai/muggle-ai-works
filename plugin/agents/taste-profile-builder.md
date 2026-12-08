@@ -17,21 +17,24 @@ The dispatch prompt carries:
 
 ## Read
 
-`muggle-local-taste-signal-list` with no filter, and ignore every `ChatChoice` signal: it never becomes a preference or evidence. No signals left → return `no-signals` and stop.
+Read in batches, newest first: `muggle-local-taste-signal-list` with `limit: 40` and `offset: 0`, then `40`, `80` and so on, until a call returns fewer than 40. Never list the journal without a `limit` here: a large one does not fit in one call. Ignore every `ChatChoice` signal: it never becomes a preference or evidence. No other signals in any batch → return `no-signals` and stop.
 
 ## Distill
 
-Group signals by `projectId`; a signal with none goes to the user-wide section. A taste seen in two or more projects also goes user-wide. For each section:
+Distill each batch into one draft profile before reading the next, carrying only the draft forward: a signal that states a taste already drafted adds to that preference's `signalCount`, and the newer batches' evidence and `lastSeenAt` stand. Count a signal listed twice once. Rank and trim after the last batch, and write only then, so an unfinished build leaves the stored profile as it was. Group signals by `projectId`; a signal with none goes to the user-wide section. A taste seen in two or more projects also goes user-wide. For each section:
 
-- Merge signals that express the same taste into one preference: a short imperative `statement` phrased as guidance for a test run ("Primary actions sit bottom-right"), never a quote of the raw comment, never a name, address, URL or credential.
+- Merge signals that express the same taste into one preference: a short imperative `statement` phrased as guidance for its consumer — a test run ("Primary actions sit bottom-right"), for `Code` a coding agent ("Keep types in their own file"), or for `Email` an agent drafting email ("Copy sales on every customer email") — never a quote of the raw comment, never a name, address, URL or credential.
 - `appliesWhen`: the situation the signals came from and where the conclusion holds — the screen, component, flow or kind of change ("Toolbar and navigation buttons in the dashboard", not "Everywhere"). State it no wider than the signals show; when signals from different situations disagree, keep them as separate preferences with their own contexts.
 - `evidence`: the newest 1–3 supporting signals, newest first, each `{ kind, excerpt, sourceRef, recordedAt }` copied from the journal. `excerpt` is the part of the signal's `text` that shows the taste, in the user's words, at most 300 characters; drop names, addresses and credentials from it.
+- A signal's `decided` says what it answered and may shape `appliesWhen` in your own words; never copy it into any field, and never use it as the user's words.
 - `category`: one of `Naming`, `VisualDesign`, `Interaction`, `Copy`, `Workflow`, `QualityBar`.
-- `discipline`: the `discipline` of its supporting signals (a signal with none counts as `WebUi`). Tag it `General` only when those signals span two or more disciplines, never from how general the wording sounds; otherwise keep signals from different disciplines in separate preferences.
+- `discipline`: the `discipline` of its supporting signals (a signal with none counts as `WebUi`). A signal may have been recorded before `Code` or `Email` existed, and the journal is never rewritten: on every build, take the discipline of each `ReviewComment`, and of each signal about an email, from what its text is about, per [`taste-signal-discipline.md`](../skills/_shared/taste-signal-discipline.md).
+- Tag a preference `General` only when its signals span two or more disciplines other than `Code`, never from how general the wording sounds; otherwise keep signals from different disciplines in separate preferences. `Code` never merges into `General`: a lesson about both code and a product is kept once in each. `Email` merges like a product discipline: a word the user bans on their site and in their emails is `General`.
 - `signalCount`: how many signals support it. `lastSeenAt`: the newest supporting signal's `recordedAt`.
 - Drop one-off fixes that state no reusable taste (a typo, a single bug).
+- Each section has two allowances of 8,000 characters of statements, contexts and evidence excerpts: one for `Code`, one for all other disciplines together. Rank and trim each on its own, so neither crowds out the other.
 - Rank by `signalCount`, then `lastSeenAt`, newest first. Where two preferences conflict, keep the one with more and newer support.
-- Keep each section's statements, contexts and evidence excerpts within 8,000 characters; trim evidence to fewer entries first, then cut preferences from the bottom of the ranking.
+- Over an allowance, trim its evidence to fewer entries first, then cut preferences from the bottom of its ranking.
 - `distilledAt`: now, ISO-8601.
 
 ## Write
@@ -41,7 +44,7 @@ Group signals by `projectId`; a signal with none goes to the user-wide section. 
 ## Upload
 
 - `never` or `ask` → skip; the dispatcher asks for `ask` in the user's session.
-- `always` → `muggle-remote-taste-profile-upload`. `over-budget` → shorten the named sections, write again, retry once. `UNAUTHORIZED` → return `needs-input: login` after the report.
+- `always` → `muggle-remote-taste-profile-upload`. `over-budget` → shorten the named allowance of each named section, write again, retry once. `UNAUTHORIZED` → return `needs-input: login` after the report.
 
 ## Report
 
@@ -49,7 +52,7 @@ Group signals by `projectId`; a signal with none goes to the user-wide section. 
 
 ```
 built: <n> sections, <m> preferences
-<section name>: <preferences> preferences, <chars>/8000 chars, upload <sectionUploadStatus>
+<section name>: <preferences> preferences, Code <chars>/8000, other <chars>/8000, upload <sectionUploadStatus>
 view: <viewPath>
-upload: <the tool's message, redactionCount when > 0 | skipped (ask) | skipped (never)>
+upload: <the tool's message, redactionCount when > 0, heldBackDisciplines when not empty | skipped (ask) | skipped (never)>
 ```

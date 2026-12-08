@@ -15,13 +15,13 @@ import {
   CHAT_CAPTURE_SOURCE_REF,
   CONTEXT_LOOKBACK_BYTES,
   MAX_BATCH_FAILURES,
-  MAX_MODEL_CALLS_PER_DAY,
   MAX_MODEL_CALLS_PER_TICK,
   MODEL_CALL_MIN_TIME_MS,
   MODEL_CALL_TIMEOUT_MS,
   TRANSCRIPT_BYTES_PER_TICK,
   TRANSCRIPT_CHUNK_BYTES,
 } from "./constants.js";
+import { hasModelCallLeft, recordModelCall } from "./model-call-ceiling.js";
 import { listUnreadTranscripts } from "./transcript-discovery.js";
 import { readLookbackLines, readTranscriptChunk } from "./transcript-reader.js";
 import { collectChatTurns } from "./transcript-turns.js";
@@ -118,14 +118,13 @@ function captureUnreadTurns(deps: CaptureDeps, paths: CapturePaths, captureState
       const timeLeftMs = deadlineMs - deps.nowMs();
       const isCallAllowed =
         tickModelCalls < MAX_MODEL_CALLS_PER_TICK &&
-        captureState.modelCallCount < MAX_MODEL_CALLS_PER_DAY &&
+        hasModelCallLeft(paths.modelCallLedgerPath, deps.nowMs()) &&
         timeLeftMs >= MODEL_CALL_MIN_TIME_MS;
       if (!isCallAllowed) continue;
 
-      // Counted before the call, so a tick killed mid-call still spends it.
       tickModelCalls += 1;
-      captureState.modelCallCount += 1;
-      if (!saveIfOptInStands(paths, captureState)) return;
+      if (!isOptInStanding(paths, captureState)) return;
+      recordModelCall(paths.modelCallLedgerPath, deps.nowMs());
       const rawChoices = deps.extractChoices({
         turns: batch.turns,
         runDir: paths.runDir,
@@ -158,12 +157,7 @@ function captureUnderLock(deps: CaptureDeps, paths: CapturePaths): void {
   }
   if (deps.isUsageNearLimit(deps.nowMs())) return;
 
-  const today = nowIso.slice(0, "yyyy-mm-dd".length);
-  if (captureState.modelCallDay !== today) {
-    captureState.modelCallDay = today;
-    captureState.modelCallCount = 0;
-  }
-  if (captureState.modelCallCount >= MAX_MODEL_CALLS_PER_DAY) return;
+  if (!hasModelCallLeft(paths.modelCallLedgerPath, deps.nowMs())) return;
 
   for (const transcriptPath of Object.keys(captureState.transcripts)) {
     if (!existsSync(transcriptPath)) delete captureState.transcripts[transcriptPath];

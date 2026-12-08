@@ -60,10 +60,12 @@ export enum PreferenceKey {
   ReusePreparePlan = "reusePreparePlan",
   /** Ask every question a run can foresee up front, and never block mid-run on a new one. */
   FrontloadQuestions = "frontloadQuestions",
-  /** Upload the distilled taste profile so Muggle Test runs use it as guidance. */
+  /** Upload the distilled taste profile: test runs use its product taste, and Code taste is stored with it. */
   TasteProfileUpload = "tasteProfileUpload",
   /** Capture the user's choices from coding-agent chat into the local taste journal. */
   TasteChatCapture = "tasteChatCapture",
+  /** Collect the user's own pull and merge request review comments into the local taste journal. */
+  TasteReviewCollection = "tasteReviewCollection",
 }
 
 /**

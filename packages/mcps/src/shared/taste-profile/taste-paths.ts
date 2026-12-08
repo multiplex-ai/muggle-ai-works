@@ -11,6 +11,7 @@ import {
   TASTE_DIR_NAME,
   TASTE_PROFILE_FILE_NAME,
   TASTE_PROFILE_VIEW_FILE_NAME,
+  TASTE_REVIEW_STATE_FILE_NAME,
   TASTE_SIGNAL_JOURNAL_FILE_NAME,
   TASTE_UPLOAD_STATE_FILE_NAME,
 } from "./constants.js";
@@ -40,6 +41,15 @@ export function getTasteCaptureDir(dataDirOverride?: string): string {
  */
 export function getTasteCaptureStatePath(dataDirOverride?: string): string {
   return path.join(getTasteCaptureDir(dataDirOverride), TASTE_CAPTURE_STATE_FILE_NAME);
+}
+
+/**
+ * Path of review comment collection's state.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns `~/.muggle-ai/taste/capture/review-state.json`.
+ */
+export function getTasteReviewStatePath(dataDirOverride?: string): string {
+  return path.join(getTasteCaptureDir(dataDirOverride), TASTE_REVIEW_STATE_FILE_NAME);
 }
 
 /**

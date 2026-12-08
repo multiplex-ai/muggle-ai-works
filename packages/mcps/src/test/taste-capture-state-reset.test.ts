@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { completeOnboarding } from "../shared/onboarding/onboarding-service.js";
 import { resetPreference, writePreferences, writePreferencesWithMetadata } from "../shared/preferences-service.js";
 import { PreferenceKey, PreferenceValue } from "../shared/preferences-types.js";
-import { getTasteCaptureStatePath } from "../shared/taste-profile/taste-paths.js";
+import { getTasteCaptureStatePath, getTasteReviewStatePath } from "../shared/taste-profile/taste-paths.js";
 
 let dataDir: string;
 
@@ -68,5 +68,37 @@ describe("capture state and the preference writer", () => {
     resetPreference(PreferenceKey.AutoLogin, dataDir);
 
     expect(hasCaptureState()).toBe(true);
+  });
+});
+
+describe("review collection state and the preference writer", () => {
+  function seedReviewState(): void {
+    writePreferences({ [PreferenceKey.TasteReviewCollection]: PreferenceValue.Always }, dataDir);
+    fs.writeFileSync(getTasteReviewStatePath(dataDir), '{"collectSince":"2026-11-01T00:00:00.000Z"}');
+  }
+
+  it.each([PreferenceValue.Ask, PreferenceValue.Never])("deletes only its own state when %s is written", (value) => {
+    seedReviewState();
+
+    writePreferences({ [PreferenceKey.TasteReviewCollection]: value }, dataDir);
+
+    expect(fs.existsSync(getTasteReviewStatePath(dataDir))).toBe(false);
+    expect(hasCaptureState()).toBe(true);
+  });
+
+  it("keeps it when chat capture is turned off", () => {
+    seedReviewState();
+
+    writePreferences({ [PreferenceKey.TasteChatCapture]: PreferenceValue.Never }, dataDir);
+
+    expect(fs.existsSync(getTasteReviewStatePath(dataDir))).toBe(true);
+  });
+
+  it.each([PreferenceKey.TasteReviewCollection, undefined])("deletes it when a reset of %s drops the opt-in", (key) => {
+    seedReviewState();
+
+    resetPreference(key, dataDir);
+
+    expect(fs.existsSync(getTasteReviewStatePath(dataDir))).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
  * Constants for the taste profile.
  */
 
-import { TasteDiscipline, TasteSectionUploadStatus, TasteSignalKind } from "./types.js";
+import { TasteAllowance, TasteDiscipline, TasteSectionUploadStatus, TasteSignalKind } from "./types.js";
 
 /** Signal kinds the backend accepts as evidence, and so the only ones the tools append or upload. */
 export const TASTE_UPLOADABLE_SIGNAL_KINDS = [
@@ -23,6 +23,20 @@ export const TASTE_CAPTURE_DIR_NAME = "capture";
 /** Chat capture's opt-in time, positions and counters. */
 export const TASTE_CAPTURE_STATE_FILE_NAME = "state.json";
 
+/** Review comment collection's opt-in time and positions, beside chat capture's. */
+export const TASTE_REVIEW_STATE_FILE_NAME = "review-state.json";
+
+/**
+ * Where each code host puts a comment's id in its web or API URL, so one comment is recognised under either.
+ * Each pattern's first group is the id.
+ */
+export const TASTE_REVIEW_COMMENT_URL_PATTERNS: readonly { commentType: string; urlPattern: RegExp }[] = [
+  { commentType: "line", urlPattern: /(?:#discussion_r|\/pulls\/comments\/)(\d+)/ },
+  { commentType: "conversation", urlPattern: /(?:#issuecomment-|\/issues\/comments\/)(\d+)/ },
+  { commentType: "review", urlPattern: /(?:#pullrequestreview-|\/pulls\/\d+\/reviews\/)(\d+)/ },
+  { commentType: "note", urlPattern: /(?:#note_|\/notes\/)(\d+)/ },
+];
+
 /** Distilled profile file name. */
 export const TASTE_PROFILE_FILE_NAME = "profile.json";
 
@@ -41,18 +55,34 @@ export const TASTE_DISCIPLINE_LABELS: Readonly<Record<TasteDiscipline, string>> 
   [TasteDiscipline.MobileApp]: "Mobile app",
   [TasteDiscipline.VideoEditing]: "Video editing",
   [TasteDiscipline.ImageGeneration]: "Image generation",
+  [TasteDiscipline.Code]: "Code",
+  [TasteDiscipline.Email]: "Email",
   [TasteDiscipline.General]: "General",
 };
+
+/** Disciplines added after the first release; a backend older than one of them refuses its preferences. */
+export const TASTE_LATER_DISCIPLINES: readonly TasteDiscipline[] = [TasteDiscipline.Code, TasteDiscipline.Email];
 
 /** Wording for each section upload status in the readable profile. */
 export const TASTE_SECTION_UPLOAD_STATUS_LABELS: Readonly<Record<TasteSectionUploadStatus, string>> = {
   [TasteSectionUploadStatus.NeverUploaded]: "never uploaded",
   [TasteSectionUploadStatus.MatchesUploadedCopy]: "matches uploaded copy",
+  [TasteSectionUploadStatus.MatchesUploadedCopyExceptHeldBack]:
+    "matches uploaded copy; taste in a discipline the server does not accept yet stayed on this machine",
   [TasteSectionUploadStatus.ChangedSinceUpload]: "changed since upload",
 };
 
-/** Most characters one section's statements, contexts and evidence excerpts may total; the backend enforces the same budget. */
+/**
+ * Most characters of statements, contexts and evidence excerpts each of a section's allowances may total;
+ * the backend enforces the same budget.
+ */
 export const TASTE_SECTION_CHARACTER_BUDGET = 8000;
+
+/** Wording for each allowance in budget refusals. */
+export const TASTE_ALLOWANCE_LABELS: Readonly<Record<TasteAllowance, string>> = {
+  [TasteAllowance.Code]: "Code",
+  [TasteAllowance.OtherDisciplines]: "other disciplines",
+};
 
 /** Most evidence entries one preference may carry; the backend enforces the same limit. */
 export const TASTE_EVIDENCE_MAX_PER_PREFERENCE = 3;
@@ -65,6 +95,16 @@ export const TASTE_USER_SECTION_NAME = "user";
 
 /** Text that replaces each redacted span. */
 export const TASTE_REDACTION_MARKER = "[REDACTED]";
+
+/**
+ * English profanity, masked in uploaded text only. Whole words, so a word that merely contains one is left
+ * alone; the one stem no ordinary word contains also matches inside longer words.
+ */
+export const TASTE_PROFANITY_PATTERN =
+  /\b(?:\w*fuck\w*|(?:bull|horse|dip|ape)?shit(?:s|ty|tier|tiest|ting|ted|show|hole|holes|load)?|(?:ass|arse)(?:es|hole|holes|hat|hats)?|(?:jack|dumb|smart)ass(?:es)?|bitch(?:es|y|ing|ed)?|bastards?|(?:god)?damn(?:ed|it)?|crap(?:s|py|pier|piest)?|dickheads?|piss(?:ed|es|ing)?|cunts?|bollocks|wankers?|twats?|wtf|stfu|ffs|omfg)\b/gi;
+
+/** Character that stands in for each hidden letter of a masked word, after its first. */
+export const TASTE_PROFANITY_MASK_CHARACTER = "*";
 
 /**
  * Spans removed from every uploaded text before upload. Each pattern is global so every occurrence is

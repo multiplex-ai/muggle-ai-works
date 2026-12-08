@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { NoUsableCodexLoginError } from "../src/codex-login-pool/login-retirement.js";
+import { LoginRetirementReason } from "../src/codex-login-pool/types.js";
 import { NO_CONCLUSIVE_RUNS_REASON } from "../src/constants.js";
 import { formatNoResultNote, summarizeJudgedReps } from "../src/scenario-report.js";
-import { usageLimitErrorFromResult, usageLimitVerdict } from "../src/usage-limit.js";
+import { noUsableLoginVerdict, usageLimitErrorFromResult } from "../src/usage-limit.js";
 
 const WEEKLY_LIMIT = "You've hit your weekly limit · resets Nov 10, 12am (UTC)";
 
@@ -19,9 +21,9 @@ describe("usageLimitErrorFromResult", () => {
   });
 });
 
-describe("usageLimitVerdict", () => {
+describe("noUsableLoginVerdict", () => {
   it("makes a usage-limit error a no-result verdict with an empty trace", () => {
-    expect(usageLimitVerdict("s", new Error(WEEKLY_LIMIT))).toMatchObject({
+    expect(noUsableLoginVerdict("s", new Error(WEEKLY_LIMIT))).toMatchObject({
       scenario: "s",
       pass: false,
       isInconclusive: true,
@@ -29,9 +31,19 @@ describe("usageLimitVerdict", () => {
     });
   });
 
+  it("makes a pool with every login dead a no-result verdict naming the logins", () => {
+    const noUsableLogin = new NoUsableCodexLoginError([
+      { loginIndex: 0, reason: LoginRetirementReason.AuthFailure, secretName: "CODEX_AUTH_JSON" },
+    ]);
+    expect(noUsableLoginVerdict("s", noUsableLogin)).toMatchObject({
+      isInconclusive: true,
+      reasons: [expect.stringContaining("login 0 (CODEX_AUTH_JSON) failed authentication")],
+    });
+  });
+
   it("rethrows any other error untouched", () => {
     const sdkFault = new Error("Claude Code process exited with code 1");
-    expect(() => usageLimitVerdict("s", sdkFault)).toThrow(sdkFault);
+    expect(() => noUsableLoginVerdict("s", sdkFault)).toThrow(sdkFault);
   });
 });
 
@@ -73,7 +85,7 @@ describe("summarizeJudgedReps", () => {
 
 describe("formatNoResultNote", () => {
   it("names the stopped reps, and says nothing when there are none", () => {
-    expect(formatNoResultNote({ inconclusiveRuns: 2 })).toBe(", 2 no result (usage limit)");
+    expect(formatNoResultNote({ inconclusiveRuns: 2 })).toBe(", 2 no result (no usable login)");
     expect(formatNoResultNote({ inconclusiveRuns: 0 })).toBe("");
   });
 });

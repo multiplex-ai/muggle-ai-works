@@ -1,0 +1,19 @@
+{
+  "poolDirEnv": "CODEX_AUTH_POOL_DIR",
+  "loginFilenamePattern": "^(\\d+)\\.json$",
+  "secretNameSuffix": ".secret-name",
+  "installedLoginFilename": "muggle-eval-login-index",
+  "retiredLoginSuffixByReason": {
+    "usage-limit": ".exhausted",
+    "auth-failure": ".unauthorized"
+  },
+  "retirementLabelByReason": {
+    "usage-limit": "hit its usage limit",
+    "auth-failure": "failed authentication"
+  },
+  "usageLimitSignature": "\\bhit your (?:[\\w']+ ){0,3}limit\\b|\\busage limit reached\\b",
+  "authFailureSignature": "\\bunauthorized \\(401\\)|\\b401 unauthorized\\b|\\b(?:access token|authentication session) could not be refreshed\\b|\\bhas no refresh token\\b|\\btoken data is not available\\b",
+  "unauthorizedLoginWarningTitle": "{secretName} unauthorized",
+  "unnamedPoolLoginLabel": "Codex pool login",
+  "unauthorizedLoginWarningMessage": "Codex rejected this ChatGPT login, so the evals skip it for the rest of the job. Re-upload the secret from ~/.codex/auth.json after `codex login`."
+}

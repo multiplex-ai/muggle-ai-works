@@ -37,10 +37,12 @@ import {
   ThrottleGate,
   withThrottleRetry,
 } from "../../skill-gate-eval/src/concurrency.js";
-import { CodexLoginPool, withLoginRotation } from "../../skill-gate-eval/src/codex-login-pool.js";
+import { CodexLoginPool, withLoginRotation } from "../../skill-gate-eval/src/codex-login-pool/codex-login-pool.js";
+import { describeLoginRotation } from "../../skill-gate-eval/src/codex-login-pool/login-retirement.js";
+import { NO_USABLE_LOGIN_NOTE } from "../../skill-gate-eval/src/constants.js";
 import { formatNoResultNote } from "../../skill-gate-eval/src/scenario-report.js";
 import { EvalHost } from "../../skill-gate-eval/src/types.js";
-import { isUsageLimitError } from "../../skill-gate-eval/src/usage-limit.js";
+import { isNoUsableLoginError } from "../../skill-gate-eval/src/usage-limit.js";
 import { parseEvalCliArgs } from "./cli-args.js";
 import { prepareCodexAgentHome, runAgentScenarioOnceInCodex } from "./codex-harness.js";
 import { formatFailedRunTrace } from "./failed-run-trace.js";
@@ -154,24 +156,22 @@ async function main(): Promise<void> {
                 ),
               {
                 pool: loginPool,
-                onRotate: (exhaustedLoginIndex, nextLoginIndex) => {
-                  console.error(
-                    `[agent-gate-eval] ${repLabel}: Codex login ${exhaustedLoginIndex} hit its usage limit — retrying on login ${nextLoginIndex}`,
-                  );
+                onRotate: (rotation) => {
+                  console.error(`[agent-gate-eval] ${repLabel}: ${describeLoginRotation(rotation)}`);
                 },
               },
             );
           } catch (error) {
-            const isUsageLimited = isUsageLimitError(error);
+            const hasNoUsableLogin = isNoUsableLoginError(error);
             console.error(
-              `[agent-gate-eval] ${repLabel}: run aborted by SDK error — counted as ${isUsageLimited ? "no result (usage limit)" : "a failed rep"}: ${oneLine(String(error))}`,
+              `[agent-gate-eval] ${repLabel}: run aborted by SDK error — counted as ${hasNoUsableLogin ? NO_USABLE_LOGIN_NOTE : "a failed rep"}: ${oneLine(String(error))}`,
             );
             verdict = {
               scenario: scenario.name,
               pass: false,
               reasons: [`run aborted by SDK error: ${String(error).slice(0, 300)}`],
               trace: { finalOutput: "", toolAttempts: [], askQuestionCount: 0 },
-              isInconclusive: isUsageLimited,
+              isInconclusive: hasNoUsableLogin,
             };
           }
           const usage = verdict.usage;

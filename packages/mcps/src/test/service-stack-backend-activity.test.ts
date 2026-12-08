@@ -81,6 +81,29 @@ async function startExecutionNode(activeCount: { value: number }): Promise<{ por
   };
 }
 
+/**
+ * A Studio execution node with its JWT boundary on, as the cloud-workflow dev stack runs it: `GET /executions` answers
+ * 401 and the public `GET /health` reports `activeCount` under `activeExecutions.localActiveExecutions`.
+ */
+async function startAuthEnforcingExecutionNode(
+  activeCount: { value: number },
+): Promise<{ port: number; close: () => Promise<void> }> {
+  const server = http.createServer((request, response) => {
+    if (request.url === "/health") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ status: "healthy", activeExecutions: { localActiveExecutions: activeCount.value } }));
+      return;
+    }
+    response.writeHead(401, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: "Unauthorized" }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    port: (server.address() as AddressInfo).port,
+    close: async () => await new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
 describe("markBackendActivity", () => {
   it("stamps every lease claiming a busy port as having just run", async () => {
     const { markBackendActivity } = await loadStack();
@@ -124,6 +147,19 @@ describe("readBackendExecutionCount", () => {
     const node = await startExecutionNode(activeCount);
     try {
       expect(await readBackendExecutionCount(node.port)).toBe(2);
+      activeCount.value = 0;
+      expect(await readBackendExecutionCount(node.port)).toBe(0);
+    } finally {
+      await node.close();
+    }
+  });
+
+  it("reads the health count off a node whose JWT boundary refuses the execution listing", async () => {
+    const { readBackendExecutionCount } = await loadStack();
+    const activeCount = { value: 3 };
+    const node = await startAuthEnforcingExecutionNode(activeCount);
+    try {
+      expect(await readBackendExecutionCount(node.port)).toBe(3);
       activeCount.value = 0;
       expect(await readBackendExecutionCount(node.port)).toBe(0);
     } finally {
@@ -195,6 +231,37 @@ describe("a lease whose stack runs a local prompt-service's backend workflows", 
       expect((await readServiceStackStatus()).leases).toHaveLength(1);
 
       vi.setSystemTime(1_000_000 + SERVE_WINDOW_MS + 60_000 + IDLE_RELEASE_MS + 1_000);
+      await reapServiceStack();
+      expect((await readServiceStackStatus()).leases).toEqual([]);
+    } finally {
+      await node.close();
+    }
+  });
+});
+
+describe("a lease whose stack runs backend workflows on an execution node with its JWT boundary on", () => {
+  it("holds past its idle window while the node reports executions on its health check", async () => {
+    delete process.env[PROBE_ENV];
+    const { IDLE_RELEASE_MS, SERVE_WINDOW_MS } = await loadConstants();
+    const activeCount = { value: 1 };
+    const node = await startAuthEnforcingExecutionNode(activeCount);
+    try {
+      const { claimServiceStack, readServiceStackStatus, reapServiceStack } = await loadStack();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(1_000_000);
+      await claimServiceStack({
+        cwd: "/wt/ps",
+        needs: [{ port: node.port, runDir: "/wt/ps" }],
+        runGit: git,
+        lookUpPullRequest: async () => null,
+      });
+
+      vi.setSystemTime(1_000_000 + SERVE_WINDOW_MS + IDLE_RELEASE_MS + 60_000);
+      await reapServiceStack();
+      expect((await readServiceStackStatus()).leases.map((held) => held.cwd)).toEqual([normalized("/wt/ps")]);
+
+      activeCount.value = 0;
+      vi.setSystemTime(1_000_000 + SERVE_WINDOW_MS + 2 * IDLE_RELEASE_MS + 120_000);
       await reapServiceStack();
       expect((await readServiceStackStatus()).leases).toEqual([]);
     } finally {

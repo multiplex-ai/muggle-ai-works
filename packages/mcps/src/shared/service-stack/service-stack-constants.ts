@@ -80,6 +80,13 @@ export const BACKEND_EXECUTIONS_PROBE_ENV = "MUGGLE_STACK_BACKEND_PROBE";
  */
 export const BACKEND_EXECUTIONS_PATH = "/executions";
 
+/**
+ * Public health check of a Studio execution node; its `activeExecutions.localActiveExecutions` counts the same runs.
+ * The node mounts {@link BACKEND_EXECUTIONS_PATH} behind its JWT boundary, so with Auth0 configured the listing
+ * answers 401 to the probe and only this count is readable.
+ */
+export const BACKEND_HEALTH_PATH = "/health";
+
 /** Longest a backend-execution read may take before its port counts as running nothing. */
 export const BACKEND_EXECUTIONS_TIMEOUT_MS = 1_000;
 

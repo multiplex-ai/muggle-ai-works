@@ -273,14 +273,14 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     followUpDispatch: FollowUpDispatch.NotifyToResume,
   },
   {
-    id: HostId.DeepSeekTui,
-    displayName: "DeepSeek TUI",
+    id: HostId.Codewhale,
+    displayName: "Codewhale (DeepSeek)",
     detectionBase: HostConfigBase.Home,
-    detectionSegments: [".deepseek"],
+    detectionSegments: [".codewhale"],
     toolsDelivery: ToolsDelivery.ConfigFile,
     configFile: {
       base: HostConfigBase.Home,
-      relativeSegments: [".deepseek", "mcp.json"],
+      relativeSegments: [".codewhale", "mcp.json"],
       serversKey: "servers",
       entryShape: ServerEntryShape.CommandArgs,
     },

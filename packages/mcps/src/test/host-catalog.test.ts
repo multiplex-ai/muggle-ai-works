@@ -77,4 +77,10 @@ describe("detectInstalledHosts", () => {
     const detectedIds = detectInstalledHosts(linuxEnvironment, (candidate) => presentDirectories.has(candidate)).map((entry) => entry.id);
     expect(detectedIds).toEqual([HostId.Cursor, HostId.GeminiCli]);
   });
+
+  it("leaves a legacy-only DeepSeek-TUI home undetected so Works never shadows its ~/.deepseek servers", () => {
+    const legacyOnlyDirectories = new Set([path.join("/home/u", ".deepseek")]);
+    const detectedIds = detectInstalledHosts(linuxEnvironment, (candidate) => legacyOnlyDirectories.has(candidate)).map((entry) => entry.id);
+    expect(detectedIds).not.toContain(HostId.Codewhale);
+  });
 });

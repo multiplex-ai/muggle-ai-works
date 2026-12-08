@@ -91,16 +91,16 @@ describe("installHostConfig", () => {
     });
   });
 
-  it("writes DeepSeek TUI's entry under its own servers key", () => {
-    const deepSeekTuiEntry = findHostEntry(HostId.DeepSeekTui)!;
-    installHostConfig(deepSeekTuiEntry, pathEnvironment);
-    const deepSeekTuiConfig = readJson(path.join(pathEnvironment.homeDirectory, ".deepseek", "mcp.json"));
-    expect(deepSeekTuiConfig.servers.muggle).toEqual({
+  it("writes Codewhale's entry under its own servers key", () => {
+    const codewhaleEntry = findHostEntry(HostId.Codewhale)!;
+    installHostConfig(codewhaleEntry, pathEnvironment);
+    const codewhaleConfig = readJson(path.join(pathEnvironment.homeDirectory, ".codewhale", "mcp.json"));
+    expect(codewhaleConfig.servers.muggle).toEqual({
       command: "muggle",
       args: ["serve"],
-      env: { MUGGLE_MCP_HOST: "deepseek-tui" },
+      env: { MUGGLE_MCP_HOST: "codewhale" },
     });
-    expect(deepSeekTuiConfig.mcpServers).toBeUndefined();
+    expect(codewhaleConfig.mcpServers).toBeUndefined();
   });
 
   it.each([

@@ -34,6 +34,10 @@ const MANIFEST_PATHS = [
         update: (manifest, version) => { manifest.version = version; },
     },
     {
+        path: join(repositoryRootPath, "gemini-extension.json"),
+        update: (manifest, version) => { manifest.version = version; },
+    },
+    {
         path: join(repositoryRootPath, "server.json"),
         update: (manifest, version) => {
             manifest.version = version;

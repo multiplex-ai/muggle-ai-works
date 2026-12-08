@@ -10,6 +10,7 @@ Muggle Works (`@muggleai/works`, CLI `muggle`) is an acceptance test agent for c
 | Claude Code plugin | `/plugin marketplace add multiplex-ai/muggle-ai-works`, then `/plugin install muggleai@muggle-works` |
 | Codex plugin | `codex plugin marketplace add multiplex-ai/muggle-ai-works`, then `codex plugin add muggle@muggle-works` |
 | Cursor | `npm install -g @muggleai/works`; postinstall writes `~/.cursor/mcp.json` and syncs skills to `~/.cursor/skills/` |
+| Gemini CLI | `gemini extensions install https://github.com/multiplex-ai/muggle-ai-works` |
 | Other MCP clients | Register `muggle serve` (stdio), as below |
 
 ```json

@@ -1,0 +1,16 @@
+{
+  "name": "muggle",
+  "version": "5.38.0",
+  "description": "Acceptance test agent for coding agents: real-browser tests, with screenshots on the PR.",
+  "contextFileName": "AGENTS.md",
+  "mcpServers": {
+    "muggle": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@muggleai/works",
+        "serve"
+      ]
+    }
+  }
+}

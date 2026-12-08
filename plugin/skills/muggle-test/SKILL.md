@@ -62,7 +62,7 @@ Gates run per `preference-gates/README.md`.
 | `postPRVisualWalkthrough` | 9 | Post visual walkthrough to PR after results are available |
 | `autoCreatePR` | 9 (if no PR) | Auto-create the PR when posting the walkthrough has no PR to target |
 | `autoWatchPR` | 9.5 (if a PR exists) | Start a `muggle-pr-followup` watcher on the PR after the run |
-| `autoRunInBackground` | 7 (Modes A and B) | Run Step 7's execution in a background `muggle:acceptance-tester` and continue from Step 7C when its report lands ([procedure](../do/background-run.md#muggle-test-in-the-background)) |
+| `autoRunInBackground` | 7 (Modes A and B) | Run Step 7's execution in a background `muggle:acceptance-tester` and continue from Step 7C when its report lands |
 
 ## Step 1: Confirm Scope of Work (Always First)
 
@@ -272,7 +272,7 @@ Run the path matching the mode confirmed in Step 1. Each path owns its own proce
 - **Mode A (Local)** → [`execute-local.md`](execute-local.md). Inputs: the hydrated test cases, per-case `mode` from Step 6f, and `cwd` (the PR-branch worktree from Step 2 if one exists, else the repo root).
 - **Mode B (Remote)** → [`execute-remote.md`](execute-remote.md). Inputs: the hydrated test cases, per-case `mode` from Step 6f, `projectId` / `useCaseId`.
 
-Before dispatching Mode A or B, fire [`autoRunInBackground`](../muggle-preferences/preference-gates/autoRunInBackground.md). `always` hands the path to a background acceptance-tester per [`../do/background-run.md`](../do/background-run.md#muggle-test-in-the-background), and the session picks up at Step 7C when its runs list returns. Mode C always runs in the session.
+Before dispatching Mode A or B, fire [`autoRunInBackground`](../muggle-preferences/preference-gates/autoRunInBackground.md). On `always`, follow [`../_shared/background-run.md`](../_shared/background-run.md): dispatch `muggle:acceptance-tester` with the hydrated test cases and their ids, per-case `mode`, `projectId`, `useCaseId`, the local URL and `cwd` or the preview URL, the PR URL when one exists, and the absolute path of the mode's execute file as the procedure, returning its runs list. The re-entry is Step 7C. Mode C always runs in the session.
 
 ## Step 7C: Route every failed run through the debug path
 

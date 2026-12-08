@@ -231,7 +231,7 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
     description: "Let Muggle Watch collect the review comments you write yourself on pull and merge requests, the last 12 months and then new ones, into the local taste journal — read-only through your own gh or glab sign-in, only in repositories you used a coding agent in on this machine; short screened excerpts of them are uploaded only if you upload your taste profile",
   },
   [PreferenceKey.AutoRunInBackground]: {
-    description: "Run a /muggle-do cycle or a /muggle-test run you start in a background agent, so the session stays free and is notified when it finishes — /muggle-test still asks its questions in the session first; cycles a PR watcher starts always stay in the session",
+    description: "Run long-running work you start in a background agent, so the session stays free and is notified when it finishes",
   },
   [PreferenceKey.WatcherLifetime]: {
     description: "How long a muggle-pr-followup watch loop polls before retiring itself — 1d, 7d, or never (unbounded, which leaves no time-based reaper for an orphaned loop)",

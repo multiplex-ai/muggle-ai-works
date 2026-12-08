@@ -177,7 +177,7 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
   {
     header: "Background",
     key: PreferenceKey.AutoRunInBackground,
-    prompt: "Run /muggle-do and /muggle-test in a background agent so you can keep working? You are notified when a run finishes; the agent sees only its brief, not this chat.",
+    prompt: "Run long work in the background so you can keep working? You are notified when it finishes.",
     optionLabels: [
       { value: PreferenceValue.Always, label: "Always — run in the background" },
       { value: PreferenceValue.Ask, label: "Ask me each run" },

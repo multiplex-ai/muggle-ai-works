@@ -66,7 +66,7 @@ export enum PreferenceKey {
   TasteChatCapture = "tasteChatCapture",
   /** Collect the user's own pull and merge request review comments into the local taste journal. */
   TasteReviewCollection = "tasteReviewCollection",
-  /** Run a user-started /muggle-do cycle or /muggle-test run in a background agent instead of the session. */
+  /** Run long-running work the user starts in a background agent instead of the session. */
   AutoRunInBackground = "autoRunInBackground",
 }
 

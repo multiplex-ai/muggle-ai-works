@@ -14,6 +14,7 @@ import {
   BACKEND_EXECUTIONS_PATH,
   BACKEND_EXECUTIONS_PROBE_ENV,
   BACKEND_EXECUTIONS_TIMEOUT_MS,
+  BACKEND_HEALTH_PATH,
 } from "./service-stack-constants.js";
 import type { BackendExecutionReader, IStackRecord, StackPortBusy } from "./service-stack-types.js";
 
@@ -21,38 +22,51 @@ import type { BackendExecutionReader, IStackRecord, StackPortBusy } from "./serv
  * How many executions the service on a loopback port has in flight.
  *
  * @param port - A leased port.
- * @returns `totalActive` from its execution listing; 0 when nothing answers in time, the answer is not an execution
- *   listing, or the read fails.
+ * @returns `totalActive` from its execution listing, else `activeExecutions.localActiveExecutions` from its health
+ *   check when the listing is refused (a node enforcing JWT auth); 0 when neither answers with a count in time.
  */
 export async function readBackendExecutionCount(port: number): Promise<number> {
-  return await new Promise<number>((resolve) => {
+  const listing = await readLoopbackJson(port, BACKEND_EXECUTIONS_PATH);
+  if (listing !== null) return positiveCount((listing as { totalActive?: unknown }).totalActive);
+  const health = await readLoopbackJson(port, BACKEND_HEALTH_PATH);
+  if (health === null) return 0;
+  return positiveCount((health as { activeExecutions?: { localActiveExecutions?: unknown } }).activeExecutions?.localActiveExecutions);
+}
+
+/** The JSON object a loopback GET answers with 200, or null on any other status, a non-object body, or a failure. */
+async function readLoopbackJson(port: number, requestPath: string): Promise<object | null> {
+  return await new Promise<object | null>((resolve) => {
     const request = http.get(
-      { host: BACKEND_EXECUTIONS_HOST, port: port, path: BACKEND_EXECUTIONS_PATH, timeout: BACKEND_EXECUTIONS_TIMEOUT_MS },
+      { host: BACKEND_EXECUTIONS_HOST, port: port, path: requestPath, timeout: BACKEND_EXECUTIONS_TIMEOUT_MS },
       (response) => {
         if (response.statusCode !== 200) {
           response.resume();
-          resolve(0);
+          resolve(null);
           return;
         }
         let body = "";
         response.setEncoding("utf-8");
         response.on("data", (chunk: string) => (body += chunk));
-        response.on("end", () => resolve(parseActiveCount(body)));
-        response.on("error", () => resolve(0));
+        response.on("end", () => resolve(parseJsonObject(body)));
+        response.on("error", () => resolve(null));
       },
     );
     request.on("timeout", () => request.destroy());
-    request.on("error", () => resolve(0));
+    request.on("error", () => resolve(null));
   });
 }
 
-function parseActiveCount(body: string): number {
+function parseJsonObject(body: string): object | null {
   try {
-    const listing = JSON.parse(body) as { totalActive?: unknown };
-    return typeof listing.totalActive === "number" && listing.totalActive > 0 ? listing.totalActive : 0;
+    const parsed: unknown = JSON.parse(body);
+    return typeof parsed === "object" && parsed !== null ? parsed : null;
   } catch {
-    return 0;
+    return null;
   }
+}
+
+function positiveCount(reported: unknown): number {
+  return typeof reported === "number" && reported > 0 ? reported : 0;
 }
 
 /**

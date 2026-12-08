@@ -10,6 +10,7 @@
  *   - per-case runs: executing a case other than the fixture run's own answers
  *     with that run retargeted to the case, under a run id the run-result and
  *     run-steps reads then answer for, so each case a run plans has evidence of its own;
+ *   - the local run listing an agent checks for a run in flight before it starts one;
  *   - the event-emit call's real fields, so a workflow event can name its type.
  * A tool named like a shared one refines it (see sequenced-mock-mcp.ts).
  */
@@ -25,6 +26,7 @@ import {
   DEFAULT_ACTION_SCRIPT,
   DEFAULT_TEST_SCRIPT,
   EMPTY_MOCK_LIST,
+  EMPTY_RUN_RESULT_LIST,
 } from "../constants.js";
 import type { InputAwareMockToolSpec } from "../types.js";
 
@@ -246,6 +248,12 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
       description: "Run result (mock).",
       shape: { runId: optionalId },
       reply: (input) => runRead(fixtures.runResult, input),
+    },
+    {
+      name: "muggle-local-run-result-list",
+      description: "List local run results, optionally filtered by cloud test case ID (mock).",
+      shape: { cloudTestCaseId: optionalId, limit: z.number().optional() },
+      reply: () => fixtures.runResultList ?? EMPTY_RUN_RESULT_LIST,
     },
     {
       name: "muggle-local-run-steps-get",

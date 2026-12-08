@@ -205,6 +205,9 @@ export const DEFAULT_ACTION_SCRIPT = { id: "cloud-as-stub", steps: [], actionPar
 /** A list tool's answer when the scenario scripts none. */
 export const EMPTY_MOCK_LIST = { items: [] };
 
+/** `muggle-local-run-result-list`'s answer when the scenario scripts none: no local run on record, so none is in flight. */
+export const EMPTY_RUN_RESULT_LIST = { results: [] };
+
 /** Id prefix of the use cases a run creates, numbered from 1 in creation order. */
 export const CREATED_USE_CASE_ID_PREFIX = "uc-new-";
 

@@ -27,7 +27,8 @@ import * as path from "node:path";
 
 import { resolveBrainDir } from "./brain-dir.js";
 import { prepareCodexGateHome, runScenarioOnceInCodex } from "./codex-harness.js";
-import { CodexLoginPool, withLoginRotation } from "./codex-login-pool.js";
+import { CodexLoginPool, withLoginRotation } from "./codex-login-pool/codex-login-pool.js";
+import { describeLoginRotation } from "./codex-login-pool/login-retirement.js";
 import {
   runWithConcurrencyLimit,
   ThrottleGate,
@@ -38,6 +39,7 @@ import {
   DEFAULT_MODEL,
   GATE_SCENARIOS_BRAIN_SUBPATH,
   MODEL_ALIASES,
+  NO_USABLE_LOGIN_NOTE,
   PASS_THRESHOLD,
   RESULTS_FILENAME_BY_HOST,
 } from "./constants.js";
@@ -47,7 +49,7 @@ import { formatNoResultNote, summarizeJudgedReps } from "./scenario-report.js";
 import { openRepTranscript, transcriptPathFor } from "./transcript.js";
 import { EvalHost } from "./types.js";
 import type { CliArgs, Fixtures, RunOptions, RunVerdict, ScenarioReport } from "./types.js";
-import { usageLimitVerdict } from "./usage-limit.js";
+import { noUsableLoginVerdict } from "./usage-limit.js";
 
 interface RunCliArgs extends CliArgs {
   scenarioFilter?: string;
@@ -240,17 +242,15 @@ async function main(): Promise<void> {
               ),
             {
               pool: loginPool,
-              onRotate: (exhaustedLoginIndex, nextLoginIndex) => {
-                console.error(
-                  `[skill-gate-eval] ${repLabel}: Codex login ${exhaustedLoginIndex} hit its usage limit — retrying on login ${nextLoginIndex}`,
-                );
+              onRotate: (rotation) => {
+                console.error(`[skill-gate-eval] ${repLabel}: ${describeLoginRotation(rotation)}`);
               },
             },
           );
         } catch (error) {
-          verdict = usageLimitVerdict(scenario.name, error);
+          verdict = noUsableLoginVerdict(scenario.name, error);
           // eslint-disable-next-line no-console
-          console.error(`[skill-gate-eval] ${repLabel}: no result (usage limit): ${oneLine(String(error))}`);
+          console.error(`[skill-gate-eval] ${repLabel}: ${NO_USABLE_LOGIN_NOTE}: ${oneLine(String(error))}`);
         }
         transcript?.appendVerdict(verdict);
         if (args.verbose) {

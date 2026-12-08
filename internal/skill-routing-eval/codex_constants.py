@@ -2,6 +2,9 @@
 
 from pathlib import Path
 
+from codex_login_pool_types import LoginRetirementReason
+from scoring import THROTTLED
+
 #: The variable the tracer hook reads to find the file it appends tool calls to.
 ROUTE_TRACE_ENV = "MUGGLE_ROUTE_TRACE"
 
@@ -41,3 +44,17 @@ SANDBOX_ENV = "MUGGLE_CODEX_SANDBOX"
 # Read-only is the closest match to the Claude session, which may look but not
 # act without a permission it cannot be granted headless.
 DEFAULT_CODEX_SANDBOX = "read-only"
+
+#: run_codex_once's status for a session its login could not carry, by why the pool retires that login.
+LOGIN_FAILURE_STATUS_BY_REASON = {
+    LoginRetirementReason.USAGE_LIMIT: "USAGE_LIMITED",
+    LoginRetirementReason.AUTH_FAILURE: "UNAUTHORIZED",
+}
+
+# With no pool to rotate through, a login failure scores like any failed
+# session: a usage limit as the throttle its text also matches, an auth failure
+# as a broken session.
+UNPOOLED_STATUS_BY_REASON = {
+    LoginRetirementReason.USAGE_LIMIT: THROTTLED,
+    LoginRetirementReason.AUTH_FAILURE: "ERROR",
+}

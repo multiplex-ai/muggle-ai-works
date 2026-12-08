@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from threading import Lock
 
+import codex_login_pool
 import codex_session
 import throttle
 from pool_constants import ARM_FIELD, CLAUDE_CONFIG_DIR_FIELD, DEFAULT_ROUTING_WORKERS
@@ -44,6 +45,10 @@ from scoring import NONE, THROTTLED, majority_route, scored_pass
 
 # Shared across the worker pool: one rate-limited run pauses new starts for all.
 THROTTLE_GATE = throttle.ThrottleGate()
+
+# Shared across the worker pool too: a login one run retires is skipped by every
+# run after it, in this process and the job's others.
+CODEX_LOGIN_POOL = codex_login_pool.CodexLoginPool.from_env()
 
 PROGRESS_QUERY_CHARS = 140
 
@@ -376,7 +381,10 @@ def detect_route(
     """One query's route, carrying why it never routed when the route is `none`.
 
     `claude_config_dir` applies to Claude sessions only; a Codex session's plugin
-    comes from $CODEX_HOME.
+    comes from $CODEX_HOME, and its login from the pool resolve-codex-auth left,
+    rotated past one that runs out or is rejected.
+
+    Raises NoUsableCodexLoginError once every pool login is used up or unauthorized.
 
     Output shape: `RouteOutcome(route="none", none_reason=NoneReason.ORIENTED_ONLY)`
     """
@@ -384,7 +392,7 @@ def detect_route(
     while True:
         THROTTLE_GATE.wait_until_clear()
         if host is Host.CODEX:
-            status, out = codex_session.run_codex_once(query, repo_root, timeout, model)
+            status, out = codex_session.run_codex_on_pooled_login(query, repo_root, timeout, model, CODEX_LOGIN_POOL)
         else:
             status, out = run_claude_once(query, repo_root, timeout, model, claude_config_dir)
         if status == THROTTLED and attempt <= throttle.MAX_THROTTLE_RETRIES:
@@ -519,4 +527,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except codex_login_pool.NoUsableCodexLoginError as error:
+        # The job fails on its credentials, said plainly rather than as a traceback per worker.
+        sys.exit(f"routing eval stopped: {error}")

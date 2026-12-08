@@ -150,7 +150,7 @@ export interface RunVerdict {
     mcpCalls: MockCall[];
     askQuestions: AskQuestionRecord[];
   };
-  /** True when the run stopped on a usage limit, so it judged nothing and stays out of the pass rate. */
+  /** True when the run stopped on a usage limit or found no usable login, so it judged nothing and stays out of the pass rate. */
   isInconclusive?: boolean;
 }
 
@@ -250,31 +250,13 @@ export interface ThrottleRetryOptions {
   onThrottle?: (attempt: number, backoffMs: number, error: unknown) => void;
 }
 
-/** The pool login swaps a usage-limited rep triggers, as `withLoginRotation` needs them. */
-export interface CodexLoginPoolLike {
-  /** The lowest pool login not yet exhausted, or null when every one is. */
-  activeLoginIndex(): number | null;
-  /**
-   * Mark `exhaustedLoginIndex` exhausted and install the next usable login.
-   *
-   * @returns true when a usable login is now installed, so the rep can be retried.
-   */
-  rotateAfterUsageLimit(exhaustedLoginIndex: number): boolean;
-}
-
-export interface LoginRotationOptions {
-  /** Null under API-key auth or a single unpooled login: a usage limit then stays a no-result rep. */
-  pool: CodexLoginPoolLike | null;
-  onRotate?: (exhaustedLoginIndex: number, nextLoginIndex: number, error: unknown) => void;
-}
-
 export interface ScenarioReport {
   name: string;
   runs: number;
   passes: number;
   passRate: number;
   passed: boolean;
-  /** Reps that stopped on a usage limit; `runs` and `passes` count the rest. */
+  /** Reps that stopped on a usage limit or found no usable login; `runs` and `passes` count the rest. */
   inconclusiveRuns: number;
   failureReasons: string[];
 }

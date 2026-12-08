@@ -2,10 +2,11 @@ name: Resolve Codex auth
 description: >-
   Pick the credential the Codex evals run on: an OpenAI API key, exported as
   CODEX_API_KEY, or up to three ChatGPT-subscription logins, written in a
-  random order to a private pool directory exported as CODEX_AUTH_POOL_DIR. The
-  first login's path is exported as CODEX_AUTH_FILE for seed-home.sh to copy
-  into each Codex home; the eval harnesses swap in the next login when one runs
-  out of usage.
+  random order to a private pool directory exported as CODEX_AUTH_POOL_DIR,
+  each beside a file naming the secret it came from. The first login's path is
+  exported as CODEX_AUTH_FILE for seed-home.sh to copy into each Codex home;
+  the eval harnesses swap in the next login when one runs out of usage or fails
+  authentication, and name the secret to re-upload for a rejected one.
   Neither set reports not ready, so the job skips.
 
 inputs:
@@ -83,6 +84,9 @@ runs:
             echo "::error title=$secret_name unusable::The secret is not a codex login auth.json with tokens. Re-upload it from ~/.codex/auth.json after \`codex login\`." >&2
             exit 1
           fi
+          # The name only, never the value: an eval that sees Codex reject this
+          # login warns which secret to re-upload.
+          printf '%s' "$secret_name" > "$pool_dir/$login_count.secret-name"
           login_count=$((login_count + 1))
         done
         if [ "$login_count" -eq 0 ]; then
@@ -96,4 +100,4 @@ runs:
         echo "ready=true" >> "$GITHUB_OUTPUT"
         echo "method=subscription" >> "$GITHUB_OUTPUT"
         echo "login-count=$login_count" >> "$GITHUB_OUTPUT"
-        echo "Codex auth: $login_count ChatGPT subscription login(s), each swapped in as the one before runs out."
+        echo "Codex auth: $login_count ChatGPT subscription login(s), starting on $(cat "$pool_dir/0.secret-name"); each swapped in as the one before runs out or is rejected."

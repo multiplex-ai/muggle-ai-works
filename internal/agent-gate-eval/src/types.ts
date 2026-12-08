@@ -422,7 +422,7 @@ export interface AgentRunVerdict {
   };
   /** Absent when the run ended without a terminal result. */
   usage?: RunUsage;
-  /** True when the run stopped on a usage limit, so it judged nothing and stays out of the pass rate. */
+  /** True when the run stopped on a usage limit or found no usable login, so it judged nothing and stays out of the pass rate. */
   isInconclusive?: boolean;
 }
 

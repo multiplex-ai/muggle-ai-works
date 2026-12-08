@@ -1,0 +1,98 @@
+import { describe, it, expect, vi } from "vitest";
+
+import { TasteDiscipline } from "../../../packages/mcps/src/shared/taste-profile/types.js";
+import {
+  isBashAvailable,
+  makeWarmHookHome,
+  runEnsureElectronAppHook,
+  writeMuggleDataFile,
+} from "./ensure-electron-app-hook-harness.js";
+
+// Each case spawns bash plus a node child; contention on a shared runner takes seconds.
+vi.setConfig({ testTimeout: 180_000 });
+
+const EMAIL_TASTE_RULE_MARKER = "Email taste: before you draft or revise any email";
+const NO_EMAIL_TASTE_MARKER = "No Email taste is recorded yet";
+const POINTER_MARKER = "read them with muggle-local-taste-profile-get, discipline Email";
+const PROFILE_PATH = "taste/profile.json";
+
+function makePreference(statement: string, discipline: TasteDiscipline, appliesWhen = "cold outreach"): Record<string, unknown> {
+  return {
+    statement: statement,
+    appliesWhen: appliesWhen,
+    evidence: [],
+    category: "Content",
+    discipline: discipline,
+    signalCount: 1,
+    lastSeenAt: "2026-12-01T00:00:00.000Z",
+  };
+}
+
+function runHookWithProfile(profile: unknown): string {
+  const home = makeWarmHookHome();
+  if (profile !== undefined) {
+    writeMuggleDataFile(home, PROFILE_PATH, profile);
+  }
+  return runEnsureElectronAppHook(home);
+}
+
+describe.skipIf(!isBashAvailable)("ensure-electron-app.sh Email taste", () => {
+  it("carries the rule in a session with no taste profile", () => {
+    const context = runHookWithProfile(undefined);
+
+    expect(context).toContain(EMAIL_TASTE_RULE_MARKER);
+    expect(context).toContain("classification draft-edit, discipline Email");
+    expect(context).toContain(NO_EMAIL_TASTE_MARKER);
+  });
+
+  it("inlines user-wide Email preferences and leaves other disciplines and projects out", () => {
+    const context = runHookWithProfile({
+      userSection: {
+        distilledAt: "2026-12-01T00:00:00.000Z",
+        preferences: [
+          makePreference("Lead with what the reader gets", TasteDiscipline.Email),
+          makePreference("Buttons pair an icon with text", TasteDiscipline.WebUi),
+        ],
+      },
+      projectSections: {
+        "project-1": {
+          distilledAt: "2026-12-01T00:00:00.000Z",
+          preferences: [makePreference("Project-only email line", TasteDiscipline.Email)],
+        },
+      },
+    });
+
+    expect(context).toContain(EMAIL_TASTE_RULE_MARKER);
+    expect(context).toContain("- Lead with what the reader gets (cold outreach)");
+    expect(context).not.toContain("Buttons pair an icon with text");
+    expect(context).not.toContain("Project-only email line");
+    expect(context).not.toContain(NO_EMAIL_TASTE_MARKER);
+    expect(context).not.toContain(POINTER_MARKER);
+  });
+
+  it("names the tool instead of inlining Email taste past the size cap", () => {
+    const longStatement = "Keep the founder's voice plain and specific ".repeat(12);
+    const preferences = Array.from({ length: 6 }, (_, index) =>
+      makePreference(`${longStatement}${index}`, TasteDiscipline.Email),
+    );
+    const context = runHookWithProfile({
+      userSection: { distilledAt: "2026-12-01T00:00:00.000Z", preferences: preferences },
+      projectSections: {},
+    });
+
+    expect(context).toContain(EMAIL_TASTE_RULE_MARKER);
+    expect(context).toContain(`The user has 6 Email taste preferences, too long to carry here`);
+    expect(context).toContain(POINTER_MARKER);
+    expect(context).not.toContain(longStatement);
+  });
+
+  it("keeps the rule when the profile cannot be parsed", () => {
+    const home = makeWarmHookHome();
+    writeMuggleDataFile(home, PROFILE_PATH, "not a profile");
+
+    const context = runEnsureElectronAppHook(home);
+
+    expect(context).toContain(EMAIL_TASTE_RULE_MARKER);
+    expect(context).toContain(NO_EMAIL_TASTE_MARKER);
+  });
+});

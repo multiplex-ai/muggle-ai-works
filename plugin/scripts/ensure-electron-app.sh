@@ -68,12 +68,18 @@ fi
 prefs_defaults_file="${hook_dir}/../config/preference-defaults.json"
 prefs_limits_file="${hook_dir}/../config/onboarding-limits.json"
 
+# Every session carries the Email taste rule, so an email drafted in an ordinary
+# chat follows it as surely as one a skill drafts. The preferences ride inline
+# while short: a pointer alone would rely on the agent remembering to fetch them.
+email_taste_rule='Email taste: before you draft or revise any email, in a skill or in an ordinary chat, follow the user'"'"'s Email taste; the user'"'"'s instruction in this session and the drafting flow'"'"'s own rules come first. When the user edits or rejects a draft, record what changed and why with muggle-local-taste-signal-append (kind ReviewComment, classification draft-edit, discipline Email).'
+email_taste_inline_limit=2000
+
 onboarding_directive='Muggle Test first-run setup has not been run on this machine. Before acting on the user request, acknowledge what they asked for, then offer them the one-time setup walkthrough (the `onboard` operation of the muggle-preferences skill) which explains how Muggle Test works and saves their preferences. Accepting the recommended defaults takes one keystroke. If they decline, record the skip and carry on with their request using defaults.'
 
 # A missing preferences file is not a special case: the resolver below falls back to
 # the shipped defaults, which is exactly what the code will use until setup seeds them.
 session_notes=""
-session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ONBOARDING_LIMITS_FILE="$prefs_limits_file" MUGGLE_ONBOARDING_DIRECTIVE="$onboarding_directive" node -e "
+session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ONBOARDING_LIMITS_FILE="$prefs_limits_file" MUGGLE_ONBOARDING_DIRECTIVE="$onboarding_directive" MUGGLE_EMAIL_TASTE_RULE="$email_taste_rule" MUGGLE_EMAIL_TASTE_INLINE_LIMIT="$email_taste_inline_limit" node -e "
     const fs = require('fs');
     const os = require('os');
     const path = require('path');
@@ -157,7 +163,29 @@ session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ON
       } catch { return ''; }
     };
 
-    process.stdout.write(preferenceNotes() + lastCacheNotes());
+    const emailTasteNotes = () => {
+      try {
+        const inlineLimit = Number(process.env.MUGGLE_EMAIL_TASTE_INLINE_LIMIT) || 0;
+        let profile = null;
+        try { profile = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.muggle-ai', 'taste', 'profile.json'), 'utf-8')); } catch {}
+        // Emails are not tied to a Muggle Test project, so only the user-wide section applies.
+        const userPreferences = (profile && profile.userSection && profile.userSection.preferences) || [];
+        const emailLines = userPreferences
+          .filter((preference) => preference && preference.discipline === 'Email' && typeof preference.statement === 'string')
+          .map((preference) => '- ' + preference.statement + (preference.appliesWhen ? ' (' + preference.appliesWhen + ')' : ''));
+        const blocks = [process.env.MUGGLE_EMAIL_TASTE_RULE];
+        if (emailLines.length === 0) {
+          blocks.push('No Email taste is recorded yet, so the edits you record are what builds it.');
+        } else if (emailLines.join('\\n').length <= inlineLimit) {
+          blocks.push('The user' + String.fromCharCode(39) + 's Email taste:\\n' + emailLines.join('\\n'));
+        } else {
+          blocks.push('The user has ' + emailLines.length + ' Email taste preferences, too long to carry here: read them with muggle-local-taste-profile-get, discipline Email, before drafting.');
+        }
+        return '\\n\\n' + blocks.join('\\n');
+      } catch { return ''; }
+    };
+
+    process.stdout.write(preferenceNotes() + lastCacheNotes() + emailTasteNotes());
   " 2>/dev/null || true)
 
 # --- Host notes ---

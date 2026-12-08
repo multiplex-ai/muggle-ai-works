@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  NOOP_CALIBRATION_PAYLOAD_READ,
   NOOP_FIRING_OVERHEAD_BUDGET_MS,
   NOOP_FIRING_TIMING_BATCHES,
   NOOP_FIRING_TIMING_RUNS,
@@ -11,9 +12,13 @@ import {
   manifestWithCommandDelay,
   noopFiringOverheadBudgetMs,
   platformFamilyOf,
+  timeCalibrationFiring,
   timeFiringBatches,
 } from "./footprint.js";
-import { HookEvent, PlatformFamily, type FiringPair, type HooksManifest } from "./types.js";
+import { HookEvent, PlatformFamily, type FiringPair, type HookSlotCap, type HooksManifest } from "./types.js";
+
+// Past the 64KB pipe buffer, so a launch that exits without reading stdin fails the harness's write every time.
+const PIPE_BUFFER_OVERFLOW_BYTES = 100_000;
 
 const WINDOWS_BUDGET_MS = NOOP_FIRING_OVERHEAD_BUDGET_MS[PlatformFamily.Windows];
 const POSIX_BUDGET_MS = NOOP_FIRING_OVERHEAD_BUDGET_MS[PlatformFamily.Posix];
@@ -121,8 +126,23 @@ describe("calibration firing shape", () => {
     expect(calibrationScriptsFor(0, 0)).toEqual([]);
   });
 
-  it("starts a second bash off Git Bash, as hook-entry.sh does", () => {
-    expect(calibrationScriptsFor(1, 0)).toEqual(["case ${OSTYPE:-} in msys* | cygwin*) : ;; *) exec bash -c ':' ;; esac"]);
+  it("reads the payload first and starts a second bash off Git Bash, as hook-entry.sh does", () => {
+    expect(calibrationScriptsFor(1, 0)).toEqual([
+      `case \${OSTYPE:-} in msys* | cygwin*) ${NOOP_CALIBRATION_PAYLOAD_READ} ;; *) exec bash -c '${NOOP_CALIBRATION_PAYLOAD_READ}' ;; esac`,
+    ]);
+  });
+
+  it("takes a payload larger than a pipe buffer without the write failing", () => {
+    const stopCap: HookSlotCap = {
+      slot: { event: HookEvent.Stop },
+      maxCommands: 2,
+      maxNoopSpawns: 2,
+      noopPayload: { session_id: "calibration-pipe", padding: "x".repeat(PIPE_BUFFER_OVERFLOW_BYTES) },
+    };
+    const manifest: HooksManifest = {
+      hooks: { [HookEvent.Stop]: [{ hooks: [{ type: "command", command: "one" }, { type: "command", command: "two" }] }] },
+    };
+    expect(timeCalibrationFiring(manifest, stopCap)).toBeGreaterThan(0);
   });
 });
 

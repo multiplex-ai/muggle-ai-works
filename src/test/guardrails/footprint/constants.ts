@@ -82,6 +82,9 @@ export const NOOP_FIRING_OVERHEAD_BUDGET_MS: Record<PlatformFamily, number> = {
 /** The program each calibration fork execs: an external binary on every OS, so the fork is followed by a real exec. */
 export const NOOP_CALIBRATION_PROGRAM = "true";
 
+/** How each calibration launch reads the payload: guardrail-lib.sh's builtin read, double-quoted to sit inside `bash -c '…'`. */
+export const NOOP_CALIBRATION_PAYLOAD_READ = 'IFS= read -r -d "" payload || true';
+
 /** Delay the live regression check injects into the Stop no-op path; above every overhead budget, so it must fail. */
 export const NOOP_INJECTED_DELAY_SECONDS = 0.5;
 

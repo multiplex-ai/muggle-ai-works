@@ -6,6 +6,7 @@ import { performance } from "perf_hooks";
 import {
   CASE_INSENSITIVE_IF_RULE_TOOLS,
   HOOK_IF_RULE,
+  NOOP_CALIBRATION_PAYLOAD_READ,
   NOOP_CALIBRATION_PROGRAM,
   NOOP_FIRING_OVERHEAD_BUDGET_MS,
   NOOP_FIRING_WARM_UP_PAIRS,
@@ -189,15 +190,18 @@ export function timeSlotNoopFiring(manifest: HooksManifest, cap: HookSlotCap): n
 
 /**
  * One `bash -c` body per command a slot launches, holding no hook logic: each starts a second bash off Git Bash as
- * hook-entry.sh does, and forks its share of the slot's no-op spawns, the first launches taking the remainder.
+ * hook-entry.sh does, reads the payload as guardrail-lib.sh does, and forks its share of the slot's no-op spawns, the
+ * first launches taking the remainder.
  *
- * Output shape: `["case ${OSTYPE:-} in msys* | cygwin*) x=$(exec true) ;; *) exec bash -c 'x=$(exec true)' ;; esac"]`
+ * Output shape: `["case ${OSTYPE:-} in msys* | cygwin*) IFS= read -r -d \"\" payload || true; x=$(exec true) ;; *) exec bash -c '…' ;; esac"]`
  */
 export function calibrationScriptsFor(commandCount: number, spawnCount: number): string[] {
   return Array.from({ length: commandCount }, (_, launchIndex) => {
     const spawnShare = Math.floor(spawnCount / commandCount) + (launchIndex < spawnCount % commandCount ? 1 : 0);
-    const forks = Array.from({ length: spawnShare }, () => `x=$(exec ${NOOP_CALIBRATION_PROGRAM})`).join("; ") || ":";
-    return `case \${OSTYPE:-} in msys* | cygwin*) ${forks} ;; *) exec bash -c '${forks}' ;; esac`;
+    // Reading stdin is what a hook does first; a launch that skipped it could exit before the harness finished
+    // writing the payload, and the write would fail with EPIPE.
+    const body = [NOOP_CALIBRATION_PAYLOAD_READ, ...Array.from({ length: spawnShare }, () => `x=$(exec ${NOOP_CALIBRATION_PROGRAM})`)].join("; ");
+    return `case \${OSTYPE:-} in msys* | cygwin*) ${body} ;; *) exec bash -c '${body}' ;; esac`;
   });
 }
 

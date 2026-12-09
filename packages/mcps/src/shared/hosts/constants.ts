@@ -1,4 +1,5 @@
 import {
+  ConfigFormat,
   FollowUpDispatch,
   GuardrailDelivery,
   HostConfigBase,
@@ -20,6 +21,24 @@ export const MUGGLE_SERVER_COMMAND = "muggle";
 
 /** Arguments to `MUGGLE_SERVER_COMMAND` that start the tool server over stdio. */
 export const MUGGLE_SERVER_ARGS: readonly string[] = ["serve"];
+
+/** Environment variable that moves Mistral Vibe's home directory. */
+export const VIBE_HOME_ENV_VAR = "VIBE_HOME";
+
+/** Mistral Vibe's home below the user's home directory when `VIBE_HOME` is unset. */
+export const VIBE_HOME_DEFAULT_SEGMENTS: readonly string[] = [".vibe"];
+
+/** Delimiters that open and close a TOML multi-line string: basic, then literal. */
+export const TOML_MULTILINE_STRING_DELIMITERS: readonly string[] = ["\"\"\"", "'''"];
+
+/** Why Works left a JSON config it cannot parse untouched. */
+export const UNPARSEABLE_JSON_CONFIG_DETAIL = "not plain JSON (comments or a syntax error); left untouched — add the entry from `muggle host print`";
+
+/** Why Works left a TOML config it cannot parse untouched. */
+export const UNPARSEABLE_TOML_CONFIG_DETAIL = "not valid TOML; left untouched — add the table from `muggle host print`";
+
+/** Why Works left a TOML config untouched whose servers are not separate `[[tables]]` it can edit one by one. */
+export const UNEDITABLE_TOML_SERVERS_DETAIL = "servers are not separate [[tables]] (an inline array or a non-table value); left untouched — add the table from `muggle host print`";
 
 /**
  * Every harness Works installs into, once. The installer, host detection, the guardrail runtime and
@@ -57,6 +76,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".cursor", "mcp.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.CommandArgs,
     },
@@ -73,6 +93,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".gemini", "settings.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.CommandArgs,
     },
@@ -89,6 +110,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".codeium", "windsurf", "mcp_config.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.CommandArgs,
     },
@@ -105,6 +127,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.VsCodeUser,
       relativeSegments: ["mcp.json"],
+      format: ConfigFormat.Json,
       serversKey: "servers",
       entryShape: ServerEntryShape.TypedStdio,
     },
@@ -121,6 +144,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".copilot", "mcp-config.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.TypedLocalWithTools,
     },
@@ -137,6 +161,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".kiro", "settings", "mcp.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.CommandArgs,
     },
@@ -153,6 +178,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".junie", "mcp", "mcp.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.CommandArgs,
     },
@@ -169,6 +195,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".factory", "mcp.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.TypedStdio,
     },
@@ -185,6 +212,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".augment", "settings.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.CommandArgs,
     },
@@ -201,6 +229,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.XdgConfig,
       relativeSegments: ["opencode", "opencode.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcp",
       entryShape: ServerEntryShape.CommandArray,
     },
@@ -217,6 +246,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.VsCodeUser,
       relativeSegments: ["globalStorage", "saoudrizwan.claude-dev", "settings", "cline_mcp_settings.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.CommandArgs,
     },
@@ -233,6 +263,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.AppData,
       relativeSegments: ["Claude", "claude_desktop_config.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.CommandArgs,
     },
@@ -249,6 +280,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".qwen", "settings.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.CommandArgs,
     },
@@ -265,6 +297,7 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".kimi-code", "mcp.json"],
+      format: ConfigFormat.Json,
       serversKey: "mcpServers",
       entryShape: ServerEntryShape.CommandArgs,
     },
@@ -281,8 +314,26 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
     configFile: {
       base: HostConfigBase.Home,
       relativeSegments: [".codewhale", "mcp.json"],
+      format: ConfigFormat.Json,
       serversKey: "servers",
       entryShape: ServerEntryShape.CommandArgs,
+    },
+    knowledgeDelivery: KnowledgeDelivery.ServedSkills,
+    guardrailDelivery: GuardrailDelivery.HostIndependent,
+    followUpDispatch: FollowUpDispatch.NotifyToResume,
+  },
+  {
+    id: HostId.MistralVibe,
+    displayName: "Mistral Vibe",
+    detectionBase: HostConfigBase.VibeHome,
+    detectionSegments: [],
+    toolsDelivery: ToolsDelivery.ConfigFile,
+    configFile: {
+      base: HostConfigBase.VibeHome,
+      relativeSegments: ["config.toml"],
+      format: ConfigFormat.Toml,
+      serversKey: "mcp_servers",
+      entryShape: ServerEntryShape.NamedStdioTable,
     },
     knowledgeDelivery: KnowledgeDelivery.ServedSkills,
     guardrailDelivery: GuardrailDelivery.HostIndependent,

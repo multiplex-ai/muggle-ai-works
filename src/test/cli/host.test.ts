@@ -76,6 +76,17 @@ describe("renderHostConfigSnippet", () => {
       servers: { muggle: { type: "stdio", command: "muggle", args: ["serve"], env: { MUGGLE_MCP_HOST: "vscode" } } },
     });
   });
+
+  it("prints a TOML harness's server table", () => {
+    expect(renderHostConfigSnippet("mistral-vibe")).toBe([
+      "[[mcp_servers]]",
+      "name = \"muggle\"",
+      "transport = \"stdio\"",
+      "command = \"muggle\"",
+      "args = [\"serve\"]",
+      "env = { MUGGLE_MCP_HOST = \"mistral-vibe\" }",
+    ].join("\n"));
+  });
 });
 
 describe("AGENTS_MD_WORKS_BLOCK", () => {

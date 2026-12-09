@@ -66,6 +66,8 @@
     "test:gates:behavioral": "tsx internal/skill-gate-eval/src/run.ts",
     "test:agents:behavioral": "tsx internal/agent-gate-eval/src/run.ts",
     "eval:studio-gen": "tsx internal/studio-gen-eval/src/run.ts",
+    "eval:harness-install": "tsx internal/harness-evals/src/install/run.ts",
+    "typecheck:harness-evals": "tsc --noEmit -p internal/harness-evals/tsconfig.json",
     "typecheck:browser-bench": "tsc --noEmit -p internal/browser-bench/tsconfig.json"
   },
   "muggleConfig": {
@@ -97,6 +99,7 @@
     "google-auth-library": "^11.3.4",
     "open": "^11.0.0",
     "sigstore": "^5.0.0",
+    "smol-toml": "^1.9.1",
     "ulid": "^3.0.2",
     "uuid": "^14.0.0",
     "winston": "^3.17.0",

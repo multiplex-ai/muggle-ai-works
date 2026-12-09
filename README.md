@@ -10,7 +10,7 @@ Coding agents write the diff; Muggle Works proves it works.
 [![MCP tools](https://img.shields.io/badge/MCP%20tools-183-blue.svg)](#mcp-tool-reference)
 [![Glama](https://img.shields.io/badge/Glama-MCP%20server-blue.svg)](https://glama.ai/mcp/servers/multiplex-ai/muggle-ai-works)
 
-Works in Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, Windsurf, Kiro, JetBrains Junie, OpenCode, Cline, Factory, Augment, Qwen Code, Kimi Code, Codewhale, and any MCP client. Powered by [Muggle AI](https://www.muggle-ai.com).
+Works in Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, Windsurf, Kiro, JetBrains Junie, OpenCode, Cline, Factory, Augment, Qwen Code, Kimi Code, Codewhale, Mistral Vibe, and any MCP client. Powered by [Muggle AI](https://www.muggle-ai.com).
 
 AI agents: read [AGENTS.md](AGENTS.md) or [llms.txt](llms.txt).
 
@@ -72,7 +72,7 @@ Adds the MCP tools and loads [AGENTS.md](AGENTS.md) as context. Restart Gemini C
 npm install -g @muggleai/works
 ```
 
-The install registers Works in every supported harness it finds on your machine — GitHub Copilot (VS Code and CLI), Windsurf, Gemini CLI, Kiro, JetBrains Junie, Factory, Augment, OpenCode, Cline, Claude Desktop, Qwen Code, Kimi Code CLI, Codewhale — and keeps every other server in their configs. Restart the harness.
+The install registers Works in every supported harness it finds on your machine — GitHub Copilot (VS Code and CLI), Windsurf, Gemini CLI, Kiro, JetBrains Junie, Factory, Augment, OpenCode, Cline, Claude Desktop, Qwen Code, Kimi Code CLI, Codewhale, Mistral Vibe — and keeps every other server in their configs. Restart the harness.
 
 ```bash
 muggle host list                    # every supported harness, what it gets, and which are installed here

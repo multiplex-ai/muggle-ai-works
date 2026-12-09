@@ -29,6 +29,7 @@ describe("buildServerEntry", () => {
     [ServerEntryShape.TypedStdio, { type: "stdio", command: "muggle", args: ["serve"], env: { MUGGLE_MCP_HOST: "x" } }],
     [ServerEntryShape.TypedLocalWithTools, { type: "local", command: "muggle", args: ["serve"], env: { MUGGLE_MCP_HOST: "x" }, tools: ["*"] }],
     [ServerEntryShape.CommandArray, { type: "local", command: ["muggle", "serve"], environment: { MUGGLE_MCP_HOST: "x" }, enabled: true }],
+    [ServerEntryShape.NamedStdioTable, { name: "muggle", transport: "stdio", command: "muggle", args: ["serve"], env: { MUGGLE_MCP_HOST: "x" } }],
   ])("builds the %s shape", (shape, expectedEntry) => {
     expect(buildServerEntry(shape, serverCommand)).toEqual(expectedEntry);
   });
@@ -133,5 +134,115 @@ describe("uninstallHostConfig", () => {
     writeFileSync(cursorConfigPath(), "{}");
     expect(uninstallHostConfig(cursorEntry(), pathEnvironment).change).toBe(HostConfigChange.Absent);
     expect(readFileSync(cursorConfigPath(), "utf-8")).toBe("{}");
+  });
+});
+
+describe("Mistral Vibe TOML config", () => {
+  const vibeEntry = (): IHostCatalogEntry => findHostEntry(HostId.MistralVibe)!;
+  const vibeConfigPath = (): string => resolveHostConfigPath(vibeEntry(), pathEnvironment)!;
+  const writeVibeConfig = (configText: string): void => {
+    mkdirSync(path.dirname(vibeConfigPath()), { recursive: true });
+    writeFileSync(vibeConfigPath(), configText);
+  };
+  const readVibeConfig = (): string => readFileSync(vibeConfigPath(), "utf-8");
+  const worksTable = [
+    "[[mcp_servers]]",
+    "name = \"muggle\"",
+    "transport = \"stdio\"",
+    "command = \"muggle\"",
+    "args = [\"serve\"]",
+    "env = { MUGGLE_MCP_HOST = \"mistral-vibe\" }",
+    "",
+  ].join("\n");
+  const foreignConfig = [
+    "# My Vibe settings",
+    "active_model = \"devstral\"  # keep this",
+    "",
+    "[[mcp_servers]]",
+    "name = \"foreign-server\"",
+    "transport = \"stdio\"",
+    "command = \"foreign\"",
+    "",
+    "[tools.bash]",
+    "permission = \"ask\"",
+    "",
+  ].join("\n");
+
+  it("creates the config holding only Works' table", () => {
+    expect(installHostConfig(vibeEntry(), pathEnvironment).change).toBe(HostConfigChange.Added);
+    expect(readVibeConfig()).toBe(worksTable);
+  });
+
+  it("appends Works' table and keeps every other byte, comments and other servers included", () => {
+    writeVibeConfig(foreignConfig);
+    expect(installHostConfig(vibeEntry(), pathEnvironment).change).toBe(HostConfigChange.Added);
+    expect(readVibeConfig()).toBe(`${foreignConfig}\n${worksTable}`);
+  });
+
+  it("changes nothing on a second run", () => {
+    writeVibeConfig(foreignConfig);
+    installHostConfig(vibeEntry(), pathEnvironment);
+    const firstWrite = readVibeConfig();
+    expect(installHostConfig(vibeEntry(), pathEnvironment).change).toBe(HostConfigChange.Unchanged);
+    expect(readVibeConfig()).toBe(firstWrite);
+  });
+
+  it("replaces a stale Works table in place, sub-tables included, and nothing around it", () => {
+    const staleConfig = [
+      "[[mcp_servers]]",
+      "name = \"muggle\"",
+      "command = \"old-muggle\"",
+      "[mcp_servers.env]",
+      "STALE = \"1\"",
+      "",
+      "# the foreign server",
+      "[[mcp_servers]]",
+      "name = \"foreign-server\"",
+      "command = \"foreign\"",
+      "",
+    ].join("\n");
+    writeVibeConfig(staleConfig);
+    expect(installHostConfig(vibeEntry(), pathEnvironment).change).toBe(HostConfigChange.Updated);
+    expect(readVibeConfig()).toBe(`${worksTable}\n# the foreign server\n[[mcp_servers]]\nname = "foreign-server"\ncommand = "foreign"\n`);
+  });
+
+  it("keeps CRLF line endings", () => {
+    writeVibeConfig(foreignConfig.replace(/\n/g, "\r\n"));
+    installHostConfig(vibeEntry(), pathEnvironment);
+    expect(readVibeConfig()).toBe(`${foreignConfig}\n${worksTable}`.replace(/\n/g, "\r\n"));
+  });
+
+  it("does not read a header-like line inside a multi-line string as a table", () => {
+    const multilineConfig = "notes = \"\"\"\n[[mcp_servers]]\nname = \"muggle\"\n\"\"\"\n";
+    writeVibeConfig(multilineConfig);
+    expect(installHostConfig(vibeEntry(), pathEnvironment).change).toBe(HostConfigChange.Added);
+    expect(readVibeConfig()).toBe(`${multilineConfig}\n${worksTable}`);
+  });
+
+  it("uninstall removes only Works' table, restoring the original text", () => {
+    writeVibeConfig(foreignConfig);
+    installHostConfig(vibeEntry(), pathEnvironment);
+    expect(uninstallHostConfig(vibeEntry(), pathEnvironment).change).toBe(HostConfigChange.Removed);
+    expect(readVibeConfig()).toBe(foreignConfig);
+    expect(uninstallHostConfig(vibeEntry(), pathEnvironment).change).toBe(HostConfigChange.Absent);
+  });
+
+  it.each([
+    ["a syntax error", "active_model = = \"x\"\n"],
+    ["servers in an inline array", "mcp_servers = [{ name = \"foreign-server\", command = \"foreign\" }]\n"],
+    ["a non-array servers key", "mcp_servers = \"nope\"\n"],
+  ])("leaves a config with %s untouched", (_label, configText) => {
+    writeVibeConfig(configText);
+    expect(installHostConfig(vibeEntry(), pathEnvironment).change).toBe(HostConfigChange.SkippedInvalidConfig);
+    expect(uninstallHostConfig(vibeEntry(), pathEnvironment).change).toBe(HostConfigChange.SkippedInvalidConfig);
+    expect(readVibeConfig()).toBe(configText);
+  });
+
+  it("honors VIBE_HOME", () => {
+    const vibeHome = path.join(pathEnvironment.homeDirectory, "elsewhere");
+    pathEnvironment = { ...pathEnvironment, env: { VIBE_HOME: vibeHome } };
+    installHostConfig(vibeEntry(), pathEnvironment);
+    expect(readFileSync(path.join(vibeHome, "config.toml"), "utf-8")).toBe(worksTable);
+    expect(existsSync(path.join(pathEnvironment.homeDirectory, ".vibe"))).toBe(false);
   });
 });

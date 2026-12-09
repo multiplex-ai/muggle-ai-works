@@ -44,6 +44,7 @@ const NOT_FORWARDED: Record<string, string> = {
   MUGGLE_PR_LOOKUP: "set only by the test config, so no test run is ordered by a real pull request; a user never sets it",
   XDG_CONFIG_HOME: "read only by `muggle host` to find harness configs; the server never locates them",
   APPDATA: "read only by `muggle host` to find harness configs; the server never locates them",
+  VIBE_HOME: "read only by `muggle host` to find Mistral Vibe's config; the server never locates it",
 };
 
 // The code that runs inside the process `muggle serve` starts.

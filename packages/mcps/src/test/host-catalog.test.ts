@@ -66,6 +66,12 @@ describe("resolveHostConfigBase", () => {
     expect(resolveHostConfigPath(findHostEntry(HostId.OpenCode)!, xdgEnvironment)).toBe(path.join("/xdg", "opencode", "opencode.json"));
   });
 
+  it("puts Mistral Vibe's config under VIBE_HOME, else ~/.vibe", () => {
+    const vibeEntry = findHostEntry(HostId.MistralVibe)!;
+    expect(resolveHostConfigPath(vibeEntry, linuxEnvironment)).toBe(path.join("/home/u", ".vibe", "config.toml"));
+    expect(resolveHostConfigPath(vibeEntry, { ...linuxEnvironment, env: { VIBE_HOME: "/vibe" } })).toBe(path.join("/vibe", "config.toml"));
+  });
+
   it("has no config path for plugin-delivered hosts", () => {
     expect(resolveHostConfigPath(findHostEntry(HostId.Codex)!, linuxEnvironment)).toBeUndefined();
   });
@@ -76,6 +82,12 @@ describe("detectInstalledHosts", () => {
     const presentDirectories = new Set([path.join("/home/u", ".cursor"), path.join("/home/u", ".gemini")]);
     const detectedIds = detectInstalledHosts(linuxEnvironment, (candidate) => presentDirectories.has(candidate)).map((entry) => entry.id);
     expect(detectedIds).toEqual([HostId.Cursor, HostId.GeminiCli]);
+  });
+
+  it("detects Mistral Vibe at VIBE_HOME", () => {
+    const vibeHomeEnvironment = { ...linuxEnvironment, env: { VIBE_HOME: "/vibe" } };
+    const detectedIds = detectInstalledHosts(vibeHomeEnvironment, (candidate) => candidate === path.join("/vibe")).map((entry) => entry.id);
+    expect(detectedIds).toEqual([HostId.MistralVibe]);
   });
 
   it("leaves a legacy-only DeepSeek-TUI home undetected so Works never shadows its ~/.deepseek servers", () => {

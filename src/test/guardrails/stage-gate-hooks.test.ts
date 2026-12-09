@@ -6,6 +6,7 @@ import { tmpdir } from "os";
 import { delimiter, dirname, join } from "path";
 import { MUGGLE_EXECUTION_TOOL, SKILL_NAME_INPUT_KEYS } from "../../guardrails/constants.js";
 import { wrapperPayloadPrefilter } from "./support/wrapperPrefilter.js";
+import { holdFileWithoutDeleteSharing } from "./support/heldFile.js";
 
 // The three stage guardrails only ever fire through a bash wrapper, so the
 // wrapper's pre-filter — not the TypeScript — decides whether they exist at all.
@@ -494,6 +495,28 @@ describe("stage guardrail cli entry", () => {
     });
     expect(runHook("debug-path-gate", { session_id: "dbg" }).out).toBe("{}");
   });
+
+  it.skipIf(process.platform !== "win32")(
+    "debug-path-gate: still prints its block while another process holds the state file",
+    async () => {
+      runHook("record-tests", {
+        session_id: "dbg-held",
+        tool_name: "mcp__plugin_muggle_muggle__muggle-local-execute-replay",
+        tool_response: { content: "**Run ID:** run-1\n**Status:** failed" },
+      });
+      const holder = await holdFileWithoutDeleteSharing(join(home, ".muggle-ai", "guardrails", "dbg-held.json"));
+      try {
+        const { status, out } = runHook("debug-path-gate", { session_id: "dbg-held" });
+        expect(status).toBe(0);
+        const blocked = JSON.parse(out);
+        expect(blocked.decision).toBe("block");
+        expect(blocked.reason).toContain("run-1");
+      } finally {
+        holder.kill();
+      }
+    },
+    60_000,
+  );
 
   it("debug-path-gate: a passing run owes nothing", () => {
     runHook("record-tests", {

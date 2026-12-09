@@ -1,6 +1,7 @@
 import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from "fs";
 import { hostname } from "os";
 import { LOCK_POLL_INTERVAL_MS, UNRECORDED_LOCK_HOLDER_GRACE_MS } from "../constants.js";
+import { pauseThread } from "./pause.js";
 import type { LockHolder } from "./types.js";
 
 /**
@@ -54,12 +55,6 @@ function breakAbandonedLock(lockPath: string): void {
   }
 }
 
-// Synchronous by necessity: the hooks that take this lock run as one-shot CLI
-// invocations with no event loop to yield to, so the wait cannot be a promise.
-function pauseBetweenAttempts(): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_INTERVAL_MS);
-}
-
 /**
  * Run `run` while holding an exclusive lock, releasing it even if `run` throws.
  *
@@ -84,7 +79,7 @@ export function withFileLock<T>(lockPath: string, waitMs: number, run: () => T):
     } catch {
       breakAbandonedLock(lockPath);
       if (Date.now() >= deadline) return undefined;
-      pauseBetweenAttempts();
+      pauseThread(LOCK_POLL_INTERVAL_MS);
       continue;
     }
     try {

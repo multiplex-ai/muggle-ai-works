@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
+import { replaceFileSync } from "../store/atomicReplace.js";
 import { withFileLock } from "../store/fileLock.js";
 import {
   LEDGER_COMMIT_ATTEMPTS,
@@ -46,7 +47,7 @@ function writeLedger(slotPath: string, ledger: Ledger): void {
   const target = ledgerPath(slotPath);
   const staging = `${target}.${process.pid}.tmp`;
   writeFileSync(staging, JSON.stringify(ledger, null, 2));
-  renameSync(staging, target);
+  replaceFileSync(staging, target);
 }
 
 /**

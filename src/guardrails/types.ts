@@ -512,6 +512,7 @@ export interface GuardrailHookOutput {
     additionalContext?: string;
     permissionDecision?: string;
     permissionDecisionReason?: string;
+    decision?: { behavior?: string };
   };
 }
 
@@ -606,6 +607,7 @@ export interface QuestionGateDecision {
 /** What the question gate judges a turn end on. */
 export interface QuestionGateEvidence {
   isSlotActive: boolean;
+  isChatQuestionsNever: boolean;
   isQuestionEnding: boolean;
   isDecisionPostedThisTurn: boolean;
 }

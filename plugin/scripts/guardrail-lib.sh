@@ -79,15 +79,27 @@ guardrail_resolve_home() {
   fi
 }
 
-# Whether the user turned the update check off. Only their own file can: the shipped default is `always`.
-guardrail_updates_disabled() {
+# Whether the user's own preferences file sets key $1 to value $2. The shipped defaults are not read: a caller asks
+# only about a value the user must have chosen themselves.
+guardrail_user_preference_is() {
   guardrail_resolve_home
   local preferences_file="$GUARDRAIL_HOME/.muggle-ai/preferences.json"
   [[ -f $preferences_file ]] || return 1
   local preferences=""
   read -r -d '' preferences <"$preferences_file" || true
-  local disabled_pattern='"checkForUpdates"[[:space:]]*:[[:space:]]*"never"'
-  [[ $preferences =~ $disabled_pattern ]]
+  local preference_pattern='"'"$1"'"[[:space:]]*:[[:space:]]*"'"$2"'"'
+  [[ $preferences =~ $preference_pattern ]]
+}
+
+# Whether the user turned the update check off. Only their own file can: the shipped default is `always`.
+guardrail_updates_disabled() {
+  guardrail_user_preference_is checkForUpdates never
+}
+
+# Whether the user barred every chat question and permission pause. Only their own file can: the shipped default is
+# `ask`.
+guardrail_chat_questions_never() {
+  guardrail_user_preference_is chatQuestions never
 }
 
 # Starts session-maintenance.sh, found beside the calling hook in $1, once its stamp comes due. The upkeep stamps the

@@ -34,9 +34,9 @@ import {
 } from "../shared/preferences-service.js";
 
 describe("PreferenceKey enum", () => {
-  it("has exactly 31 keys", () => {
+  it("has exactly 32 keys", () => {
     const keys = Object.values(PreferenceKey);
-    expect(keys).toHaveLength(31);
+    expect(keys).toHaveLength(32);
   });
 
   it("contains all expected keys", () => {
@@ -114,6 +114,10 @@ describe("PREFERENCE_ALLOWED_VALUES", () => {
     ]);
   });
 
+  it("uses ask/never for chatQuestions — no always", () => {
+    expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.ChatQuestions]).toEqual([PreferenceValue.Ask, PreferenceValue.Never]);
+  });
+
   it("uses local/remote/ask for defaultExecutionMode", () => {
     expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.DefaultExecutionMode]).toEqual([
       PreferenceValue.Local,
@@ -136,6 +140,7 @@ describe("DEFAULT_PREFERENCES", () => {
       [PreferenceKey.VerboseOutput]: PreferenceValue.Never,
       [PreferenceKey.AutoInstallCiWorkflow]: PreferenceValue.Ask,
       [PreferenceKey.AutoInstallWatchService]: PreferenceValue.Ask,
+      [PreferenceKey.ChatQuestions]: PreferenceValue.Ask,
       [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
       [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
       [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,

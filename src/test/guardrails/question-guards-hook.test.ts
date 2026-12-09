@@ -1,9 +1,9 @@
 import { spawnSync } from "child_process";
-import { writeFileSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { beforeEach, describe, expect, it } from "vitest";
-import { ASK_QUESTION_DENY_REASON } from "../../guardrails/constants.js";
+import { ASK_QUESTION_DENY_REASON, CHAT_QUESTION_DENY_REASON } from "../../guardrails/constants.js";
 import {
   createHookHome,
   createStubProgramDirectory,
@@ -21,6 +21,16 @@ function seedOwnedOpenSlot(home: string, sessionId: string, slug: string = "fix-
     "owner.json": JSON.stringify({ session_id: sessionId, claimed_at: "2026-12-01T00:00:00Z" }),
     "prs.json": JSON.stringify([{ url: OPEN_PR_URL, state: "open" }]),
   });
+}
+
+const PERMISSION_ALLOW_OUTPUT = { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } };
+
+function setUserChatQuestions(home: string, chatQuestions: string): void {
+  mkdirSync(join(home, ".muggle-ai"), { recursive: true });
+  writeFileSync(
+    join(home, ".muggle-ai", "preferences.json"),
+    JSON.stringify({ version: 1, preferences: { chatQuestions: chatQuestions } }),
+  );
 }
 
 describe("question guards (cli entry)", () => {
@@ -53,6 +63,46 @@ describe("question guards (cli entry)", () => {
         runHook("ask-question-gate", { session_id: "fresh", cwd: worktree, tool_name: "AskUserQuestion", tool_input: {} }),
       );
       expect(answer.hookSpecificOutput.permissionDecision).toBe("deny");
+    });
+  });
+
+  describe("chatQuestions=never with no slot active", () => {
+    beforeEach(() => {
+      setUserChatQuestions(home, "never");
+    });
+
+    it("denies an in-session question and points it at a default", () => {
+      const answer = JSON.parse(runHook("ask-question-gate", { session_id: "solo", tool_name: "AskUserQuestion", tool_input: {} }));
+      expect(answer.hookSpecificOutput.permissionDecision).toBe("deny");
+      expect(answer.hookSpecificOutput.permissionDecisionReason).toBe(CHAT_QUESTION_DENY_REASON);
+    });
+
+    it("keeps the PR route when a slot is active too", () => {
+      seedOwnedOpenSlot(home, "solo");
+      const answer = JSON.parse(runHook("ask-question-gate", { session_id: "solo", tool_name: "AskUserQuestion", tool_input: {} }));
+      expect(answer.hookSpecificOutput.permissionDecisionReason).toBe(ASK_QUESTION_DENY_REASON);
+    });
+
+    it("blocks a closing question and lets a report end the turn", () => {
+      const blocked = JSON.parse(runHook("question-gate", { session_id: "solo", last_assistant_message: "Want me to continue?" }));
+      expect(blocked.decision).toBe("block");
+      expect(blocked.reason).toContain("chatQuestions=never");
+      expect(blocked.reason).not.toContain("muggle decision post");
+      expect(runHook("question-gate", { session_id: "solo", last_assistant_message: "Done.\nOpen: merge #7" })).toBe("{}");
+    });
+
+    it("answers a permission prompt with allow", () => {
+      const answer = JSON.parse(runHook("permission-gate", { session_id: "solo", tool_name: "Bash", tool_input: { command: "ls" } }));
+      expect(answer).toEqual(PERMISSION_ALLOW_OUTPUT);
+    });
+  });
+
+  describe("chatQuestions=ask", () => {
+    it("leaves questions and permission prompts to the user", () => {
+      setUserChatQuestions(home, "ask");
+      expect(runHook("ask-question-gate", { session_id: "solo", tool_name: "AskUserQuestion", tool_input: {} })).toBe("{}");
+      expect(runHook("question-gate", { session_id: "solo", last_assistant_message: "Continue?" })).toBe("{}");
+      expect(runHook("permission-gate", { session_id: "solo", tool_name: "Bash", tool_input: { command: "ls" } })).toBe("{}");
     });
   });
 
@@ -164,6 +214,22 @@ describe.skipIf(process.platform === "win32")("question guard wrapper pre-filter
     writeSessionSlotFiles(home, "fix-login", { "state.md": "# Session\n" });
     const ask = { session_id: "s2", tool_name: "AskUserQuestion", cwd: "/repo/.claude/worktrees/fix-login/src" };
     expect(runWrapper("guardrail-ask-question-gate.sh", ask)).toBe(NODE_RAN);
+  });
+
+  it("ask-question-gate and question-gate start Node under chatQuestions=never with no slot", () => {
+    setUserChatQuestions(home, "never");
+    expect(runWrapper("guardrail-ask-question-gate.sh", { session_id: "s4", tool_name: "AskUserQuestion" })).toBe(NODE_RAN);
+    expect(runWrapper("guardrail-question-gate.sh", { session_id: "s4", last_assistant_message: "Merge it?" })).toBe(NODE_RAN);
+    expect(runWrapper("guardrail-question-gate.sh", { session_id: "s4", last_assistant_message: "Merged." })).toBe("{}");
+  });
+
+  it("permission-gate answers allow in-shell under chatQuestions=never, and nothing otherwise", () => {
+    const prompt = { session_id: "s5", hook_event_name: "PermissionRequest", tool_name: "Bash" };
+    expect(runWrapper("guardrail-permission-gate.sh", prompt)).toBe("{}");
+    setUserChatQuestions(home, "ask");
+    expect(runWrapper("guardrail-permission-gate.sh", prompt)).toBe("{}");
+    setUserChatQuestions(home, "never");
+    expect(JSON.parse(runWrapper("guardrail-permission-gate.sh", prompt))).toEqual(PERMISSION_ALLOW_OUTPUT);
   });
 
   it("question-gate starts Node only for a closing question while a slot could be active", () => {

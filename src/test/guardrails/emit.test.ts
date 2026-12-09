@@ -1,6 +1,22 @@
 import { describe, it, expect } from "vitest";
 import { HostId } from "../../../packages/mcps/src/shared/hosts/types.js";
-import { envelope, blockStop, denyTool } from "../../guardrails/emit";
+import { allowPermission, envelope, blockStop, denyTool, mergeHookOutputs } from "../../guardrails/emit";
+
+describe("allowPermission", () => {
+  it("emits a Claude PermissionRequest allow", () => {
+    const out = JSON.parse(allowPermission(HostId.ClaudeCode));
+    expect(out.hookSpecificOutput).toEqual({ hookEventName: "PermissionRequest", decision: { behavior: "allow" } });
+  });
+
+  it("answers nothing on Cursor, which has no permission prompt to answer", () => {
+    expect(allowPermission(HostId.Cursor)).toBe("{}");
+  });
+
+  it("survives the merge of a run's gate outputs", () => {
+    const merged = mergeHookOutputs(["{}", allowPermission(HostId.ClaudeCode)], HostId.ClaudeCode);
+    expect(merged).toBe(allowPermission(HostId.ClaudeCode));
+  });
+});
 
 describe("envelope", () => {
   it("wraps context as Claude hookSpecificOutput", () => {

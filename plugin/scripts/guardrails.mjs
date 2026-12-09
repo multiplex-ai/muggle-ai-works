@@ -116,6 +116,10 @@ var SUBAGENT_DISPATCH_TOOL_NAMES = ["Agent", "Task"];
 var ACCEPTANCE_TESTER_SUBAGENT_TYPE = /(?:^|:)acceptance-tester$/;
 var ACCEPTANCE_REPORT_MARKERS = ["## Test Summary", "**Overall:**"];
 var DELEGATED_E2E_WINDOW_MS = 60 * 6e4;
+var DO_RUNNER_SUBAGENT_TYPE = /(?:^|:)do-runner$/;
+var DO_RUNNER_REPORT_MARKER = "DO-RUNNER REPORT";
+var DO_RUNNER_BRIEF_BRANCH_LINE = /^[ \t]*(?:[-*][ \t]*)?Branch:[ \t]*`?([^\s`]+)`?[ \t]*$/gm;
+var DELEGATED_DO_RUN_WINDOW_MS = 4 * 60 * 6e4;
 var E2E_STOP_VERDICT_SUFFIX = ".e2e-stop-verdict";
 var E2E_SHELL_BLOCKS_SUFFIX = ".e2e-shell-blocks";
 var AUTO_E2E_TEST_PREFERENCE_KEY = "autoE2ETest";
@@ -167,6 +171,9 @@ var SLOT_WORKING_TREE_LINE = /^\s*[-*]?\s*(?:\*\*)?(?:Working tree|Worktree)(?:\
 var ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()]*|\/[^\s,()]+)/;
 var FORWARD_CYCLE_ACTIVE_WINDOW_MS = 24 * 60 * 6e4;
 var ASK_QUESTION_DENY_REASON = "Muggle: questions go on the PR. Post one with `muggle decision post ...` and end the turn; the watcher resumes when it is answered.";
+var CHAT_QUESTION_DENY_REASON = "Muggle: chatQuestions=never \u2014 ask nothing in chat. Take the best-effort default (the shipped default, else the recommended option, else the one that changes nothing outside this session), record `Defaulted: <question> \u2192 <choice> (<reason>)`, and keep going. A decision only the user may make stays undone and is stated as `Open: <decision>` in the report.";
+var PERMISSION_REQUEST_EVENT_NAME = "PermissionRequest";
+var PERMISSION_ALLOW_BEHAVIOR = "allow";
 var NEEDS_INPUT_LINE = /^needs input:/i;
 var TRAILING_MARKDOWN = /[*_`\s]+$/;
 var DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+) comment=(\d+)/g;
@@ -531,18 +538,39 @@ function extractPrUrls(text) {
 }
 
 // src/guardrails/delegatedE2e.ts
-function carriesAcceptanceReport(input2) {
+function carriesReport(input2, markers) {
   const response = JSON.stringify(input2.tool_response ?? "");
-  return ACCEPTANCE_REPORT_MARKERS.some((marker) => response.includes(marker));
+  return markers.some((marker) => response.includes(marker));
+}
+function isBackgroundDispatch(input2, subagentType, reportMarkers) {
+  if (!SUBAGENT_DISPATCH_TOOL_NAMES.includes(input2.tool_name ?? "")) return false;
+  if (!subagentType.test(input2.tool_input?.subagent_type ?? "")) return false;
+  return !callFailed(input2) && !carriesReport(input2, reportMarkers);
 }
 function detectBackgroundAcceptanceDispatch(input2) {
-  if (!SUBAGENT_DISPATCH_TOOL_NAMES.includes(input2.tool_name ?? "")) return null;
-  if (!ACCEPTANCE_TESTER_SUBAGENT_TYPE.test(input2.tool_input?.subagent_type ?? "")) return null;
-  if (callFailed(input2) || carriesAcceptanceReport(input2)) return null;
+  if (!isBackgroundDispatch(input2, ACCEPTANCE_TESTER_SUBAGENT_TYPE, ACCEPTANCE_REPORT_MARKERS)) return null;
   return extractPrUrls(input2.tool_input?.prompt ?? "");
 }
+function detectBackgroundDoRunnerDispatch(input2, dispatchedAt) {
+  if (!isBackgroundDispatch(input2, DO_RUNNER_SUBAGENT_TYPE, [DO_RUNNER_REPORT_MARKER])) return null;
+  const brief = input2.tool_input?.prompt ?? "";
+  const branchPrefixes = [...new Set([...brief.matchAll(DO_RUNNER_BRIEF_BRANCH_LINE)].map((match) => match[1]))];
+  return {
+    dispatchedAt,
+    prUrls: extractPrUrls(brief),
+    branchPrefixes,
+    windowMs: DELEGATED_DO_RUN_WINDOW_MS
+  };
+}
+function detectBackgroundDelegation(input2, dispatchedAt) {
+  const acceptancePrUrls = detectBackgroundAcceptanceDispatch(input2);
+  if (acceptancePrUrls !== null) return { dispatchedAt, prUrls: acceptancePrUrls };
+  return detectBackgroundDoRunnerDispatch(input2, dispatchedAt);
+}
 function liveDelegations(state, now) {
-  return (state.e2eDelegations ?? []).filter((delegation) => now - delegation.dispatchedAt < DELEGATED_E2E_WINDOW_MS);
+  return (state.e2eDelegations ?? []).filter(
+    (delegation) => now - delegation.dispatchedAt < (delegation.windowMs ?? DELEGATED_E2E_WINDOW_MS)
+  );
 }
 function applyE2eDelegation(state, delegation) {
   return { ...state, e2eDelegations: [...liveDelegations(state, delegation.dispatchedAt), delegation] };
@@ -551,8 +579,14 @@ function isE2eDelegationInFlight(state, now) {
   return liveDelegations(state, now).length > 0;
 }
 function withoutDelegatedPrs(prUrls, state, now) {
-  const delegatedPrUrls = new Set(liveDelegations(state, now).flatMap((delegation) => delegation.prUrls));
-  return prUrls.filter((prUrl) => !delegatedPrUrls.has(prUrl));
+  const live = liveDelegations(state, now);
+  const delegatedPrUrls = new Set(live.flatMap((delegation) => delegation.prUrls));
+  const delegatedBranchPrefixes = live.flatMap((delegation) => delegation.branchPrefixes ?? []);
+  const isOnDelegatedBranch = (prUrl) => {
+    const branch = state.prChanges?.[prUrl]?.branch;
+    return branch !== void 0 && delegatedBranchPrefixes.some((prefix) => branch.startsWith(prefix));
+  };
+  return prUrls.filter((prUrl) => !delegatedPrUrls.has(prUrl) && !isOnDelegatedBranch(prUrl));
 }
 
 // src/guardrails/shouldRunE2E.ts
@@ -2297,7 +2331,8 @@ function hasOpenDecisionAmong(slotPaths, commentIds) {
 }
 function questionGateDecision(state, evidence, maxBlocks = MAX_QUESTION_GATE_BLOCKS) {
   const blockCount = state.questionGateBlockCount ?? 0;
-  if (!evidence.isSlotActive || !evidence.isQuestionEnding || evidence.isDecisionPostedThisTurn) {
+  const isQuestionBarred = evidence.isSlotActive || evidence.isChatQuestionsNever;
+  if (!isQuestionBarred || !evidence.isQuestionEnding || evidence.isDecisionPostedThisTurn) {
     return { action: "none" /* None */, blockCount: 0 };
   }
   if (blockCount >= maxBlocks) return { action: "release" /* Release */, blockCount };
@@ -3607,6 +3642,12 @@ function denyTool(reason, host2) {
     }
   });
 }
+function allowPermission(host2) {
+  if (host2 === "cursor" /* Cursor */) return "{}";
+  return JSON.stringify({
+    hookSpecificOutput: { hookEventName: PERMISSION_REQUEST_EVENT_NAME, decision: { behavior: PERMISSION_ALLOW_BEHAVIOR } }
+  });
+}
 function mergeHookOutputs(gateOutputs, host2) {
   const parsedOutputs = gateOutputs.flatMap((gateOutput) => {
     try {
@@ -3619,6 +3660,9 @@ function mergeHookOutputs(gateOutputs, host2) {
   if (denyReasons.length > 0) return denyTool(denyReasons.join(MERGED_GATE_OUTPUT_SEPARATOR), host2);
   const blockReasons = parsedOutputs.filter((parsed) => parsed.decision === "block").map((parsed) => parsed.reason ?? "").filter(Boolean);
   if (blockReasons.length > 0) return blockStop(blockReasons.join(MERGED_GATE_OUTPUT_SEPARATOR), host2);
+  if (parsedOutputs.some((parsed) => parsed.hookSpecificOutput?.decision?.behavior === PERMISSION_ALLOW_BEHAVIOR)) {
+    return allowPermission(host2);
+  }
   const contexts = parsedOutputs.map((parsed) => parsed.hookSpecificOutput?.additionalContext ?? parsed.additional_context ?? "").filter(Boolean);
   if (contexts.length === 0) return "{}";
   const hookEventName = parsedOutputs.find((parsed) => parsed.hookSpecificOutput?.hookEventName)?.hookSpecificOutput?.hookEventName;
@@ -3806,15 +3850,21 @@ function muggleSkill(slashCommand) {
 function isMuggleSlotActive() {
   return findActiveMuggleSlots(sessionId, input.cwd).length > 0;
 }
+function isChatQuestionsNever() {
+  return resolveUserPreferenceValue("chatQuestions" /* ChatQuestions */) === "never" /* Never */;
+}
 function isOfferAskedInClosingMessage() {
-  return host === "codex" /* Codex */ || isMuggleSlotActive();
+  return host === "codex" /* Codex */ || isMuggleSlotActive() || isChatQuestionsNever();
+}
+function isOfferAQuestion() {
+  return host === "codex" /* Codex */ && !isChatQuestionsNever();
 }
 function nextOptionsOfferMethod(isAskedInClosingMessage) {
-  if (host === "codex" /* Codex */) return "by asking them in your closing message (request_user_input where it is available)";
-  return isAskedInClosingMessage ? "as a numbered list in your closing message, posted on the PR as its closing comment too \u2014 not as a question: a muggle-do slot is active, so the session asks nothing and an AskUserQuestion is denied" : "via AskUserQuestion";
+  if (isOfferAQuestion()) return "by asking them in your closing message (request_user_input where it is available)";
+  return isAskedInClosingMessage ? "as a numbered list in your closing message, posted on the PR as its closing comment too \u2014 not as a question: a muggle-do slot is active or chatQuestions=never, so the session asks nothing and an AskUserQuestion is denied" : "via AskUserQuestion";
 }
 function closingMessageCarriesOffer(closingMessage) {
-  return host === "codex" /* Codex */ ? closingMessageAsksUser(closingMessage) : closingMessageOffersNextOptions(closingMessage);
+  return isOfferAQuestion() ? closingMessageAsksUser(closingMessage) : closingMessageOffersNextOptions(closingMessage);
 }
 function prOpened() {
   const url = detectPrOpened(input);
@@ -3860,7 +3910,7 @@ function prTerminal() {
 }
 function offerRan() {
   if (!NEXT_OPTIONS_OFFER_TOOL_NAMES.includes(input.tool_name ?? "")) return "{}";
-  if (host !== "codex" /* Codex */ && isMuggleSlotActive()) return "{}";
+  if (host !== "codex" /* Codex */ && isMuggleSlotActive() || isChatQuestionsNever()) return "{}";
   commitStateMutation(sessionId, { kind: "next-options-offered" /* NextOptionsOffered */ }, readState(sessionId));
   return "{}";
 }
@@ -3929,11 +3979,11 @@ function recordSkipReasonOnPrs(state, skip) {
   startBackgroundJob("settle-branch-walkthrough-skipped" /* SettleBranchWalkthroughSkipped */, [skip.code, skip.detail], input.cwd);
 }
 function recordDelegation() {
-  const prUrls = detectBackgroundAcceptanceDispatch(input);
-  if (prUrls === null) return "{}";
+  const delegation = detectBackgroundDelegation(input, Date.now());
+  if (delegation === null) return "{}";
   commitStateMutation(sessionId, {
     kind: "e2e-delegation" /* E2eDelegation */,
-    delegation: { dispatchedAt: Date.now(), prUrls }
+    delegation
   });
   return "{}";
 }
@@ -4284,16 +4334,28 @@ function capabilityClaimGate() {
 }
 function askQuestionGate() {
   if (!NEXT_OPTIONS_OFFER_TOOL_NAMES.includes(input.tool_name ?? "")) return "{}";
-  if (!isMuggleSlotActive()) return "{}";
-  return denyTool(ASK_QUESTION_DENY_REASON, host);
+  if (isMuggleSlotActive()) return denyTool(ASK_QUESTION_DENY_REASON, host);
+  if (isChatQuestionsNever()) return denyTool(CHAT_QUESTION_DENY_REASON, host);
+  return "{}";
+}
+function permissionGate() {
+  return isChatQuestionsNever() ? allowPermission(host) : "{}";
+}
+function chatQuestionBlockReason(blockCount) {
+  if (blockCount > 1) {
+    return `Closing question still in chat (reminder ${blockCount}/${MAX_QUESTION_GATE_BLOCKS}): chatQuestions=never \u2014 default it or state it as \`Open:\`, and end on a report.`;
+  }
+  return `Do not end the turn on a question: the user set chatQuestions=never, so nothing is asked in chat. Take the best-effort default for each question and list it as \`Defaulted: <question> \u2192 <choice> (<reason>)\`, carry on with the work it unblocks, and state a decision only the user may make (merging, paying, posting publicly, deleting data, waiving a failing test) as \`Open: <decision>\`, left undone. End the turn on that report.`;
 }
 function questionGate() {
   const state = readState(sessionId);
   const activeSlots = findActiveMuggleSlots(sessionId, input.cwd);
-  const isQuestionEnding = activeSlots.length > 0 && closingMessageEndsOnQuestion(closingAssistantText());
-  const transcriptTail = isQuestionEnding && input.transcript_path ? readFileTail(input.transcript_path, REWAKE_TRANSCRIPT_TAIL_BYTES) : null;
+  const isChatQuestionsBarred = isChatQuestionsNever();
+  const isQuestionEnding = (activeSlots.length > 0 || isChatQuestionsBarred) && closingMessageEndsOnQuestion(closingAssistantText());
+  const transcriptTail = isQuestionEnding && activeSlots.length > 0 && input.transcript_path ? readFileTail(input.transcript_path, REWAKE_TRANSCRIPT_TAIL_BYTES) : null;
   const decision = questionGateDecision(state, {
     isSlotActive: activeSlots.length > 0,
+    isChatQuestionsNever: isChatQuestionsBarred,
     isQuestionEnding,
     isDecisionPostedThisTurn: hasOpenDecisionAmong(activeSlots, decisionCommentIdsPostedThisTurn(transcriptTail ?? ""))
   });
@@ -4303,6 +4365,7 @@ function questionGate() {
   }
   if (decision.action !== "block" /* Block */) return "{}";
   recordGateBlock("questionGateBlockCount", decision.blockCount);
+  if (activeSlots.length === 0) return blockStop(chatQuestionBlockReason(decision.blockCount), host);
   const postCommand = `muggle decision post --slot ${activeSlots[0]} --repo <owner/repo> --pr <n> --id <decisionId> --question "<one line>" --option "<option 1>" --option "<option 2>" [--default <n> --default-after 24h] --blocks <directive>`;
   const reason = decision.blockCount === 1 ? `Do not end the turn on a question. A muggle-do slot is active, so nobody is at the terminal to answer and the watch service never wakes a session waiting on its user: the PR would idle. Put the question on the PR with \`${postCommand}\`, keep working on everything it does not block, and end the turn with a report. The watcher resumes the blocked work when the decision is answered on the PR.` : `Closing question still in the session (reminder ${decision.blockCount}/${MAX_QUESTION_GATE_BLOCKS}): post it with \`muggle decision post\` and end on a report.`;
   return blockStop(reason, host);
@@ -4348,7 +4411,8 @@ var handlers = {
   "stage-gate": stageGate,
   "debug-path-gate": debugPathGate,
   "ask-question-gate": askQuestionGate,
-  "question-gate": questionGate
+  "question-gate": questionGate,
+  "permission-gate": permissionGate
 };
 var jobArgs = process.argv.slice(3);
 function scanWalkthroughsJob() {

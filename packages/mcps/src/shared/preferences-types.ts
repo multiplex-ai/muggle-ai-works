@@ -60,6 +60,8 @@ export enum PreferenceKey {
   ReusePreparePlan = "reusePreparePlan",
   /** Ask every question a run can foresee up front, and never block mid-run on a new one. */
   FrontloadQuestions = "frontloadQuestions",
+  /** Whether the agent may ask the user anything in chat — a question tool, a closing question, or a permission prompt. */
+  ChatQuestions = "chatQuestions",
   /** Upload the distilled taste profile: test runs use its product taste, and Code taste is stored with it. */
   TasteProfileUpload = "tasteProfileUpload",
   /** Capture the user's choices from coding-agent chat into the local taste journal. */

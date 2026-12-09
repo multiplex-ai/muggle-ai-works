@@ -65,10 +65,11 @@ export function hasOpenDecisionAmong(slotPaths: string[], commentIds: number[]):
 }
 
 /**
- * Decide what the Stop hook does about a turn that ends on a question while a muggle-do slot is active.
+ * Decide what the Stop hook does about a turn that ends on a question while questions are barred: a muggle-do slot
+ * is active, or the user set `chatQuestions=never`.
  *
- * - `None`    — no slot active, no closing question, or a decision posted this turn carries it; resets the count.
- * - `Block`   — refuse the turn end so the question moves to the PR; increments blockCount.
+ * - `None`    — questions not barred, no closing question, or a decision posted this turn carries it; resets the count.
+ * - `Block`   — refuse the turn end so the question moves to the PR or becomes a report; increments blockCount.
  * - `Release` — blocked `maxBlocks` times in a row already; let the turn end so the gate cannot trap the session.
  */
 export function questionGateDecision(
@@ -77,7 +78,8 @@ export function questionGateDecision(
   maxBlocks: number = MAX_QUESTION_GATE_BLOCKS,
 ): QuestionGateDecision {
   const blockCount = state.questionGateBlockCount ?? 0;
-  if (!evidence.isSlotActive || !evidence.isQuestionEnding || evidence.isDecisionPostedThisTurn) {
+  const isQuestionBarred = evidence.isSlotActive || evidence.isChatQuestionsNever;
+  if (!isQuestionBarred || !evidence.isQuestionEnding || evidence.isDecisionPostedThisTurn) {
     return { action: QuestionGateAction.None, blockCount: 0 };
   }
   if (blockCount >= maxBlocks) return { action: QuestionGateAction.Release, blockCount: blockCount };

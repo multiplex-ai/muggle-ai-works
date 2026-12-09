@@ -32,6 +32,8 @@ export const PREFERENCES_VERSION = 1;
  * types to their coding agent, and `tasteReviewCollection` because it reads
  * pull requests through the user's own code host sign-in.
  * `defaultExecutionMode` resolves to `local` rather than re-prompting.
+ * `autoRunInBackground` stays `never`: a background agent sees only its brief,
+ * not the conversation, so trading that context away is the user's own call.
  */
 export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.AutoLogin]: PreferenceValue.Always,
@@ -62,6 +64,7 @@ export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
   [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
   [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
+  [PreferenceKey.AutoRunInBackground]: PreferenceValue.Never,
   [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
   [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
 };
@@ -136,6 +139,7 @@ export const PREFERENCE_ALLOWED_VALUES: Record<PreferenceKey, readonly Preferenc
   [PreferenceKey.TasteProfileUpload]: ALWAYS_ASK_NEVER,
   [PreferenceKey.TasteChatCapture]: ALWAYS_ASK_NEVER,
   [PreferenceKey.TasteReviewCollection]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.AutoRunInBackground]: ALWAYS_ASK_NEVER,
   [PreferenceKey.WatcherLifetime]: WATCHER_LIFETIMES,
   [PreferenceKey.MaxCatchUpRebases]: CATCH_UP_REBASE_BUDGETS,
 };
@@ -225,6 +229,9 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
   },
   [PreferenceKey.TasteReviewCollection]: {
     description: "Let Muggle Watch collect the review comments you write yourself on pull and merge requests, the last 12 months and then new ones, into the local taste journal — read-only through your own gh or glab sign-in, only in repositories you used a coding agent in on this machine; short screened excerpts of them are uploaded only if you upload your taste profile",
+  },
+  [PreferenceKey.AutoRunInBackground]: {
+    description: "Run long-running work you start in a background agent, so the session stays free and is notified when it finishes",
   },
   [PreferenceKey.WatcherLifetime]: {
     description: "How long a muggle-pr-followup watch loop polls before retiring itself — 1d, 7d, or never (unbounded, which leaves no time-based reaper for an orphaned loop)",

@@ -48,6 +48,7 @@ describe("plugin agent contracts", () => {
     expect(agentFiles).toContain("visual-walkthrough-builder.md");
     expect(agentFiles).toContain("test-prepare-runner.md");
     expect(agentFiles).toContain("taste-profile-builder.md");
+    expect(agentFiles).toContain("do-runner.md");
   });
 
   it.each(agentFiles)("%s frontmatter name matches its filename", (file) => {
@@ -136,6 +137,24 @@ describe("taste-profile-builder contract", () => {
   });
 });
 
+describe("do-runner contract", () => {
+  const agentBody = fs.readFileSync(path.join(agentsDir, "do-runner.md"), "utf8");
+
+  it("pins opus (it writes code and opens PRs out of the user's sight)", () => {
+    expect(parseFrontmatter(path.join(agentsDir, "do-runner.md")).model).toBe("opus");
+  });
+
+  it("runs muggle-do through Stage 7.5 and leaves watchers to the main session", () => {
+    expect(agentBody).toContain("../skills/muggle-do/SKILL.md");
+    expect(agentBody).toContain("Stage 7.5");
+    expect(agentBody).toMatch(/Arm no watcher/);
+  });
+
+  it("ends with the report block the main session reads", () => {
+    expect(agentBody).toContain("DO-RUNNER REPORT");
+  });
+});
+
 describe("acceptance-tester contract", () => {
   const agentPath = path.join(agentsDir, "acceptance-tester.md");
   const body = fs.readFileSync(agentPath, "utf8");
@@ -160,6 +179,7 @@ describe("skill -> agent dispatch consistency", () => {
     { skill: "muggle-test-prepare", agent: "test-prepare-runner" },
     { skill: "muggle-pr-visual-walkthrough", agent: "visual-walkthrough-builder" },
     { skill: "muggle-taste-profile", agent: "taste-profile-builder" },
+    { skill: "muggle-do", agent: "do-runner" },
   ];
 
   it.each(dispatchPairs)("$skill dispatches $agent by its exact frontmatter name", ({ skill, agent }) => {
@@ -191,6 +211,7 @@ describe("skill -> agent dispatch consistency", () => {
     expect(tiersDoc).toContain("visual-walkthrough-builder");
     expect(tiersDoc).toContain("test-prepare-runner");
     expect(tiersDoc).toContain("taste-profile-builder");
+    expect(tiersDoc).toContain("do-runner");
   });
 });
 

@@ -12,4 +12,6 @@ How `/muggle-do` resolves `$ARGUMENTS` to a mode. Modes 0–4.5 are programmatic
 6. **Task automation** (perform an action on a website) → `muggle:muggle-browser-task`.
 7. **Otherwise** → forward pipeline at Stage 1.
 
+Modes 4.5 and 7 fire [`autoRunInBackground`](../muggle-preferences/preference-gates/autoRunInBackground.md) before their first stage; `always` hands the run to a background agent per [`background-run.md`](background-run.md). The other modes always run in the session.
+
 When in doubt between #6 and #7, ask one question.

@@ -2,10 +2,12 @@ import { describe, it, expect } from "vitest";
 import {
   applyE2eDelegation,
   detectBackgroundAcceptanceDispatch,
+  detectBackgroundDelegation,
+  detectBackgroundDoRunnerDispatch,
   isE2eDelegationInFlight,
   withoutDelegatedPrs,
 } from "../../guardrails/delegatedE2e";
-import { DELEGATED_E2E_WINDOW_MS } from "../../guardrails/constants";
+import { DELEGATED_DO_RUN_WINDOW_MS, DELEGATED_E2E_WINDOW_MS } from "../../guardrails/constants";
 import { debugGateDecision } from "../../guardrails/debugPath";
 import { e2eGateDecision, E2eGateAction } from "../../guardrails/shouldRunE2E";
 import { DebugGateAction, type GuardrailState, type HookInput } from "../../guardrails/types";
@@ -95,5 +97,73 @@ describe("gates while a background run is in flight", () => {
     expect(debugGateDecision(failed, undefined, DISPATCHED_AT + DELEGATED_E2E_WINDOW_MS).action).toBe(
       DebugGateAction.Block,
     );
+  });
+});
+
+describe("detectBackgroundDoRunnerDispatch", () => {
+  const brief = [
+    "Mode: forward",
+    "Slug: fix-login",
+    "Branch: users/me/fix-login",
+    "Task: fix the login redirect",
+  ].join("\n");
+
+  function doRunnerDispatch(overrides: Partial<HookInput> = {}, prompt = brief): HookInput {
+    return dispatch({ tool_input: { subagent_type: "muggle:do-runner", prompt: prompt }, ...overrides });
+  }
+
+  it("records a background do-runner keyed by the branch its brief names, on the longer window", () => {
+    expect(detectBackgroundDoRunnerDispatch(doRunnerDispatch(), DISPATCHED_AT)).toEqual({
+      dispatchedAt: DISPATCHED_AT,
+      prUrls: [],
+      branchPrefixes: ["users/me/fix-login"],
+      windowMs: DELEGATED_DO_RUN_WINDOW_MS,
+    });
+  });
+
+  it("reads a bulleted or backticked Branch line, and the PR a resumed cycle already has", () => {
+    const resumed = `Mode: resume\n- Branch: \`users/me/fix-login\`\nPR ${PR_A}`;
+    const delegation = detectBackgroundDoRunnerDispatch(doRunnerDispatch({}, resumed), DISPATCHED_AT);
+    expect(delegation?.branchPrefixes).toEqual(["users/me/fix-login"]);
+    expect(delegation?.prUrls).toEqual([PR_A]);
+  });
+
+  it("ignores a do-runner that already returned its report, and every other agent", () => {
+    const finished = doRunnerDispatch({ tool_response: { output: "DO-RUNNER REPORT\nSlug: fix-login" } });
+    expect(detectBackgroundDoRunnerDispatch(finished, DISPATCHED_AT)).toBeNull();
+    expect(detectBackgroundDoRunnerDispatch(dispatch(), DISPATCHED_AT)).toBeNull();
+  });
+
+  it("is what detectBackgroundDelegation records for a do-runner, beside the acceptance-tester's PR list", () => {
+    expect(detectBackgroundDelegation(doRunnerDispatch(), DISPATCHED_AT)?.branchPrefixes).toEqual(["users/me/fix-login"]);
+    expect(detectBackgroundDelegation(dispatch(), DISPATCHED_AT)).toEqual({ dispatchedAt: DISPATCHED_AT, prUrls: [PR_A] });
+    expect(detectBackgroundDelegation(dispatch({ tool_name: "Bash" }), DISPATCHED_AT)).toBeNull();
+  });
+});
+
+describe("do-runner delegation", () => {
+  const doRunnerState = (): GuardrailState =>
+    applyE2eDelegation(
+      {
+        sessionId: "s",
+        prsHandled: [PR_A, PR_B, MR_C],
+        prChanges: {
+          [PR_A]: { repo: "o/r", branch: "users/me/fix-login" },
+          [PR_B]: { repo: "o/other", branch: "users/me/fix-login-design" },
+          [MR_C]: { repo: "g/p", branch: "users/me/other-change" },
+        },
+      },
+      { dispatchedAt: DISPATCHED_AT, prUrls: [], branchPrefixes: ["users/me/fix-login"], windowMs: DELEGATED_DO_RUN_WINDOW_MS },
+    );
+
+  it("sets aside every PR opened on a branch its brief claims, design branch included, and nothing else", () => {
+    expect(withoutDelegatedPrs([PR_A, PR_B, MR_C], doRunnerState(), DISPATCHED_AT + 1)).toEqual([MR_C]);
+  });
+
+  it("stays in flight past the acceptance-tester window, until its own window closes", () => {
+    const state = doRunnerState();
+    expect(isE2eDelegationInFlight(state, DISPATCHED_AT + DELEGATED_E2E_WINDOW_MS)).toBe(true);
+    expect(isE2eDelegationInFlight(state, DISPATCHED_AT + DELEGATED_DO_RUN_WINDOW_MS)).toBe(false);
+    expect(withoutDelegatedPrs([PR_A, MR_C], state, DISPATCHED_AT + DELEGATED_DO_RUN_WINDOW_MS)).toEqual([PR_A, MR_C]);
   });
 });

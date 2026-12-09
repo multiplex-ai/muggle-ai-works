@@ -34,23 +34,35 @@ export function tomlString(value: string): string {
  * file over stdio. Required, so its tools are offered from the first request
  * — as the agent SDK's in-process mount is — and approved, so `codex exec`
  * runs them without a prompt no one can answer.
+ *
+ * @param serverScript the stdio server to launch; another eval passes its own
+ *   when it serves more tools than this package's shared set.
  */
-export function mockMcpServerToml(fixturesPath: string): string[] {
+export function mockMcpServerToml(fixturesPath: string, serverScript: string = MOCK_STDIO_SERVER): string[] {
   return [
     `[mcp_servers.${MOCK_STDIO_SERVER_NAME}]`,
     `command = ${tomlString(process.execPath)}`,
-    `args = [${[TSX_CLI, MOCK_STDIO_SERVER, fixturesPath].map(tomlString).join(", ")}]`,
+    `args = [${[TSX_CLI, serverScript, fixturesPath].map(tomlString).join(", ")}]`,
     "required = true",
     "startup_timeout_sec = 60",
     `default_tools_approval_mode = "approve"`,
   ];
 }
 
+/**
+ * The bare mock tool name for each name Codex gives the model, over the tools a server serves.
+ *
+ * Output shape: `Map { "mcp__muggle__muggle_local_execute_replay" => "muggle-local-execute-replay" }`
+ */
+export function mockToolNamesByCodexNameOf(servedTools: readonly { name: string }[]): Map<string, string> {
+  return new Map(
+    servedTools.map((spec) => [`${MOCK_TOOL_PREFIX}${spec.name.replace(/[^A-Za-z0-9_]/g, "_")}`, spec.name]),
+  );
+}
+
 /** The bare mock tool name (`muggle-local-execute-test-generation`) for each name Codex gives the model. */
 export function mockToolNamesByCodexName(fixtures: Fixtures): Map<string, string> {
-  return new Map(
-    mockToolSpecs(fixtures).map((spec) => [`${MOCK_TOOL_PREFIX}${spec.name.replace(/[^A-Za-z0-9_]/g, "_")}`, spec.name]),
-  );
+  return mockToolNamesByCodexNameOf(mockToolSpecs(fixtures));
 }
 
 /**
@@ -128,9 +140,13 @@ export function threadIdOf(stream: string): string {
 export function closingMessageOf(stream: string): string {
   let text = "";
   for (const event of codexEvents(stream)) {
-    const item = event.item as { type?: unknown; text?: unknown } | undefined;
-    if (event.type === "item.completed" && item?.type === "agent_message" && typeof item.text === "string") {
-      text = item.text;
+    const completedItem = event.item as { type?: unknown; text?: unknown } | undefined;
+    if (
+      event.type === "item.completed" &&
+      completedItem?.type === "agent_message" &&
+      typeof completedItem.text === "string"
+    ) {
+      text = completedItem.text;
     }
   }
   return text;

@@ -367,6 +367,22 @@ export const ACCEPTANCE_REPORT_MARKERS = ["## Test Summary", "**Overall:**"] as 
 // a reminder that the PR's own walkthrough check keeps enforcing regardless.
 export const DELEGATED_E2E_WINDOW_MS = 60 * 60_000;
 
+/** The do-runner agent's subagent type, bare or plugin-namespaced (`muggle:do-runner`). */
+export const DO_RUNNER_SUBAGENT_TYPE = /(?:^|:)do-runner$/;
+
+/** The heading a do-runner's finished report opens with; a dispatch already holding it ran in the foreground. */
+export const DO_RUNNER_REPORT_MARKER = "DO-RUNNER REPORT";
+
+/** A `Branch: <name>` line in a do-runner brief, naming the prefix every branch of its cycle starts with. */
+export const DO_RUNNER_BRIEF_BRANCH_LINE = /^[ \t]*(?:[-*][ \t]*)?Branch:[ \t]*`?([^\s`]+)`?[ \t]*$/gm;
+
+// How long a background do-runner counts as still running. A forward cycle
+// builds, unit-tests, opens its PRs and runs E2E, so it outlasts one acceptance
+// run several times over; the same asymmetry applies — closing early pushes the
+// main session into a second browser run, closing late only delays a reminder
+// the PR's own walkthrough check still enforces.
+export const DELEGATED_DO_RUN_WINDOW_MS = 4 * 60 * 60_000;
+
 // The owed-E2E Stop block, rendered ahead of time beside the session state so
 // guardrail-e2e-gate.sh can return it without starting Node. A Stop hook that
 // outlives its one-second cap is dropped and the turn ends unblocked, and on a

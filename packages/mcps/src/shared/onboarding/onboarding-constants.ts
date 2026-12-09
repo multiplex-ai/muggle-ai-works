@@ -175,6 +175,16 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
     ],
   },
   {
+    header: "Background",
+    key: PreferenceKey.AutoRunInBackground,
+    prompt: "Run long work in the background so you can keep working? You are notified when it finishes.",
+    optionLabels: [
+      { value: PreferenceValue.Always, label: "Always — run in the background" },
+      { value: PreferenceValue.Ask, label: "Ask me each run" },
+      { value: PreferenceValue.Never, label: "Never — run in the session" },
+    ],
+  },
+  {
     header: "PR watcher",
     key: PreferenceKey.WatcherLifetime,
     prompt: "How long should a PR watcher keep polling for new reviews?",

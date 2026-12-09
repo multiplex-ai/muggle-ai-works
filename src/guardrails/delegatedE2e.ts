@@ -2,15 +2,26 @@ import { callFailed } from "./callOutcome.js";
 import {
   ACCEPTANCE_REPORT_MARKERS,
   ACCEPTANCE_TESTER_SUBAGENT_TYPE,
+  DELEGATED_DO_RUN_WINDOW_MS,
   DELEGATED_E2E_WINDOW_MS,
+  DO_RUNNER_BRIEF_BRANCH_LINE,
+  DO_RUNNER_REPORT_MARKER,
+  DO_RUNNER_SUBAGENT_TYPE,
   SUBAGENT_DISPATCH_TOOL_NAMES,
 } from "./constants.js";
 import { extractPrUrls } from "./prUrls.js";
 import type { E2eDelegation, GuardrailState, HookInput } from "./types.js";
 
-function carriesAcceptanceReport(input: HookInput): boolean {
+function carriesReport(input: HookInput, markers: readonly string[]): boolean {
   const response = JSON.stringify(input.tool_response ?? "");
-  return ACCEPTANCE_REPORT_MARKERS.some((marker) => response.includes(marker));
+  return markers.some((marker) => response.includes(marker));
+}
+
+/** Whether this call launched `subagentType` into the background — dispatched, accepted, and not already reported. */
+function isBackgroundDispatch(input: HookInput, subagentType: RegExp, reportMarkers: readonly string[]): boolean {
+  if (!(SUBAGENT_DISPATCH_TOOL_NAMES as readonly string[]).includes(input.tool_name ?? "")) return false;
+  if (!subagentType.test(input.tool_input?.subagent_type ?? "")) return false;
+  return !callFailed(input) && !carriesReport(input, reportMarkers);
 }
 
 /**
@@ -22,14 +33,45 @@ function carriesAcceptanceReport(input: HookInput): boolean {
  * Output shape: `["https://github.com/o/r/pull/7"]` — empty when the brief predates its PR.
  */
 export function detectBackgroundAcceptanceDispatch(input: HookInput): string[] | null {
-  if (!(SUBAGENT_DISPATCH_TOOL_NAMES as readonly string[]).includes(input.tool_name ?? "")) return null;
-  if (!ACCEPTANCE_TESTER_SUBAGENT_TYPE.test(input.tool_input?.subagent_type ?? "")) return null;
-  if (callFailed(input) || carriesAcceptanceReport(input)) return null;
+  if (!isBackgroundDispatch(input, ACCEPTANCE_TESTER_SUBAGENT_TYPE, ACCEPTANCE_REPORT_MARKERS)) return null;
   return extractPrUrls(input.tool_input?.prompt ?? "");
 }
 
+/**
+ * The delegation a background do-runner this call launched records, or null when it launched none.
+ *
+ * Its PRs open after dispatch, so it is keyed by the `Branch:` prefixes its brief names
+ * as well as any PR URL the brief already carries (a resumed cycle's).
+ *
+ * Output shape: `{ dispatchedAt: 1700000000000, prUrls: [], branchPrefixes: ["users/me/fix-login"], windowMs: 14400000 }`
+ */
+export function detectBackgroundDoRunnerDispatch(input: HookInput, dispatchedAt: number): E2eDelegation | null {
+  if (!isBackgroundDispatch(input, DO_RUNNER_SUBAGENT_TYPE, [DO_RUNNER_REPORT_MARKER])) return null;
+  const brief = input.tool_input?.prompt ?? "";
+  const branchPrefixes = [...new Set([...brief.matchAll(DO_RUNNER_BRIEF_BRANCH_LINE)].map((match) => match[1]))];
+  return {
+    dispatchedAt: dispatchedAt,
+    prUrls: extractPrUrls(brief),
+    branchPrefixes: branchPrefixes,
+    windowMs: DELEGATED_DO_RUN_WINDOW_MS,
+  };
+}
+
+/**
+ * The delegation any background E2E-driving agent this call launched records, or null when it launched none.
+ *
+ * Output shape: `{ dispatchedAt: 1700000000000, prUrls: ["https://github.com/o/r/pull/7"] }`
+ */
+export function detectBackgroundDelegation(input: HookInput, dispatchedAt: number): E2eDelegation | null {
+  const acceptancePrUrls = detectBackgroundAcceptanceDispatch(input);
+  if (acceptancePrUrls !== null) return { dispatchedAt: dispatchedAt, prUrls: acceptancePrUrls };
+  return detectBackgroundDoRunnerDispatch(input, dispatchedAt);
+}
+
 function liveDelegations(state: GuardrailState, now: number): E2eDelegation[] {
-  return (state.e2eDelegations ?? []).filter((delegation) => now - delegation.dispatchedAt < DELEGATED_E2E_WINDOW_MS);
+  return (state.e2eDelegations ?? []).filter(
+    (delegation) => now - delegation.dispatchedAt < (delegation.windowMs ?? DELEGATED_E2E_WINDOW_MS),
+  );
 }
 
 /** Record a background dispatch, dropping any whose window has already closed. */
@@ -37,7 +79,7 @@ export function applyE2eDelegation(state: GuardrailState, delegation: E2eDelegat
   return { ...state, e2eDelegations: [...liveDelegations(state, delegation.dispatchedAt), delegation] };
 }
 
-/** Whether an acceptance-tester launched into the background may still be running its browser. */
+/** Whether a background agent may still be running its browser. */
 export function isE2eDelegationInFlight(state: GuardrailState, now: number): boolean {
   return liveDelegations(state, now).length > 0;
 }
@@ -45,11 +87,18 @@ export function isE2eDelegationInFlight(state: GuardrailState, now: number): boo
 /**
  * The PRs left once those awaiting their own background run are set aside.
  *
- * A PR whose run is still in flight is not owed a walkthrough or a watch yet;
- * every other PR is, whatever else is running — one change's run never covers
- * another's PR.
+ * A PR whose run is still in flight is not owed a walkthrough or a watch yet —
+ * named in a brief, or opened on a branch a live do-runner's brief claims.
+ * Every other PR is owed, whatever else is running: one change's run never
+ * covers another's PR.
  */
 export function withoutDelegatedPrs(prUrls: string[], state: GuardrailState, now: number): string[] {
-  const delegatedPrUrls = new Set(liveDelegations(state, now).flatMap((delegation) => delegation.prUrls));
-  return prUrls.filter((prUrl) => !delegatedPrUrls.has(prUrl));
+  const live = liveDelegations(state, now);
+  const delegatedPrUrls = new Set(live.flatMap((delegation) => delegation.prUrls));
+  const delegatedBranchPrefixes = live.flatMap((delegation) => delegation.branchPrefixes ?? []);
+  const isOnDelegatedBranch = (prUrl: string): boolean => {
+    const branch = state.prChanges?.[prUrl]?.branch;
+    return branch !== undefined && delegatedBranchPrefixes.some((prefix) => branch.startsWith(prefix));
+  };
+  return prUrls.filter((prUrl) => !delegatedPrUrls.has(prUrl) && !isOnDelegatedBranch(prUrl));
 }

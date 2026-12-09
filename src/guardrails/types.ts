@@ -95,10 +95,14 @@ export interface GuardrailState {
   questionGateBlockCount?: number;
 }
 
-/** An acceptance-tester launched into the background to run E2E, and the PRs its brief names. */
+/** A background acceptance-tester or do-runner that drives E2E, and the PRs it owns. */
 export interface E2eDelegation {
   dispatchedAt: number;
   prUrls: string[];
+  /** Branch prefixes of a background do-runner's cycle; its PRs do not exist yet when it is dispatched. */
+  branchPrefixes?: string[];
+  /** How long the delegation counts as in flight; absent means the acceptance-tester window. */
+  windowMs?: number;
 }
 
 /** Outcome of the mandatory-stage Stop gate for a turn end. */

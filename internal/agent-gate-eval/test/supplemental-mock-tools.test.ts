@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { mockToolSpecs } from "../../skill-gate-eval/src/mock-tools.js";
 import type { Fixtures } from "../../skill-gate-eval/src/types.js";
-import { CREATED_TEST_CASE_ID_PREFIX, CREATED_USE_CASE_ID_PREFIX, EMPTY_MOCK_LIST } from "../src/constants.js";
+import { CREATED_TEST_CASE_ID_PREFIX, CREATED_USE_CASE_ID_PREFIX, EMPTY_MOCK_LIST, EMPTY_RUN_RESULT_LIST } from "../src/constants.js";
 import { mergedMockToolSpecs, sequencedMockToolSpecs } from "../src/tools/sequenced-mock-mcp.js";
 import { supplementalMockToolSpecs } from "../src/tools/supplemental-mock-tools.js";
 
@@ -104,6 +104,12 @@ describe("case lifecycle mocks", () => {
     const emitShape = mergedMockToolSpecs({}).find((spec) => spec.name === "muggle-local-telemetry-event-emit")!.shape;
     expect(Object.keys(emitShape)).toEqual(expect.arrayContaining(["eventType", "skillName", "metadata"]));
     expect(answererFor({})("muggle-local-telemetry-event-emit", { eventType: "muggle-pr-followup:tick" })).toEqual({ ok: true });
+  });
+
+  it("lists no local run unless the scenario scripts one, so the in-flight check before a local run clears", () => {
+    expect(answererFor({})("muggle-local-run-result-list")).toEqual(EMPTY_RUN_RESULT_LIST);
+    const runningList = { results: [{ id: "run-busy", status: "running" }] };
+    expect(answererFor({ runResultList: runningList })("muggle-local-run-result-list")).toEqual(runningList);
   });
 
   it("names the requested case in a default prerequisite chain", () => {

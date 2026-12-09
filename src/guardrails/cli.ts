@@ -121,7 +121,7 @@ import {
   scanForOwedWalkthroughs,
   walkthroughGateDecision,
 } from "./walkthroughOwed.js";
-import { detectBackgroundAcceptanceDispatch, withoutDelegatedPrs } from "./delegatedE2e.js";
+import { detectBackgroundDelegation, withoutDelegatedPrs } from "./delegatedE2e.js";
 import { isPrCoveredBySkip, isPrOfSkipChange, prsOfSkipChange } from "./skipScope.js";
 import { resolveOpenedPrChange, resolveTreeChange } from "./changeIdentity.js";
 import { detectFinishedRun } from "./finishedRun.js";
@@ -454,11 +454,11 @@ function recordSkipReasonOnPrs(state: GuardrailState, skip: DeclaredSkip): void 
 }
 
 function recordDelegation(): string {
-  const prUrls = detectBackgroundAcceptanceDispatch(input);
-  if (prUrls === null) return "{}";
+  const delegation = detectBackgroundDelegation(input, Date.now());
+  if (delegation === null) return "{}";
   commitStateMutation(sessionId, {
     kind: StateMutationKind.E2eDelegation,
-    delegation: { dispatchedAt: Date.now(), prUrls: prUrls },
+    delegation: delegation,
   });
   return "{}";
 }

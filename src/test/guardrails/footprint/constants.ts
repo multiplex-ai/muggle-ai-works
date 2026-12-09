@@ -24,6 +24,7 @@ export const HOOK_TIMEOUT_CAPS: Record<HookEvent, HookTimeoutCaps> = {
   [HookEvent.PostToolUse]: PER_EVENT_TIMEOUT_CAPS,
   [HookEvent.Stop]: PER_EVENT_TIMEOUT_CAPS,
   [HookEvent.UserPromptSubmit]: PER_EVENT_TIMEOUT_CAPS,
+  [HookEvent.PermissionRequest]: PER_EVENT_TIMEOUT_CAPS,
 };
 
 /**
@@ -47,9 +48,10 @@ export const NOOP_MEASUREMENT_TIMEOUT_MS = 120_000;
 /**
  * Ratchet ceiling on distinct hook commands across the whole manifest, every event and matcher. Two of them are the
  * Stop and UserPromptSubmit `asyncRewake` companions, which hold no turn but deliver what a cancelled synchronous run
- * would have said.
+ * would have said. One is the PermissionRequest gate, which fires only when the host is about to show a permission
+ * prompt and answers in-shell.
  */
-export const MAX_TOTAL_HOOK_COMMANDS = 16;
+export const MAX_TOTAL_HOOK_COMMANDS = 17;
 
 /** Programs whose cold start dwarfs a hook's real work; none may run when the event is irrelevant. */
 export const NOOP_FORBIDDEN_PROGRAMS = ["node", "gh", "python", "python3"];
@@ -461,5 +463,11 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
     slot: { event: HookEvent.UserPromptSubmit },
     homeSeed: HomeSeed.Installed,
     payload: { ...RUNTIME_PAYLOAD_BASE, prompt: "implement rate limiting and open a PR" },
+  },
+  {
+    label: "permission prompt",
+    slot: { event: HookEvent.PermissionRequest },
+    homeSeed: HomeSeed.Installed,
+    payload: { ...RUNTIME_PAYLOAD_BASE, tool_name: "Bash", tool_input: { command: "ls" } },
   },
 ];

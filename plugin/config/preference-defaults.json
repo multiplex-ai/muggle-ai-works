@@ -24,6 +24,7 @@
   "autoInstallWatchService": "ask",
   "reusePreparePlan": "always",
   "frontloadQuestions": "always",
+  "chatQuestions": "ask",
   "tasteProfileUpload": "ask",
   "tasteChatCapture": "ask",
   "tasteReviewCollection": "ask",

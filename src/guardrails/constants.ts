@@ -532,6 +532,16 @@ export const FORWARD_CYCLE_ACTIVE_WINDOW_MS = 24 * 60 * 60_000;
 export const ASK_QUESTION_DENY_REASON =
   "Muggle: questions go on the PR. Post one with `muggle decision post ...` and end the turn; the watcher resumes when it is answered.";
 
+/** Why an in-session question is denied under `chatQuestions=never` with no muggle-do slot active. */
+export const CHAT_QUESTION_DENY_REASON =
+  "Muggle: chatQuestions=never — ask nothing in chat. Take the best-effort default (the shipped default, else the recommended option, else the one that changes nothing outside this session), record `Defaulted: <question> → <choice> (<reason>)`, and keep going. A decision only the user may make stays undone and is stated as `Open: <decision>` in the report.";
+
+/** The hook event Claude Code fires when it is about to show the user a permission prompt. */
+export const PERMISSION_REQUEST_EVENT_NAME = "PermissionRequest";
+
+/** The PermissionRequest decision that approves the tool call in the user's place. */
+export const PERMISSION_ALLOW_BEHAVIOR = "allow";
+
 /** A closing line that hands the turn to the user without a question mark. */
 export const NEEDS_INPUT_LINE = /^needs input:/i;
 

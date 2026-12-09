@@ -336,6 +336,19 @@
         ]
       }
     ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "set -- guardrail-dispatch.sh guardrail-permission-gate.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
+            "async": false,
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Answer permission prompts per chatQuestions"
+          }
+        ]
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [

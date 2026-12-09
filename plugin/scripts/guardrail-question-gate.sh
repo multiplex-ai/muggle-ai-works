@@ -5,6 +5,8 @@ set -uo pipefail
 # closing message ends on a question — its last line ends with `?` or opens with
 # `needs input:` — is blocked until the question moves to the PR as a decision
 # comment (`muggle decision post`). A decision posted this turn lets the turn end.
+# Under `chatQuestions=never` with no slot, it is blocked until the turn ends on a
+# report of the defaults taken and the decisions left open.
 # Escalates, then releases after 3 blocks in a row.
 #
 # Synchronous (only a sync Stop hook can block the turn end) and fires on every
@@ -32,7 +34,7 @@ question_gate_text_could_ask() {
 }
 
 guardrail_wants() {
-  guardrail_has_slot_candidate || return 1
+  guardrail_chat_questions_never || guardrail_has_slot_candidate || return 1
   if guardrail_payload_field last_assistant_message; then
     question_gate_text_could_ask "$GUARDRAIL_FIELD_VALUE"
     return

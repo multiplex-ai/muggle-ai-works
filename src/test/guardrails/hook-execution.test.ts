@@ -1381,7 +1381,7 @@ describe("hooks.json fan-out (Lazy-core tripwire)", () => {
 
   it("registers the expected guardrail events", () => {
     expect(Object.keys(hooks).sort()).toEqual(
-      ["PostToolUse", "PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"].sort(),
+      ["PermissionRequest", "PostToolUse", "PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"].sort(),
     );
   });
 

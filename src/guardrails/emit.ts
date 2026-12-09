@@ -1,5 +1,9 @@
 import { HostId } from "../../packages/mcps/src/shared/hosts/types.js";
-import { MERGED_GATE_OUTPUT_SEPARATOR } from "./constants.js";
+import {
+  MERGED_GATE_OUTPUT_SEPARATOR,
+  PERMISSION_ALLOW_BEHAVIOR,
+  PERMISSION_REQUEST_EVENT_NAME,
+} from "./constants.js";
 import type { GuardrailHookOutput } from "./types.js";
 
 // Codex parses Claude Code's hook output schema, so it shares every Claude shape
@@ -36,10 +40,18 @@ export function denyTool(reason: string, host: HostId): string {
   });
 }
 
+/** PermissionRequest hook: answer the host's permission prompt with allow. Cursor has no such prompt to answer. */
+export function allowPermission(host: HostId): string {
+  if (host === HostId.Cursor) return "{}";
+  return JSON.stringify({
+    hookSpecificOutput: { hookEventName: PERMISSION_REQUEST_EVENT_NAME, decision: { behavior: PERMISSION_ALLOW_BEHAVIOR } },
+  });
+}
+
 /**
  * Folds the responses of every gate that fired on one event into the single response one hook
  * command returns, matching how the harness combined them when each gate was its own hook: any
- * PreToolUse deny wins, then any Stop block, otherwise context is concatenated.
+ * PreToolUse deny wins, then any Stop block, then a PermissionRequest allow, otherwise context is concatenated.
  *
  * Output shape: `{"decision":"block","reason":"<gate A reason>\n\n<gate B reason>"}`
  */
@@ -61,6 +73,9 @@ export function mergeHookOutputs(gateOutputs: string[], host: HostId): string {
     .map((parsed) => parsed.reason ?? "")
     .filter(Boolean);
   if (blockReasons.length > 0) return blockStop(blockReasons.join(MERGED_GATE_OUTPUT_SEPARATOR), host);
+  if (parsedOutputs.some((parsed) => parsed.hookSpecificOutput?.decision?.behavior === PERMISSION_ALLOW_BEHAVIOR)) {
+    return allowPermission(host);
+  }
   const contexts = parsedOutputs
     .map((parsed) => parsed.hookSpecificOutput?.additionalContext ?? parsed.additional_context ?? "")
     .filter(Boolean);

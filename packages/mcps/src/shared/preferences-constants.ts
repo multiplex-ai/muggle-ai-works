@@ -34,6 +34,8 @@ export const PREFERENCES_VERSION = 1;
  * `defaultExecutionMode` resolves to `local` rather than re-prompting.
  * `autoRunInBackground` stays `never`: a background agent sees only its brief,
  * not the conversation, so trading that context away is the user's own call.
+ * `chatQuestions` stays `ask` because `never` also answers the host's permission
+ * prompts, which only the user's own choice may switch on.
  */
 export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.AutoLogin]: PreferenceValue.Always,
@@ -61,6 +63,7 @@ export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.AutoInstallWatchService]: PreferenceValue.Ask,
   [PreferenceKey.ReusePreparePlan]: PreferenceValue.Always,
   [PreferenceKey.FrontloadQuestions]: PreferenceValue.Always,
+  [PreferenceKey.ChatQuestions]: PreferenceValue.Ask,
   [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
   [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
   [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
@@ -78,6 +81,12 @@ const ALWAYS_ASK_NEVER = [
 // "Ask whether to ask up front" has no meaning, so frontloadQuestions offers no `ask`.
 const ALWAYS_NEVER = [
   PreferenceValue.Always,
+  PreferenceValue.Never,
+] as const;
+
+// "Always ask in chat" is what `ask` already means, so chatQuestions offers no `always`.
+const ASK_NEVER = [
+  PreferenceValue.Ask,
   PreferenceValue.Never,
 ] as const;
 
@@ -136,6 +145,7 @@ export const PREFERENCE_ALLOWED_VALUES: Record<PreferenceKey, readonly Preferenc
   [PreferenceKey.AutoInstallWatchService]: ALWAYS_ASK_NEVER,
   [PreferenceKey.ReusePreparePlan]: ALWAYS_ASK_NEVER,
   [PreferenceKey.FrontloadQuestions]: ALWAYS_NEVER,
+  [PreferenceKey.ChatQuestions]: ASK_NEVER,
   [PreferenceKey.TasteProfileUpload]: ALWAYS_ASK_NEVER,
   [PreferenceKey.TasteChatCapture]: ALWAYS_ASK_NEVER,
   [PreferenceKey.TasteReviewCollection]: ALWAYS_ASK_NEVER,
@@ -220,6 +230,9 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
   },
   [PreferenceKey.FrontloadQuestions]: {
     description: "Ask every question a run can foresee in one batch before its first long-running step; after that, take a best-effort default for anything new and list it in the final report instead of blocking — decisions only the user may make stay open and are surfaced, never defaulted",
+  },
+  [PreferenceKey.ChatQuestions]: {
+    description: "Whether the agent may ask you anything in chat. `never` denies every question tool, holds a turn that would end on a question until it ends on a report instead (defaults taken are listed, decisions only you may make are stated as open), and answers the coding agent's permission prompts with allow — set it only in your own preferences file",
   },
   [PreferenceKey.TasteProfileUpload]: {
     description: "After the taste profile is distilled from this machine's review comments, E2E feedback and approved requests, upload it (screened for secrets and emails) so Muggle Test runs use it as guidance and your code taste is stored with it — each preference carries its context and short excerpts of the feedback behind it; the rest of the signal journal never leaves the machine",

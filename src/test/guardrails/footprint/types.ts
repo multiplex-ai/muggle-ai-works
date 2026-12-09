@@ -5,6 +5,7 @@ export enum HookEvent {
   PostToolUse = "PostToolUse",
   Stop = "Stop",
   UserPromptSubmit = "UserPromptSubmit",
+  PermissionRequest = "PermissionRequest",
 }
 
 /** One command entry inside a hooks.json group. */

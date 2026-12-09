@@ -1,0 +1,15 @@
+# `chatQuestions`
+
+Whether the agent may ask the user anything in chat. Allowed values: `ask` / `never` — there is no `always`. Default `ask`.
+
+**Not gated.** No skill fires this key and it has no picker or silent footer. Works' hooks enforce it in every session, and only a value set in the user's own `~/.muggle-ai/preferences.json` switches it on, because `never` also approves permission prompts.
+
+## Under `never`
+
+- **No question tool.** Every `AskUserQuestion` (Codex: `request_user_input`) is denied. The run takes the best-effort default — the gate's shipped default, else the option a skill marks recommended, else the option that changes nothing outside the session — and records `Defaulted: <question> → <choice> (<reason>)`. An up-front batch under [`frontloadQuestions`](frontloadQuestions.md) is defaulted the same way.
+- **No closing question.** A turn whose last line ends on `?` or opens with `needs input:` is held until it ends on a report. A decision only the user may make (merging, paying, posting publicly, deleting user data, waiving a failing test) is never defaulted: it stays undone and is stated as `Open: <decision>`. With a muggle-do slot active it goes on the PR as a decision comment instead.
+- **No permission pause.** The host's permission prompt for a tool call is answered with allow.
+
+## Under `ask`
+
+Questions and permission prompts reach the user as each skill and the host decide. A muggle-do slot still moves its questions to the PR.

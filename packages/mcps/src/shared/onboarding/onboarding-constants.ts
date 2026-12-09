@@ -185,6 +185,15 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
     ],
   },
   {
+    header: "Chat questions",
+    key: PreferenceKey.ChatQuestions,
+    prompt: "May the agent stop to ask you things in chat? Never also approves the coding agent's permission prompts for you.",
+    optionLabels: [
+      { value: PreferenceValue.Ask, label: "Ask — the agent may stop for a question or a permission prompt" },
+      { value: PreferenceValue.Never, label: "Never — take defaults, list them, and approve permission prompts" },
+    ],
+  },
+  {
     header: "PR watcher",
     key: PreferenceKey.WatcherLifetime,
     prompt: "How long should a PR watcher keep polling for new reviews?",

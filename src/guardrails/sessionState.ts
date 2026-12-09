@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, readdirSync, rmSync } from "fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
 import type {
@@ -8,7 +8,9 @@ import type {
   StateMutation,
   SyncHookOutputRecord,
 } from "./types.js";
+import { replaceFileSync } from "./store/atomicReplace.js";
 import { withFileLock } from "./store/fileLock.js";
+import { HeldFileReplaceError } from "./store/types.js";
 import {
   DEFERRED_STATE_LOCK_WAIT_MS,
   DEFERRED_STATE_MUTATION_INFIX,
@@ -36,7 +38,7 @@ function writeAtomically(target: string, contents: unknown, dirOverride?: string
   mkdirSync(baseDir(dirOverride), { recursive: true });
   const staging = `${target}.${process.pid}.tmp`;
   writeFileSync(staging, JSON.stringify(contents, null, 2));
-  renameSync(staging, target);
+  replaceFileSync(staging, target);
 }
 
 export function readState(sessionId: string, dirOverride?: string): GuardrailState {
@@ -92,7 +94,7 @@ export function writeE2eStopVerdict(sessionId: string, maxBlocks: number, hookOu
   const target = fileFor(sessionId, dirOverride, E2E_STOP_VERDICT_SUFFIX);
   const staging = `${target}.${process.pid}.tmp`;
   writeFileSync(staging, `${maxBlocks}\n${hookOutput}`);
-  renameSync(staging, target);
+  replaceFileSync(staging, target);
   // Created here, off the Stop path, because creating a file from Git Bash has
   // taken most of a second where appending to one takes milliseconds.
   writeFileSync(fileFor(sessionId, dirOverride, E2E_SHELL_BLOCKS_SUFFIX), "", { flag: "a" });
@@ -162,7 +164,7 @@ export function writeReconciledRecord(sessionId: string, recordUuid: string, dir
   const target = fileFor(sessionId, dirOverride, RECONCILED_RECORD_SUFFIX);
   const staging = `${target}.${process.pid}.tmp`;
   writeFileSync(staging, recordUuid);
-  renameSync(staging, target);
+  replaceFileSync(staging, target);
 }
 
 const lockFor = (sessionId: string, dirOverride?: string): string => `${fileFor(sessionId, dirOverride)}.lock`;
@@ -187,10 +189,11 @@ function commitUnderHeldLock(
  * writer's commit is never clobbered, and return the state it committed.
  *
  * Returns `undefined` when the lock could not be taken within the hook's wait,
- * having written nothing. The lock is held only for the read and the write, yet
- * a holder on a loaded machine can sit in that section for seconds, so the
- * caller owns the write from there: `deferStateMutation` keeps it for a later
- * commit rather than letting it vanish.
+ * or another process held the state file through the whole replace window,
+ * having written nothing either way. The lock is held only for the read and the
+ * write, yet a holder on a loaded machine can sit in that section for seconds,
+ * so the caller owns the write from there: `deferStateMutation` keeps it for a
+ * later commit rather than letting it vanish.
  */
 export function commitState(
   sessionId: string,
@@ -198,9 +201,14 @@ export function commitState(
   dirOverride?: string,
 ): GuardrailState | undefined {
   mkdirSync(baseDir(dirOverride), { recursive: true });
-  return withFileLock(lockFor(sessionId, dirOverride), SESSION_STATE_LOCK_WAIT_MS, () =>
-    commitUnderHeldLock(sessionId, mutate, dirOverride),
-  );
+  try {
+    return withFileLock(lockFor(sessionId, dirOverride), SESSION_STATE_LOCK_WAIT_MS, () =>
+      commitUnderHeldLock(sessionId, mutate, dirOverride),
+    );
+  } catch (error) {
+    if (error instanceof HeldFileReplaceError) return undefined;
+    throw error;
+  }
 }
 
 let deferredMutationSequence = 0;

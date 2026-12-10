@@ -140,6 +140,52 @@ describe("createUnifiedMcpServer handlers", () => {
     expect(res.isError).toBe(false);
   });
 
+  it("CallTool forwards an object outcome data as structuredContent, leaving content and isError unchanged", async () => {
+    const data = { status: "ok", emailAddress: "user@gmail.com", accessToken: "access-123", expiresAtMs: 42 };
+    const execute = vi.fn(async () => ({ content: "done", isError: false, data }));
+    registerTools([makeTool({ name: "structured", execute })]);
+    createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
+
+    const res = (await handlerFor("callTool")({ params: { name: "structured", arguments: { a: "1" } } })) as {
+      isError: boolean;
+      content: Array<{ text: string }>;
+      structuredContent?: Record<string, unknown>;
+    };
+    expect(res.structuredContent).toEqual(data);
+    expect(res.content[0].text).toBe("done");
+    expect(res.isError).toBe(false);
+  });
+
+  it("CallTool omits structuredContent when the outcome has no data", async () => {
+    const execute = vi.fn(async () => ({ content: "done", isError: false }));
+    registerTools([makeTool({ name: "no-data", execute })]);
+    createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
+
+    const res = (await handlerFor("callTool")({ params: { name: "no-data", arguments: { a: "1" } } })) as {
+      isError: boolean;
+      content: Array<{ text: string }>;
+      structuredContent?: Record<string, unknown>;
+    };
+    expect(res).not.toHaveProperty("structuredContent");
+    expect(res.content[0].text).toBe("done");
+    expect(res.isError).toBe(false);
+  });
+
+  it("CallTool omits structuredContent when the outcome data is not a plain object", async () => {
+    const execute = vi.fn(async () => ({ content: "done", isError: true, data: [1, 2, 3] }));
+    registerTools([makeTool({ name: "array-data", execute })]);
+    createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
+
+    const res = (await handlerFor("callTool")({ params: { name: "array-data", arguments: { a: "1" } } })) as {
+      isError: boolean;
+      content: Array<{ text: string }>;
+      structuredContent?: Record<string, unknown>;
+    };
+    expect(res).not.toHaveProperty("structuredContent");
+    expect(res.content[0].text).toBe("done");
+    expect(res.isError).toBe(true);
+  });
+
   it("CallTool maps ZodError to INVALID_ARGUMENT", async () => {
     const execute = vi.fn(async () => {
       z.object({ a: z.string() }).parse({ a: 1 });

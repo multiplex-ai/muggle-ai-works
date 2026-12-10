@@ -13,7 +13,8 @@ import {
 import { AgentDocResourceUri } from "../../server/docs-resources/types.js";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const contractDescription = "Acceptance test agent for coding agents: real-browser tests, with screenshots on the PR.";
+const contractDescription =
+  "Muggle AI helps you ship faster without broken flows. Muggle AI uses your product like a customer and sends your coding agent back to fix any mistakes, so you only review finished work.";
 
 const temporaryDirectories: string[] = [];
 

@@ -1,6 +1,6 @@
 # Muggle Works for AI agents
 
-Muggle Works (`@muggleai/works`, CLI `muggle`) is an acceptance test agent for coding agents: it drives a real browser through the user flows a change touches and puts the evidence, with screenshots, on the pull request. It ships an MCP server with 183 tools, a CLI, and a plugin of slash-command skills for Claude Code, Codex and Cursor; any other MCP harness gets the same skills through the server.
+Muggle AI helps you ship faster without broken flows. Muggle AI uses your product like a customer and sends your coding agent back to fix any mistakes, so you only review finished work. Muggle Works (`@muggleai/works`, CLI `muggle`) is Muggle AI's agent harness. It ships an MCP server with 183 tools, a CLI, and a plugin of slash-command skills for Claude Code, Codex and Cursor; any other MCP harness gets the same skills through the server.
 
 ## Install
 

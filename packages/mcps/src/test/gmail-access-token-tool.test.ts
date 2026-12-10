@@ -64,7 +64,12 @@ describe("muggle-local-gmail-grant-access-token", () => {
     expect(result.isError).toBe(false);
     expect(result.content).toContain("user@gmail.com");
     expect(result.content).toContain("access-123");
-    expect(result.data).toMatchObject({ emailAddress: "user@gmail.com", accessToken: "access-123" });
+    expect(result.data).toMatchObject({
+      status: "ok",
+      emailAddress: "user@gmail.com",
+      accessToken: "access-123",
+      expiresAtMs: 1_800_000_000_000,
+    });
   });
 
   it("errors with connect guidance when there is no local grant", async () => {

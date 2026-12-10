@@ -364,6 +364,10 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
         isError: toolOutcome.isError,
       });
 
+      // MCP structuredContent must be an object, so only an object `data` is forwarded; arrays and primitives are not.
+      const isPlainObject =
+        toolOutcome.data !== null && typeof toolOutcome.data === "object" && !Array.isArray(toolOutcome.data);
+
       return {
         content: [
           {
@@ -372,6 +376,7 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
           },
         ],
         isError: toolOutcome.isError,
+        ...(isPlainObject ? { structuredContent: toolOutcome.data as Record<string, unknown> } : {}),
       };
     } catch (error) {
       if (error instanceof ZodError) {

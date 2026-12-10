@@ -1143,6 +1143,7 @@ function renderGmailAccessTokenResult(
         ].join("\n"),
         isError: false,
         data: {
+          status: GmailAccessTokenStatus.Ok,
           emailAddress: resolution.emailAddress,
           accessToken: resolution.accessToken,
           expiresAtMs: resolution.expiresAtMs,

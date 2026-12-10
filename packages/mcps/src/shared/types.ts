@@ -198,6 +198,8 @@ export interface IMcpToolResult {
   content: string;
   /** Whether this is an error result. */
   isError?: boolean;
+  /** Structured data forwarded to the MCP wire as `structuredContent` when it is a plain object. */
+  data?: unknown;
 }
 
 /**

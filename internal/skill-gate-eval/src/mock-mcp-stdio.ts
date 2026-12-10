@@ -26,7 +26,7 @@ export async function serveMockToolsOverStdio(fixtures: Fixtures): Promise<void>
     server.registerTool(
       spec.name,
       { description: spec.description, inputSchema: spec.shape },
-      async () => jsonResult(spec.reply()),
+      async (toolArgs: Record<string, unknown>) => jsonResult(spec.reply(toolArgs)),
     );
   }
   await server.connect(new StdioServerTransport());

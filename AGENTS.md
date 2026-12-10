@@ -101,6 +101,7 @@ Claude Code: `/muggle:<name>` or the alias. Codex: `$muggle:<name>`. Any other h
 | `muggle-ci-install` | `/mci` | Add the walkthrough check to GitHub Actions |
 | `muggle-login` / `muggle-logout` | `/mlogin` / `/mlogout` | Sign in, switch accounts, sign out |
 | `muggle-register` | `/mregister` | Create an account |
+| `muggle-project-create` | `/mproject` | Create or reuse the project for a site, scan it, approve its core flows |
 | `muggle-status` | `/mstatus` | Diagnose the install: MCP server, tools, sign-in |
 | `muggle-repair` | `/mrepair` | Fix a broken install |
 | `muggle-upgrade` | `/mupgrade` | Update to the newest version |

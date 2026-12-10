@@ -22,7 +22,7 @@ export function buildMockMcpServer(fixtures: Fixtures): MockServerHandle {
     name: "eval_mock",
     version: "0.0.0-eval",
     tools: mockToolSpecs(fixtures).map((spec) =>
-      tool(spec.name, spec.description, spec.shape, async () => jsonResult(spec.reply())),
+      tool(spec.name, spec.description, spec.shape, async (toolArgs) => jsonResult(spec.reply(toolArgs))),
     ),
   });
 

@@ -36,7 +36,7 @@ export function mergedMockToolSpecs(fixtures: Fixtures): InputAwareMockToolSpec[
     return {
       ...refinement,
       shape: { ...sharedSpec.shape, ...refinement.shape },
-      reply: (input) => refinement.reply(input) ?? sharedSpec.reply(),
+      reply: (input) => refinement.reply(input) ?? sharedSpec.reply(input),
     };
   });
   return [...sharedSpecs, ...supplementalByName.values()];

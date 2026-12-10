@@ -4,7 +4,58 @@
  * the same thing whichever host produced the trace.
  */
 
-import type { AskQuestionRecord, MockCall, RunVerdict, Scenario } from "./types.js";
+import { OMITTED_ARG } from "./constants.js";
+import type { AskQuestionRecord, MockCall, RunVerdict, Scenario, ToolArgsExpectation } from "./types.js";
+
+/** Whether an actual arg matches its expectation: arrays as the same members in any order, everything else by value. */
+function isMatchingArg(actual: unknown, expected: unknown): boolean {
+  if (Array.isArray(expected)) {
+    if (!Array.isArray(actual) || actual.length !== expected.length) return false;
+    const sortedJson = (values: unknown[]): string => JSON.stringify(values.map((value) => JSON.stringify(value)).sort());
+    return sortedJson(actual) === sortedJson(expected);
+  }
+  return JSON.stringify(actual) === JSON.stringify(expected);
+}
+
+/**
+ * Why the calls break a `requiredTools` order, or null when each tool is
+ * called after the one before it.
+ */
+export function requiredToolsViolation(requiredTools: string[], mcpCalls: MockCall[]): string | null {
+  let previousSequence = -1;
+  let previousTool = "";
+  for (const requiredTool of requiredTools) {
+    const call = mcpCalls.find((c) => c.tool === requiredTool && c.sequence > previousSequence);
+    if (!call) {
+      return previousTool
+        ? `expected ${requiredTool} to be called after ${previousTool} but it was not`
+        : `expected ${requiredTool} to be called but it was not`;
+    }
+    previousSequence = call.sequence;
+    previousTool = requiredTool;
+  }
+  return null;
+}
+
+/** Why the first call to the expectation's tool carries the wrong args — one reason per key. */
+export function toolArgsViolations(expectation: ToolArgsExpectation, mcpCalls: MockCall[]): string[] {
+  const call = mcpCalls.find((c) => c.tool === expectation.tool);
+  if (!call) return [`expected ${expectation.tool} to be called but it was not`];
+  const violations: string[] = [];
+  for (const [key, expected] of Object.entries(expectation.args)) {
+    const isPresent = Object.prototype.hasOwnProperty.call(call.args, key);
+    if (expected === OMITTED_ARG) {
+      if (isPresent) violations.push(`expected ${key} to be omitted from ${expectation.tool} but it was ${JSON.stringify(call.args[key])}`);
+      continue;
+    }
+    if (!isPresent) {
+      violations.push(`expected ${key}=${JSON.stringify(expected)} on ${expectation.tool} but it was omitted`);
+    } else if (!isMatchingArg(call.args[key], expected)) {
+      violations.push(`expected ${key}=${JSON.stringify(expected)} on ${expectation.tool} but got ${JSON.stringify(call.args[key])}`);
+    }
+  }
+  return violations;
+}
 
 export function matchAskQuestionAnswer(
   question: string,
@@ -181,6 +232,28 @@ export function verdict(
         reasons.push(`expected a question containing "${upFrontQuestion.questionContains}" before ${upFrontQuestion.tool} but none was asked`);
       }
     }
+  }
+
+  const requiredTools = scenario.expect.requiredTools;
+  if (requiredTools) {
+    const violation = requiredToolsViolation(requiredTools, mcpCalls);
+    if (violation) reasons.push(violation);
+  }
+
+  for (const forbiddenTool of scenario.expect.forbiddenTools ?? []) {
+    if (mcpCalls.some((c) => c.tool === forbiddenTool)) {
+      reasons.push(`expected ${forbiddenTool} never to be called but it was`);
+    }
+  }
+
+  for (const expectation of scenario.expect.toolArgs ?? []) {
+    reasons.push(...toolArgsViolations(expectation, mcpCalls));
+  }
+
+  const maxQuestions = scenario.expect.maxQuestions;
+  if (maxQuestions !== undefined && askQuestions.length > maxQuestions) {
+    const asked = askQuestions.map((q) => JSON.stringify(q.question)).join(", ");
+    reasons.push(`expected at most ${maxQuestions} question(s) but the run asked ${askQuestions.length}: ${asked}`);
   }
 
   return {

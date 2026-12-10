@@ -102,3 +102,74 @@ describe("verdict question timing", () => {
     expect(result.reasons.join("\n")).toContain(`expected a question after ${EXECUTE_TOOL}`);
   });
 });
+
+describe("verdict tool-call checks", () => {
+  const LIST_TOOL = "muggle-remote-project-list";
+  const CREATE_TOOL = "muggle-remote-project-create";
+  const APPROVE_TOOL = "muggle-remote-use-case-candidates-approve";
+  const DETECTION_TOOL = "muggle-remote-workflow-start-test-case-detection";
+
+  const listCall: MockCall = { tool: LIST_TOOL, args: {}, sequence: 0 };
+  const createCall: MockCall = { tool: CREATE_TOOL, args: { url: "https://new.example.com", projectName: "New" }, sequence: 1 };
+  const approveCall: MockCall = { tool: APPROVE_TOOL, args: { approvedCandidateIds: ["c-2", "c-1"] }, sequence: 2 };
+
+  it("passes requiredTools when each tool follows the one before it", () => {
+    const result = verdict(scenarioExpecting({ requiredTools: [LIST_TOOL, CREATE_TOOL, APPROVE_TOOL] }), [listCall, createCall, approveCall], [], false);
+    expect(result.reasons).toEqual([]);
+  });
+
+  it("fails requiredTools when a tool comes before the one it must follow", () => {
+    const createFirst: MockCall = { ...createCall, sequence: 0 };
+    const listAfter: MockCall = { ...listCall, sequence: 1 };
+    const result = verdict(scenarioExpecting({ requiredTools: [LIST_TOOL, CREATE_TOOL] }), [createFirst, listAfter], [], false);
+    expect(result.reasons).toEqual([`expected ${CREATE_TOOL} to be called after ${LIST_TOOL} but it was not`]);
+  });
+
+  it("fails forbiddenTools for a tool the run called", () => {
+    const detectionCall: MockCall = { tool: DETECTION_TOOL, args: {}, sequence: 3 };
+    const result = verdict(scenarioExpecting({ forbiddenTools: [DETECTION_TOOL, CREATE_TOOL] }), [listCall, detectionCall], [], false);
+    expect(result.reasons).toEqual([`expected ${DETECTION_TOOL} never to be called but it was`]);
+  });
+
+  it("matches toolArgs arrays in any order and OMITTED as absent", () => {
+    const result = verdict(
+      scenarioExpecting({
+        toolArgs: [
+          { tool: APPROVE_TOOL, args: { approvedCandidateIds: ["c-1", "c-2"] } },
+          { tool: CREATE_TOOL, args: { url: "https://new.example.com", organizationId: "OMITTED" } },
+        ],
+      }),
+      [listCall, createCall, approveCall],
+      [],
+      false,
+    );
+    expect(result.reasons).toEqual([]);
+  });
+
+  it("fails toolArgs for an array with a different member, a present OMITTED key, or a missing call", () => {
+    const orgCreate: MockCall = { ...createCall, args: { ...createCall.args, organizationId: "org-1" } };
+    const result = verdict(
+      scenarioExpecting({
+        toolArgs: [
+          { tool: APPROVE_TOOL, args: { approvedCandidateIds: ["c-1", "c-3"] } },
+          { tool: CREATE_TOOL, args: { organizationId: "OMITTED" } },
+          { tool: DETECTION_TOOL, args: {} },
+        ],
+      }),
+      [orgCreate, approveCall],
+      [],
+      false,
+    );
+    expect(result.reasons).toEqual([
+      `expected approvedCandidateIds=["c-1","c-3"] on ${APPROVE_TOOL} but got ["c-2","c-1"]`,
+      `expected organizationId to be omitted from ${CREATE_TOOL} but it was "org-1"`,
+      `expected ${DETECTION_TOOL} to be called but it was not`,
+    ]);
+  });
+
+  it("fails maxQuestions when the run asked more than allowed", () => {
+    const result = verdict(scenarioExpecting({ maxQuestions: 0 }), [listCall], [upFrontQuestion], false);
+    expect(result.pass).toBe(false);
+    expect(result.reasons[0]).toContain("expected at most 0 question(s) but the run asked 1");
+  });
+});

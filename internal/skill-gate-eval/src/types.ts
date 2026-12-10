@@ -33,6 +33,18 @@ export interface Fixtures {
   executeResult?: unknown;
   runResult?: unknown;
   runStepsResult?: unknown;
+  /** Canned `muggle-remote-use-case-list` reply per project id; a project it does not name has no use cases. */
+  useCasesByProject?: Record<string, unknown>;
+  /** Canned `muggle-remote-organization-list` reply. */
+  organizations?: unknown;
+  /** Canned `muggle-remote-project-create` reply; unset, the project echoes the create's name and url. */
+  createdProject?: unknown;
+  /** Canned `muggle-remote-workflow-list-website-scan-runtimes` reply per project id. */
+  websiteScanRuntimesByProject?: Record<string, unknown>;
+  /** Canned `muggle-remote-workflow-get-website-scan-latest-run` reply per runtime id; unset, the scan completed. */
+  websiteScanRunsByRuntime?: Record<string, unknown>;
+  /** Canned `muggle-remote-use-case-discovery-memory-get` reply. */
+  useCaseDiscoveryMemory?: unknown;
   [key: string]: unknown;
 }
 
@@ -42,8 +54,18 @@ export interface MockToolSpec {
   description: string;
   /** Input fields the host advertises; a field a gate inspects must be declared here. */
   shape: ZodRawShape;
-  /** The canned reply, before it is wrapped as MCP content. */
-  reply: () => unknown;
+  /** The canned reply to a call with these declared args, before it is wrapped as MCP content. */
+  reply: (toolArgs?: Record<string, unknown>) => unknown;
+}
+
+/** A call a scenario requires, and the arg values it must carry. */
+export interface ToolArgsExpectation {
+  tool: string;
+  /**
+   * Each key's expected value. An array matches the same members in any
+   * order; the literal "OMITTED" means the key must be absent.
+   */
+  args: Record<string, unknown>;
 }
 
 /** Returned from `buildMockMcpServer`; the harness mounts `config` and calls are recorded by the harness via canUseTool. */
@@ -95,6 +117,18 @@ export interface ScenarioExpectation {
 
   /** An AskQuestion containing `questionContains` must come before the first call to `tool`: the run batched it up front. */
   questionBeforeTool?: { tool: string; questionContains: string };
+
+  /** Tools the run must call, each after the one before it. */
+  requiredTools?: string[];
+
+  /** Tools the run must never call. */
+  forbiddenTools?: string[];
+
+  /** Arg values the first call to each named tool must carry. */
+  toolArgs?: ToolArgsExpectation[];
+
+  /** The most questions the run may ask, counting each question in a batch. */
+  maxQuestions?: number;
 }
 
 export interface Scenario {

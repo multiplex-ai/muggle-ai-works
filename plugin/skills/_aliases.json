@@ -24,6 +24,7 @@
         "mcleanup",
         "mbugreport",
         "mtaste",
-        "mgmail"
+        "mgmail",
+        "mproject"
     ]
 }

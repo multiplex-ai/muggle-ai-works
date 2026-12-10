@@ -2,7 +2,7 @@
 
 The "entrance" of a skill is the surface where it becomes relevant and should be recommended: the user intents, phrasings, and contexts that route to it — and the sibling skills it must *not* steal from. This is the contract the router eval (`eval-set.json` + `router_eval.py`) measures each skill's `description` against.
 
-Scope: the 21 skills that auto-trigger from natural language (now including `muggle-pr-followup` and `muggle-do`, both made model-invocable). The `m*` short aliases fire only on explicit `/command` typing and are out of scope. `muggle-works-npm-release` is maintainer-only (relocated to `internal/`) and excluded.
+Scope: the 22 skills that auto-trigger from natural language (now including `muggle-pr-followup` and `muggle-do`, both made model-invocable). The `m*` short aliases fire only on explicit `/command` typing and are out of scope. `muggle-works-npm-release` is maintainer-only (relocated to `internal/`) and excluded.
 
 The hardest routing lives at the boundaries between siblings; each entrance below names the neighbor it is most often confused with and the discriminator.
 
@@ -66,6 +66,13 @@ The hardest routing lives at the boundaries between siblings; each entrance belo
 **Boundary vs `muggle-status`:** status reports on an existing login; register creates the account. "Is my login valid?" → status.
 **Boundary vs `muggle-login`:** login signs in to an account that exists; register creates one.
 **Boundary vs `muggle-browser-task`:** creating an account on the user's own app or another site is a browser task; the account here is Muggle's.
+
+## muggle-project-create
+**Engage when:** the user wants a **Muggle Test project started for a site** — "set up Muggle for my site", "create a Muggle project for https://shop.example.com", "start a new project for my app", "scan my site and find what to test", "onboard my web app to Muggle". It creates or reuses the project for the address, scans the live site, approves the core flows and points the repo at the project.
+**Boundary vs `muggle-test-feature-local`:** testing one named flow on localhost → feature-local; standing up the project and its flows → this skill.
+**Boundary vs `muggle-test-import`:** turning existing Playwright/Cypress tests or a PRD into Muggle tests → import; discovering flows from the live site → this skill.
+**Boundary vs `muggle-browser-task`:** creating a project, record or account *on the user's own site* is a browser task; the project here is Muggle's.
+**Boundary vs `muggle-test`:** testing recent changes → `muggle-test`, which picks an existing project; a request about *creating* the project routes here.
 
 ## muggle-pr-followup
 **Engage when:** the user wants **ongoing follow-up on a PR's review thread** — "watch my PR for review comments and address them", "keep an eye on PR #123 and respond to reviews as they come in", "follow up on my PR's reviews", "babysit this PR's review thread". It polls the PR for newly submitted reviews and hands them to `muggle-do`. Also: no args → auto-track every PR pushed this session; a PR URL → bootstrap a watcher on that PR.

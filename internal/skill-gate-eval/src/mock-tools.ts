@@ -8,10 +8,46 @@
 
 import { z } from "zod";
 
-import { DEFAULT_TEST_CASE_ANCESTORS } from "./constants.js";
+import {
+  DEFAULT_TEST_CASE_ANCESTORS,
+  MOCK_COMPLETED_WEBSITE_SCAN_RUN,
+  MOCK_CREATED_PROJECT_ID,
+  MOCK_EMPTY_LIST,
+  MOCK_WEBSITE_SCAN_RUNTIME_ID_PREFIX,
+} from "./constants.js";
 import type { Fixtures, MockToolSpec } from "./types.js";
 
 const PERMISSIVE_SHAPE = {} as const;
+
+/**
+ * Args the project-setup mocks answer from. zod strips undeclared keys before
+ * a handler sees them, so a reply that reads an arg needs it declared.
+ */
+const PROJECT_SCOPED_SHAPE = {
+  projectId: z.string().optional(),
+} as const;
+
+const PROJECT_CREATE_SHAPE = {
+  projectName: z.string().optional(),
+  description: z.string().optional(),
+  url: z.string().optional(),
+  organizationId: z.string().optional(),
+} as const;
+
+const WEBSITE_SCAN_START_SHAPE = {
+  projectId: z.string().optional(),
+  url: z.string().optional(),
+  description: z.string().optional(),
+} as const;
+
+const WORKFLOW_RUNTIME_SHAPE = {
+  workflowRuntimeId: z.string().optional(),
+} as const;
+
+const CANDIDATES_APPROVE_SHAPE = {
+  projectId: z.string().optional(),
+  approvedCandidateIds: z.array(z.string()).optional(),
+} as const;
 
 /**
  * Schema for the execute-* tools. The fields the gates care about
@@ -40,6 +76,18 @@ export function jsonResult(value: unknown): { content: Array<{ type: "text"; tex
   return {
     content: [{ type: "text" as const, text: JSON.stringify(value) }],
   };
+}
+
+/** A string arg of a mocked call, or "" when the call left it out. */
+function stringArg(toolArgs: Record<string, unknown> | undefined, key: string): string {
+  const value = toolArgs?.[key];
+  return typeof value === "string" ? value : "";
+}
+
+/** The use cases a project holds: scripted per project when the scenario keys them so, else the shared list. */
+function useCasesFor(fixtures: Fixtures, projectId: string): unknown {
+  if (fixtures.useCasesByProject) return fixtures.useCasesByProject[projectId] ?? MOCK_EMPTY_LIST;
+  return fixtures.useCases ?? MOCK_EMPTY_LIST;
 }
 
 /** The id of the scenario's `testCase` fixture, or undefined when it scripts none. */
@@ -142,8 +190,84 @@ export function mockToolSpecs(fixtures: Fixtures): MockToolSpec[] {
     {
       name: "muggle-remote-use-case-list",
       description: "Use-case list (mock).",
+      shape: PROJECT_SCOPED_SHAPE,
+      reply: (toolArgs) => useCasesFor(fixtures, stringArg(toolArgs, "projectId")),
+    },
+    {
+      name: "muggle-remote-organization-list",
+      description: "Organizations the caller belongs to (mock).",
       shape: PERMISSIVE_SHAPE,
-      reply: () => fixtures.useCases ?? { items: [] },
+      reply: () => fixtures.organizations ?? MOCK_EMPTY_LIST,
+    },
+    {
+      name: "muggle-remote-project-create",
+      description: "Project create (mock).",
+      shape: PROJECT_CREATE_SHAPE,
+      reply: (toolArgs) =>
+        fixtures.createdProject ?? {
+          id: MOCK_CREATED_PROJECT_ID,
+          name: stringArg(toolArgs, "projectName"),
+          url: stringArg(toolArgs, "url"),
+        },
+    },
+    {
+      name: "muggle-remote-workflow-list-website-scan-runtimes",
+      description: "A project's website scan runtimes (mock).",
+      shape: PROJECT_SCOPED_SHAPE,
+      reply: (toolArgs) =>
+        fixtures.websiteScanRuntimesByProject?.[stringArg(toolArgs, "projectId")] ?? MOCK_EMPTY_LIST,
+    },
+    {
+      name: "muggle-remote-workflow-start-website-scan",
+      description: "Website scan start (mock — never scans).",
+      shape: WEBSITE_SCAN_START_SHAPE,
+      reply: (toolArgs) => ({
+        id: `${MOCK_WEBSITE_SCAN_RUNTIME_ID_PREFIX}${stringArg(toolArgs, "projectId")}`,
+        projectId: stringArg(toolArgs, "projectId"),
+        status: "PENDING",
+      }),
+    },
+    {
+      name: "muggle-remote-workflow-get-website-scan-latest-run",
+      description: "A website scan's latest run (mock).",
+      shape: WORKFLOW_RUNTIME_SHAPE,
+      reply: (toolArgs) => {
+        const workflowRuntimeId = stringArg(toolArgs, "workflowRuntimeId");
+        return (
+          fixtures.websiteScanRunsByRuntime?.[workflowRuntimeId] ?? {
+            ...MOCK_COMPLETED_WEBSITE_SCAN_RUN,
+            workflowRuntimeId: workflowRuntimeId,
+          }
+        );
+      },
+    },
+    {
+      name: "muggle-remote-use-case-discovery-memory-get",
+      description: "A project's use case discovery memory: the scan's candidates (mock).",
+      shape: PROJECT_SCOPED_SHAPE,
+      reply: (toolArgs) =>
+        fixtures.useCaseDiscoveryMemory ?? { projectId: stringArg(toolArgs, "projectId"), useCaseCandidates: [] },
+    },
+    {
+      name: "muggle-remote-use-case-candidates-approve",
+      description: "Approve use case candidates (mock).",
+      shape: CANDIDATES_APPROVE_SHAPE,
+      reply: (toolArgs) => {
+        const approvedCandidateIds = toolArgs?.approvedCandidateIds;
+        return { approved: Array.isArray(approvedCandidateIds) ? approvedCandidateIds.length : 0 };
+      },
+    },
+    {
+      name: "muggle-remote-wallet-topup",
+      description: "Wallet top-up checkout link (mock).",
+      shape: PERMISSIVE_SHAPE,
+      reply: () => ({ checkoutUrl: "https://example.invalid/checkout" }),
+    },
+    {
+      name: "muggle-remote-workflow-start-test-case-detection",
+      description: "Test case detection start (mock).",
+      shape: PERMISSIVE_SHAPE,
+      reply: () => ({ id: "wr-detect-stub", status: "PENDING" }),
     },
     {
       name: "muggle-remote-test-case-list-by-use-case",

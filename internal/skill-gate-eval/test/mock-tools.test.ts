@@ -29,3 +29,52 @@ describe("the prerequisite-chain lookup a skill makes before a run", () => {
     expect(ancestorsReply({ testCaseAncestors: scripted })).toEqual(scripted);
   });
 });
+
+describe("the project-setup mocks", () => {
+  function replyOf(fixtures: Fixtures, toolName: string, toolArgs: Record<string, unknown>): unknown {
+    return mockToolSpecs(fixtures).find((spec) => spec.name === toolName)?.reply(toolArgs);
+  }
+
+  it("lists a project's own use cases when the scenario keys them per project, and none for another project", () => {
+    const fixtures: Fixtures = { useCasesByProject: { "proj-shop": { items: [{ id: "uc-1" }] } }, useCases: { items: [{ id: "uc-shared" }] } };
+    expect(replyOf(fixtures, "muggle-remote-use-case-list", { projectId: "proj-shop" })).toEqual({ items: [{ id: "uc-1" }] });
+    expect(replyOf(fixtures, "muggle-remote-use-case-list", { projectId: "proj-docs" })).toEqual({ items: [] });
+  });
+
+  it("keeps the shared use case list for scenarios that key none", () => {
+    expect(replyOf({ useCases: { items: [{ id: "uc-shared" }] } }, "muggle-remote-use-case-list", { projectId: "proj-any" })).toEqual({
+      items: [{ id: "uc-shared" }],
+    });
+  });
+
+  it("echoes the created project's name and url", () => {
+    expect(replyOf({}, "muggle-remote-project-create", { projectName: "New", url: "https://new.example.com" })).toEqual({
+      id: "proj-created",
+      name: "New",
+      url: "https://new.example.com",
+    });
+  });
+
+  it("starts a scan whose runtime id names the project, and completes it unless the scenario scripts that runtime", () => {
+    const started = replyOf({}, "muggle-remote-workflow-start-website-scan", { projectId: "proj-docs" }) as { id: string };
+    expect(started.id).toBe("wr-scan-proj-docs");
+    expect(replyOf({}, "muggle-remote-workflow-get-website-scan-latest-run", { workflowRuntimeId: started.id })).toMatchObject({
+      status: "COMPLETED",
+    });
+    const blocked = { status: "FAILED", scanOutcome: "blocked" };
+    expect(
+      replyOf({ websiteScanRunsByRuntime: { "wr-scan-proj-wiki": blocked } }, "muggle-remote-workflow-get-website-scan-latest-run", {
+        workflowRuntimeId: "wr-scan-proj-wiki",
+      }),
+    ).toEqual(blocked);
+  });
+
+  it("declares the args each project-setup reply reads, so the host delivers them", () => {
+    const shapeKeysOf = (toolName: string): string[] =>
+      Object.keys(mockToolSpecs({}).find((spec) => spec.name === toolName)?.shape ?? {});
+    expect(shapeKeysOf("muggle-remote-use-case-list")).toContain("projectId");
+    expect(shapeKeysOf("muggle-remote-project-create")).toEqual(expect.arrayContaining(["projectName", "url", "organizationId"]));
+    expect(shapeKeysOf("muggle-remote-workflow-get-website-scan-latest-run")).toContain("workflowRuntimeId");
+    expect(shapeKeysOf("muggle-remote-use-case-candidates-approve")).toContain("approvedCandidateIds");
+  });
+});

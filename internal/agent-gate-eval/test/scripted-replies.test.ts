@@ -258,6 +258,6 @@ describe("createMockToolAnswerer", () => {
   });
 
   it("refuses a name no mock tool has", () => {
-    expect(() => createMockToolAnswerer({})("muggle-remote-wallet-topup")).toThrow(/no mock muggle tool/);
+    expect(() => createMockToolAnswerer({})("muggle-remote-project-delete")).toThrow(/no mock muggle tool/);
   });
 });

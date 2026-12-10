@@ -1,0 +1,7 @@
+# Codex reads this beside SKILL.md. An alias is for the user to type, never for
+# the model to pick on its own: Codex's equivalent of disable-model-invocation.
+interface:
+  display_name: "mproject"
+  short_description: "Create a Muggle Test project for a site and scan it"
+policy:
+  allow_implicit_invocation: false

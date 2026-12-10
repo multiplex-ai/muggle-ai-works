@@ -103,6 +103,21 @@ export const NUMBERED_OPTION_LINE = /^\s*\d+[.)]\s+\S/;
 /** `muggle-remote-test-case-ancestors-get`'s answer when the scenario scripts none: a root case with no prerequisites. */
 export const DEFAULT_TEST_CASE_ANCESTORS = { testCaseId: "tc-stub", ancestors: [], orphan: false };
 
+/** The id a mocked project create answers with when the scenario scripts no `createdProject`. */
+export const MOCK_CREATED_PROJECT_ID = "proj-created";
+
+/** Prefix of the runtime id a mocked website scan start answers with; the project id follows it. */
+export const MOCK_WEBSITE_SCAN_RUNTIME_ID_PREFIX = "wr-scan-";
+
+/** The scan run a mocked latest-run lookup answers with for a runtime the scenario scripts no run for. */
+export const MOCK_COMPLETED_WEBSITE_SCAN_RUN = { status: "COMPLETED", scanOutcome: "completed" };
+
+/** The literal a `toolArgs` expectation uses for a key that must be absent. */
+export const OMITTED_ARG = "OMITTED";
+
+/** An empty list reply, the shape the mocked list tools share. */
+export const MOCK_EMPTY_LIST = { items: [] };
+
 /**
  * What both hosts' prompts say about the steps a skill takes before a run that
  * no eval can perform. A skill halts when one of them fails, and a model that

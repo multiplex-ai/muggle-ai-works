@@ -21,7 +21,7 @@ Maps each task a user performs with Muggle Works to what serves it, and ranks wh
 | 2 | Install | Save preferences, offer the CI check | `/minit` | Skill |
 | 3 | Install | Sign in | `/mlogin`, automatic on first protected call | Skill |
 | 4 | Install | Confirm the install is healthy | `/mstatus`, `muggle doctor` | Skill |
-| 5 | Project | Create a project and seed it from the live site | `muggle-remote-workflow-start-website-scan`, `-start-test-case-detection`, `-use-case-candidates-approve` | MCP only |
+| 5 | Project | Create a project and seed it from the live site | `/mproject` | Skill |
 | 6 | Project | Seed from existing tests or PRDs | `/mimport` | Skill |
 | 7 | Project | Store test credentials and roles | `muggle-remote-secret-*`, `muggle-remote-test-role-*` | MCP only |
 | 8 | Project | Set up test chaining | `muggle-remote-test-chaining-*`, `muggle-remote-test-state-*` | MCP only |
@@ -54,20 +54,19 @@ Ranked by how early the gap stops a user. Names are proposals.
 
 | Rank | Proposal | Tasks | Gap |
 | :--- | :------- | :---- | :-- |
-| 1 | `muggle-project-setup` skill | 5 | A new user with no tests has no guided path from a URL to a seeded project; `/mimport` needs existing artifacts |
-| 2 | `muggle-credentials` skill | 7 | Login-gated flows need stored credentials, yet skills only read the secret list |
-| 3 | `muggle-regression` skill | 12 | `/mtest` is change-driven, so nothing runs the full suite before a release |
-| 4 | `muggle-schedule` skill, or `muggle ci-install --replay` | 17, 18 | `ci-install` adds only the PR walkthrough check, with no API key and no scheduled run |
-| 5 | Extend `/mregen` to stale scripts | 21 | It skips `ACTIVE` cases although its description promises stale ones, so after a UI change the user repairs case by case |
-| 6 | `muggle-results` skill | 23 | No history, trend, or cost view outside the dashboard |
-| 7 | `muggle-test-curate` skill | 22 | Scan candidates cannot be approved through a skill, and edits happen only inside repair |
-| 8 | `muggle-billing` skill | 24 | An empty wallet stops org runs, and nothing guides the top-up |
-| 9 | `muggle-chaining` skill | 8 | Skills read the test plan graph but never configure it |
-| 10 | `muggle uninstall`, `muggle env` commands | 29, 30 | Removal from a repository and environment switching are manual |
+| 1 | `muggle-credentials` skill | 7 | Login-gated flows need stored credentials, yet skills only read the secret list |
+| 2 | `muggle-regression` skill | 12 | `/mtest` is change-driven, so nothing runs the full suite before a release |
+| 3 | `muggle-schedule` skill, or `muggle ci-install --replay` | 17, 18 | `ci-install` adds only the PR walkthrough check, with no API key and no scheduled run |
+| 4 | Extend `/mregen` to stale scripts | 21 | It skips `ACTIVE` cases although its description promises stale ones, so after a UI change the user repairs case by case |
+| 5 | `muggle-results` skill | 23 | No history, trend, or cost view outside the dashboard |
+| 6 | `muggle-test-curate` skill | 22 | Scan candidates are approved only while `/mproject` sets a project up, and edits happen only inside repair |
+| 7 | `muggle-billing` skill | 24 | An empty wallet stops org runs, and nothing guides the top-up |
+| 8 | `muggle-chaining` skill | 8 | Skills read the test plan graph but never configure it |
+| 9 | `muggle uninstall`, `muggle env` commands | 29, 30 | Removal from a repository and environment switching are manual |
 
 ## Unreferenced Tools
 
-63 of 126 MCP tools are referenced by no file under `plugin/`, counting exact names only. Most are the tools behind tasks 5, 7, 8, 12, 17, 22, 23, and 24.
+55 of 126 MCP tools are referenced by no file under `plugin/`, counting exact names only. Most are the tools behind tasks 7, 8, 12, 17, 22, 23, and 24.
 
 ## Limits
 

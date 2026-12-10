@@ -157,6 +157,7 @@ Every command is a skill with a short alias; both spellings work. In Codex, use 
 | `/muggle:muggle-run-view` | `/mrun` | View a local run's steps and frames |
 | `/muggle:muggle-cleanup` | `/mcleanup` | Remove old runner versions |
 | `/muggle:muggle-register` | `/mregister` | Create a new account from the terminal |
+| `/muggle:muggle-project-create` | `/mproject` | Start a project for a site: scan it and approve its core flows |
 
 </details>
 

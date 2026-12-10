@@ -43,6 +43,7 @@ If the user intent clearly matches one command, route directly — no menu neede
 - view a local run/muggle run-view → `muggle-run-view`
 - remove old runner versions/free disk space/muggle cleanup → `muggle-cleanup`
 - create an account/register/sign up for muggle → `muggle-register`
+- set up muggle for my site/create a muggle project/start a new project/scan my site for tests → `muggle-project-create`
 - test my changes/acceptance test my work/test before push/post E2E acceptance results to PR/test on staging/test on preview → `muggle-test`
 - test localhost/validate single feature/test a feature → `muggle-test-feature-local`
 - test my iOS app/iPhone app/simulator build/upload an iOS build → `muggle-test` (Mode C)

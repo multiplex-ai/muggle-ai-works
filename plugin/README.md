@@ -62,6 +62,7 @@ Type `muggle` to discover the full command family.
 | `/muggle:muggle-run-view` | `/mrun` | View a local run's steps beside the frames they produced. |
 | `/muggle:muggle-cleanup` | `/mcleanup` | Remove old browser test runner versions and obsolete skills. |
 | `/muggle:muggle-register` | `/mregister` | Create a new Muggle AI account with an email and password, no browser needed, and store its API key. |
+| `/muggle:muggle-project-create` | `/mproject` | Create the project for a site (or reuse yours), scan the live site, approve its core flows so their tests get written, and point this repo at it. |
 
 Every skill ships the short alias in the table above. Type `/m` (Claude Code), `m` (Cursor) or `$muggle:m` (Codex) to open the menu, or jump straight to one (e.g. `/mtest`, `$muggle:mtest`). Claude Code namespaces plugin commands, so the aliases resolve as `/muggle:mtest`; mirror them into `~/.claude/commands/` to type `/mtest` bare.
 

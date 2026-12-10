@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.multiplex-ai/muggleai",
   "title": "Muggle Works",
-  "description": "Acceptance test agent for coding agents: real-browser tests, with screenshots on the PR.",
+  "description": "Muggle Works, the AI agent harness behind Muggle AI: ship faster without broken flows.",
   "websiteUrl": "https://github.com/multiplex-ai/muggle-ai-works#readme",
   "repository": {
     "url": "https://github.com/multiplex-ai/muggle-ai-works",

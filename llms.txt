@@ -1,6 +1,6 @@
 # Muggle Works
 
-> Acceptance test agent for coding agents: real-browser tests, with screenshots on the PR.
+> Muggle AI helps you ship faster without broken flows. Muggle AI uses your product like a customer and sends your coding agent back to fix any mistakes, so you only review finished work.
 
 Muggle Works is the npm package `@muggleai/works` (CLI `muggle`) from Muggle AI. It ships an MCP server (`muggle serve`, stdio, 183 tools: `muggle-remote-*` for cloud projects, test cases, scripts and workflows; `muggle-local-*` for real-browser runs on this machine) and a plugin of skills for Claude Code (`muggle`), Codex and Cursor. Install with `npm install -g @muggleai/works`. Prices change: read them with `muggle pricing` or the `muggle-remote-pricing-get` MCP tool, which needs no sign-in.
 

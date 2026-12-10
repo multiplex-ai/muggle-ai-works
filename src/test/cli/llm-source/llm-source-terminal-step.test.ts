@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CLAUDE_CODE_TOKEN_NOTE,
   LLM_SOURCE_HEADER,
   LLM_SOURCE_OPTIONS,
   LLM_SOURCE_PROMPT,
@@ -10,7 +11,7 @@ import {
   type ILlmSourceStatus,
 } from "../../../../packages/mcps/src/index.js";
 
-import { askLlmSourceSelection } from "../../../cli/llm-source/llm-source-terminal-step.js";
+import { askLlmSourceSelection, printSavedLlmSource } from "../../../cli/llm-source/llm-source-terminal-step.js";
 import type { ILlmSourcePrompter } from "../../../cli/llm-source/llm-source-command-types.js";
 
 function buildPlan(current: ILlmSourceStatus = { source: LlmSource.MuggleCredit }): ILlmSourcePlan {
@@ -149,5 +150,22 @@ describe("askLlmSourceSelection", () => {
     expect(output).toContain("* 2. My own Anthropic API key");
     expect(output).toContain("Cloud runs always use Muggle AI credit");
     expect(output).toContain("(…a1b2)");
+  });
+});
+
+describe("printSavedLlmSource", () => {
+  it("adds the token note only when Claude Code is saved", () => {
+    const claudeCodeLines: string[] = [];
+    const creditLines: string[] = [];
+
+    printSavedLlmSource({ source: LlmSource.ClaudeCode }, (line) => claudeCodeLines.push(line));
+    printSavedLlmSource({ source: LlmSource.MuggleCredit }, (line) => creditLines.push(line));
+
+    expect(claudeCodeLines).toEqual(["Saved. LLM source: Your Claude Code", CLAUDE_CODE_TOKEN_NOTE]);
+    expect(creditLines).toEqual(["Saved. LLM source: Muggle AI credit"]);
+  });
+
+  it("states the Claude Code token note without a percentage", () => {
+    expect(CLAUDE_CODE_TOKEN_NOTE).not.toMatch(/\d+\s*%/);
   });
 });

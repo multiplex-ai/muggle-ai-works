@@ -24,6 +24,7 @@ export default [
         setInterval: "readonly",
         clearInterval: "readonly",
         fetch: "readonly",
+        AbortSignal: "readonly",
         FormData: "readonly",
         Blob: "readonly",
         File: "readonly",

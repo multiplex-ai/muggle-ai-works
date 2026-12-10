@@ -25,6 +25,7 @@
         "mbugreport",
         "mtaste",
         "mgmail",
-        "mproject"
+        "mproject",
+        "mmodel"
     ]
 }

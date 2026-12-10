@@ -8,6 +8,7 @@ import { resolveLlmEnvOverrides } from "../shared/llm-env-service.js";
 import { ClaudeCodeReadiness, LlmSource } from "../shared/llm-source/llm-source-types.js";
 import {
   applyLlmSourceSelection,
+  applyLlmSourceSelectionWithEndpointCheck,
   buildLlmSourcePlan,
   describeLlmSourceStatus,
   isValidLocalBaseUrl,
@@ -15,6 +16,7 @@ import {
   resolveLlmSourceStatus,
 } from "../shared/llm-source/llm-source-service.js";
 import { readStoredLlmApiKey } from "../shared/llm-source/llm-credentials-store.js";
+import type { LocalModelListFetcher } from "../shared/llm-source/local-model-readiness-types.js";
 
 const claudeCodeReadinessMocks = vi.hoisted(() => ({ checkClaudeCodeReadiness: vi.fn() }));
 
@@ -259,5 +261,66 @@ describe("llm source service", () => {
     expect(isValidLocalBaseUrl("https://llm.internal.example/v1")).toBe(true);
     expect(isValidLocalBaseUrl("file:///etc/passwd")).toBe(false);
     expect(isValidLocalBaseUrl("not a url")).toBe(false);
+  });
+
+  describe("with the endpoint check", () => {
+    const localSelection = {
+      source: LlmSource.LocalModel,
+      localBaseUrl: "http://localhost:11434/v1",
+      localModel: "qwen2.5vl",
+    };
+
+    function servingModels(modelIds: string[]): LocalModelListFetcher {
+      return async () => new Response(JSON.stringify({ data: modelIds.map((id) => ({ id: id })) }), { status: 200 });
+    }
+
+    it("saves a local model the endpoint serves", async () => {
+      const status = await applyLlmSourceSelectionWithEndpointCheck(
+        localSelection,
+        dataDir,
+        servingModels(["qwen2.5vl:latest"]),
+      );
+
+      expect(status.source).toBe(LlmSource.LocalModel);
+    });
+
+    it("refuses an unreachable endpoint without saving anything", async () => {
+      const unreachable: LocalModelListFetcher = async () => {
+        throw new TypeError("fetch failed");
+      };
+
+      await expect(applyLlmSourceSelectionWithEndpointCheck(localSelection, dataDir, unreachable)).rejects.toThrow(
+        "ollama serve",
+      );
+      expect(resolveLlmSourceStatus(dataDir).source).toBe(LlmSource.MuggleCredit);
+    });
+
+    it("refuses a model the endpoint does not serve, listing what it does", async () => {
+      await expect(
+        applyLlmSourceSelectionWithEndpointCheck(localSelection, dataDir, servingModels(["llava:latest"])),
+      ).rejects.toThrow("Served: llava:latest.");
+      expect(resolveLlmSourceStatus(dataDir).source).toBe(LlmSource.MuggleCredit);
+    });
+
+    it("rejects a malformed endpoint URL before any request", async () => {
+      let requestCount = 0;
+      const counting: LocalModelListFetcher = async () => {
+        requestCount += 1;
+        return new Response("{}");
+      };
+
+      await expect(
+        applyLlmSourceSelectionWithEndpointCheck({ ...localSelection, localBaseUrl: "localhost:11434" }, dataDir, counting),
+      ).rejects.toThrow("http(s) endpoint URL");
+      expect(requestCount).toBe(0);
+    });
+
+    it("applies other sources without a request", async () => {
+      const status = await applyLlmSourceSelectionWithEndpointCheck({ source: LlmSource.MuggleCredit }, dataDir, async () => {
+        throw new Error("no request expected");
+      });
+
+      expect(status.source).toBe(LlmSource.MuggleCredit);
+    });
   });
 });

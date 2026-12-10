@@ -53,5 +53,6 @@ If the user intent clearly matches one command, route directly — no menu neede
 - give feedback on a run/the test was wrong/step N didn't work/show my feedback/delete feedback → `muggle-feedback`
 - report a bug in muggle/muggle itself is broken/my bug reports/status of BUG-NNNN → `muggle-bug-report`
 - my taste profile/what muggle learned about my preferences/clear my taste → `muggle-taste-profile`
+- model source/use a local model/Ollama/my Claude subscription/my own Anthropic key/which model → `muggle-model-source`
 
 If intent is ambiguous, use `AskUserQuestion` with the most likely options rather than asking the user to type a clarification.

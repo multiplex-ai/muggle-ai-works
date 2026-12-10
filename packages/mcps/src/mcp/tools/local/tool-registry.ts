@@ -115,6 +115,8 @@ import { USER_HANDOVER_TOOL_GUIDANCE } from "../../local/services/studio-user-ha
 import { formatElectronBrowserVisibilityLine } from "./electron-browser-visibility-line.js";
 import { formatLlmTierLine } from "./llm-tier-line.js";
 import { formatStudioVerdictLine } from "./studio-verdict-line.js";
+import { formatModelSourceCreditStopLine } from "./model-source-credit-stop-line.js";
+import { resolveLlmSourceStatus } from "../../../shared/llm-source/llm-source-service.js";
 import { createUserHandoverProgressListener, formatRunUserHandoverLine } from "./user-handover-line.js";
 import { formatRunCheckoutRefusal } from "./run-checkout-refusal.js";
 import { formatRunStackRefusal, formatStackChangedDuringRun } from "./run-stack-refusal.js";
@@ -295,6 +297,10 @@ const runResultGetTool: ILocalMcpTool = {
       formatStudioVerdictLine({
         studioReturnedResult: storedRunResult.studioReturnedResult,
         runStatus: storedRunResult.status,
+      }),
+      formatModelSourceCreditStopLine({
+        studioReturnedResult: storedRunResult.studioReturnedResult,
+        llmSource: resolveLlmSourceStatus().source,
       }),
       formatRunUserHandoverLine(storedRunResult),
       `**Cloud Test Case:** ${storedRunResult.cloudTestCaseId}`,

@@ -49,6 +49,12 @@ The hardest routing lives at the boundaries between siblings; each entrance belo
 **Engage when:** the user wants to **view/set/reset Muggle config** — "show my muggle settings", "set autoLogin to always", "change muggle preference", "muggle config", "reset muggle preferences".
 **Boundary vs `none`:** general tool config (prettier, eslint, git config) is not this — must be *Muggle* preferences.
 
+## muggle-model-source
+**Engage when:** the user asks which model Muggle runs on or wants to change who supplies it — "which model does muggle use", "use my claude subscription for muggle", "point muggle at my ollama", "use my own anthropic key for muggle runs", "run muggle on a local llm", "switch muggle's model source".
+**Boundary vs `muggle-preferences`:** any other Muggle setting (autoRebase, autoLogin, the full configure flow) is preferences; the model source is this skill.
+**Boundary vs `muggle-login`:** signing in or switching the Muggle account is login, not the model source.
+**Boundary vs `none`:** the model settings of the user's own app, installing or running Ollama itself, and buying Muggle credit are not this skill.
+
 ## muggle-status
 **Engage when:** the user wants a **health check of the Muggle install** — "muggle status", "is muggle healthy", "check MCP health", "is my auth still valid", "muggle isn't connecting, is it set up right".
 **Boundary vs `muggle-repair`:** status *diagnoses/reports*; repair *fixes*. "Is it broken?" → status; "fix it" → repair. Ambiguous "muggle's acting up" leans status first (diagnose before fix).

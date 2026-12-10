@@ -56,6 +56,7 @@ import {
   REWAKE_SUBCOMMAND,
   REWAKE_TRANSCRIPT_TAIL_BYTES,
   RECONCILE_REPLAY_TIMEOUT_MS,
+  SKIP_DECLARED_FOR_ANOTHER_CHANGE_REASON,
 } from "./constants.js";
 import { detectFalseCapabilityClaim, lastAssistantText } from "./capabilityClaim.js";
 import {
@@ -1201,11 +1202,13 @@ function reserveWalkthroughCommentJob(): string {
 function settleWalkthroughSkippedJob(): string {
   const [prUrl, codeOrSessionId, detail] = jobArgs;
   const code = E2E_SKIP_CODES.find((skipCode) => skipCode === codeOrSessionId);
-  const skip = code
-    ? { code: code, detail: detail ?? "" }
-    : codeOrSessionId
-      ? readState(codeOrSessionId).e2eSkipDeclaration
-      : undefined;
+  const sessionState = code || !codeOrSessionId ? undefined : readState(codeOrSessionId);
+  // The session's latest skip vouches only for its own change; a skipped comment is never rewritten, so a reason
+  // stamped on another change's PR would stay there.
+  if (prUrl && sessionState?.e2eSkipDeclaration && !isPrOfSkipChange(sessionState, prUrl)) {
+    return JSON.stringify({ settled: false, reason: SKIP_DECLARED_FOR_ANOTHER_CHANGE_REASON });
+  }
+  const skip = code ? { code: code, detail: detail ?? "" } : sessionState?.e2eSkipDeclaration;
   if (!prUrl || !skip) return JSON.stringify({ settled: false, reason: "no accepted E2E skip to settle" });
   settleWalkthroughCommentAsSkipped(prUrl, skip.code, skip.detail);
   return JSON.stringify({ settled: isWalkthroughSettledOnPr(prUrl) });

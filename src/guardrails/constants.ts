@@ -559,3 +559,7 @@ export const NUMBERED_OPTION_LINE = /^\s*(?:[-*]\s+)?\d+[.)]\s+\S/;
 
 /** How many numbered options make a closing message's list an offer of next options. */
 export const MIN_OFFERED_OPTIONS = 2;
+
+/** Why a session-named settle declined: the session's last skip was verified for a change the PR is not part of. */
+export const SKIP_DECLARED_FOR_ANOTHER_CHANGE_REASON =
+  "the session's last E2E skip was verified for another change; declare this PR's own skip from its working tree";

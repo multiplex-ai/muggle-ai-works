@@ -9,7 +9,7 @@ export const POST_INSTALL_DOCS_URL = "https://www.muggle-ai.com/muggleTestV0/doc
 
 /** Lines of the guide, in print order. Blank strings are spacing. */
 export const POST_INSTALL_GUIDE_LINES = [
-    "Muggle AI Works is installed. Here is how to use it.",
+    "Muggle Works is installed. Here is how to use it.",
     "",
     "See the menu",
     "  /m   (or /muggle:muggle)   Opens a menu of every command",

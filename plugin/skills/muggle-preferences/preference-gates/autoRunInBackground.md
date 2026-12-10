@@ -1,6 +1,6 @@
 # `autoRunInBackground`
 
-Whether long-running work the user starts runs in a background agent, leaving the session free until it reports, or in the session. Default `ask`. Where the gate fires: [`../../_shared/background-run.md`](../../_shared/background-run.md).
+Whether long-running work the user starts runs in a background agent, leaving the session free until it reports, or in the session. Default `ask`.
 
 **Picker 1** — header `Run in background?`, question `"Run this in the background and notify you when it finishes?"`
 - `Run here (Recommended)` — `Keep the run in this session.` → `never`

@@ -1,6 +1,6 @@
 # `/muggle-do` in the background
 
-`muggle-do`'s side of [`../_shared/background-run.md`](../_shared/background-run.md). The gate fires after input routing for the forward pipeline (mode 7) and a resume (mode 4.5). Every watcher-dispatched mode runs in the session.
+`muggle-do`'s side of [`../_shared/background-run.md`](../_shared/background-run.md). The gate fires after input routing for the forward pipeline (mode 7) and a resume (mode 4.5). Every watcher-dispatched mode runs in the session. Only `always` dispatches the agent below: a cycle never asks, so `ask` and `never` both run it in the session ([gate](../muggle-preferences/preference-gates/autoRunInBackground.md#under-ask)).
 
 ## Dispatch
 

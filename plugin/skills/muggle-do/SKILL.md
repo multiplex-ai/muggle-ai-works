@@ -94,7 +94,7 @@ When invoked with the directive (PR URL + slug + review ids), routes to [`../do/
 | `autoResolveConflicts` | On rebase conflict — `always` resolves autonomously behind a verify-or-rollback gate, `never` aborts + escalates; resolve from the configured preference (don't assume a default) |
 | `autoRouteBuildToMuggleDo` | Front-door guardrail — route build/implement/fix requests through this pipeline (build delegated to superpowers); fired by the UserPromptSubmit guardrail, default `ask` |
 | `autoInstallCiWorkflow` | Stage 7 — add the `muggle-walkthrough` CI check to a GitHub repo that lacks it, shipped in the PR; `ask` folds into pre-flight, default `ask`. An unedited copy from an earlier release is refreshed unless `never` |
-| `autoRunInBackground` | After input routing, forward pipeline and resume only — `always` hands the cycle to a background `muggle:do-runner` agent ([`plugin/agents/do-runner.md`](../../agents/do-runner.md)) and the session arms its watchers when the report lands; default `never` ([procedure](../do/background-run.md)) |
+| `autoRunInBackground` | After input routing, forward pipeline and resume only — `always` hands the cycle to a background `muggle:do-runner` agent ([`plugin/agents/do-runner.md`](../../agents/do-runner.md)) and the session arms its watchers when the report lands; default `ask`, which a cycle never asks, so it runs in the session ([rule](../muggle-preferences/preference-gates/autoRunInBackground.md), [procedure](../do/background-run.md)) |
 
 `autoUseWorktree`, `autoRebase`, `autoResolveConflicts`, `autoCreatePR`, `autoCleanup`, `postPRVisualWalkthrough` fire from per-stage files.
 

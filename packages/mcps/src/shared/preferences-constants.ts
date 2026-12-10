@@ -32,8 +32,9 @@ export const PREFERENCES_VERSION = 1;
  * types to their coding agent, and `tasteReviewCollection` because it reads
  * pull requests through the user's own code host sign-in.
  * `defaultExecutionMode` resolves to `local` rather than re-prompting.
- * `autoRunInBackground` stays `never`: a background agent sees only its brief,
- * not the conversation, so trading that context away is the user's own call.
+ * `autoRunInBackground` asks: a background agent frees the session but sees only
+ * its brief, not the conversation, so each run offers the trade instead of
+ * making it; a run that cannot ask keeps the work in the session.
  * `chatQuestions` stays `ask` because `never` also answers the host's permission
  * prompts, which only the user's own choice may switch on.
  */
@@ -67,7 +68,7 @@ export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
   [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
   [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
-  [PreferenceKey.AutoRunInBackground]: PreferenceValue.Never,
+  [PreferenceKey.AutoRunInBackground]: PreferenceValue.Ask,
   [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
   [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
 };

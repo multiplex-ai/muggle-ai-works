@@ -144,7 +144,7 @@ describe("DEFAULT_PREFERENCES", () => {
       [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
       [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
       [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
-      [PreferenceKey.AutoRunInBackground]: PreferenceValue.Never,
+      [PreferenceKey.AutoRunInBackground]: PreferenceValue.Ask,
       [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
       [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
     };
@@ -382,8 +382,8 @@ describe("PreferencesService", () => {
       expect(validatePreference("autoRunInBackground", "local")).toBe(false);
     });
 
-    it("keeps autoRunInBackground off when unset, so runs stay in the session", () => {
-      expect(DEFAULT_PREFERENCES[PreferenceKey.AutoRunInBackground]).toBe(PreferenceValue.Never);
+    it("asks per run for autoRunInBackground when unset, so moving a run to the background is the user's choice", () => {
+      expect(DEFAULT_PREFERENCES[PreferenceKey.AutoRunInBackground]).toBe(PreferenceValue.Ask);
     });
 
     it("rejects invalid key", () => {

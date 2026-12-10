@@ -28,7 +28,7 @@
   "tasteProfileUpload": "ask",
   "tasteChatCapture": "ask",
   "tasteReviewCollection": "ask",
-  "autoRunInBackground": "never",
+  "autoRunInBackground": "ask",
   "watcherLifetime": "7d",
   "maxCatchUpRebases": "20"
 }

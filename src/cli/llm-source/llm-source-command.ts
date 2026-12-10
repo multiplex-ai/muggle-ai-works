@@ -4,7 +4,7 @@
 
 import {
   LlmSource,
-  applyLlmSourceSelection,
+  applyLlmSourceSelectionWithEndpointCheck,
   buildLlmSourcePlan,
   describeLlmSourceStatus,
   resolveLlmSourceStatus,
@@ -14,6 +14,7 @@ import type { ILlmSourceCommandOptions } from "./llm-source-command-types.js";
 import {
   askAnthropicApiKeySelection,
   createTerminalPrompter,
+  printSavedLlmSource,
   runLlmSourceStep,
 } from "./llm-source-terminal-step.js";
 
@@ -37,7 +38,7 @@ async function applyAnthropicKeyFromTerminal(): Promise<void> {
       console.log(`Cancelled. ${describeLlmSourceStatus(resolveLlmSourceStatus())}`);
       return;
     }
-    console.log(`Saved. ${describeLlmSourceStatus(applyLlmSourceSelection(selection))}`);
+    printSavedLlmSource(await applyLlmSourceSelectionWithEndpointCheck(selection));
   } finally {
     prompter.close();
   }
@@ -57,12 +58,12 @@ async function applySourceFromFlags(options: ILlmSourceCommandOptions): Promise<
   }
 
   try {
-    const status = applyLlmSourceSelection({
+    const status = await applyLlmSourceSelectionWithEndpointCheck({
       source: source,
       localBaseUrl: options.baseUrl,
       localModel: options.model,
     });
-    console.log(`Saved. ${describeLlmSourceStatus(status)}`);
+    printSavedLlmSource(status);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

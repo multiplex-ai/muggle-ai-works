@@ -97,6 +97,7 @@ Claude Code: `/muggle:<name>` or the alias. Codex: `$muggle:<name>`. Any other h
 | `muggle-taste-profile` | `/mtaste` | Distill the user's taste into a profile test runs use as guidance |
 | `muggle-run-view` | `/mrun` | Show a local run's steps beside its frames |
 | `muggle-preferences` | `/mprefs` | View, set or reset preferences |
+| `muggle-model-source` | `/mmodel` | Show or switch who supplies the model for local runs: Muggle AI credit, own Anthropic key, a local model, or Claude Code |
 | `muggle-init` | `/minit` | First-time onboarding |
 | `muggle-ci-install` | `/mci` | Add the walkthrough check to GitHub Actions |
 | `muggle-login` / `muggle-logout` | `/mlogin` / `/mlogout` | Sign in, switch accounts, sign out |
@@ -128,7 +129,7 @@ Never quote a price from memory. Read the live catalog: `muggle pricing [--json]
 | `unauthorized_client` at login | `MUGGLE_MCP_PROMPT_SERVICE_TARGET` points at a different environment than the account; fix it and restart the MCP client |
 | Remote tool reports no credentials | `muggle-remote-auth-status`, then `muggle-remote-auth-login` or `muggle login` |
 | Browser runner not found | `muggle setup --force`, then `muggle doctor` |
-| Run verdict `insufficient_balance` | A billing stop, not a failed test; check `muggle pricing` and top up |
+| Run verdict `insufficient_balance` | A billing stop, not a failed test; check `muggle pricing` and top up, or move local runs to your own key, a local model or Claude Code with `/muggle:muggle-model-source` |
 | Codex cuts a local run off after 60 s | Set `tool_timeout_sec = 1800` on the `muggle` MCP server, or install the Codex plugin |
 | `codex exec` refuses muggle tools | Approve them in `~/.codex/config.toml` (see README, Codex) |
 | Test touched the wrong page or data | Put the limit in the test case description and regenerate |

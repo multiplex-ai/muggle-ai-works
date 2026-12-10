@@ -55,4 +55,4 @@ Print what the CLI reported. On `skip`, say it will be offered again next sessio
 
 ## Step 7 — LLM source
 
-Unless the user picked `skip`, run [`llm-source.md`](llm-source.md) — who supplies the model for local runs.
+Unless the user picked `skip`, run [`llm-source.md`](llm-source.md) — who supplies the model for local runs. Once it is answered, close with one line: "Change it later with `/muggle:muggle-model-source`."

@@ -10,6 +10,18 @@ function readNonEmptyString(candidate: unknown): string | undefined {
   return typeof candidate === "string" && candidate.length > 0 ? candidate : undefined;
 }
 
+/**
+ * Read the verdict a run ended with from the result the Studio returned.
+ * @param studioReturnedResult - The stored run's `studioReturnedResult`, of any shape.
+ * @returns The verdict status, e.g. `insufficient_balance`, or undefined when the result carries none.
+ */
+export function resolveStudioVerdictStatus(studioReturnedResult: unknown): string | undefined {
+  if (typeof studioReturnedResult !== "object" || studioReturnedResult === null) {
+    return undefined;
+  }
+  return resolveVerdictStatus(studioReturnedResult as Record<string, unknown>);
+}
+
 function resolveVerdictStatus(studioReturnedResult: Record<string, unknown>): string | undefined {
   const reportedStatus = readNonEmptyString(studioReturnedResult.status);
   if (reportedStatus !== undefined && reportedStatus !== RECORDED_SCRIPT_LIFECYCLE_STATUS) {
@@ -32,10 +44,7 @@ function resolveVerdictStatus(studioReturnedResult: Record<string, unknown>): st
  */
 export function formatStudioVerdictLine(params: { studioReturnedResult: unknown; runStatus: RunResultStatus }): string {
   const { studioReturnedResult, runStatus } = params;
-  if (typeof studioReturnedResult !== "object" || studioReturnedResult === null) {
-    return "";
-  }
-  const verdictStatus = resolveVerdictStatus(studioReturnedResult as Record<string, unknown>);
+  const verdictStatus = resolveStudioVerdictStatus(studioReturnedResult);
   if (verdictStatus === undefined) {
     return "";
   }

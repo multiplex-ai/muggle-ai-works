@@ -47,15 +47,19 @@ export const LLM_SOURCE_OPTIONS: readonly ILlmSourceOption[] = [
     source: LlmSource.LocalModel,
     label: "A local or self-hosted model",
     description:
-      "Any OpenAI-compatible endpoint serving a vision model (Ollama, LM Studio, vLLM). No Muggle AI credit is used.",
+      "Any OpenAI-compatible endpoint serving a vision model (Ollama, LM Studio, vLLM). Model calls go only to your endpoint, so with a local server they stay on this computer. No Muggle AI credit is used.",
   },
   {
     source: LlmSource.ClaudeCode,
     label: "Your Claude Code",
     description:
-      "Muggle's designated models through your installed, signed-in Claude Code. Your Claude plan's limits apply; no Muggle AI credit is used.",
+      "Muggle's designated models through your installed, signed-in Claude Code. Your Claude plan's limits apply; no Muggle AI credit is used. Uses more tokens than the other sources.",
   },
 ];
+
+/** Shown once after Claude Code is saved as the source; no overhead figure is quoted because none is measured. */
+export const CLAUDE_CODE_TOKEN_NOTE =
+  "Each model call starts a fresh Claude Code process, and Claude Code's prompt caching is not tuned for Muggle's prompts, so runs use more of your plan than on the other sources.";
 
 /** Executable name of Claude Code, resolved on the PATH the same way Studio resolves it. */
 export const CLAUDE_CODE_EXECUTABLE = "claude";
@@ -98,3 +102,18 @@ export const MASKED_API_KEY_VISIBLE_CHARS = 4;
 
 /** Prefix shown in place of the hidden part of a key. */
 export const MASKED_API_KEY_PREFIX = "…";
+
+/** Path the OpenAI-compatible API lists its served models at, relative to the endpoint URL. */
+export const LOCAL_MODEL_LIST_PATH = "/models";
+
+/** Upper bound for the endpoint check before a local model is saved. */
+export const LOCAL_MODEL_CHECK_TIMEOUT_MS = 5000;
+
+/** Tag Ollama adds to a model pulled without one; `qwen2.5vl` is served as `qwen2.5vl:latest`. */
+export const OLLAMA_IMPLICIT_MODEL_TAG = ":latest";
+
+/** Port Ollama listens on by default; a URL on it gets Ollama's commands in a refusal. */
+export const OLLAMA_DEFAULT_PORT = "11434";
+
+/** HTTP statuses that mean the endpoint wants an API key. */
+export const LOCAL_MODEL_AUTH_REQUIRED_STATUSES: readonly number[] = [401, 403];

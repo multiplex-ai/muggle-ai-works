@@ -6,7 +6,7 @@ import * as path from "node:path";
 const onboardingMocks = vi.hoisted(() => ({
   applyOnboardingAnswers: vi.fn(() => ({ isCompleted: true, preferences: { autoLogin: "always" } })),
   needsOnboarding: vi.fn(() => true),
-  applyLlmSourceSelection: vi.fn(() => ({ source: "muggle-credit" })),
+  applyLlmSourceSelectionWithEndpointCheck: vi.fn(async () => ({ source: "muggle-credit" })),
   resolveLlmSourceStatus: vi.fn(() => ({ source: "muggle-credit" })),
 }));
 
@@ -22,7 +22,7 @@ vi.mock("../../../packages/mcps/src/index.js", async (importOriginal) => {
     ...actual,
     applyOnboardingAnswers: onboardingMocks.applyOnboardingAnswers,
     needsOnboarding: onboardingMocks.needsOnboarding,
-    applyLlmSourceSelection: onboardingMocks.applyLlmSourceSelection,
+    applyLlmSourceSelectionWithEndpointCheck: onboardingMocks.applyLlmSourceSelectionWithEndpointCheck,
     resolveLlmSourceStatus: onboardingMocks.resolveLlmSourceStatus,
     buildLlmSourcePlan: () => ({
       header: actual.LLM_SOURCE_HEADER,
@@ -76,7 +76,7 @@ beforeEach(() => {
     Promise.resolve(readlineMocks.answers.shift() ?? ""),
   );
   onboardingMocks.applyOnboardingAnswers.mockClear();
-  onboardingMocks.applyLlmSourceSelection.mockClear();
+  onboardingMocks.applyLlmSourceSelectionWithEndpointCheck.mockClear();
   process.exitCode = undefined;
 });
 
@@ -291,7 +291,7 @@ describe("muggle init interactive walkthrough", () => {
     const output = logLines.join("\n");
     expect(output.indexOf("Preferences saved.")).toBeLessThan(output.indexOf("- LLM source -"));
     expect(output).toContain("Kept. LLM source: Muggle AI credit");
-    expect(onboardingMocks.applyLlmSourceSelection).not.toHaveBeenCalled();
+    expect(onboardingMocks.applyLlmSourceSelectionWithEndpointCheck).not.toHaveBeenCalled();
   });
 
   it("saves a local model picked during setup", async () => {
@@ -299,7 +299,7 @@ describe("muggle init interactive walkthrough", () => {
 
     await initCommand({});
 
-    expect(onboardingMocks.applyLlmSourceSelection).toHaveBeenCalledWith({
+    expect(onboardingMocks.applyLlmSourceSelectionWithEndpointCheck).toHaveBeenCalledWith({
       source: "local-model",
       localBaseUrl: "http://localhost:11434/v1",
       localModel: "qwen2.5vl",
@@ -308,7 +308,7 @@ describe("muggle init interactive walkthrough", () => {
   });
 
   it("keeps the current source and finishes setup when Claude Code is refused", async () => {
-    onboardingMocks.applyLlmSourceSelection.mockImplementationOnce(() => {
+    onboardingMocks.applyLlmSourceSelectionWithEndpointCheck.mockImplementationOnce(() => {
       throw new Error("Claude Code is not installed: no working `claude` executable is on the PATH.");
     });
     readlineMocks.answers = ["", "4"];
@@ -316,7 +316,7 @@ describe("muggle init interactive walkthrough", () => {
     await initCommand({});
 
     const output = logLines.join("\n");
-    expect(onboardingMocks.applyLlmSourceSelection).toHaveBeenCalledWith({ source: "claude-code" });
+    expect(onboardingMocks.applyLlmSourceSelectionWithEndpointCheck).toHaveBeenCalledWith({ source: "claude-code" });
     expect(output).toContain("Claude Code is not installed");
     expect(output).toContain("Kept. LLM source: Muggle AI credit");
     expect(process.exitCode).toBeUndefined();

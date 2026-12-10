@@ -1,7 +1,7 @@
 {
   "name": "muggle",
   "version": "5.38.0",
-  "description": "Acceptance test agent for coding agents: real-browser tests, with screenshots on the PR.",
+  "description": "Muggle Works, the AI agent harness behind Muggle AI: ship faster without broken flows.",
   "contextFileName": "AGENTS.md",
   "mcpServers": {
     "muggle": {

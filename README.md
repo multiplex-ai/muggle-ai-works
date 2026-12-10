@@ -1,8 +1,8 @@
 # Muggle Works
 
-**Acceptance test agent for coding agents: real-browser tests, with screenshots on the PR.**
+**Muggle AI helps you ship faster without broken flows.**
 
-Coding agents write the diff; Muggle Works proves it works.
+Muggle AI uses your product like a customer and sends your coding agent back to fix any mistakes, so you only review finished work. Muggle AI also lets you carry your taste profile to every project, agent and platform. Our own team went from 3 to 37 merged pull requests a day with Muggle Works, our AI agent harness.
 
 [![npm](https://img.shields.io/npm/v/@muggleai/works.svg)](https://www.npmjs.com/package/@muggleai/works)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
@@ -149,6 +149,7 @@ Every command is a skill with a short alias; both spellings work. In Codex, use 
 | `/muggle:muggle-bug-report` | `/mbugreport` | Report a bug in Muggle AI and follow the ticket |
 | `/muggle:muggle-taste-profile` | `/mtaste` | Build, view, upload, or clear your taste profile |
 | `/muggle:muggle-preferences` | `/mprefs` | View, set, or reset preferences |
+| `/muggle:muggle-model-source` | `/mmodel` | Show or switch who supplies the model for local runs |
 | `/muggle:muggle-upgrade` | `/mupgrade` | Update to the latest version |
 | `/muggle:muggle-init` | `/minit` | Run the onboarding walkthrough |
 | `/muggle:muggle-ci-install` | `/mci` | Add the walkthrough check to GitHub Actions |
@@ -387,7 +388,7 @@ muggle serve --local          # Local tools only (muggle-local-*)
 
 # Setup and diagnostics
 muggle init [--json | --apply <file>]  # Guided setup; saves preferences, offers the CI check
-muggle llm-source [--show]    # Who supplies the model for local runs: Muggle AI credit, your Anthropic key, a local model, or your Claude Code
+muggle llm-source [--show]    # Who supplies the model for local runs: Muggle AI credit, your Anthropic key, a local model, or your Claude Code (in an agent: /mmodel)
 muggle llm-source --use <source> [--base-url <url> --model <name>]  # Set it without prompting
 muggle setup [--force]        # Download or update the browser runner
 muggle upgrade [--check | --version <v>] [--force]  # Update the runner (or install a given one), then @muggleai/works on its release lane

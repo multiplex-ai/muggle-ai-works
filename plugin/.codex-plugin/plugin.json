@@ -1,7 +1,7 @@
 {
   "name": "muggle",
   "version": "5.38.0",
-  "description": "Acceptance test agent for coding agents: real-browser tests, with screenshots on the PR.",
+  "description": "Muggle Works, the AI agent harness behind Muggle AI: ship faster without broken flows.",
   "author": {
     "name": "Muggle AI",
     "email": "support@muggle-ai.com"
@@ -28,8 +28,8 @@
   "hooks": "./hooks/codex-hooks.json",
   "interface": {
     "displayName": "Muggle AI",
-    "shortDescription": "Real-browser E2E acceptance tests and PR walkthroughs",
-    "longDescription": "Muggle Works is the harness around your coding agent: it freezes requirements, builds the change, runs the unit suite, drives a real browser through the user flows the diff can break, and opens the pull request with step-by-step screenshots attached. Managed test identities carry live inboxes, so magic links, emailed OTPs and password resets are testable end to end.",
+    "shortDescription": "Muggle Works, the AI agent harness behind Muggle AI: ship faster without broken flows.",
+    "longDescription": "Muggle AI uses your product like a customer and sends your coding agent back to fix any mistakes, so you only review finished work. Muggle AI also lets you carry your taste profile to every project, agent and platform. Our own team went from 3 to 37 merged pull requests a day with Muggle Works, our AI agent harness.",
     "developerName": "Muggle AI",
     "category": "Developer Tools",
     "capabilities": [

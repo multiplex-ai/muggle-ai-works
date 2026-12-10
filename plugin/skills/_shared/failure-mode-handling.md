@@ -30,6 +30,8 @@ The buckets in sections A–C operate **per script** (one classification per tes
 | **BLOCKED** | An infra blocker prevented any meaningful execution: Auth0 tenant rejecting test emails, dev server unreachable, MCP service down, port wouldn't bind. **Not a regression signal.** |
 | **SKIPPED** | No code under test — placeholder branch, empty diff vs. master, deliberate no-op change. |
 
+A Studio verdict `insufficient_balance` is a billing stop, not a verdict on the app: the run judged nothing. When `muggle-local-run-result-get` carries a `**Model source:**` line on such a run, relay it to the user once per session, however many runs stop for credit.
+
 PASS and FAIL are the only verdicts that say something about the PR itself. PARTIAL means "some coverage, some gaps." INCONCLUSIVE, BLOCKED, and SKIPPED all mean **don't draw a regression conclusion from this run** — they signal an environment, script, or input problem, not a product defect.
 
 ### Mapping per-script buckets to run verdicts
@@ -219,6 +221,7 @@ Order:
 ### Initial signal heuristics
 
 - **transient**: `network-error`, `llm-rate-limit`, `single-tool-call-error`, run had partial progress then died.
+- An `llm-rate-limit` while `muggle llm-source --show` reports a source other than Muggle AI credit is the user's own provider's usage limit or quota. Besides the bucket's suggestion, say once per session that `/muggle:muggle-model-source` switches the source, Muggle AI credit included.
 - **infra**: `electron-mcp-handler-crash`, `internal-validation-error`, `pipeline-stuck`, identical failure repeated more than twice.
 - **agent-course**: `goal_not_achievable` with summary mentioning the agent picked a different element, looped on a modal, kept trying the same wrong action; many steps but no real progress.
 - **product-uxux**: server 5xx in step screenshots, "page not found" reached repeatedly, expected element provably absent (visible in screenshot), product clearly broken in the artifact log.

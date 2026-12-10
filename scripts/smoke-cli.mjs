@@ -91,7 +91,7 @@ check("muggle --help advertises every registered command", () => {
 check("muggle help prints the how-to guide", () => {
   const cliRun = run(["help"]);
   assert(cliRun.status === 0, `exited ${cliRun.status}`);
-  assert(cliRun.stdout.includes("Muggle AI Works"), "guide text missing");
+  assert(cliRun.stdout.includes("Muggle Works"), "guide text missing");
 });
 
 check("muggle build-pr-section renders the PR evidence block from stdin", () => {

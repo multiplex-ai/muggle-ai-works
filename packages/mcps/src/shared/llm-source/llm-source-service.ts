@@ -8,6 +8,8 @@
 import { LlmEnvName, LlmProviderValue } from "../llm-env-types.js";
 import { readPreferencesMetadata, writeLlmEnvBlock } from "../preferences-service.js";
 import { checkClaudeCodeReadiness } from "./claude-code-readiness.js";
+import { checkLocalModelReadiness, describeLocalModelRefusal } from "./local-model-readiness.js";
+import type { LocalModelListFetcher } from "./local-model-readiness-types.js";
 import { deleteStoredLlmApiKey, readStoredLlmApiKey, writeStoredLlmApiKey } from "./llm-credentials-store.js";
 import {
   LLM_SOURCE_HEADER,
@@ -216,4 +218,37 @@ export function applyLlmSourceSelection(
     dataDirOverride,
   );
   return resolveLlmSourceStatus(dataDirOverride);
+}
+
+/**
+ * Apply a source after checking that a local endpoint answers and serves the named model, so every
+ * place a source is chosen refuses a dead endpoint the same way. Other sources apply unchanged.
+ *
+ * @param selection - What the user picked.
+ * @param dataDirOverride - Override data dir for testing.
+ * @param fetchModelList - Request function for the endpoint check; defaults to `fetch`.
+ * @returns The status now in effect.
+ * @throws What `applyLlmSourceSelection` throws, or the refusal naming what to start or pull.
+ */
+export async function applyLlmSourceSelectionWithEndpointCheck(
+  selection: ILlmSourceSelection,
+  dataDirOverride?: string,
+  fetchModelList?: LocalModelListFetcher,
+): Promise<ILlmSourceStatus> {
+  if (selection.source === LlmSource.LocalModel) {
+    assertValidSelection(selection);
+    const checkTarget = {
+      baseUrl: selection.localBaseUrl as string,
+      model: (selection.localModel as string).trim(),
+      apiKey: selection.apiKey?.trim() || undefined,
+    };
+    const refusal = describeLocalModelRefusal(
+      await checkLocalModelReadiness(checkTarget, fetchModelList),
+      checkTarget,
+    );
+    if (refusal) {
+      throw new Error(refusal);
+    }
+  }
+  return applyLlmSourceSelection(selection, dataDirOverride);
 }

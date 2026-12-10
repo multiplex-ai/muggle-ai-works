@@ -9,9 +9,10 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 
 import {
+  CLAUDE_CODE_TOKEN_NOTE,
   DEFAULT_LOCAL_LLM_BASE_URL,
   LlmSource,
-  applyLlmSourceSelection,
+  applyLlmSourceSelectionWithEndpointCheck,
   buildLlmSourcePlan,
   describeLlmSourceStatus,
   isValidLocalBaseUrl,
@@ -160,12 +161,24 @@ export async function askLlmSourceSelection(
 }
 
 /**
- * Save a selection, or keep the current source when the selection is refused (Claude Code signed
- * out, say), so the refusal reads as guidance instead of aborting `muggle init`.
+ * Report a saved source, with the token note when it is Claude Code.
+ * @param status - The status now in effect.
+ * @param print - Output sink; defaults to the console.
  */
-function applyLlmSourceSelectionOrKeep(selection: ILlmSourceSelection): void {
+export function printSavedLlmSource(status: ILlmSourceStatus, print: PrintLine = (line) => console.log(line)): void {
+  print(`Saved. ${describeLlmSourceStatus(status)}`);
+  if (status.source === LlmSource.ClaudeCode) {
+    print(CLAUDE_CODE_TOKEN_NOTE);
+  }
+}
+
+/**
+ * Save a selection, or keep the current source when the selection is refused (Claude Code signed
+ * out, a local endpoint down, say), so the refusal reads as guidance instead of aborting `muggle init`.
+ */
+async function applyLlmSourceSelectionOrKeep(selection: ILlmSourceSelection): Promise<void> {
   try {
-    console.log(`Saved. ${describeLlmSourceStatus(applyLlmSourceSelection(selection))}`);
+    printSavedLlmSource(await applyLlmSourceSelectionWithEndpointCheck(selection));
   } catch (error) {
     console.log(error instanceof Error ? error.message : String(error));
     console.log(`Kept. ${describeLlmSourceStatus(resolveLlmSourceStatus())}`);
@@ -183,7 +196,7 @@ export async function runLlmSourceStep(): Promise<void> {
       console.log(`Kept. ${describeLlmSourceStatus(resolveLlmSourceStatus())}`);
       return;
     }
-    applyLlmSourceSelectionOrKeep(selection);
+    await applyLlmSourceSelectionOrKeep(selection);
   } finally {
     prompter.close();
   }

@@ -3,21 +3,34 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { ISOLATED_HOME_PREFIX } from "./constants.js";
+import { COMMAND_OUTPUT_MAX_BYTES, ISOLATED_HOME_PREFIX } from "./constants.js";
 import type { ICommandRequest, ICommandRun, IInstallEvalRuntime } from "./types.js";
 
 function isWindows (): boolean {
   return process.platform === "win32";
 }
 
+/** An argument as cmd.exe passes it through intact: quoted when it holds whitespace or quotes. */
+function quoteForWindowsShell (commandArg: string): string {
+  return /[\s"]/.test(commandArg) ? `"${commandArg.replace(/"/g, "\\\"")}"` : commandArg;
+}
+
 function runCommand (commandRequest: ICommandRequest): ICommandRun {
-  const spawnedRun = spawnSync(commandRequest.executable, commandRequest.args, {
-    env: commandRequest.env,
-    encoding: "utf-8",
-    timeout: commandRequest.timeoutMs,
-    // npm installs harness CLIs as .cmd shims on Windows, which only a shell can launch.
-    shell: isWindows() && commandRequest.executable !== process.execPath,
-  });
+  // npm installs harness CLIs as .cmd shims on Windows, which only a shell can launch.
+  const isShellLaunched = isWindows() && commandRequest.executable !== process.execPath;
+  const spawnedRun = spawnSync(
+    commandRequest.executable,
+    isShellLaunched ? commandRequest.args.map(quoteForWindowsShell) : commandRequest.args,
+    {
+      env: commandRequest.env,
+      cwd: commandRequest.cwd,
+      encoding: "utf-8",
+      timeout: commandRequest.timeoutMs,
+      shell: isShellLaunched,
+      // A headless session's stream-json transcript outgrows the 1 MiB default.
+      maxBuffer: COMMAND_OUTPUT_MAX_BYTES,
+    },
+  );
   return {
     exitCode: spawnedRun.status,
     stdout: spawnedRun.stdout ?? "",

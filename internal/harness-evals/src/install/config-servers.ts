@@ -3,7 +3,7 @@ import { parse as parseToml } from "smol-toml";
 import { renderTomlServerTable } from "../../../../packages/mcps/src/shared/hosts/host-config-toml.js";
 import { buildServerEntry } from "../../../../packages/mcps/src/shared/hosts/host-config-writer.js";
 import { ConfigFormat } from "../../../../packages/mcps/src/shared/hosts/types.js";
-import type { IHostConfigFile } from "../../../../packages/mcps/src/shared/hosts/types.js";
+import type { IHostConfigFile, IMuggleServerCommand } from "../../../../packages/mcps/src/shared/hosts/types.js";
 import { LISTED_SERVER_PLACEHOLDER } from "../constants.js";
 import { FOREIGN_SERVER_COMMAND, FOREIGN_SERVER_NAME, SEEDED_TOML_COMMENT } from "./constants.js";
 
@@ -13,17 +13,20 @@ function isPlainObject (candidate: unknown): candidate is Record<string, unknown
   return typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
 }
 
+/** A config declaring one server, in the harness's own format and entry shape. */
+export function renderSingleServerConfig (configFile: IHostConfigFile, serverName: string, serverCommand: IMuggleServerCommand): string {
+  const serverEntry = buildServerEntry(configFile.entryShape, serverCommand);
+  if (configFile.format === ConfigFormat.Toml) return renderTomlServerTable(configFile.serversKey, { ...serverEntry, name: serverName });
+  return `${JSON.stringify({ [configFile.serversKey]: { [serverName]: serverEntry } }, null, 2)}\n`;
+}
+
 /**
  * A config holding only the foreign server, in the harness's own format and entry shape, so the harness accepts
  * it before Works touches it.
  */
 export function renderSeedConfig (configFile: IHostConfigFile): string {
-  const foreignEntry = buildServerEntry(configFile.entryShape, FOREIGN_SERVER_COMMAND);
-  if (configFile.format === ConfigFormat.Toml) {
-    const foreignTable = renderTomlServerTable(configFile.serversKey, { ...foreignEntry, name: FOREIGN_SERVER_NAME });
-    return `${SEEDED_TOML_COMMENT}\n\n${foreignTable}`;
-  }
-  return `${JSON.stringify({ [configFile.serversKey]: { [FOREIGN_SERVER_NAME]: foreignEntry } }, null, 2)}\n`;
+  const seedConfig = renderSingleServerConfig(configFile, FOREIGN_SERVER_NAME, FOREIGN_SERVER_COMMAND);
+  return configFile.format === ConfigFormat.Toml ? `${SEEDED_TOML_COMMENT}\n\n${seedConfig}` : seedConfig;
 }
 
 /**

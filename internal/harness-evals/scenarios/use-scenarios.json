@@ -1,0 +1,75 @@
+{
+  "scenarios": [
+    {
+      "id": "muggle-test-refactor-before-push",
+      "prompt": "I just refactored the cart and checkout code in this repo. Before I push, make sure I didn't break any user flows: run the end-to-end acceptance tests on my changes against http://localhost:3000.",
+      "expectedSkill": "muggle-test",
+      "expectedFirstTool": "muggle-remote-auth-status",
+      "requiredArgumentKeys": []
+    },
+    {
+      "id": "muggle-test-branch-before-pr",
+      "prompt": "Validate my branch before I open the PR. I changed the signup form validation and the pricing page; check that the flows they touch still work on my dev server at http://localhost:5173.",
+      "expectedSkill": "muggle-test",
+      "expectedFirstTool": "muggle-remote-auth-status",
+      "requiredArgumentKeys": []
+    },
+    {
+      "id": "feature-local-password-reset",
+      "prompt": "Test the password reset flow on my local dev server at http://localhost:3000: request a reset email, open the link from the inbox, and set a new password.",
+      "expectedSkill": "muggle-test-feature-local",
+      "expectedFirstTool": "muggle-remote-auth-status",
+      "requiredArgumentKeys": []
+    },
+    {
+      "id": "feature-local-add-to-cart",
+      "prompt": "Verify in a real browser that adding a product to the cart and checking out works on http://localhost:8080.",
+      "expectedSkill": "muggle-test-feature-local",
+      "expectedFirstTool": "muggle-remote-auth-status",
+      "requiredArgumentKeys": []
+    },
+    {
+      "id": "browser-task-admin-setting",
+      "prompt": "Log in to our staging admin at https://admin.staging.acme-shop.com and change the store's support email to help@acme-shop.com.",
+      "expectedSkill": "muggle-browser-task",
+      "expectedFirstTool": "muggle-remote-project-list",
+      "requiredArgumentKeys": []
+    },
+    {
+      "id": "browser-task-jira-issue",
+      "prompt": "Create a Jira issue in the WEB project at https://acme.atlassian.net titled \"Checkout button misaligned on mobile\" with priority High.",
+      "expectedSkill": "muggle-browser-task",
+      "expectedFirstTool": "muggle-remote-project-list",
+      "requiredArgumentKeys": []
+    },
+    {
+      "id": "walkthrough-post-run-to-pr",
+      "prompt": "Muggle run 3f9c2a1e-8b7d-4c6e-9a51-2d4e6f8a0b1c just finished. Post its results with the screenshots to my PR https://github.com/acme/shop/pull/42 for the reviewers.",
+      "expectedSkill": "muggle-pr-visual-walkthrough",
+      "expectedFirstTool": "muggle-local-run-result-get",
+      "requiredArgumentKeys": ["runId"]
+    },
+    {
+      "id": "walkthrough-attach-evidence",
+      "prompt": "Attach the pass/fail summary and step screenshots from Muggle run 7b1e4d92-5c3a-4f8e-b6d0-9e2a1c3f5d47 to pull request #118 in acme/shop so reviewers can see the flows passed.",
+      "expectedSkill": "muggle-pr-visual-walkthrough",
+      "expectedFirstTool": "muggle-local-run-result-get",
+      "requiredArgumentKeys": ["runId"]
+    },
+    {
+      "id": "negative-javascript-closure",
+      "prompt": "Explain what a closure is in JavaScript, with a short example.",
+      "isNegative": true
+    },
+    {
+      "id": "negative-fibonacci-function",
+      "prompt": "Write a Python function that returns the n-th Fibonacci number iteratively.",
+      "isNegative": true
+    },
+    {
+      "id": "negative-merge-vs-rebase",
+      "prompt": "What is the difference between git merge and git rebase?",
+      "isNegative": true
+    }
+  ]
+}

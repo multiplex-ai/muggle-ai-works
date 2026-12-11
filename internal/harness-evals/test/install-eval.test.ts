@@ -10,12 +10,12 @@ import { STANDALONE_SERVER_NAME_PATTERN } from "../src/constants.js";
 import { findListedServers, readConfiguredServers } from "../src/install/config-servers.js";
 import { SEEDED_TOML_COMMENT } from "../src/install/constants.js";
 import { buildIsolatedEnvironment, runInstallEval } from "../src/install/install-eval.js";
-import { harnessCliInstallsForPlan, installHostsOfPlan } from "../src/install/plan-hosts.js";
 import { renderInstallSummary } from "../src/install/report.js";
-import { ConfigValidationMethod, InstallEvalOutcome } from "../src/install/types.js";
+import { harnessCliInstallsForPlan, hostsOfPlanAtLevel } from "../src/runner/plan-hosts.js";
+import { ConfigValidationMethod } from "../src/install/types.js";
 import type { ICommandRequest, ICommandRun, IInstallEvalOptions, IInstallEvalRuntime } from "../src/install/types.js";
 import { checkHostCommandChange, checkServerPresence } from "../src/install/verdict.js";
-import { EvalLevel } from "../src/types.js";
+import { EvalLevel, EvalOutcome } from "../src/types.js";
 
 const createdHomes: string[] = [];
 const options: IInstallEvalOptions = { muggleCliPath: "bin/muggle.js", isHarnessCliRequired: false };
@@ -75,28 +75,28 @@ describe("runInstallEval", () => {
     (hostId) => {
       const result = runInstallEval(hostId, options, createFakeRuntime(hostId));
       expect(result.checks.filter((check) => !check.isPassed)).toEqual([]);
-      expect(result.outcome).toBe(InstallEvalOutcome.Passed);
+      expect(result.outcome).toBe(EvalOutcome.Passed);
       expect(result.validationMethod).toBe(ConfigValidationMethod.ConfigParse);
     },
   );
 
   it("validates through the harness CLI when it is installed", () => {
     const result = runInstallEval(HostId.GeminiCli, options, createFakeRuntime(HostId.GeminiCli, { installedExecutables: ["gemini"] }));
-    expect(result.outcome).toBe(InstallEvalOutcome.Passed);
+    expect(result.outcome).toBe(EvalOutcome.Passed);
     expect(result.validationMethod).toBe(ConfigValidationMethod.HarnessCli);
     expect(result.note).toBeUndefined();
   });
 
   it("falls back to parsing, and says so, when the harness CLI is missing locally", () => {
     const result = runInstallEval(HostId.GeminiCli, options, createFakeRuntime(HostId.GeminiCli));
-    expect(result.outcome).toBe(InstallEvalOutcome.Passed);
+    expect(result.outcome).toBe(EvalOutcome.Passed);
     expect(result.validationMethod).toBe(ConfigValidationMethod.ConfigParse);
     expect(result.note).toMatch(/gemini is not installed .*fell back to parsing/);
   });
 
   it("fails when the harness CLI is required and missing", () => {
     const result = runInstallEval(HostId.GeminiCli, { ...options, isHarnessCliRequired: true }, createFakeRuntime(HostId.GeminiCli));
-    expect(result.outcome).toBe(InstallEvalOutcome.Failed);
+    expect(result.outcome).toBe(EvalOutcome.Failed);
     expect(result.checks[0].detail).toContain("npm install -g @google/gemini-cli@");
   });
 
@@ -106,7 +106,7 @@ describe("runInstallEval", () => {
       harnessListing: () => ({ exitCode: 0, stdout: "✓ foreign-server: node --version (stdio)", stderr: "" }),
     });
     const result = runInstallEval(HostId.GeminiCli, options, runtime);
-    expect(result.outcome).toBe(InstallEvalOutcome.Failed);
+    expect(result.outcome).toBe(EvalOutcome.Failed);
     expect(result.checks.find((check) => !check.isPassed)?.detail).toBe(
       "missing muggle (harness CLI exit 0: ✓ foreign-server: node --version (stdio))",
     );
@@ -126,7 +126,7 @@ describe("runInstallEval", () => {
       },
     });
     const result = runInstallEval(HostId.Cursor, options, runtime);
-    expect(result.outcome).toBe(InstallEvalOutcome.Failed);
+    expect(result.outcome).toBe(EvalOutcome.Failed);
     expect(result.checks.filter((check) => !check.isPassed).map((check) => check.description)).toEqual(["second install leaves the file byte-identical"]);
   });
 
@@ -139,13 +139,13 @@ describe("runInstallEval", () => {
         return commandRun;
       },
     });
-    expect(runInstallEval(HostId.MistralVibe, options, runtime).outcome).toBe(InstallEvalOutcome.Passed);
+    expect(runInstallEval(HostId.MistralVibe, options, runtime).outcome).toBe(EvalOutcome.Passed);
     expect(configTextAfterUninstall.startsWith(SEEDED_TOML_COMMENT)).toBe(true);
   });
 
   it("skips plugin-delivered and unknown hosts", () => {
-    expect(runInstallEval(HostId.Codex, options, createFakeRuntime(HostId.Codex)).outcome).toBe(InstallEvalOutcome.Skipped);
-    expect(runInstallEval("vim", options, createFakeRuntime(HostId.Cursor)).outcome).toBe(InstallEvalOutcome.Skipped);
+    expect(runInstallEval(HostId.Codex, options, createFakeRuntime(HostId.Codex)).outcome).toBe(EvalOutcome.Skipped);
+    expect(runInstallEval("vim", options, createFakeRuntime(HostId.Cursor)).outcome).toBe(EvalOutcome.Skipped);
   });
 });
 
@@ -208,19 +208,25 @@ describe("plan hosts", () => {
     ],
   };
 
-  it("takes each Install harness once", () => {
-    expect(installHostsOfPlan(plan)).toEqual([HostId.GeminiCli, HostId.Cursor]);
+  it("takes each harness at a level once", () => {
+    expect(hostsOfPlanAtLevel(plan, EvalLevel.Install)).toEqual([HostId.GeminiCli, HostId.Cursor]);
+    expect(hostsOfPlanAtLevel(plan, EvalLevel.Load)).toEqual([]);
   });
 
   it("installs only the CLIs the Install runs validate with", () => {
-    expect(harnessCliInstallsForPlan(plan).map((cliInstall) => cliInstall.command)).toEqual([expect.stringContaining("@google/gemini-cli@")]);
+    expect(harnessCliInstallsForPlan(plan, EvalLevel.Install).map((cliInstall) => cliInstall.command)).toEqual([expect.stringContaining("@google/gemini-cli@")]);
+  });
+
+  it("installs the CLI a Use run drives, and none for a level the plan has no runs at", () => {
+    expect(harnessCliInstallsForPlan(plan, EvalLevel.Use).map((cliInstall) => cliInstall.command)).toEqual([expect.stringContaining("@google/gemini-cli@")]);
+    expect(harnessCliInstallsForPlan(plan, EvalLevel.Load)).toEqual([]);
   });
 });
 
 describe("renderInstallSummary", () => {
   it("lists each failed check under its harness", () => {
     const installSummary = renderInstallSummary([
-      { hostId: "cursor", outcome: InstallEvalOutcome.Failed, checks: [{ description: "first install adds Works", isPassed: false, detail: "got skipped" }] },
+      { hostId: "cursor", outcome: EvalOutcome.Failed, checks: [{ description: "first install adds Works", isPassed: false, detail: "got skipped" }] },
     ]);
     expect(installSummary).toContain("cursor: first install adds Works — got skipped");
   });

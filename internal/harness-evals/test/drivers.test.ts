@@ -39,11 +39,23 @@ describe("HARNESS_DRIVERS", () => {
 });
 
 describe("resolveHarnessMatrix", () => {
-  it("derives each harness's levels from its driver", () => {
+  it("derives each harness's levels from the capabilities its driver declares", () => {
     const matrixByHost = new Map(resolveHarnessMatrix().map((matrixRow) => [matrixRow.hostId, matrixRow.levels]));
     expect(matrixByHost.get(HostId.GeminiCli)).toEqual([EvalLevel.Install, EvalLevel.Load, EvalLevel.Use]);
-    expect(matrixByHost.get(HostId.MistralVibe)).toEqual([EvalLevel.Install, EvalLevel.Use]);
+    expect(matrixByHost.get(HostId.MistralVibe)).toEqual([EvalLevel.Install]);
     expect(matrixByHost.get(HostId.Cursor)).toEqual([EvalLevel.Install]);
+  });
+
+  it("places a harness at Load or Use exactly when its driver declares that capability", () => {
+    for (const driver of HARNESS_DRIVERS) {
+      expect(hostsRunningLevel(EvalLevel.Load).includes(driver.hostId), driver.hostId).toBe(driver.load !== undefined);
+      expect(hostsRunningLevel(EvalLevel.Use).includes(driver.hostId), driver.hostId).toBe(driver.use !== undefined);
+    }
+  });
+
+  it("gives every driver that runs a harness's CLI a pinned install", () => {
+    const cliDrivenDrivers = HARNESS_DRIVERS.filter((driver) => driver.load || driver.use || driver.configValidator);
+    expect(cliDrivenDrivers.filter((driver) => !driver.cliInstall).map((driver) => driver.hostId)).toEqual([]);
   });
 
   it("never runs Install for a plugin-delivered harness", () => {

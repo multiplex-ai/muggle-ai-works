@@ -5,12 +5,12 @@ import { buildMuggleServerCommand, findHostEntry, resolveHostConfigPath } from "
 import { buildServerEntry } from "../../../../packages/mcps/src/shared/hosts/host-config-writer.js";
 import { HostConfigChange } from "../../../../packages/mcps/src/shared/hosts/types.js";
 import type { IHostCatalogEntry, IHostConfigFile } from "../../../../packages/mcps/src/shared/hosts/types.js";
-import { findHarnessDriver, resolveHarnessLevels } from "../drivers/registry.js";
+import { describeMissingHarnessCli, findHarnessDriver, resolveHarnessLevels } from "../drivers/registry.js";
 import type { IHarnessDriver } from "../drivers/types.js";
-import { EvalLevel } from "../types.js";
+import { EvalLevel, EvalOutcome } from "../types.js";
 import { findListedServers, readConfiguredServers, renderSeedConfig } from "./config-servers.js";
 import { EVALUATED_SERVER_NAMES, FOREIGN_SERVER_NAME, HARNESS_VALIDATOR_TIMEOUT_MS, MUGGLE_CLI_TIMEOUT_MS } from "./constants.js";
-import { ConfigValidationMethod, InstallEvalOutcome } from "./types.js";
+import { ConfigValidationMethod } from "./types.js";
 import type {
   ICommandRun,
   IInstallCheck,
@@ -50,14 +50,9 @@ export function chooseValidation (
     return { method: ConfigValidationMethod.ConfigParse, note: "no harness command lists servers; validated by parsing the config" };
   }
   if (runtime.isExecutableOnPath(configValidator.executable, childEnvironment)) return { method: ConfigValidationMethod.HarnessCli };
-  const installHint = driver.cliInstall ? ` (install: ${driver.cliInstall.command})` : "";
-  if (options.isHarnessCliRequired) {
-    return { method: ConfigValidationMethod.HarnessCli, failureDetail: `${configValidator.executable} is not installed${installHint}` };
-  }
-  return {
-    method: ConfigValidationMethod.ConfigParse,
-    note: `${configValidator.executable} is not installed${installHint}; fell back to parsing the config`,
-  };
+  const missingCliDetail = describeMissingHarnessCli(driver, configValidator.executable);
+  if (options.isHarnessCliRequired) return { method: ConfigValidationMethod.HarnessCli, failureDetail: missingCliDetail };
+  return { method: ConfigValidationMethod.ConfigParse, note: `${missingCliDetail}; fell back to parsing the config` };
 }
 
 /** One Install run against a seeded config, with the side effects it needs. */
@@ -129,7 +124,7 @@ class InstallRun {
 }
 
 function skippedResult (hostId: string, note: string): IInstallEvalResult {
-  return { hostId: hostId, outcome: InstallEvalOutcome.Skipped, checks: [], note: note };
+  return { hostId: hostId, outcome: EvalOutcome.Skipped, checks: [], note: note };
 }
 
 /**
@@ -159,7 +154,7 @@ export function runInstallEval (hostId: string, options: IInstallEvalOptions, ru
     if (validationChoice.failureDetail) {
       return {
         hostId: hostId,
-        outcome: InstallEvalOutcome.Failed,
+        outcome: EvalOutcome.Failed,
         validationMethod: validationChoice.method,
         checks: [{ description: "the harness CLI is installed", isPassed: false, detail: validationChoice.failureDetail }],
       };

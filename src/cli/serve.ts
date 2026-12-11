@@ -9,6 +9,7 @@ import {
   getLogger,
   getQaTools,
 } from "../../packages/mcps/src/index.js";
+import type { IMcpTool } from "../../packages/mcps/src/index.js";
 import {
   EventName,
   hasShownDisclosure,
@@ -18,6 +19,7 @@ import {
   track,
 } from "@muggleai/telemetry";
 import { startClientTelemetry } from "../client-telemetry/start-client-telemetry.js";
+import { buildEvalRecordingServerOptions, stubToolsForEvalRecording } from "../server/eval-recording/eval-recording.js";
 import { createUnifiedMcpServer, registerTools, startStdioServer } from "../server/index.js";
 import { createSkillGetTool } from "../server/skill-resources/skill-resources.js";
 import { resolveDisclosureCopy } from "./disclosure/disclosure-copy.js";
@@ -42,37 +44,7 @@ function showDisclosureIfNeeded(): void {
 
 const logger = getLogger();
 
-/**
- * Options for the serve command.
- */
-export interface IServeOptions {
-  /** Only enable cloud E2E acceptance tools. */
-  e2e?: boolean;
-  /** Only enable local E2E acceptance tools. */
-  local?: boolean;
-  /** Use stdio transport. */
-  stdio?: boolean;
-}
-
-/**
- * Execute the serve command.
- * @param options - Command options.
- */
-export async function serveCommand (options: IServeOptions): Promise<void> {
-  const config = getConfig();
-
-  // Determine which tool sets to enable
-  const enableQa = options.local ? false : true;
-  const enableLocal = options.e2e ? false : true;
-
-  logger.info("Starting Muggle MCP Server", {
-    version: config.serverVersion,
-    enableQa: enableQa,
-    enableLocal: enableLocal,
-    transport: "stdio",
-  });
-
-  // Init client telemetry before any tool dispatch — no-op if not configured.
+function startServeTelemetry (): void {
   try {
     showDisclosureIfNeeded();
     startClientTelemetry({
@@ -87,28 +59,70 @@ export async function serveCommand (options: IServeOptions): Promise<void> {
       error: err instanceof Error ? err.message : String(err),
     });
   }
+}
+
+/**
+ * Options for the serve command.
+ */
+export interface IServeOptions {
+  /** Only enable cloud E2E acceptance tools. */
+  e2e?: boolean;
+  /** Only enable local E2E acceptance tools. */
+  local?: boolean;
+  /** Use stdio transport. */
+  stdio?: boolean;
+  /** Eval recording: trace every request to this file and stub every tool but the skill lookup. */
+  evalRecord?: string;
+}
+
+/**
+ * Execute the serve command.
+ * @param options - Command options.
+ */
+export async function serveCommand (options: IServeOptions): Promise<void> {
+  const config = getConfig();
+
+  // Determine which tool sets to enable
+  const enableQa = options.local ? false : true;
+  const enableLocal = options.e2e ? false : true;
+
+  const evalTraceFilePath = options.evalRecord;
+  // An eval recording reaches no cloud service, telemetry included, and runs no real tool.
+  const prepareTools = (tools: IMcpTool[]): IMcpTool[] => (evalTraceFilePath ? stubToolsForEvalRecording(tools) : tools);
+
+  logger.info("Starting Muggle MCP Server", {
+    version: config.serverVersion,
+    enableQa: enableQa,
+    enableLocal: enableLocal,
+    transport: "stdio",
+    isEvalRecording: evalTraceFilePath !== undefined,
+  });
+
+  // Init client telemetry before any tool dispatch — no-op if not configured.
+  if (!evalTraceFilePath) startServeTelemetry();
 
   try {
     // Register tools based on options
     if (enableQa) {
-      const qaTools = getQaTools();
+      const qaTools = prepareTools(getQaTools());
       registerTools(qaTools);
       logger.info("Registered cloud E2E acceptance tools", { count: qaTools.length });
     }
 
     if (enableLocal) {
-      const localTools = getLocalQaTools();
+      const localTools = prepareTools(getLocalQaTools());
       registerTools(localTools);
       logger.info("Registered local E2E acceptance tools", { count: localTools.length });
     }
 
     // Served in every mode: it is how a harness that loads no skill files reaches the workflows.
-    registerTools([createSkillGetTool()]);
+    registerTools(prepareTools([createSkillGetTool()]));
 
     // Create unified MCP server
     const mcpServer = createUnifiedMcpServer({
       enableQaTools: enableQa,
       enableLocalTools: enableLocal,
+      ...(evalTraceFilePath ? buildEvalRecordingServerOptions(evalTraceFilePath) : {}),
     });
 
     // Start stdio server (MCP clients communicate via stdin/stdout)

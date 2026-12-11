@@ -11,12 +11,16 @@ export function findHarnessDriver (hostId: string): IHarnessDriver | undefined {
 }
 
 /**
- * The levels a harness runs: its driver's declared levels, minus Install when the catalog delivers Works through
- * the harness's plugin system (those installs have their own evals).
+ * The levels a harness runs, derived from its driver: Install when the catalog has Works write the harness's config
+ * file (plugin installs have their own evals), Load when the driver can probe a connection, Use when it runs headless.
  */
 export function resolveHarnessLevels (driver: IHarnessDriver): EvalLevel[] {
   const isConfigFileDelivered = findHostEntry(driver.hostId)?.toolsDelivery === ToolsDelivery.ConfigFile;
-  return driver.levels.filter((level) => level !== EvalLevel.Install || isConfigFileDelivered);
+  return [
+    ...(isConfigFileDelivered ? [EvalLevel.Install] : []),
+    ...(driver.load ? [EvalLevel.Load] : []),
+    ...(driver.use ? [EvalLevel.Use] : []),
+  ];
 }
 
 /**
@@ -26,6 +30,11 @@ export function resolveHarnessLevels (driver: IHarnessDriver): EvalLevel[] {
  */
 export function resolveHarnessMatrix (): IHarnessMatrixRow[] {
   return HARNESS_DRIVERS.map((driver) => ({ hostId: driver.hostId, levels: resolveHarnessLevels(driver) }));
+}
+
+/** Why a run cannot drive the harness: its CLI is missing, with the driver's pinned install command when it has one. */
+export function describeMissingHarnessCli (driver: IHarnessDriver, executable: string): string {
+  return `${executable} is not installed${driver.cliInstall ? ` (install: ${driver.cliInstall.command})` : ""}`;
 }
 
 /** Every harness that runs a level, in driver order. */

@@ -9,7 +9,7 @@ import type { IScopeRule } from "./types.js";
 export const SCOPE_RULES: readonly IScopeRule[] = [
   { pathPattern: /^internal\/harness-evals\/src\/drivers\/(?<host>[^/]+)\//, target: ScopeTarget.EveryLevelOfDriverHost },
   { pathPattern: /^internal\/harness-evals\//, target: ScopeTarget.Everything },
-  { pathPattern: /^\.github\/workflows\/harness-eval\.yml$/, target: ScopeTarget.Everything },
+  { pathPattern: /^\.github\/(workflows\/harness-eval\.yml$|actions\/resolve-harness-eval-scope\/)/, target: ScopeTarget.Everything },
   {
     pathPattern: /^packages\/mcps\/src\/shared\/hosts\/host-config-toml\.ts$/,
     target: ScopeTarget.InstallHarnessesOfFormat,
@@ -21,7 +21,8 @@ export const SCOPE_RULES: readonly IScopeRule[] = [
   },
   { pathPattern: /^src\/cli\/host(-constants|-types)?\.ts$/, target: ScopeTarget.InstallEveryConfigFileHarness },
   { pathPattern: /^plugin\/skills\/(?<skill>[^/]+)\//, target: ScopeTarget.UseScenariosOfSkill },
-  { pathPattern: /^src\/server\/(skill-resources\/|mcp-server\.ts$)/, target: ScopeTarget.LoadAndUseEveryHarness },
+  { pathPattern: /^src\/server\/eval-recording\//, target: ScopeTarget.Everything },
+  { pathPattern: /^src\/(server\/(skill-resources\/|mcp-server\.ts$)|cli\/serve\.ts$)/, target: ScopeTarget.LoadAndUseEveryHarness },
 ];
 
 /** Reason every run of a full plan carries. */
@@ -35,6 +36,9 @@ export const PLAN_SUMMARY_HEADING = "### Harness eval plan";
 
 /** Changed paths the summary names per run; the plan JSON keeps them all. */
 export const SUMMARY_REASONS_PER_RUN = 3;
+
+/** Step output naming the levels a plan has runs at, comma-separated. */
+export const PLAN_LEVELS_OUTPUT_NAME = "levels";
 
 /** Plan file the scope CLI writes when `--out` is not given. */
 export const DEFAULT_PLAN_PATH = "harness-eval-plan.json";

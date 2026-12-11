@@ -4,7 +4,7 @@ import { HOST_CATALOG } from "../../../packages/mcps/src/shared/hosts/constants.
 import { ConfigFormat, HostId } from "../../../packages/mcps/src/shared/hosts/types.js";
 import { hostsRunningLevel, resolveHarnessMatrix } from "../src/drivers/registry.js";
 import { FULL_RUN_REASON, PLAN_SUMMARY_HEADING, SCOPED_OUT_REASON } from "../src/scope/constants.js";
-import { renderPlanSummary } from "../src/scope/plan-summary.js";
+import { renderPlanLevelsOutput, renderPlanSummary } from "../src/scope/plan-summary.js";
 import { resolveEvalPlan } from "../src/scope/resolve-scope.js";
 import { EvalLevel } from "../src/types.js";
 import type { IEvalPlan } from "../src/types.js";
@@ -50,7 +50,7 @@ describe("resolveEvalPlan", () => {
     expect(plan.entries[0].targetSkills).toEqual(["muggle-test", "muggle-do"]);
   });
 
-  it.each([["src/server/skill-resources/skill-index.ts"], ["src/server/mcp-server.ts"]])(
+  it.each([["src/server/skill-resources/skill-index.ts"], ["src/server/mcp-server.ts"], ["src/cli/serve.ts"]])(
     "runs Load and Use for every harness on a change to the served-skill surface (%s)",
     (changedPath) => {
       const expectedKeys = [...keysAtLevel(EvalLevel.Load), ...keysAtLevel(EvalLevel.Use)];
@@ -70,6 +70,10 @@ describe("resolveEvalPlan", () => {
     ["the driver registry", "internal/harness-evals/src/drivers/registry.ts"],
     ["the eval tests", "internal/harness-evals/test/scope.test.ts"],
     ["the workflow", ".github/workflows/harness-eval.yml"],
+    ["the scope action", ".github/actions/resolve-harness-eval-scope/action.yml"],
+    ["the Use verdict", "internal/harness-evals/src/use/verdict.ts"],
+    ["the Use scenarios", "internal/harness-evals/scenarios/use-scenarios.json"],
+    ["the recording server", "src/server/eval-recording/eval-recording.ts"],
   ])("runs everything on a change to %s", (_label, changedPath) => {
     expect(runKeys(resolveEvalPlan([changedPath], scopedRun))).toEqual(everyRunKey());
   });
@@ -106,5 +110,16 @@ describe("renderPlanSummary", () => {
 
   it("states the scoped-out reason for an empty plan", () => {
     expect(renderPlanSummary(resolveEvalPlan(["README.md"], scopedRun))).toContain(SCOPED_OUT_REASON);
+  });
+});
+
+describe("renderPlanLevelsOutput", () => {
+  it.each([
+    ["a skill change", ["plugin/skills/muggle-test/SKILL.md"], "levels=use\n"],
+    ["a served-skill surface change", ["src/server/mcp-server.ts"], "levels=load,use\n"],
+    ["a catalog change", ["packages/mcps/src/shared/hosts/constants.ts"], "levels=install\n"],
+    ["a scoped-out change", ["README.md"], "levels=\n"],
+  ])("names the levels of %s", (_label, changedPaths, expectedOutput) => {
+    expect(renderPlanLevelsOutput(resolveEvalPlan(changedPaths, scopedRun))).toBe(expectedOutput);
   });
 });

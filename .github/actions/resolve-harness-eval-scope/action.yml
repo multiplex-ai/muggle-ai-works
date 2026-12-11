@@ -1,0 +1,32 @@
+name: Resolve harness eval scope
+description: >-
+  Map the change to the harness eval runs it owes (internal/harness-evals/src/scope)
+  and write the plan to harness-eval-plan.json, with each run and the path that
+  pulled it in on the step summary. The nightly run, a manual dispatch and the
+  run-full-eval label run everything. Needs a full-history checkout and installed
+  dependencies.
+
+outputs:
+  levels:
+    description: >-
+      Comma-separated levels the plan has runs at (install, load, use); empty when
+      the change is scoped out.
+    value: ${{ steps.resolve.outputs.levels }}
+
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        RUN_FULL_EVAL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-eval') }}
+        EVENT_NAME: ${{ github.event_name }}
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        set -euo pipefail
+        if [ "$EVENT_NAME" != "pull_request" ] || [ "$RUN_FULL_EVAL" = "true" ]; then
+          npx tsx internal/harness-evals/src/scope/cli.ts --full --out harness-eval-plan.json
+        else
+          git fetch --no-tags origin "$BASE_REF"
+          npx tsx internal/harness-evals/src/scope/cli.ts --base "origin/$BASE_REF" --out harness-eval-plan.json
+        fi

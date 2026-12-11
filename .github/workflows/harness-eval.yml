@@ -1,13 +1,21 @@
 name: Harness Evals
 
-# Proves every coding harness Works registers in accepts the config Works writes:
-# the harness's own CLI (or, where it has none, a parse of the file) reads the
-# config back after install, a reinstall changes nothing, and uninstall leaves the
-# developer's other servers. No model calls, no secrets.
+# Proves every coding harness Works registers in can use it, at the deepest level
+# its driver declares:
+#   - harness-install-eval: the harness's own CLI (or, where it has none, a parse
+#     of the file) reads the config back after install, a reinstall changes
+#     nothing, and uninstall leaves the developer's other servers.
+#   - harness-load-eval: the harness's status command reports the Works server
+#     connected. No model calls.
+#   - harness-use-eval: one-shot headless prompts against a recording build of the
+#     server; a scenario passes when the agent opened the right skill before its
+#     first required tool call, at two of three reps. Model calls on each
+#     harness's own credential; a missing secret skips that harness and passes.
 #
-# harness-install-eval is intended as a required status check, so it must report
-# a conclusion on every PR: a renamed job, a job-level `if:`, or a `paths:` filter
-# leaves the check pending forever. Scoping lives in the `Resolve scope` step
+# harness-install-eval is intended as a required status check; the load and use
+# jobs are advisory. Every job must report a conclusion on every PR: a renamed
+# job, a job-level `if:`, or a `paths:` filter leaves a check pending forever.
+# Scoping lives in the resolve-harness-eval-scope action
 # (internal/harness-evals/src/scope), and a scoped-out plan passes.
 # Pinned by src/test/scripts/harness-eval-required-checks.test.ts.
 on:
@@ -50,28 +58,15 @@ jobs:
       - name: Build
         run: pnpm run build
 
-      # The resolver maps changed paths to runs and writes the plan, with the path
-      # that pulled each run in, to the step summary. The nightly run, a manual
-      # dispatch and the run-full-eval label run every harness.
       - name: Resolve scope
-        env:
-          RUN_FULL_EVAL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-eval') }}
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" != "pull_request" ] || [ "$RUN_FULL_EVAL" = "true" ]; then
-            npx tsx internal/harness-evals/src/scope/cli.ts --full --out harness-eval-plan.json
-          else
-            git fetch --no-tags origin "$BASE_REF"
-            npx tsx internal/harness-evals/src/scope/cli.ts --base "origin/$BASE_REF" --out harness-eval-plan.json
-          fi
+        id: scope
+        uses: ./.github/actions/resolve-harness-eval-scope
 
       # Only the CLIs the plan's Install runs validate with, each at its driver's pin.
       - name: Install harness CLIs
         run: |
           set -euo pipefail
-          npx tsx internal/harness-evals/src/install/install-harness-clis.ts --plan harness-eval-plan.json
+          npx tsx internal/harness-evals/src/install/install-harness-clis.ts --plan harness-eval-plan.json --level install
 
       - name: Run install eval
         run: pnpm eval:harness-install --plan harness-eval-plan.json --require-harness-cli --report harness-install-eval-report.json
@@ -82,4 +77,98 @@ jobs:
         with:
           name: harness-install-eval-report
           path: harness-install-eval-report.json
+          if-no-files-found: ignore
+
+  harness-load-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout works
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Resolve scope
+        id: scope
+        uses: ./.github/actions/resolve-harness-eval-scope
+
+      # Only the CLIs the plan's Load runs probe, each at its driver's pin.
+      - name: Install harness CLIs
+        run: |
+          set -euo pipefail
+          npx tsx internal/harness-evals/src/install/install-harness-clis.ts --plan harness-eval-plan.json --level load
+
+      - name: Run load eval
+        run: pnpm eval:harness-load --plan harness-eval-plan.json --require-harness-cli --report harness-load-eval-report.json
+
+      - name: Upload load eval report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-load-eval-report
+          path: harness-load-eval-report.json
+          if-no-files-found: ignore
+
+  harness-use-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout works
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Resolve scope
+        id: scope
+        uses: ./.github/actions/resolve-harness-eval-scope
+
+      # Only the CLIs the plan's Use runs drive, each at its driver's pin.
+      - name: Install harness CLIs
+        run: |
+          set -euo pipefail
+          npx tsx internal/harness-evals/src/install/install-harness-clis.ts --plan harness-eval-plan.json --level use
+
+      # Secrets are read only once scope says Use runs: Dependabot PRs get none,
+      # and a scoped-out run must still pass. A harness whose secret is unset is
+      # skipped with a line naming the secret, and the job passes.
+      - name: Run use eval
+        if: contains(steps.scope.outputs.levels, 'use')
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: pnpm eval:harness-use --plan harness-eval-plan.json --require-harness-cli --report harness-use-eval-report.json
+
+      - name: Upload use eval report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-use-eval-report
+          path: harness-use-eval-report.json
           if-no-files-found: ignore

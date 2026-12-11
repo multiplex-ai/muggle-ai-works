@@ -1,9 +1,4 @@
-/** A harness's Install verdict. */
-export enum InstallEvalOutcome {
-  Passed = "passed",
-  Failed = "failed",
-  Skipped = "skipped",
-}
+import type { EvalOutcome } from "../types.js";
 
 /** What read the config back: the harness itself, or our parse of the file in its declared format. */
 export enum ConfigValidationMethod {
@@ -21,7 +16,7 @@ export interface IInstallCheck {
 /** One harness's Install result. */
 export interface IInstallEvalResult {
   hostId: string;
-  outcome: InstallEvalOutcome;
+  outcome: EvalOutcome;
   validationMethod?: ConfigValidationMethod;
   checks: IInstallCheck[];
   /** Why the run skipped, or how it validated when it could not use the harness's own CLI. */
@@ -34,6 +29,8 @@ export interface ICommandRequest {
   args: readonly string[];
   env: NodeJS.ProcessEnv;
   timeoutMs: number;
+  /** Working directory; absent runs in the eval's own. */
+  cwd?: string;
 }
 
 /** What a finished child process printed and returned. */
@@ -87,11 +84,3 @@ export interface IInstallEvalReport {
   results: IInstallEvalResult[];
 }
 
-/** Arguments of the Install eval entry point. */
-export interface IInstallRunArgs {
-  hostIds: string[];
-  /** Plan file from the scope resolver; its Install entries name the harnesses. */
-  planPath?: string;
-  reportPath: string;
-  isHarnessCliRequired: boolean;
-}

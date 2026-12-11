@@ -70,6 +70,26 @@ describe("renderTasteProfileView", () => {
     );
   });
 
+  it("shows a preference's examples under it, and no example lines when it has none", () => {
+    const withExamples = buildPreference("Open each email with what the reader gains", TasteDiscipline.Email);
+    withExamples.examples = {
+      follows: "Your checkout now passes every test we ran.",
+      breaks: "I hope this email finds you well.\nLast week our team…",
+    };
+
+    const viewText = renderTasteProfileView({ userSection: buildSection([withExamples]), projectSections: {} }, {});
+    const plainViewText = renderTasteProfileView(
+      { userSection: buildSection([buildPreference("Primary actions sit bottom-right", TasteDiscipline.WebUi)]), projectSections: {} },
+      {},
+    );
+
+    expect(viewText).toContain(
+      "- Applies when: Dashboard toolbar\n- Follows: Your checkout now passes every test we ran.\n- Breaks: I hope this email finds you well. Last week our team…\n",
+    );
+    expect(plainViewText).not.toContain("- Follows:");
+    expect(plainViewText).not.toContain("- Breaks:");
+  });
+
   it.each([
     [undefined, "Last uploaded: never uploaded"],
     [{ status: TasteSectionUploadStatus.NeverUploaded }, "Last uploaded: never uploaded"],

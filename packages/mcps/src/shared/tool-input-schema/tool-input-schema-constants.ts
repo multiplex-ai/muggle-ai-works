@@ -11,4 +11,5 @@ import { z } from "zod";
 export const ZOD_PATTERN_BY_STRING_FORMAT: ReadonlyMap<string, unknown> = new Map([
   ["uuid", z.toJSONSchema(z.uuid()).pattern],
   ["email", z.toJSONSchema(z.email()).pattern],
+  ["date-time", z.toJSONSchema(z.iso.datetime({ offset: true })).pattern],
 ]);

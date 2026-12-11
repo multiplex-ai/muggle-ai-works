@@ -45,8 +45,8 @@ function maskProfanity(unmaskedText: string): ITasteTextRedaction {
 }
 
 /**
- * Redact one section's statements, contexts, evidence excerpts and evidence sources, and mask profanity in all
- * but the sources. The input is not modified.
+ * Redact one section's statements, contexts, evidence excerpts, evidence sources and examples, and mask profanity
+ * in all but the sources. The input is not modified.
  * @param tasteSection - The section to screen.
  * @returns The screened copy and how many spans were redacted or masked.
  */
@@ -73,6 +73,14 @@ export function screenTasteSection(tasteSection: ITasteSection): ITasteSectionSc
       // A source is a link or an id, which masking would break.
       ...(evidence.sourceRef === undefined ? {} : { sourceRef: redactText(evidence.sourceRef) }),
     })),
+    ...(preference.examples === undefined
+      ? {}
+      : {
+          examples: {
+            follows: screenWords(preference.examples.follows),
+            breaks: screenWords(preference.examples.breaks),
+          },
+        }),
   }));
   return {
     screenedSection: { ...tasteSection, preferences: screenedPreferences },
@@ -82,7 +90,7 @@ export function screenTasteSection(tasteSection: ITasteSection): ITasteSectionSc
 
 /**
  * Redact API keys, tokens, JWTs, private keys, emails and password-like `key=value` pairs, and mask profanity, in
- * every statement, context, evidence excerpt and evidence source (sources are not masked). The input is not modified.
+ * every statement, context, evidence excerpt, evidence source and example (sources are not masked). The input is not modified.
  * @param tasteProfile - The profile to screen.
  * @returns The screened copy and how many spans were redacted.
  */

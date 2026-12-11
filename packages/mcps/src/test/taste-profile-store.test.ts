@@ -137,6 +137,19 @@ describe("taste section budget", () => {
     };
   }
 
+  it("counts examples against the preference's allowance", () => {
+    const withExamples = buildSection("x".repeat(TASTE_SECTION_CHARACTER_BUDGET - 8));
+    withExamples.preferences[0].examples = { follows: "abc", breaks: "de" };
+
+    expect(countSectionCharacters(withExamples)[TasteAllowance.OtherDisciplines]).toBe(TASTE_SECTION_CHARACTER_BUDGET - 1);
+    withExamples.preferences[0].examples = { follows: "abcd", breaks: "de" };
+    expect(findOverBudgetSections({ userSection: withExamples })).toEqual([]);
+    withExamples.preferences[0].examples = { follows: "abcde", breaks: "de" };
+    expect(findOverBudgetSections({ userSection: withExamples })).toEqual([
+      { sectionName: "user", allowance: TasteAllowance.OtherDisciplines, characterCount: TASTE_SECTION_CHARACTER_BUDGET + 1 },
+    ]);
+  });
+
   it("gives Code and every other discipline an allowance of the full budget each", () => {
     const fullStatementLength = TASTE_SECTION_CHARACTER_BUDGET - 2;
     const bothFull = buildMixedSection(fullStatementLength, fullStatementLength);
@@ -172,7 +185,21 @@ describe("TasteProfileSetInputSchema", () => {
     expect(TasteProfileSetInputSchema.safeParse({ userSection: buildSection("ok") }).success).toBe(true);
   });
 
+  it("round-trips a preference with examples, trimmed, and one without them", () => {
+    const withExamples = buildSection("ok");
+    withExamples.preferences[0].examples = { follows: "  Saved, shown in green  ", breaks: "Saved!!!" };
+
+    const parsedWithExamples = TasteProfileSetInputSchema.parse({ userSection: withExamples });
+    const parsedWithoutExamples = TasteProfileSetInputSchema.parse({ userSection: buildSection("ok") });
+
+    expect(parsedWithExamples.userSection?.preferences[0].examples).toEqual({ follows: "Saved, shown in green", breaks: "Saved!!!" });
+    expect(parsedWithoutExamples.userSection?.preferences[0]).not.toHaveProperty("examples");
+    expect(parsedWithoutExamples.userSection).toEqual(buildSection("ok"));
+  });
+
   it.each([
+    ["an empty follows example", { ...buildSection("ok").preferences[0], examples: { follows: " ", breaks: "b" } }],
+    ["an examples pair missing breaks", { ...buildSection("ok").preferences[0], examples: { follows: "f" } }],
     ["no context", { ...buildSection("ok").preferences[0], appliesWhen: " " }],
     ["no evidence", { ...buildSection("ok").preferences[0], evidence: [] }],
     ["four evidence entries", { ...buildSection("ok").preferences[0], evidence: [1, 2, 3, 4].map(() => buildEvidence()) }],

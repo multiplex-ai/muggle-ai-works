@@ -1,5 +1,4 @@
 import { HostId } from "../../../../../packages/mcps/src/shared/hosts/types.js";
-import { EVERY_EVAL_LEVEL } from "../../constants.js";
 import type { IHarnessDriver } from "../types.js";
 
 /**
@@ -8,5 +7,4 @@ import type { IHarnessDriver } from "../types.js";
  */
 export const KIRO_DRIVER: IHarnessDriver = {
   hostId: HostId.Kiro,
-  levels: EVERY_EVAL_LEVEL,
 };

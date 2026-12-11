@@ -1,5 +1,6 @@
+import { EvalLevel } from "../types.js";
 import type { IEvalPlan } from "../types.js";
-import { PLAN_SUMMARY_HEADING, SUMMARY_REASONS_PER_RUN } from "./constants.js";
+import { PLAN_LEVELS_OUTPUT_NAME, PLAN_SUMMARY_HEADING, SUMMARY_REASONS_PER_RUN } from "./constants.js";
 
 /**
  * The plan as markdown for the run summary: one row per run, naming the paths that pulled it in.
@@ -25,4 +26,14 @@ export function renderPlanSummary (plan: IEvalPlan): string {
     ...runRows,
     "",
   ].join("\n");
+}
+
+/**
+ * The plan's levels as a GitHub step output line, so a job can gate the steps that need a level's runs.
+ *
+ * Output shape: `levels=install,use\n`; `levels=\n` for a scoped-out plan.
+ */
+export function renderPlanLevelsOutput (plan: IEvalPlan): string {
+  const plannedLevels = Object.values(EvalLevel).filter((level) => plan.entries.some((entry) => entry.level === level));
+  return `${PLAN_LEVELS_OUTPUT_NAME}=${plannedLevels.join(",")}\n`;
 }

@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 
 import type { HostConfigChange, IHostConfigResult } from "../../../../packages/mcps/src/shared/hosts/types.js";
-import { InstallEvalOutcome } from "./types.js";
+import { EvalOutcome } from "../types.js";
 import type { ICommandRun, IInstallCheck, IServerReadBack } from "./types.js";
 
 /** A run passes only when every check passed. */
-export function judgeInstallChecks (checks: readonly IInstallCheck[]): InstallEvalOutcome {
-  return checks.every((check) => check.isPassed) ? InstallEvalOutcome.Passed : InstallEvalOutcome.Failed;
+export function judgeInstallChecks (checks: readonly IInstallCheck[]): EvalOutcome {
+  return checks.every((check) => check.isPassed) ? EvalOutcome.Passed : EvalOutcome.Failed;
 }
 
 function describeCommandFailure (commandRun: ICommandRun): string {

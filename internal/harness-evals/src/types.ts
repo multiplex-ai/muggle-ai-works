@@ -7,6 +7,13 @@ export enum EvalLevel {
   Use = "use",
 }
 
+/** A harness's verdict at one level. */
+export enum EvalOutcome {
+  Passed = "passed",
+  Failed = "failed",
+  Skipped = "skipped",
+}
+
 /** One run a plan asks for: a harness at one level, and the changed paths that pulled it in. */
 export interface IEvalPlanEntry {
   hostId: HostId;

@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 const {
@@ -128,6 +130,37 @@ describe("serveCommand", () => {
     await serveCommand({});
     expect(startStdioServer).toHaveBeenCalledOnce();
     expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  it("serves the real tools with no eval recording unless --eval-record is set", async () => {
+    const qaTools = [{ name: "qa1" }];
+    getQaTools.mockReturnValueOnce(qaTools);
+    await serveCommand({});
+
+    expect(registerTools.mock.calls[0][0]).toEqual(qaTools);
+    expect(registerTools.mock.calls[0][0][0]).toBe(qaTools[0]);
+    expect(createUnifiedMcpServer.mock.calls[0]).toEqual([{ enableQaTools: true, enableLocalTools: true }]);
+  });
+
+  it("with --eval-record, stubs every tool but the skill lookup, traces requests and sends no telemetry", async () => {
+    const qaTool = { name: "qa1", execute: vi.fn() };
+    getQaTools.mockReturnValueOnce([qaTool]);
+    await serveCommand({ evalRecord: path.join(tmpdir(), "serve-eval-record-test", "trace.ndjson") });
+
+    const [registeredQaTool] = registerTools.mock.calls[0][0] as { name: string; execute: () => Promise<{ content: string; }>; }[];
+    expect(registeredQaTool.name).toBe("qa1");
+    expect(JSON.parse((await registeredQaTool.execute()).content)).toMatchObject({ tool: "qa1" });
+    expect(qaTool.execute).not.toHaveBeenCalled();
+    expect(registerTools).toHaveBeenCalledWith([expect.objectContaining({ name: "muggle-local-skill-get" })]);
+    expect(createUnifiedMcpServer).toHaveBeenCalledWith({
+      enableQaTools: true,
+      enableLocalTools: true,
+      recordServedRequest: expect.any(Function),
+      isJitAuthSkipped: true,
+    });
+    expect(initTelemetry).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+    expect(markDisclosureShown).not.toHaveBeenCalled();
   });
 
   it("exits 1 when the server fails to start", async () => {

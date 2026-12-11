@@ -22,11 +22,17 @@ export const MUGGLE_CLI_TIMEOUT_MS = 60_000;
 /** Ceiling for one harness `mcp list`, which may try to start every configured server. */
 export const HARNESS_VALIDATOR_TIMEOUT_MS = 120_000;
 
+/** Most a child process may print before it is cut off. */
+export const COMMAND_OUTPUT_MAX_BYTES = 64 * 1024 * 1024;
+
 /** Report file the Install eval writes when `--report` is not given. */
 export const DEFAULT_INSTALL_REPORT_PATH = "harness-install-eval-report.json";
 
 /** Printed when the Install eval entry point gets arguments it cannot use. */
 export const INSTALL_RUN_USAGE = "Usage: run.ts (--hosts <id...> | --plan <plan.json>) [--report <report.json>] [--require-harness-cli]";
+
+/** Printed when the harness CLI installer gets arguments it cannot use. */
+export const INSTALL_HARNESS_CLIS_USAGE = "Usage: install-harness-clis.ts --plan <plan.json> [--level install|load|use]";
 
 /** Built CLI path below the repository root. */
 export const MUGGLE_CLI_RELATIVE_SEGMENTS: readonly string[] = ["bin", "muggle.js"];

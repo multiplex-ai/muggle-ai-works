@@ -1,5 +1,6 @@
 /**
- * Resolve the harness eval plan for a change and write it as JSON, plus a markdown summary for the run.
+ * Resolve the harness eval plan for a change and write it as JSON, plus a markdown summary for the run and, under
+ * GitHub Actions, a `levels` step output naming the levels the plan has runs at.
  *
  * Usage:
  *   tsx internal/harness-evals/src/scope/cli.ts [--base <ref>] [--full] [--out <plan.json>] [--summary <file.md>]
@@ -11,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 
 import { DEFAULT_PLAN_PATH } from "./constants.js";
-import { renderPlanSummary } from "./plan-summary.js";
+import { renderPlanLevelsOutput, renderPlanSummary } from "./plan-summary.js";
 import { resolveEvalPlan } from "./resolve-scope.js";
 import type { IScopeCliArgs } from "./types.js";
 
@@ -45,6 +46,7 @@ function main (): void {
   process.stdout.write(planSummary);
   const summaryPath = scopeArgs.summaryPath ?? process.env.GITHUB_STEP_SUMMARY;
   if (summaryPath) appendFileSync(summaryPath, planSummary, "utf-8");
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, renderPlanLevelsOutput(plan), "utf-8");
 }
 
 main();

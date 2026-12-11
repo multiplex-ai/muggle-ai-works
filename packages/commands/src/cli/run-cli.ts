@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import { Command } from "commander";
 
 import { getLogger } from "@muggleai/mcp";
+import { EVAL_RECORD_FLAG } from "../../../../src/server/eval-recording/constants.js";
 import {
   buildPrSectionCommand,
   checkoutFreshnessCommand,
@@ -96,6 +97,7 @@ function createProgram (): Command {
     .option("--e2e", "Only enable cloud E2E tools (remote URLs; muggle-remote-* prefix)")
     .option("--local", "Only enable local E2E tools (localhost; muggle-local-* prefix)")
     .option("--stdio", "Use stdio transport (default)")
+    .option(`${EVAL_RECORD_FLAG} <trace-file>`, "Harness evals only: stub every tool but the skill lookup and trace each request to <trace-file>")
     .action(serveCommand);
 
   program

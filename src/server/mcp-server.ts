@@ -25,12 +25,14 @@ import {
 } from "../../packages/mcps/src/index.js";
 import type { ICallerCredentials, IMcpTool } from "../../packages/mcps/src/index.js";
 import { listAgentDocResources, readAgentDocResource } from "./docs-resources/docs-resources.js";
+import { RecordedRequestKind } from "./eval-recording/types.js";
+import type { IEvalRecordingServerOptions } from "./eval-recording/types.js";
 import { createToolProgressReporter } from "./tool-progress-reporter.js";
 import { SKILL_GET_TOOL_NAME } from "./skill-resources/constants.js";
 import { listSkillPrompts, listSkillResources, readServedSkill, readSkillResource } from "./skill-resources/skill-resources.js";
 
-/** Options for creating the unified MCP server. */
-export interface IUnifiedMcpServerOptions {
+/** Options for creating the unified MCP server; the eval recording options are set only by `serve --eval-record`. */
+export interface IUnifiedMcpServerOptions extends IEvalRecordingServerOptions {
   /** Enable cloud E2E tools (muggle-remote-* prefix). */
   enableQaTools: boolean;
   /** Enable local E2E tools (muggle-local-*). */
@@ -305,6 +307,7 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
 
     const toolName = request.params.name;
     const toolInput = request.params.arguments || {};
+    options.recordServedRequest?.({ kind: RecordedRequestKind.ToolCall, name: toolName, arguments: toolInput });
 
     childLogger.info("Tool call received", {
       tool: toolName,
@@ -330,7 +333,9 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
       }
 
       // Handle JIT authentication
-      const { authTriggered } = await handleJitAuth(toolName, correlationId);
+      const { authTriggered } = options.isJitAuthSkipped
+        ? { authTriggered: false }
+        : await handleJitAuth(toolName, correlationId);
 
       if (authTriggered) {
         return {
@@ -433,6 +438,7 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
   server.setRequestHandler(ReadResourceRequestSchema, (request) => {
     const uri = request.params.uri;
     logger.debug("Reading resource", { uri: uri });
+    options.recordServedRequest?.({ kind: RecordedRequestKind.ResourceRead, uri: uri, arguments: {} });
 
     const agentDocContents = readAgentDocResource(uri) ?? readSkillResource(uri);
     if (agentDocContents) {
@@ -455,6 +461,7 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
   });
 
   server.setRequestHandler(GetPromptRequestSchema, (request) => {
+    options.recordServedRequest?.({ kind: RecordedRequestKind.PromptGet, name: request.params.name, arguments: request.params.arguments ?? {} });
     const servedSkillText = readServedSkill(request.params.name);
     if (!servedSkillText) {
       throw new Error(`Unknown prompt: ${request.params.name}`);

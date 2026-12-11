@@ -29,11 +29,19 @@ function renderEvidenceLine(evidence: ITasteEvidence): string {
   return `  - "${toSingleLine(evidence.excerpt)}" (${evidence.kind}, ${evidence.recordedAt}${sourceSuffix})`;
 }
 
+function renderExampleLines(preference: ITastePreference): string[] {
+  if (preference.examples === undefined) {
+    return [];
+  }
+  return [`- Follows: ${toSingleLine(preference.examples.follows)}`, `- Breaks: ${toSingleLine(preference.examples.breaks)}`];
+}
+
 function renderPreference(preference: ITastePreference): string[] {
   return [
     `#### ${toSingleLine(preference.statement)}`,
     "",
     `- Applies when: ${toSingleLine(preference.appliesWhen)}`,
+    ...renderExampleLines(preference),
     `- Category: ${preference.category}`,
     `- Signals: ${preference.signalCount}`,
     `- Last seen: ${preference.lastSeenAt}`,
@@ -69,7 +77,7 @@ function renderSection(
 
 /**
  * Markdown view of the profile: the user-wide section, then each project section; inside each, preferences
- * grouped by discipline with their context, category, support and evidence, under a line saying when the
+ * grouped by discipline with their context, examples, category, support and evidence, under a line saying when the
  * section was last uploaded and whether the local copy still matches it.
  * @param tasteProfile - The local profile, with every preference's discipline resolved.
  * @param uploadReports - Upload status keyed by `user` or project id.

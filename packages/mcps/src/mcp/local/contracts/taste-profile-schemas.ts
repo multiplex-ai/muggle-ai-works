@@ -30,11 +30,18 @@ export const TasteEvidenceSchema = z.object({
   recordedAt: isoDateTimeSchema,
 });
 
+/** One instance that follows a preference and one that breaks it. */
+export const TastePreferenceExamplesSchema = z.object({
+  follows: z.string().trim().min(1).describe("Instance that follows it."),
+  breaks: z.string().trim().min(1).describe("Instance that breaks it."),
+});
+
 /** One distilled preference: the conclusion, where it holds, and what it rests on. */
 export const TastePreferenceSchema = z.object({
   statement: z.string().trim().min(1).describe("The conclusion."),
   appliesWhen: z.string().trim().min(1).describe("Where it holds; runs apply it only there."),
   evidence: z.array(TasteEvidenceSchema).min(1).max(TASTE_EVIDENCE_MAX_PER_PREFERENCE),
+  examples: TastePreferenceExamplesSchema.optional().describe("Screened before upload."),
   category: z.nativeEnum(TasteCategory),
   discipline: z.nativeEnum(TasteDiscipline),
   signalCount: z.number().int().min(1),

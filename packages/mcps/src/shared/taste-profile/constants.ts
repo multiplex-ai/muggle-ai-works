@@ -73,7 +73,7 @@ export const TASTE_SECTION_UPLOAD_STATUS_LABELS: Readonly<Record<TasteSectionUpl
 };
 
 /**
- * Most characters of statements, contexts and evidence excerpts each of a section's allowances may total;
+ * Most characters of statements, contexts, evidence excerpts and examples each of a section's allowances may total;
  * the backend enforces the same budget.
  */
 export const TASTE_SECTION_CHARACTER_BUDGET = 8000;

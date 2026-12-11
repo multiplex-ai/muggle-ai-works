@@ -109,6 +109,27 @@ describe("screenTasteProfile", () => {
     expect(preference.evidence[0].excerpt).toBe("ask ops@example.com, errors go inline");
   });
 
+  it("redacts and masks examples like evidence excerpts, leaving the local words", () => {
+    const profile = buildProfile(["Errors appear inline"]);
+    const preference = profile.userSection!.preferences[0];
+    preference.examples = { follows: "Email is required, shown under the field", breaks: "Shit, mail ops@example.com" };
+
+    const screenResult = screenTasteProfile(profile);
+    const screenedPreference = screenResult.screenedProfile.userSection!.preferences[0];
+
+    expect(screenedPreference.examples).toEqual({
+      follows: "Email is required, shown under the field",
+      breaks: `S***, mail ${TASTE_REDACTION_MARKER}`,
+    });
+    expect(screenResult.redactionCount).toBe(2);
+    expect(preference.examples?.breaks).toBe("Shit, mail ops@example.com");
+  });
+
+  it("leaves a preference without examples without them", () => {
+    const screenResult = screenTasteProfile(buildProfile(["Errors appear inline"]));
+    expect(screenResult.screenedProfile.userSection!.preferences[0]).not.toHaveProperty("examples");
+  });
+
   it("masks profanity in what is uploaded, keeping its length, the source and the local words", () => {
     const profile = buildProfile(["No fucking drafts"]);
     const preference = profile.userSection!.preferences[0];

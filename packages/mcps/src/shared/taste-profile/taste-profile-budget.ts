@@ -15,15 +15,18 @@ import {
 } from "./types.js";
 
 function countPreferenceCharacters(preference: ITastePreference): number {
+  const exampleCharacterCount =
+    preference.examples === undefined ? 0 : preference.examples.follows.length + preference.examples.breaks.length;
   return (
     preference.statement.length +
     preference.appliesWhen.length +
-    preference.evidence.reduce((characterCount, evidence) => characterCount + evidence.excerpt.length, 0)
+    preference.evidence.reduce((characterCount, evidence) => characterCount + evidence.excerpt.length, 0) +
+    exampleCharacterCount
   );
 }
 
 /**
- * Characters of a section's statements, contexts and evidence excerpts, the text an agent renders into its
+ * Characters of a section's statements, contexts, evidence excerpts and examples, the text an agent renders into its
  * prompt, split by allowance. A preference without a discipline counts with the other disciplines.
  * @param tasteSection - The section to measure.
  * @returns The summed length per allowance.

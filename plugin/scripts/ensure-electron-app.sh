@@ -171,7 +171,14 @@ session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ON
         const userPreferences = (profile && profile.userSection && profile.userSection.preferences) || [];
         const emailLines = userPreferences
           .filter((preference) => preference && preference.discipline === 'Email' && typeof preference.statement === 'string')
-          .map((preference) => '- ' + preference.statement + (preference.appliesWhen ? ' (' + preference.appliesWhen + ')' : ''));
+          .map((preference) => {
+            const preferenceLine = '- ' + preference.statement + (preference.appliesWhen ? ' (' + preference.appliesWhen + ')' : '');
+            const examples = preference.examples;
+            if (!examples || typeof examples.follows !== 'string' || typeof examples.breaks !== 'string') {
+              return preferenceLine;
+            }
+            return [preferenceLine, '  Follows: ' + examples.follows, '  Breaks: ' + examples.breaks].join('\\n');
+          });
         const blocks = [process.env.MUGGLE_EMAIL_TASTE_RULE];
         if (emailLines.length === 0) {
           blocks.push('No Email taste is recorded yet, so the edits you record are what builds it.');

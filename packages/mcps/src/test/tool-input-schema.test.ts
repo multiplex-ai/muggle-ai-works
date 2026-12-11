@@ -20,6 +20,20 @@ describe("buildToolInputJsonSchema", () => {
     });
   });
 
+  it("drops Zod's regex beside a date-time format that allows an offset", () => {
+    const jsonSchema = buildToolInputJsonSchema(z.object({ recordedAt: z.string().datetime({ offset: true }) }));
+
+    expect(jsonSchema.properties).toEqual({ recordedAt: { type: "string", format: "date-time" } });
+  });
+
+  it("keeps the regex of a date-time variant it does not list", () => {
+    const jsonSchema = buildToolInputJsonSchema(z.object({ startedAt: z.string().datetime({ precision: 3 }) }));
+    const properties = jsonSchema.properties as Record<string, { format: string; pattern?: string }>;
+
+    expect(properties.startedAt.format).toBe("date-time");
+    expect(properties.startedAt.pattern).toBeDefined();
+  });
+
   it("keeps a custom regex, alone or combined with a format", () => {
     const jsonSchema = buildToolInputJsonSchema(
       z.object({ paymentMethodId: z.string().regex(/^pm_/), prefixedUuid: z.string().uuid().regex(/^0/) }),

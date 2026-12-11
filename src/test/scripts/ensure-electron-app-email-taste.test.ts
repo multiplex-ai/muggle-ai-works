@@ -70,6 +70,31 @@ describe.skipIf(!isBashAvailable)("ensure-electron-app.sh Email taste", () => {
     expect(context).not.toContain(POINTER_MARKER);
   });
 
+  it("puts each Email preference's examples under it, and none under a preference without them", () => {
+    const withExamples = {
+      ...makePreference("Open each email with what the reader gains", TasteDiscipline.Email),
+      examples: {
+        follows: "Your checkout now passes every test we ran.",
+        breaks: "I hope this email finds you well. Last week our team...",
+      },
+    };
+    const context = runHookWithProfile({
+      userSection: {
+        distilledAt: "2026-12-01T00:00:00.000Z",
+        preferences: [withExamples, makePreference("Copy sales on every customer email", TasteDiscipline.Email)],
+      },
+      projectSections: {},
+    });
+
+    expect(context).toContain(
+      "- Open each email with what the reader gains (cold outreach)\n" +
+        "  Follows: Your checkout now passes every test we ran.\n" +
+        "  Breaks: I hope this email finds you well. Last week our team...\n" +
+        "- Copy sales on every customer email (cold outreach)",
+    );
+    expect(context.match(/Follows:/g)).toHaveLength(1);
+  });
+
   it("inlines every Email preference however long the Email taste runs", () => {
     const longStatement = "Keep the founder's voice plain and specific ".repeat(12);
     const preferences = Array.from({ length: 6 }, (_, index) =>

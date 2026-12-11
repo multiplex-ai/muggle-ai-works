@@ -127,6 +127,14 @@ export interface ITasteEvidence {
   recordedAt: string;
 }
 
+/** Two short concrete instances of a preference in its consumer's medium; no names, addresses, URLs or credentials. */
+export interface ITastePreferenceExamples {
+  /** An instance that follows the preference. */
+  follows: string;
+  /** An instance that breaks the preference. */
+  breaks: string;
+}
+
 /** One distilled entry of the profile: the conclusion, where it holds, and what it rests on. */
 export interface ITastePreference {
   /** The taste, phrased as guidance. */
@@ -135,6 +143,8 @@ export interface ITastePreference {
   appliesWhen: string;
   /** The newest supporting signals, newest first; one to three entries. */
   evidence: ITasteEvidence[];
+  /** One instance that follows the preference and one that breaks it; screened before upload. Absent on profiles built before examples existed. */
+  examples?: ITastePreferenceExamples;
   category: TasteCategory;
   /** Discipline the preference belongs to; a stored preference without one reads as WebUi. */
   discipline: TasteDiscipline;
@@ -178,7 +188,7 @@ export enum TasteAllowance {
  */
 export type TasteAllowanceCharacterCounts = Record<TasteAllowance, number>;
 
-/** One allowance of a section whose statements, contexts and evidence excerpts exceed the character budget. */
+/** One allowance of a section whose statements, contexts, evidence excerpts and examples exceed the character budget. */
 export interface ITasteSectionBudgetViolation {
   /** `user` for the user-wide section, otherwise the project id. */
   sectionName: string;

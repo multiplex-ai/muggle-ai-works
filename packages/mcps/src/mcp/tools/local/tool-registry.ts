@@ -1048,7 +1048,7 @@ const tasteSignalClearTool: ILocalMcpTool = {
 const tasteProfileGetTool: ILocalMcpTool = {
   name: "muggle-local-taste-profile-get",
   description:
-    `Get the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}) with each section's character counts (statements, contexts and evidence excerpts) against the budget. ` +
+    `Get the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}) with each section's character counts (statements, contexts, evidence excerpts and examples) against the budget. ` +
     'Pass disciplines to read only those plus General, e.g. ["Code"] before writing or reviewing code, ["Email"] before drafting or reviewing an email. ' +
     "Returns JSON { path, viewPath (readable profile.md), sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|matches-uploaded-copy-except-held-back|changed-since-upload, uploadedAt } }, " +
     "characterBudget (per allowance), userSectionCharacters: { Code, OtherDisciplines }, projectSectionCharacters: { <projectId>: { Code, OtherDisciplines } }, " +
@@ -1073,9 +1073,10 @@ const tasteProfileSetTool: ILocalMcpTool = {
     "Each preference carries its conclusion (statement), the context it applies in (appliesWhen), its category, " +
     "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, Email, or General only when its signals span two or more disciplines other than Code), " +
     "signalCount (supporting journal signals) and lastSeenAt (ISO-8601 time of the newest one), and 1–3 evidence entries, newest first, " +
-    `each { kind, excerpt (the user's own words, at most ${TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS} characters, screened before upload), sourceRef, recordedAt } copied from the journal. ` +
+    `each { kind, excerpt (the user's own words, at most ${TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS} characters, screened before upload), sourceRef, recordedAt } copied from the journal, ` +
+    "and examples { follows, breaks }: one short concrete instance that follows it and one that breaks it, screened before upload. " +
     "Rank preferences by signalCount, then lastSeenAt; distilledAt is the ISO-8601 time the section was distilled. " +
-    `Each section has two allowances of ${TASTE_SECTION_CHARACTER_BUDGET} characters of statements, contexts and evidence excerpts, one for Code preferences and one for all others; a write over either is refused. ` +
+    `Each section has two allowances of ${TASTE_SECTION_CHARACTER_BUDGET} characters of statements, contexts, evidence excerpts and examples, one for Code preferences and one for all others; a write over either is refused. ` +
     `Re-renders the readable ${TASTE_PROFILE_VIEW_DISPLAY_PATH}. Nothing is uploaded; that is muggle-remote-taste-profile-upload.`,
   inputSchema: TasteProfileSetInputSchema,
   execute: async (ctx) => {

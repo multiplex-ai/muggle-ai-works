@@ -166,6 +166,22 @@ describe("uploadTasteProfileAsync", () => {
     expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("matches-uploaded-copy");
   });
 
+  it("sends each preference's examples screened", async () => {
+    const sectionWithExamples = buildSection("Open each email with what the reader gains");
+    sectionWithExamples.preferences[0].examples = {
+      follows: "Your checkout now passes every test we ran.",
+      breaks: "Write to ops@example.com, I hope this email finds you well.",
+    };
+    setLocalTasteProfileSections({ userSection: sectionWithExamples }, dataDir);
+
+    await upload(true);
+
+    expect(upstreamExecute.mock.calls[0][0].body.userSection.preferences[0].examples).toEqual({
+      follows: "Your checkout now passes every test we ran.",
+      breaks: `Write to ${TASTE_REDACTION_MARKER}, I hope this email finds you well.`,
+    });
+  });
+
   it("sends each preference's discipline and records per-section upload state", async () => {
     const mobileSection = buildSection("Thumb-reachable primary actions");
     mobileSection.preferences[0].discipline = TasteDiscipline.MobileApp;

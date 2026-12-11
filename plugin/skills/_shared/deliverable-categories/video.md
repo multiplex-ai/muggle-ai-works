@@ -26,6 +26,16 @@ Extract a frame with `ffmpeg` at every timestamp a criterion names, plus the fir
 - Scenes in the stated order.
 - Captions on screen when they should be.
 
+## Taste
+
+Runs after the probes and the frame extraction, on the same frames the review viewed. Read the video editing taste per [`../video-taste.md`](../video-taste.md).
+
+- Each preference whose `appliesWhen` matches the video becomes one `review` entry in `checks`, named `taste: <statement>`: the statement as `expected`, what the frames show as `observed`, and whether it held as `passed`. Findings are agent judgment, labelled as every review finding is.
+- A preference about motion, timing or sound cannot be seen in stills. Record it as `not observable` and leave `passed` unset; it never fails the check and is never guessed.
+- A violated preference makes the verdict `FAIL`, and the entry names it.
+- No profile, no matching preference, or a failed read: apply nothing and record one `review` entry named `taste: none applied`, with `passed` true.
+- On a public repository the PR's validation section carries only the counts of preferences applied, held and violated. The statements stay in the local report, and nothing here uploads a frame or the profile.
+
 ## Inconclusive when
 
 - `ffprobe` or `ffmpeg` is missing.

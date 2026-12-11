@@ -1,6 +1,6 @@
 ---
 name: muggle-test-import
-description: "Bring existing tests and test artifacts INTO Muggle Test — from Playwright, Cypress, PRDs, Gherkin feature files, test-plan docs, Notion or Confluence exports, or any source. TRIGGER when the user wants to import, migrate, load, convert, seed, or track existing test files or docs as Muggle test cases — import my playwright tests, migrate from cypress to muggle, upload my PRD and create test cases from it, turn these .feature files into muggle cases, seed an empty muggle project from our specs, get our existing specs into the dashboard, or any .spec.ts/.cy.js/.feature/.md file plus muggle. Invoke it before reading the source files — it reads and parses them itself (PRDs go through Muggle's native PRD workflow), so reading them or creating test cases by hand duplicates its work. DO NOT trigger for running or replaying scripts, scanning a site, generating new tests from scratch, or checking results."
+description: "Bring existing tests INTO Muggle Test — Playwright, Cypress, Gherkin feature files, test-plan docs, Notion or Confluence exports, or tests mixed with PRDs. TRIGGER when the user wants to import, migrate, load, convert, seed or track existing test files as Muggle test cases — import my playwright tests, migrate from cypress to muggle, turn these .feature files into muggle cases, or any .spec.ts/.cy.js/.feature file plus muggle. Invoke it before reading the files — it parses them itself. A PRD alone is muggle-prd-import's. DO NOT trigger for running scripts, scanning a site, generating tests from scratch, or checking results."
 ---
 
 # Muggle Test Import
@@ -40,7 +40,7 @@ Ask the user which files to analyse. Accept glob patterns, directory paths, or i
 |---|---|
 | Playwright | `**/*.spec.ts`, `**/*.test.ts`, `e2e/**` |
 | Cypress | `**/*.cy.js`, `**/*.cy.ts`, `cypress/integration/**` |
-| PRD / design doc | `*.md`, `*.txt`, `docs/**` |
+| PRD, product spec or requirements doc | `*prd*`, `docs/**/requirements*`; any `.md`, `.txt`, `.pdf` or `.docx` that describes features rather than tests |
 | Other | Any file the user points to |
 
 If the user is vague, scan the current directory for test file patterns and show what you found.
@@ -55,25 +55,13 @@ Confirm the final file list before reading.
 
 The extraction strategy depends on the file type. Choose the right path before reading.
 
-### Path A — PRD / design documents (preferred for document sources)
+### Path A — PRDs and requirements documents
 
-Muggle Test has a native PRD processing workflow that extracts use cases more accurately than
-manual parsing. Use this path for `.md`, `.txt`, `.pdf`, or any prose document.
-
-After authentication and project selection (Steps 4–5), come back and:
-1. Read the file and base64-encode its content
-2. Call `muggle-remote-prd-file-upload` with the encoded content and filename
-3. Call `muggle-remote-workflow-start-prd-file-process` using the fields returned by the upload
-   (`prdFilePath`, `contentChecksum`, `fileSize`) plus the project URL
-4. Poll `muggle-remote-wf-get-prd-process-latest-run` until the status is complete
-5. After processing, call `muggle-remote-use-case-list` to retrieve the created use cases and
-   their IDs — then skip Step 6 Pass 1 (use cases are already created) and go straight to
-   creating any additional test cases if needed
-
-> Note: base64-encode in-memory using a Bash one-liner or Python — do not modify the file.
-
-If the native workflow fails or the document is in a format it cannot parse, fall back to
-Path B (manual extraction).
+A PRD, product spec, design or requirements document is imported by
+[`muggle-prd-import`](../muggle-prd-import/SKILL.md), which runs Muggle's native PRD workflow
+end to end. After Steps 4–5 resolved the project, invoke it via the Skill tool with those files'
+paths and the project's id, and include its report in Step 7's summary. Do not read, encode or
+upload the documents here. Every other file continues below.
 
 ### Path B — Code-based test files (Playwright, Cypress, etc.)
 
@@ -127,9 +115,6 @@ Use `AskUserQuestion` to confirm:
 
 If the user wants changes, incorporate feedback, then ask again. Only proceed after explicit approval.
 
-> For Path A (native PRD upload): present the use case/test case list that Muggle Test extracted
-> after the processing workflow completes, and ask the user to confirm before adding any
-> extra test cases manually.
 
 ---
 
@@ -184,38 +169,8 @@ Import in two passes using bulk-preview. Show progress to the user as you go.
 Both passes use Muggle Test's async bulk-preview MCP tools, which route prompts through OpenAI's
 Batch API for roughly ~50% of normal LLM cost. The flow is always: **submit → poll → persist**.
 
-### Path A — Native PRD upload (for document files)
-
-If the source is a PRD or design document, use Muggle Test's built-in processing pipeline:
-
-1. Read the file and base64-encode its content:
-   ```bash
-   base64 -i /path/to/doc.md
-   ```
-2. Call `muggle-remote-prd-file-upload`:
-   ```
-   projectId: <chosen project ID>
-   fileName:  "checkout-prd.md"
-   contentBase64: "<base64 string>"
-   contentType: "text/markdown"
-   ```
-3. Call `muggle-remote-workflow-start-prd-file-process` using all fields returned by the upload:
-   ```
-   projectId: <project ID>
-   name: "Import from checkout-prd.md"
-   description: "Auto-extract use cases from PRD"
-   prdFilePath: <from upload response>
-   originalFileName: "checkout-prd.md"
-   url: <app base URL>
-   contentChecksum: <from upload response>
-   fileSize: <from upload response>
-   ```
-4. Poll `muggle-remote-wf-get-prd-process-latest-run` every 5 seconds until status is complete.
-5. Call `muggle-remote-use-case-list` to retrieve the created use cases and their IDs.
-6. Present the extracted use cases to the user for review (Step 3), then skip Pass 1 below and
-   go directly to Pass 2 if additional test cases are needed.
-
-If the upload or processing fails, fall back to Path B manual extraction.
+PRDs and requirements documents were imported in Step 2 Path A; the passes below cover the
+other files.
 
 ### Path B — Manual import (for code-based test files)
 

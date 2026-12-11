@@ -22,7 +22,7 @@ Maps each task a user performs with Muggle Works to what serves it, and ranks wh
 | 3 | Install | Sign in | `/mlogin`, automatic on first protected call | Skill |
 | 4 | Install | Confirm the install is healthy | `/mstatus`, `muggle doctor` | Skill |
 | 5 | Project | Create a project and seed it from the live site | `/mproject` | Skill |
-| 6 | Project | Seed from existing tests or PRDs | `/mimport` | Skill |
+| 6 | Project | Seed from existing tests or PRDs | `/mimport`, `/mprd` | Skill |
 | 7 | Project | Store test credentials and roles | `muggle-remote-secret-*`, `muggle-remote-test-role-*` | MCP only |
 | 8 | Project | Set up test chaining | `muggle-remote-test-chaining-*`, `muggle-remote-test-state-*` | MCP only |
 | 9 | Test | Start local services | `/mtestprep`, `muggle stack` | Skill |

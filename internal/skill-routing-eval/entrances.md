@@ -2,7 +2,7 @@
 
 The "entrance" of a skill is the surface where it becomes relevant and should be recommended: the user intents, phrasings, and contexts that route to it — and the sibling skills it must *not* steal from. This is the contract the router eval (`eval-set.json` + `router_eval.py`) measures each skill's `description` against.
 
-Scope: the 22 skills that auto-trigger from natural language (now including `muggle-pr-followup` and `muggle-do`, both made model-invocable). The `m*` short aliases fire only on explicit `/command` typing and are out of scope. `muggle-works-npm-release` is maintainer-only (relocated to `internal/`) and excluded.
+Scope: the 23 skills that auto-trigger from natural language (now including `muggle-pr-followup` and `muggle-do`, both made model-invocable). The `m*` short aliases fire only on explicit `/command` typing and are out of scope. `muggle-works-npm-release` is maintainer-only (relocated to `internal/`) and excluded.
 
 The hardest routing lives at the boundaries between siblings; each entrance below names the neighbor it is most often confused with and the discriminator.
 
@@ -26,8 +26,15 @@ The hardest routing lives at the boundaries between siblings; each entrance belo
 **Boundary vs `muggle-test-feature-local`:** browser-task *does the thing*; feature-local *tests that the thing works*. Intent to accomplish a task ≠ intent to validate.
 
 ## muggle-test-import
-**Engage when:** the user wants to bring **existing tests or test artifacts INTO Muggle** — Playwright/Cypress specs, Gherkin `.feature` files, a PRD, a test-plan doc, Notion export. "import my playwright tests", "migrate from cypress", "turn this PRD into muggle test cases", "track my specs in muggle".
+**Engage when:** the user wants to bring **existing tests or test artifacts INTO Muggle** — Playwright/Cypress specs, Gherkin `.feature` files, a test-plan doc, Notion export, or a mix of test files and a PRD. "import my playwright tests", "migrate from cypress", "track my specs in muggle".
+**Boundary vs `muggle-prd-import`:** a PRD, product spec or requirements doc on its own → prd-import; existing tests, or tests and a PRD together → import, which hands the PRD to prd-import.
 **Boundary vs `muggle-test-regenerate-missing`:** import = *new* cases from an outside source; regenerate-missing = *existing* cases in the project that lack a script. **Boundary vs `none`:** importing a library/package into code (`import lodash`) is not this.
+
+## muggle-prd-import
+**Engage when:** the user wants a **PRD, product spec or requirements document turned into Muggle use cases and test cases** — "import my PRD", "upload this spec to muggle", "turn this PRD into tests", "create muggle test cases from docs/checkout-prd.md", "seed the project from our requirements doc". It uploads each file, lets Muggle extract the use cases and write their test cases, and reports them with links.
+**Boundary vs `muggle-test-import`:** existing Playwright/Cypress/Gherkin tests, or tests and a PRD together → import; a requirements document alone → this skill.
+**Boundary vs `muggle-do`:** "implement the feature in this spec and open a PR" builds code → muggle-do; this skill only turns the document into tests.
+**Boundary vs `muggle-project-create`:** discovering flows from the live site → project-create.
 
 ## muggle-test-regenerate-missing
 **Engage when:** the user wants to **bulk-fill scripts for test cases that lack one** across a project — "regenerate missing scripts", "fill the gaps in my test scripts", "generate scripts for every case without one", "rebuild stale DRAFT cases".
@@ -76,7 +83,7 @@ The hardest routing lives at the boundaries between siblings; each entrance belo
 ## muggle-project-create
 **Engage when:** the user wants a **Muggle Test project started for a site** — "set up Muggle for my site", "create a Muggle project for https://shop.example.com", "start a new project for my app", "scan my site and find what to test", "onboard my web app to Muggle". It creates or reuses the project for the address, scans the live site, approves the core flows and points the repo at the project.
 **Boundary vs `muggle-test-feature-local`:** testing one named flow on localhost → feature-local; standing up the project and its flows → this skill.
-**Boundary vs `muggle-test-import`:** turning existing Playwright/Cypress tests or a PRD into Muggle tests → import; discovering flows from the live site → this skill.
+**Boundary vs `muggle-test-import` and `muggle-prd-import`:** turning existing Playwright/Cypress tests into Muggle tests → import, a PRD → prd-import; discovering flows from the live site → this skill.
 **Boundary vs `muggle-browser-task`:** creating a project, record or account *on the user's own site* is a browser task; the project here is Muggle's.
 **Boundary vs `muggle-test`:** testing recent changes → `muggle-test`, which picks an existing project; a request about *creating* the project routes here.
 

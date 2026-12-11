@@ -38,6 +38,7 @@ export * from "./bug-report-schemas.js";
 export * from "./taste-profile-schemas.js";
 export * from "./ios-pool-schemas.js";
 export * from "./ios-pool-types.js";
+export * from "./prd-file-schemas.js";
 export * from "./pagination-schemas.js";
 export * from "./workflow-max-run-time-schemas.js";
 export * from "./workflow-config-schemas.js";
@@ -145,13 +146,6 @@ export const ProjectUpdateInputSchema = z.object({
   .superRefine(addProjectResolutionSettingsIssues);
 
 export const ProjectListInputSchema = PaginationInputSchema.extend({});
-
-export const PrdFileUploadInputSchema = z.object({
-  projectId: IdSchema.describe("Project ID (UUID) to associate the PRD file with"),
-  fileName: z.string().min(1).describe("Name of the file"),
-  contentBase64: z.string().min(1).describe("Base64-encoded file content"),
-  contentType: z.string().optional().describe("MIME type of the file"),
-});
 
 export const PrdFileListInputSchema = z.object({
   projectId: IdSchema.describe("Project ID (UUID) to list PRD files for"),

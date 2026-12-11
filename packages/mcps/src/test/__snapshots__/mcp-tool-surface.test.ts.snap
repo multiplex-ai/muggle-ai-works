@@ -255,7 +255,7 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-prd-file-list-by-project",
   },
   {
-    "description": "Upload a PRD file to a project. File content should be base64-encoded.",
+    "description": "Upload a PRD file to a project, from a path on this machine (filePath, read from disk) or as base64 content. PRD processing reads the file as text, so a filePath must be Markdown, plain text or HTML. Returns prdFilePath, contentChecksum (the file's SHA-256) and fileSize, which muggle-remote-workflow-start-prd-file-process takes.",
     "name": "muggle-remote-prd-file-upload",
   },
   {

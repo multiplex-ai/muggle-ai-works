@@ -12,7 +12,11 @@ import {
   DEFAULT_TEST_CASE_ANCESTORS,
   MOCK_COMPLETED_WEBSITE_SCAN_RUN,
   MOCK_CREATED_PROJECT_ID,
+  MOCK_COMPLETED_PRD_PROCESS_RUN,
   MOCK_EMPTY_LIST,
+  MOCK_PRD_FILE_ID,
+  MOCK_PRD_PROCESS_RUNTIME_ID,
+  MOCK_PRD_UPLOAD,
   MOCK_WEBSITE_SCAN_RUNTIME_ID_PREFIX,
 } from "./constants.js";
 import type { Fixtures, MockToolSpec } from "./types.js";
@@ -256,6 +260,69 @@ export function mockToolSpecs(fixtures: Fixtures): MockToolSpec[] {
         const approvedCandidateIds = toolArgs?.approvedCandidateIds;
         return { approved: Array.isArray(approvedCandidateIds) ? approvedCandidateIds.length : 0 };
       },
+    },
+    {
+      name: "muggle-remote-project-get",
+      description: "Project get (mock).",
+      shape: PROJECT_SCOPED_SHAPE,
+      reply: (toolArgs) => ({ id: stringArg(toolArgs, "projectId"), url: "https://example.invalid" }),
+    },
+    {
+      name: "muggle-remote-prd-file-upload",
+      description: "PRD file upload (mock — stores nothing).",
+      shape: PERMISSIVE_SHAPE,
+      reply: () => MOCK_PRD_UPLOAD,
+    },
+    {
+      name: "muggle-remote-workflow-start-prd-file-process",
+      description: "PRD import start (mock).",
+      shape: PROJECT_SCOPED_SHAPE,
+      reply: () => ({
+        workflowRuntime: { id: MOCK_PRD_PROCESS_RUNTIME_ID, status: "ACTIVE", taskDef: { prdFileId: MOCK_PRD_FILE_ID } },
+        prdFile: { id: MOCK_PRD_FILE_ID },
+      }),
+    },
+    {
+      name: "muggle-remote-wf-get-prd-process-latest-run",
+      description: "A PRD import's latest run (mock).",
+      shape: WORKFLOW_RUNTIME_SHAPE,
+      reply: (toolArgs) => ({ ...MOCK_COMPLETED_PRD_PROCESS_RUN, workflowRuntimeId: stringArg(toolArgs, "workflowRuntimeId") }),
+    },
+    {
+      name: "muggle-remote-prd-file-list-by-project",
+      description: "A project's PRD files (mock — none).",
+      shape: PERMISSIVE_SHAPE,
+      reply: () => [],
+    },
+    {
+      name: "muggle-remote-prd-file-delete",
+      description: "PRD file delete (mock).",
+      shape: PERMISSIVE_SHAPE,
+      reply: () => ({ deleted: true }),
+    },
+    {
+      name: "muggle-remote-wf-list-tc-detect-runtimes",
+      description: "A project's test case detection runtimes (mock — none).",
+      shape: PERMISSIVE_SHAPE,
+      reply: () => [],
+    },
+    {
+      name: "muggle-remote-wf-get-tc-detect-latest-run",
+      description: "A test case detection's latest run (mock).",
+      shape: WORKFLOW_RUNTIME_SHAPE,
+      reply: (toolArgs) => ({ status: "COMPLETED", workflowRuntimeId: stringArg(toolArgs, "workflowRuntimeId") }),
+    },
+    {
+      name: "muggle-remote-test-chaining-catalog-get",
+      description: "A project's test state catalog (mock).",
+      shape: PROJECT_SCOPED_SHAPE,
+      reply: (toolArgs) => ({ projectId: stringArg(toolArgs, "projectId"), states: [], roles: [], isStateGraphAgentEnabled: false }),
+    },
+    {
+      name: "muggle-remote-test-chaining-settings-update",
+      description: "A project's test chaining settings update (mock — changes nothing).",
+      shape: PROJECT_SCOPED_SHAPE,
+      reply: (toolArgs) => ({ projectId: stringArg(toolArgs, "projectId"), states: [], roles: [] }),
     },
     {
       name: "muggle-remote-wallet-topup",

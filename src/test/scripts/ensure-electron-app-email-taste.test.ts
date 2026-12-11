@@ -70,7 +70,7 @@ describe.skipIf(!isBashAvailable)("ensure-electron-app.sh Email taste", () => {
     expect(context).not.toContain(POINTER_MARKER);
   });
 
-  it("names the tool instead of inlining Email taste past the size cap", () => {
+  it("inlines every Email preference however long the Email taste runs", () => {
     const longStatement = "Keep the founder's voice plain and specific ".repeat(12);
     const preferences = Array.from({ length: 6 }, (_, index) =>
       makePreference(`${longStatement}${index}`, TasteDiscipline.Email),
@@ -81,9 +81,8 @@ describe.skipIf(!isBashAvailable)("ensure-electron-app.sh Email taste", () => {
     });
 
     expect(context).toContain(EMAIL_TASTE_RULE_MARKER);
-    expect(context).toContain(`The user has 6 Email taste preferences, too long to carry here`);
-    expect(context).toContain(POINTER_MARKER);
-    expect(context).not.toContain(longStatement);
+    preferences.forEach((_, index) => expect(context).toContain(`- ${longStatement}${index} (cold outreach)`));
+    expect(context).not.toContain(POINTER_MARKER);
   });
 
   it("keeps the rule when the profile cannot be parsed", () => {

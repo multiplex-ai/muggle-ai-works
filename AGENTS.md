@@ -87,7 +87,8 @@ Claude Code: `/muggle:<name>` or the alias. Codex: `$muggle:<name>`. Any other h
 | `muggle-test` | `/mtest` | Validate a diff, branch or PR before it ships; maps the change to affected flows |
 | `muggle-test-feature-local` | `/mtestlocal` | Test one named flow against localhost |
 | `muggle-test-prepare` | `/mtestprep` | Check and start the dev servers a run needs |
-| `muggle-test-import` | `/mimport` | Import Playwright, Cypress, Gherkin, PRDs or test-plan docs as test cases |
+| `muggle-test-import` | `/mimport` | Import Playwright, Cypress, Gherkin or test-plan docs as test cases; hands PRDs to `muggle-prd-import` |
+| `muggle-prd-import` | `/mprd` | Import PRD or requirements files: Muggle extracts use cases and test cases, reported with links |
 | `muggle-test-regenerate-missing` | `/mregen` | Bulk-regenerate scripts for test cases that have none |
 | `muggle-browser-task` | `/mbt` | Carry out a real action on a website (not a pass/fail test) |
 | `muggle-pr-visual-walkthrough` | `/mpr` | Post existing results to a PR |

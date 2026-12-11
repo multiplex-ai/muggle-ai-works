@@ -112,6 +112,27 @@ export const MOCK_WEBSITE_SCAN_RUNTIME_ID_PREFIX = "wr-scan-";
 /** The scan run a mocked latest-run lookup answers with for a runtime the scenario scripts no run for. */
 export const MOCK_COMPLETED_WEBSITE_SCAN_RUN = { status: "COMPLETED", scanOutcome: "completed" };
 
+/** Id of the PRD file record the mocked PRD import registers. */
+export const MOCK_PRD_FILE_ID = "prd-file-stub";
+
+/** Runtime id the mocked PRD import starts. */
+export const MOCK_PRD_PROCESS_RUNTIME_ID = "wr-prd-stub";
+
+/** What the mocked PRD upload stores: a storage path, the file's SHA-256 and its size. */
+export const MOCK_PRD_UPLOAD = {
+  message: "PRD file uploaded successfully.",
+  prdFilePath: "gs://mock/prd_file/stub.md",
+  contentChecksum: "0".repeat(64),
+  fileSize: 1,
+};
+
+/** A PRD import run that finished, creating nothing. */
+export const MOCK_COMPLETED_PRD_PROCESS_RUN = {
+  status: "COMPLETED",
+  progress: 100,
+  result: "PRD file processed successfully. [0] use cases created, [0] skipped.",
+};
+
 /** The literal a `toolArgs` expectation uses for a key that must be absent. */
 export const OMITTED_ARG = "OMITTED";
 

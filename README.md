@@ -143,7 +143,8 @@ Every command is a skill with a short alias; both spellings work. In Codex, use 
 | :------ | :---- | :----------- |
 | `/muggle:muggle` | `/m` | Command router and menu |
 | `/muggle:muggle-test-prepare` | `/mtestprep` | Verify and start the dev servers a run needs |
-| `/muggle:muggle-test-import` | `/mimport` | Import Playwright, Cypress, Gherkin, or PRDs |
+| `/muggle:muggle-test-import` | `/mimport` | Import Playwright, Cypress, or Gherkin tests |
+| `/muggle:muggle-prd-import` | `/mprd` | Import a PRD or requirements doc as use cases and test cases |
 | `/muggle:muggle-test-regenerate-missing` | `/mregen` | Bulk-regenerate scripts for cases that have none |
 | `/muggle:muggle-feedback` | `/mfeedback` | Flag a generated script or step as wrong |
 | `/muggle:muggle-bug-report` | `/mbugreport` | Report a bug in Muggle AI and follow the ticket |

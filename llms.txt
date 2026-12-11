@@ -21,7 +21,8 @@ Muggle Works is the npm package `@muggleai/works` (CLI `muggle`) from Muggle AI.
 - [muggle-test-feature-local](https://github.com/multiplex-ai/muggle-ai-works/blob/master/plugin/skills/muggle-test-feature-local/SKILL.md): real-browser test of one flow on localhost
 - [muggle-do](https://github.com/multiplex-ai/muggle-ai-works/blob/master/plugin/skills/muggle-do/SKILL.md): request to opened pull request, with browser proof
 - [muggle-pr-visual-walkthrough](https://github.com/multiplex-ai/muggle-ai-works/blob/master/plugin/skills/muggle-pr-visual-walkthrough/SKILL.md): post screenshots and a pass/fail summary to a PR
-- [muggle-test-import](https://github.com/multiplex-ai/muggle-ai-works/blob/master/plugin/skills/muggle-test-import/SKILL.md): import Playwright, Cypress, Gherkin or PRDs as test cases
+- [muggle-test-import](https://github.com/multiplex-ai/muggle-ai-works/blob/master/plugin/skills/muggle-test-import/SKILL.md): import Playwright, Cypress or Gherkin tests as test cases
+- [muggle-prd-import](https://github.com/multiplex-ai/muggle-ai-works/blob/master/plugin/skills/muggle-prd-import/SKILL.md): import a PRD or requirements doc as use cases and test cases
 - [muggle-browser-task](https://github.com/multiplex-ai/muggle-ai-works/blob/master/plugin/skills/muggle-browser-task/SKILL.md): carry out a real action on a website from plain English
 - [muggle-status](https://github.com/multiplex-ai/muggle-ai-works/blob/master/plugin/skills/muggle-status/SKILL.md): diagnose the install
 

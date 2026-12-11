@@ -28,6 +28,7 @@ import {
 } from "./entity-reference-resolver-constants.js";
 import { buildBugReportCreateCall, buildBugReportReplyCall } from "./bug-report-upstream.js";
 import { buildIosBuildUploadCall, buildIosRunCreateCall } from "./ios-pool-upstream.js";
+import { buildPrdFileUploadCall } from "./prd-file-upstream.js";
 import { mapIosRun } from "./ios-run-transform.js";
 import {
   linkToBugReports,
@@ -1558,25 +1559,10 @@ const secretTools: IQaToolDefinition[] = [
 const prdFileTools: IQaToolDefinition[] = [
   {
     name: "muggle-remote-prd-file-upload",
-    description: "Upload a PRD file to a project. File content should be base64-encoded.",
+    description:
+      "Upload a PRD file to a project, from a path on this machine (filePath, read from disk) or as base64 content. PRD processing reads the file as text, so a filePath must be Markdown, plain text or HTML. Returns prdFilePath, contentChecksum (the file's SHA-256) and fileSize, which muggle-remote-workflow-start-prd-file-process takes.",
     inputSchema: schemas.PrdFileUploadInputSchema,
-    mapToUpstream: (input) => {
-      const toolInput = input as z.infer<typeof schemas.PrdFileUploadInputSchema>;
-      return {
-        method: "POST",
-        path: `${MUGGLE_TEST_PREFIX}/workflow/use-case/prd-file-upload`,
-        multipartFormData: {
-          files: [
-            {
-              fieldName: "file",
-              fileName: toolInput.fileName,
-              contentType: toolInput.contentType || "application/octet-stream",
-              fileBase64: toolInput.contentBase64,
-            },
-          ],
-        },
-      };
-    },
+    mapToUpstream: (input) => buildPrdFileUploadCall(input as schemas.PrdFileUploadInput),
   },
   {
     name: "muggle-remote-prd-file-list-by-project",

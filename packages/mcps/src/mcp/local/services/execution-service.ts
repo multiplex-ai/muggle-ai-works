@@ -16,7 +16,6 @@ import { fileURLToPath } from "node:url";
 import * as path from "path";
 
 import {
-  getConfig,
   getElectronAppDir,
   getElectronAppVersion,
   resolveElectronAppPathOrNull,
@@ -63,6 +62,9 @@ import {
   type StudioUserHandoverListener,
   UserHandoverStateEnum,
 } from "./studio-user-handover-types.js";
+import { ensureMcpTempDirAsync } from "./mcp-temp-dir.js";
+import { cleanupRunInteractionAsync, prepareRunInteractionAsync } from "./run-answer/run-interaction.js";
+import { SAFE_ENTRY_STEP_MARKER } from "./run-answer/run-answer-constants.js";
 import { describeElectronSpawnFailure } from "./spawn-failure-message.js";
 import { resolveEffectiveFreshSession } from "./fresh-session.js";
 import { readStudioBuildAsync } from "./studio-build.js";
@@ -329,15 +331,7 @@ async function buildStudioAuthContentAsync(): Promise<{ accessToken: string; ema
   };
 }
 
-/**
- * Ensure temp directory exists.
- */
-async function ensureTempDir(): Promise<string> {
-  const config = getConfig();
-  const tempDir = path.join(config.localQa.dataDir, "temp");
-  await fs.mkdir(tempDir, { recursive: true });
-  return tempDir;
-}
+const ensureTempDir = ensureMcpTempDirAsync;
 
 /**
  * Write data to a temp file.
@@ -620,11 +614,15 @@ function resolveFailedRunStatus(executionResult: IElectronExecutionResult): RunR
 function createUserHandoverRunListener(params: {
   runId: string;
   keepLockThroughHandover: StudioUserHandoverListener;
+  saveSubmittedSecret?: StudioUserHandoverListener;
   onUserHandover?: RunUserHandoverListener;
 }): StudioUserHandoverListener {
   let latestHandover: IRunUserHandover | undefined;
   return (handoverEvent: IStudioUserHandoverEvent) => {
     params.keepLockThroughHandover(handoverEvent);
+    params.saveSubmittedSecret?.(handoverEvent);
+    // A submitted secret is part of the wait, which the record keeps showing until it ends.
+    if (handoverEvent.state === UserHandoverStateEnum.Submitted) return;
     latestHandover = buildRunUserHandover({
       handoverEvent: handoverEvent,
       previousHandover: latestHandover,
@@ -639,7 +637,7 @@ function createUserHandoverRunListener(params: {
         error: error instanceof Error ? error.message : String(error),
       });
     }
-    params.onUserHandover?.(latestHandover);
+    params.onUserHandover?.(latestHandover, params.runId);
   };
 }
 
@@ -662,6 +660,8 @@ async function executeElectronAppAsync(params: {
   onStudioUserHandover?: StudioUserHandoverListener;
   /** Field name to `safe:<name>`, resolved here into `MUGGLE_SAFE_<FIELD>` variables. */
   safeRefs?: Record<string, string>;
+  /** Environment an interactive run adds, such as its answer key; never logged. */
+  runInteractionEnv?: Record<string, string>;
 }): Promise<IElectronExecutionResult> {
   const mode = params.runType === "replay" ? "engine" : "explore";
   const electronAppPath = requireElectronAppPath(params.electronAppPath);
@@ -681,7 +681,8 @@ async function executeElectronAppAsync(params: {
     ...process.env,
   });
   // Safe values exist only in this process and the runner's environment; the log names the variables, never values.
-  const { env: electronEnv, appliedNames: safeEnvNames } = await applySafeRefsToEnv(llmEnv, params.safeRefs);
+  const { env: safeRefEnv, appliedNames: safeEnvNames } = await applySafeRefsToEnv(llmEnv, params.safeRefs);
+  const electronEnv = { ...safeRefEnv, ...(params.runInteractionEnv ?? {}) };
   delete electronEnv.ELECTRON_RUN_AS_NODE;
 
   logger.info("Spawning electron-app for local execution", {
@@ -726,6 +727,7 @@ async function executeElectronAppAsync(params: {
       if (processInfo.stopReason !== undefined) {
         void ensureTempDir().then((tempDir) => removeStopRequestFileAsync({ tempDir: tempDir, runId: params.runId }));
       }
+      void ensureTempDir().then((tempDir) => cleanupRunInteractionAsync({ tempDir: tempDir, runId: params.runId }));
 
       if (result.ok) {
         resolve(result.payload as IElectronExecutionResult);
@@ -751,7 +753,7 @@ async function executeElectronAppAsync(params: {
       const readUserHandovers = createStudioUserHandoverStdoutReader((handoverEvent: IStudioUserHandoverEvent) => {
         if (handoverEvent.state === UserHandoverStateEnum.Waiting) {
           runTimeoutTimer.pause(resolveLongestHandoverWaitMs(handoverEvent));
-        } else {
+        } else if (handoverEvent.state === UserHandoverStateEnum.Ended) {
           runTimeoutTimer.resume();
         }
         params.onStudioUserHandover?.(handoverEvent);
@@ -836,6 +838,7 @@ async function executeElectronAppAsync(params: {
  * @param params.isLightMode - Run Studio's prediction agent on the light tier.
  * @param params.priority - The run's class in the local-execution line; absent reads as Internal.
  * @param params.userHandoverTimeoutSeconds - How long Studio waits for the person at a handover step; Studio's default when absent.
+ * @param params.isInteractive - Interactive mode: the person may answer from the chat and the run may raise input requests.
  * @param params.onUserHandover - Told each change to the run's handover record while the run executes.
  * @returns Run result with generated script info.
  */
@@ -853,6 +856,7 @@ export async function executeTestGeneration(params: {
   priority?: StudioJobPriorityEnum;
   safeRefs?: Record<string, string>;
   userHandoverTimeoutSeconds?: number;
+  isInteractive?: boolean;
   onUserHandover?: RunUserHandoverListener;
 }): Promise<ILocalRunResult> {
   const lockHandle = await acquireLocalExecutionLock({
@@ -883,6 +887,7 @@ async function runTestGenerationLocked(params: {
   isLightMode?: boolean;
   safeRefs?: Record<string, string>;
   userHandoverTimeoutSeconds?: number;
+  isInteractive?: boolean;
   onUserHandover?: RunUserHandoverListener;
   onStudioSessionScopeState: StudioSessionScopeStateListener;
   onStudioUserHandover: StudioUserHandoverListener;
@@ -937,6 +942,12 @@ async function runTestGenerationLocked(params: {
       storedAlwaysStartsFreshSession: testCase.alwaysStartsFreshSession,
     });
 
+    const runInteraction = await prepareRunInteractionAsync({
+      tempDir: await ensureTempDir(),
+      runId: runId,
+      isInteractive: params.isInteractive === true,
+      isTypingSafeEntries: false,
+    });
     const actionScript = buildGenerationActionScript({
       testCase: testCase,
       localUrl: localUrl,
@@ -948,6 +959,7 @@ async function runTestGenerationLocked(params: {
       runSettingsId: params.runSettingsId,
       isLightMode: params.isLightMode,
       userHandoverTimeoutSeconds: params.userHandoverTimeoutSeconds,
+      runInteractionParams: runInteraction.actionParams,
     });
 
     // Write temp files
@@ -982,9 +994,11 @@ async function runTestGenerationLocked(params: {
         onStudioUserHandover: createUserHandoverRunListener({
           runId: runId,
           keepLockThroughHandover: params.onStudioUserHandover,
+          saveSubmittedSecret: runInteraction.secretSubmissionListener,
           onUserHandover: params.onUserHandover,
         }),
         safeRefs: params.safeRefs,
+        runInteractionEnv: runInteraction.studioEnv,
       });
 
       const completedAt = Date.now();
@@ -1148,6 +1162,7 @@ async function runTestGenerationLocked(params: {
  * @param params.isLightMode - Run Studio's prediction agent on the light tier.
  * @param params.priority - The run's class in the local-execution line; absent reads as Internal.
  * @param params.userHandoverTimeoutSeconds - How long Studio waits for the person at a handover step; Studio's default when absent.
+ * @param params.isInteractive - Interactive mode: the person may answer from the chat and the run may raise input requests.
  * @param params.onUserHandover - Told each change to the run's handover record while the run executes.
  * @returns Run result.
  */
@@ -1167,6 +1182,7 @@ export async function executeReplay(params: {
   priority?: StudioJobPriorityEnum;
   safeRefs?: Record<string, string>;
   userHandoverTimeoutSeconds?: number;
+  isInteractive?: boolean;
   onUserHandover?: RunUserHandoverListener;
 }): Promise<ILocalRunResult> {
   const lockHandle = await acquireLocalExecutionLock({
@@ -1199,6 +1215,7 @@ async function runReplayLocked(params: {
   isLightMode?: boolean;
   safeRefs?: Record<string, string>;
   userHandoverTimeoutSeconds?: number;
+  isInteractive?: boolean;
   onUserHandover?: RunUserHandoverListener;
   onStudioSessionScopeState: StudioSessionScopeStateListener;
   onStudioUserHandover: StudioUserHandoverListener;
@@ -1238,6 +1255,12 @@ async function runReplayLocked(params: {
     const runId = runResult.id;
     const startedAt = Date.now();
 
+    const runInteraction = await prepareRunInteractionAsync({
+      tempDir: await ensureTempDir(),
+      runId: runId,
+      isInteractive: params.isInteractive === true,
+      isTypingSafeEntries: JSON.stringify(actionScript).includes(SAFE_ENTRY_STEP_MARKER),
+    });
     const builtActionScript = buildReplayActionScript({
       testScript: testScript,
       actionScript: actionScript,
@@ -1250,6 +1273,7 @@ async function runReplayLocked(params: {
       freshSession: params.freshSession,
       isLightMode: params.isLightMode,
       userHandoverTimeoutSeconds: params.userHandoverTimeoutSeconds,
+      runInteractionParams: runInteraction.actionParams,
     });
 
     // Write temp files
@@ -1284,9 +1308,11 @@ async function runReplayLocked(params: {
         onStudioUserHandover: createUserHandoverRunListener({
           runId: runId,
           keepLockThroughHandover: params.onStudioUserHandover,
+          saveSubmittedSecret: runInteraction.secretSubmissionListener,
           onUserHandover: params.onUserHandover,
         }),
         safeRefs: params.safeRefs,
+        runInteractionEnv: runInteraction.studioEnv,
       });
 
       const completedAt = Date.now();

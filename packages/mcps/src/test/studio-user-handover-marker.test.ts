@@ -190,3 +190,79 @@ describe("buildRunUserHandover", () => {
     });
   });
 });
+
+describe("parseStudioUserHandoverLine with answers and input requests", () => {
+  it("keeps a newer Studio's wait identity, screenshot, side, message flag, request and entry when well-formed", () => {
+    const waitingLine = `[muggle-user-handover] ${JSON.stringify({
+      state: "waiting",
+      instruction: "Publish?",
+      stepNumber: 2,
+      timeoutSeconds: 300,
+      handoverId: "h-1",
+      screenshotPath: "C:/tmp/run_handover_h-1.png",
+      inputRequest: { kind: "confirmation", prompt: "Publish this post?", content: "Launch day!" },
+    })}`;
+    expect(parseStudioUserHandoverLine(waitingLine)).toEqual({
+      state: "waiting",
+      instruction: "Publish?",
+      stepNumber: 2,
+      timeoutSeconds: 300,
+      handoverId: "h-1",
+      screenshotPath: "C:/tmp/run_handover_h-1.png",
+      inputRequest: { kind: "confirmation", prompt: "Publish this post?", content: "Launch day!" },
+    });
+    const endedLine = `[muggle-user-handover] ${JSON.stringify({
+      state: "ended",
+      instruction: "Act",
+      stepNumber: 2,
+      outcome: "resumed",
+      handoverId: "h-1",
+      answeredFrom: "agent",
+      withMessage: true,
+      secretEntry: { name: "account_x_com", kind: "account", site: "x.com", fieldNames: ["identifier"], hint: "s•••@x.com" },
+    })}`;
+    expect(parseStudioUserHandoverLine(endedLine)).toMatchObject({
+      answeredFrom: "agent",
+      withMessage: true,
+      secretEntry: { name: "account_x_com", hint: "s•••@x.com" },
+    });
+  });
+
+  it("drops malformed new fields and still reads the line", () => {
+    const line = `[muggle-user-handover] ${JSON.stringify({
+      state: "ended",
+      instruction: "Act",
+      stepNumber: 2,
+      outcome: "not_interactive",
+      answeredFrom: "phone",
+      inputRequest: { kind: "telepathy", prompt: "?" },
+      secretEntry: { name: "x" },
+    })}`;
+    expect(parseStudioUserHandoverLine(line)).toEqual({ state: "ended", instruction: "Act", stepNumber: 2, outcome: "not_interactive" });
+  });
+
+  it("reads a submitted secret only with its wait's identity", () => {
+    const submitted = { state: "submitted", instruction: "Sign in", stepNumber: 1 };
+    expect(parseStudioUserHandoverLine(`[muggle-user-handover] ${JSON.stringify(submitted)}`)).toBeNull();
+    expect(parseStudioUserHandoverLine(`[muggle-user-handover] ${JSON.stringify({ ...submitted, handoverId: "h-2" })}`)).toMatchObject({
+      state: "submitted",
+      handoverId: "h-2",
+    });
+  });
+
+  it("keeps the start-of-wait screenshot on the record only while the wait lasts", () => {
+    const waitingRecord = buildRunUserHandover({
+      handoverEvent: { state: UserHandoverStateEnum.Waiting, instruction: "Act", stepNumber: 1, handoverId: "h-3", screenshotPath: "C:/s.png" },
+      previousHandover: undefined,
+      reportedAt: "t1",
+    });
+    expect(waitingRecord).toMatchObject({ handoverId: "h-3", screenshotPath: "C:/s.png" });
+    const endedRecord = buildRunUserHandover({
+      handoverEvent: { state: UserHandoverStateEnum.Ended, instruction: "Act", stepNumber: 1, handoverId: "h-3", screenshotPath: "C:/s.png", outcome: UserHandoverOutcomeEnum.Resumed },
+      previousHandover: waitingRecord,
+      reportedAt: "t2",
+    });
+    expect(endedRecord.screenshotPath).toBeUndefined();
+    expect(endedRecord.startedAt).toBe("t1");
+  });
+});

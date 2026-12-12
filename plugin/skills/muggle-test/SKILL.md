@@ -72,6 +72,8 @@ Parse the user's query and explicitly confirm their expectation. There are two w
 > Test impacted use cases/test cases against **localhost** using the Electron browser.
 >
 > Execution tool: `muggle-local-execute-test-generation`
+>
+> A run may wait for the person in the Muggle Test window; with the person in this chat, run it interactive and answer per [`../_shared/run-handover.md`](../_shared/run-handover.md).
 
 Signs the user wants this: mentions "localhost", "local", "my machine", "dev server", "my changes locally", or just "test my changes" in a repo context. **Also: passing a GitHub PR/issue/repo URL (`github.com/<org>/<repo>/pull/<n>`) defaults to Local mode** — PR review almost always means checking out the branch and validating against the dev server, not testing the PR's preview deployment.
 

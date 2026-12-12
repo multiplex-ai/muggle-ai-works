@@ -68,6 +68,7 @@ function resolveRunDescription(params: { storedDescription: string; runName: str
  * @param params.runSettingsId - The local runSettings record the run is recorded against; written only when given.
  * @param params.isLightMode - Run Studio's prediction agent on the light tier; written only when true.
  * @param params.userHandoverTimeoutSeconds - How long Studio waits for the person at a handover step; written only when set.
+ * @param params.runInteractionParams - Interactive mode, the run's purpose and the safe's entries, metadata only; absent for a run without them.
  */
 export function buildGenerationActionScript(params: {
   testCase: TestCaseDetails;
@@ -80,6 +81,7 @@ export function buildGenerationActionScript(params: {
   runSettingsId?: string;
   isLightMode?: boolean;
   userHandoverTimeoutSeconds?: number;
+  runInteractionParams?: Record<string, unknown>;
 }): Record<string, unknown> {
   const testCaseRecord = params.testCase as unknown as Record<string, unknown>;
   const projectId = getRequiredStringField({
@@ -136,6 +138,7 @@ export function buildGenerationActionScript(params: {
       ...(params.runSettingsId ? { runSettingsId: params.runSettingsId } : {}),
       ...buildLightModeWorkflowParams(params.isLightMode),
       ...buildUserHandoverTimeoutParams(params.userHandoverTimeoutSeconds),
+      ...(params.runInteractionParams ?? {}),
     },
     goal: params.testCase.goal,
     url: params.localUrl,
@@ -210,6 +213,7 @@ export function buildWebsiteScanActionScript(params: {
  * @param params.freshSession - Whether the script was recorded from an empty session; written only when true.
  * @param params.isLightMode - Run Studio's prediction agent on the light tier; written only when true.
  * @param params.userHandoverTimeoutSeconds - How long Studio waits for the person at a handover step; written only when set.
+ * @param params.runInteractionParams - Interactive mode, the run's purpose and the safe's entries, metadata only; absent for a run without them.
  * @throws Error when `displayResolution` differs from the script's recorded size.
  */
 export function buildReplayActionScript(params: {
@@ -224,6 +228,7 @@ export function buildReplayActionScript(params: {
   freshSession?: boolean;
   isLightMode?: boolean;
   userHandoverTimeoutSeconds?: number;
+  runInteractionParams?: Record<string, unknown>;
 }): Record<string, unknown> {
   const testScriptRecord = params.testScript as unknown as Record<string, unknown>;
   const projectId = getRequiredStringField({
@@ -285,6 +290,7 @@ export function buildReplayActionScript(params: {
         : {}),
       ...buildLightModeWorkflowParams(params.isLightMode),
       ...buildUserHandoverTimeoutParams(params.userHandoverTimeoutSeconds),
+      ...(params.runInteractionParams ?? {}),
     },
     goal: params.testScript.name,
     url: params.localUrl,

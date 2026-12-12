@@ -175,7 +175,8 @@ describe("the execute tools around a handover", () => {
   it("sends nothing and fails nothing for a call that asked for no progress", async () => {
     const toolResult = await getTool("muggle-local-execute-replay")!.execute({ input: REPLAY_INPUT, correlationId: "c3" });
 
-    expect(mockExecuteReplay).toHaveBeenCalledWith(expect.objectContaining({ onUserHandover: undefined }));
+    const { onUserHandover } = mockExecuteReplay.mock.calls[0][0] as { onUserHandover: (...args: unknown[]) => void };
+    expect(() => onUserHandover({ state: "waiting", instruction: "Type the code", stepNumber: 1, startedAt: "t" }, "run-1")).not.toThrow();
     expect(toolResult.isError).toBe(false);
   });
 

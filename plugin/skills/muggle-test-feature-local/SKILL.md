@@ -165,7 +165,7 @@ Gate `showElectronBrowser` (per `preference-gates/README.md`). Reuse the choice 
 
 So the execute call carries **no `showUi` key** for `always`, or `showUi: false` for `never` — never `showUi: true`.
 
-An attended run (window shown) may ask the person to act in the Muggle Test window (e.g. type a code their phone received) and waits for them; the run time limit does not count that wait.
+An attended run (window shown) may ask the person to act in the Muggle Test window (e.g. type a code their phone received) and waits for them; the run time limit does not count that wait. With the window shown, pass `interactive: true`: the person is in this chat, so the call returns at each wait and the person answers here or in the window, per [`../_shared/run-handover.md`](../_shared/run-handover.md). With `showUi: false` leave it off.
 
 ### 8. Open the run on the dashboard (`viewUrl` gated by `openTestResultsAfterRun`)
 

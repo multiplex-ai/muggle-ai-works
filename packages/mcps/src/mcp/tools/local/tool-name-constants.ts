@@ -12,3 +12,9 @@ export const SECRET_SAFE_REMOVE_TOOL_NAME = "muggle-local-secret-safe-remove";
 
 /** Name of the local tool that mints a short-lived Gmail access token from a Works-local grant. */
 export const GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME = "muggle-local-gmail-grant-access-token";
+
+/** Name of the local tool that answers a local run's wait with the person's answer from the chat. */
+export const RUN_HANDOVER_RESPOND_TOOL_NAME = "muggle-local-run-handover-respond";
+
+/** Name of the local tool that waits for a local run's end or its next wait. */
+export const RUN_WAIT_TOOL_NAME = "muggle-local-run-wait";

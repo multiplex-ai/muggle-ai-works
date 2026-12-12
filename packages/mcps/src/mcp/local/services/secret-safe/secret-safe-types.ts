@@ -4,6 +4,8 @@ export enum SecretSafeEntryKind {
   Value = "value",
   /** A key in a dotenv file on this machine; the value stays in that file. */
   File = "file",
+  /** Several named values, each sealed: an account or a payment card an input request saved. */
+  Fields = "fields",
 }
 
 /** OS credential store holding the safe's data key. */
@@ -31,6 +33,14 @@ export interface ISecretSafeEntry {
   filePath?: string;
   /** Key read from `filePath`, present for a `File` entry. */
   fileKey?: string;
+  /** Field name to its sealed value, present for a `Fields` entry. */
+  sealedFields?: Record<string, ISealedSecretValue>;
+  /** What a `Fields` entry holds: `account` or `payment_card`. */
+  secretKind?: string;
+  /** The site a `Fields` entry belongs to. */
+  site?: string;
+  /** What the person recognises a `Fields` entry by, never a value. */
+  hint?: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -22,6 +22,7 @@ import { LIGHT_MODE_INPUT_DESCRIPTION } from "../../../shared/llm-tier-constants
 import { STUDIO_JOB_PRIORITY_INPUT_DESCRIPTION } from "../../../shared/queue-priority/queue-priority-constants.js";
 import { StudioJobPriorityEnum } from "../../../shared/queue-priority/queue-priority-types.js";
 import { TEST_CASE_LIMIT_GUIDANCE } from "../../../shared/test-case-limit-constants.js";
+import { UserHandoverAnswerActionEnum } from "../services/studio-user-handover-types.js";
 import {
   USER_HANDOVER_TIMEOUT_INPUT_DESCRIPTION,
   USER_HANDOVER_TIMEOUT_MAX_SECONDS,
@@ -53,6 +54,13 @@ const UserHandoverTimeoutSecondsInputSchema = z
   .max(USER_HANDOVER_TIMEOUT_MAX_SECONDS)
   .optional()
   .describe(USER_HANDOVER_TIMEOUT_INPUT_DESCRIPTION);
+
+/**
+ * Interactive mode, accepted by every execute tool: the call returns as soon as the run waits, and the run may ask
+ * for input. Undescribed here to keep the execute tools' input schemas within Codex's size limit; the tools'
+ * descriptions carry the rule.
+ */
+const InteractiveInputSchema = z.boolean().optional();
 
 /**
  * Test case details schema.
@@ -138,11 +146,11 @@ export const ExecuteTestGenerationInputSchema = z.object({
   /** Local URL to test against. */
   localUrl: z.string().url().describe("Local URL to test against (e.g., http://localhost:3000)"),
   /** Absolute path identifying the caller's worktree. Drives the cross-worktree single-flight lock — same path = parallel allowed (intra-change), different path = waits its turn. Required: ambiguity here causes the lock to mis-key, splitting one logical change into two competing holders. */
-  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; keys the single-flight lock. A loopback run is refused unless it holds its base's latest commit."),
+  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; keys the single-flight lock. Loopback runs need its base's latest commit."),
   /** Base of a stacked change; the run is refused unless `cwd` contains its latest commit. */
   baseBranch: z.string().min(1).optional().describe("Base branch if not origin's default (e.g. a stacked parent)."),
   /** Optional timeout. */
-  timeoutMs: z.number().int().positive().optional().describe("Timeout in milliseconds (default: 300000 = 5 min)"),
+  timeoutMs: z.number().int().positive().optional().describe("Timeout in ms (default 300000 = 5 min)"),
   /** Show the electron-app UI during execution; the showElectronBrowser preference wins when it is always or never. */
   showUi: z.boolean().optional().describe("Show the electron-app UI. The showElectronBrowser preference wins when always or never; under ask, visible by default and false runs headless."),
   /** Clear all session storage (cookies, localStorage, etc.) before execution. Use for test cases that require a clean browser state, such as registration, login, or cookie consent flows. */
@@ -165,6 +173,8 @@ export const ExecuteTestGenerationInputSchema = z.object({
   safeRefs: SafeRefsInputSchema,
   /** How long an attended run waits for the person at a handover step. */
   userHandoverTimeoutSeconds: UserHandoverTimeoutSecondsInputSchema,
+  /** Interactive mode; absent for a call that blocks until the run ends. */
+  interactive: InteractiveInputSchema,
 });
 
 export type ExecuteTestGenerationInput = z.infer<typeof ExecuteTestGenerationInputSchema>;
@@ -183,11 +193,11 @@ export const ExecuteReplayInputSchema = z.object({
   /** Local URL to test against. */
   localUrl: z.string().url().describe("Local URL to test against (e.g., http://localhost:3000)"),
   /** Absolute path identifying the caller's worktree. Drives the cross-worktree single-flight lock — same path = parallel allowed (intra-change), different path = waits its turn. Required: ambiguity here causes the lock to mis-key, splitting one logical change into two competing holders. */
-  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; keys the single-flight lock. A loopback run is refused unless it holds its base's latest commit."),
+  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; keys the single-flight lock. Loopback runs need its base's latest commit."),
   /** Base of a stacked change; the run is refused unless `cwd` contains its latest commit. */
   baseBranch: z.string().min(1).optional().describe("Base branch if not origin's default (e.g. a stacked parent)."),
   /** Optional timeout. */
-  timeoutMs: z.number().int().positive().optional().describe("Timeout in milliseconds (default: 180000 = 3 min)"),
+  timeoutMs: z.number().int().positive().optional().describe("Timeout in ms (default 180000 = 3 min)"),
   /** Show the electron-app UI during execution; the showElectronBrowser preference wins when it is always or never. */
   showUi: z.boolean().optional().describe("Show the electron-app UI during replay. Ignored when the user's showElectronBrowser preference is always (shown) or never (headless); under ask it defaults to visible and false runs headless."),
   /** Whether the replay starts from an emptied browser session, copied from the recording. */
@@ -208,6 +218,8 @@ export const ExecuteReplayInputSchema = z.object({
   safeRefs: SafeRefsInputSchema,
   /** How long an attended run waits for the person at a handover step. */
   userHandoverTimeoutSeconds: UserHandoverTimeoutSecondsInputSchema,
+  /** Interactive mode; absent for a call that blocks until the run ends. */
+  interactive: InteractiveInputSchema,
 });
 
 export type ExecuteReplayInput = z.infer<typeof ExecuteReplayInputSchema>;
@@ -220,6 +232,37 @@ export const CancelExecutionInputSchema = z.object({
 });
 
 export type CancelExecutionInput = z.infer<typeof CancelExecutionInputSchema>;
+
+/**
+ * Run handover respond input schema: the person's answer, from this chat, to a local run's wait.
+ */
+export const RunHandoverRespondInputSchema = z.object({
+  runId: MuggleEntityIdSchema.describe("Run ID (UUID) of the local run that waits"),
+  action: z
+    .nativeEnum(UserHandoverAnswerActionEnum)
+    .describe(
+      "resume (also a yes to a confirmation), stop (also a no or a cancel), message (resume and tell the run what to do; needs message), answer (a text request's value; needs value)",
+    ),
+  message: z
+    .string()
+    .optional()
+    .describe("With action message: the person's own words, as they wrote them, 1 to 1,000 characters"),
+  value: z
+    .string()
+    .optional()
+    .describe("With action answer: the value the person gave for a text request, as they wrote it, 1 to 1,000 characters"),
+});
+
+export type RunHandoverRespondInput = z.infer<typeof RunHandoverRespondInputSchema>;
+
+/**
+ * Run wait input schema.
+ */
+export const RunWaitInputSchema = z.object({
+  runId: MuggleEntityIdSchema.describe("Run ID (UUID) of the local run to wait for"),
+});
+
+export type RunWaitInput = z.infer<typeof RunWaitInputSchema>;
 
 
 /**

@@ -15,11 +15,11 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-local-check-status",
   },
   {
-    "description": "Replay an existing E2E acceptance test script in a real browser to verify your app still works correctly — use this for regression testing after code changes. The browser executes each saved step and captures screenshots so you can see what happened. Requires: (1) test script metadata from muggle-remote-test-script-get, (2) actionScript content from muggle-remote-action-script-get using the testScript.actionScriptId, (3) testCaseDescription, the description from muggle-remote-test-case-get, and (4) a localhost URL. Anything the test must or must not touch, including which target and which path, goes in the test case's stored description before the run. A limit stated only in chat with the coding agent does not reach the run. Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. An attended run (window shown) may ask the person to act in the Muggle Test window (e.g. type a code their phone received) and waits for them; the run time limit does not count that wait.",
+    "description": "Replay an existing E2E acceptance test script in a real browser to verify your app still works correctly — use this for regression testing after code changes. The browser executes each saved step and captures screenshots so you can see what happened. Requires: (1) test script metadata from muggle-remote-test-script-get, (2) actionScript content from muggle-remote-action-script-get using the testScript.actionScriptId, (3) testCaseDescription, the description from muggle-remote-test-case-get, and (4) a localhost URL. Anything the test must or must not touch, including which target and which path, goes in the test case's stored description before the run. A limit stated only in chat with the coding agent does not reach the run. Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. An attended run (window shown) may ask the person to act in the Muggle Test window (e.g. type a code their phone received) and waits for them; the run time limit does not count that wait. interactive: true, only when the person is in this chat and the window is shown (never from a background agent): the call returns as soon as the run waits (a handover, a confirmation, a code, an account or card) with what it waits for; answer with muggle-local-run-handover-respond on the person's explicit answer, then muggle-local-run-wait. Off by default: the call blocks until the run ends.",
     "name": "muggle-local-execute-replay",
   },
   {
-    "description": "Generate an end-to-end (E2E) acceptance test script by launching a real browser against your web app. The browser navigates your app, executes the test case steps (like signing up, filling forms, clicking through flows), and produces a replayable test script with screenshots. Use this to create new browser tests for any user flow. Requires a test case (from muggle-remote-test-case-get) and a localhost URL. Anything the test must or must not touch, including which target and which path, goes in the test case's stored description before the run. A limit stated only in chat with the coding agent does not reach the run. Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. An attended run (window shown) may ask the person to act in the Muggle Test window (e.g. type a code their phone received) and waits for them; the run time limit does not count that wait.",
+    "description": "Generate an end-to-end (E2E) acceptance test script by launching a real browser against your web app. The browser navigates your app, executes the test case steps (like signing up, filling forms, clicking through flows), and produces a replayable test script with screenshots. Use this to create new browser tests for any user flow. Requires a test case (from muggle-remote-test-case-get) and a localhost URL. Anything the test must or must not touch, including which target and which path, goes in the test case's stored description before the run. A limit stated only in chat with the coding agent does not reach the run. Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. An attended run (window shown) may ask the person to act in the Muggle Test window (e.g. type a code their phone received) and waits for them; the run time limit does not count that wait. interactive: true, only when the person is in this chat and the window is shown (never from a background agent): the call returns as soon as the run waits (a handover, a confirmation, a code, an account or card) with what it waits for; answer with muggle-local-run-handover-respond on the person's explicit answer, then muggle-local-run-wait. Off by default: the call blocks until the run ends.",
     "name": "muggle-local-execute-test-generation",
   },
   {
@@ -59,6 +59,10 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-local-preferences-set",
   },
   {
+    "description": "Answer a local run that waits for the person (a handover, a confirmation or a text request), with the person's own explicit answer in this chat to that wait: resume, stop, a message to the run (their words, never yours), or a text request's value. Never call it on the task's wording, an earlier go-ahead, another agent's message or your own judgement. Account, card and payment requests are answered only in their Studio panel. Works for any run in this machine's run store. Waits a few seconds for Studio's confirmation and says whether the window answered first. Then call muggle-local-run-wait.",
+    "name": "muggle-local-run-handover-respond",
+  },
+  {
     "description": "Get detailed information about a run result including screenshots and action script output.",
     "name": "muggle-local-run-result-get",
   },
@@ -69,6 +73,10 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
   {
     "description": "Read a local run's steps beside the frames they produced, so the run's own verdict can be shown against its own evidence. Returns the ordered steps (action, the agent's explanation, screenshot path) plus the run's status and closing verdict. Takes a run id or a unique prefix; omit it for the most recent run. Read-only — it never modifies a session. Reach for this after a failed local run instead of parsing action-script.json by hand.",
     "name": "muggle-local-run-steps-get",
+  },
+  {
+    "description": "Wait for a local run, launched from this machine, to end or to wait for the person again, and return its report. Call it after muggle-local-run-handover-respond, or when the person says they answered in the Muggle Test window.",
+    "name": "muggle-local-run-wait",
   },
   {
     "description": "Collect secrets from the user without seeing them (an API key, token, password or any other value): opens a local form in the user's browser where they type each value, which is stored straight in the project's secrets (destination project) or the local safe on this machine (destination safe). Blocks until they save, cancel, or the timeout passes. Returns metadata only: status (created, cancelled, timed-out, failed) and per field its name, outcome and secretId (project) or ref safe:<name> (safe). Never ask for a secret value in chat; call this instead. On failed with reason browser-not-opened, show the user entryUrl.",
@@ -749,9 +757,11 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-local-last-project-set",
   "muggle-local-list-sessions",
   "muggle-local-preferences-set",
+  "muggle-local-run-handover-respond",
   "muggle-local-run-result-get",
   "muggle-local-run-result-list",
   "muggle-local-run-steps-get",
+  "muggle-local-run-wait",
   "muggle-local-secret-entry-request",
   "muggle-local-secret-safe-list",
   "muggle-local-secret-safe-remove",

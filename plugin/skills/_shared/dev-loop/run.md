@@ -56,6 +56,8 @@ Per test case, or per record when it has [records](#records), branch on `mode`:
 1. `muggle-remote-test-case-get` → full test case object.
 2. `muggle-local-execute-test-generation` with `testCase`, `localUrl`, `cwd`, `showUi`, `freshSession` (omit it so the stored flag decides; pass it only to override for this run, per [`fresh-session.md`](fresh-session.md)), `timeoutMs`.
 
+**A run may wait for the person** (a handover or an input request). When the person is in this chat and the window is shown, pass `interactive: true` to either execute call and follow [`../run-handover.md`](../run-handover.md) whenever a call returns at a wait; a background agent leaves it off, and the person answers in the window or the wait times out.
+
 Store the returned `runId`, tagged with its `mode` and record. If a run fails, log it and continue the batch — never abort. Read the result per [`failures.md`](failures.md), then [`publish.md`](publish.md).
 
 **A closed MCP connection is not a failure.** A call that returns `Connection closed`, or says the muggle MCP server is not connected, ran nothing. Do not retry the tool and do not ask: spawn a private `muggle serve` and send the same call over stdio JSON-RPC (`tools/call`), then carry on from the result it returns, per [`../never-block.md`](../never-block.md).

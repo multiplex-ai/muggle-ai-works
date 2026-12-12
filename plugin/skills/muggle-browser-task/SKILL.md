@@ -66,7 +66,7 @@ Load and call `muggle-remote-test-case-list-by-use-case` with `useCaseId`. Filte
 - `projectId`: from Step 2
 - `useCaseId`: from Step 3
 - `title`: `<useCaseName>`
-- `description`: `Test case for: <original prompt>`
+- `description`: `Test case for: <original prompt>. Ask for a confirmation before every action whose effect reaches beyond the page.` (a task acts for real, so its run confirms before publishing, sending, deleting, paying or accepting terms)
 - `goal`: `Successfully complete: <useCaseName>`
 - `expectedResult`: `The action completes without error`
 - `url`: `https://<domain>`
@@ -94,6 +94,7 @@ Filter for scripts where `status` equals `ACTIVE` or `PUBLISHED`. If all returne
    - `testCase`: the full object from step 1 above
    - `localUrl`: from Step 1
    - `mutations`: the `mutations[]` array from Step 1 (omit if empty)
+   - `interactive`: `true` — the person is in this chat; follow [`_shared/run-handover.md`](../_shared/run-handover.md) whenever the call returns at a wait
 
 3. Tell the user:
 > Script generation is running in the Muggle Test window. Once complete, run `/muggle-do "<original prompt>"` again to execute the task.
@@ -122,6 +123,7 @@ Load and call `muggle-local-execute-replay` with:
 - `testCaseDescription`: the `description` from Step 6 (from `muggle-remote-test-case-get`)
 - `localUrl`: from Step 1
 - `mutations`: the `mutations[]` array from Step 1 (omit if empty)
+- `interactive`: `true` — when the call returns at a wait, follow [`_shared/run-handover.md`](../_shared/run-handover.md)
 
 Tell the user:
 > Running **[useCaseName]** on [domain]. Watch the Muggle Test window — it will execute the task with your parameters applied.

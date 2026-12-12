@@ -7,24 +7,83 @@ import {
   USER_HANDOVER_TIMEOUT_MAX_SECONDS,
 } from "./studio-user-handover-constants.js";
 import {
+  type IInputRequest,
   type IRunUserHandover,
+  type ISecretEntryMetadata,
   type IStudioUserHandoverEvent,
   type StudioUserHandoverListener,
+  InputRequestKindEnum,
+  SecretEntryKindEnum,
+  UserHandoverAnswerSourceEnum,
   UserHandoverOutcomeEnum,
   UserHandoverStateEnum,
 } from "./studio-user-handover-types.js";
 
 const knownHandoverStates = new Set<string>(Object.values(UserHandoverStateEnum));
 const knownHandoverOutcomes = new Set<string>(Object.values(UserHandoverOutcomeEnum));
+const knownAnswerSources = new Set<string>(Object.values(UserHandoverAnswerSourceEnum));
+const knownInputRequestKinds = new Set<string>(Object.values(InputRequestKindEnum));
+const knownSecretEntryKinds = new Set<string>(Object.values(SecretEntryKindEnum));
+const optionalInputRequestTextFields = ["content", "destination", "site", "entryName"] as const;
 
 function isPositiveInteger(candidate: unknown): candidate is number {
   return typeof candidate === "number" && Number.isInteger(candidate) && candidate > 0;
+}
+
+function isNonEmptyString(candidate: unknown): candidate is string {
+  return typeof candidate === "string" && candidate.trim() !== "";
+}
+
+function readInputRequest(candidate: unknown): IInputRequest | undefined {
+  if (typeof candidate !== "object" || candidate === null) return undefined;
+  const requestFields = candidate as Record<string, unknown>;
+  if (typeof requestFields.kind !== "string" || !knownInputRequestKinds.has(requestFields.kind)) return undefined;
+  if (!isNonEmptyString(requestFields.prompt)) return undefined;
+  const inputRequest: IInputRequest = { kind: requestFields.kind as InputRequestKindEnum, prompt: requestFields.prompt };
+  for (const fieldName of optionalInputRequestTextFields) {
+    if (typeof requestFields[fieldName] === "string") inputRequest[fieldName] = requestFields[fieldName] as string;
+  }
+  return inputRequest;
+}
+
+function readSecretEntry(candidate: unknown): ISecretEntryMetadata | undefined {
+  if (typeof candidate !== "object" || candidate === null) return undefined;
+  const { name, kind, site, fieldNames, hint } = candidate as Record<string, unknown>;
+  const isWellFormed =
+    isNonEmptyString(name) &&
+    typeof kind === "string" &&
+    knownSecretEntryKinds.has(kind) &&
+    typeof site === "string" &&
+    typeof hint === "string" &&
+    Array.isArray(fieldNames) &&
+    fieldNames.every((fieldName: unknown) => typeof fieldName === "string");
+  return isWellFormed
+    ? { name: name, kind: kind as SecretEntryKindEnum, site: site, fieldNames: fieldNames as string[], hint: hint }
+    : undefined;
+}
+
+// Fields a newer Studio adds; each is kept only when well-formed, so an older Studio's lines still parse.
+function readOptionalHandoverFields(markerPayload: Record<string, unknown>): Partial<IStudioUserHandoverEvent> {
+  const { handoverId, screenshotPath, answeredFrom, withMessage } = markerPayload;
+  const inputRequest = readInputRequest(markerPayload.inputRequest);
+  const secretEntry = readSecretEntry(markerPayload.secretEntry);
+  return {
+    ...(isNonEmptyString(handoverId) ? { handoverId: handoverId } : {}),
+    ...(isNonEmptyString(screenshotPath) ? { screenshotPath: screenshotPath } : {}),
+    ...(typeof answeredFrom === "string" && knownAnswerSources.has(answeredFrom)
+      ? { answeredFrom: answeredFrom as UserHandoverAnswerSourceEnum }
+      : {}),
+    ...(withMessage === true ? { withMessage: true } : {}),
+    ...(inputRequest ? { inputRequest: inputRequest } : {}),
+    ...(secretEntry ? { secretEntry: secretEntry } : {}),
+  };
 }
 
 function readHandoverEvent(markerPayload: Record<string, unknown>): IStudioUserHandoverEvent | null {
   const { state, instruction, stepNumber, timeoutSeconds, outcome } = markerPayload;
   if (typeof state !== "string" || !knownHandoverStates.has(state)) return null;
   if (typeof instruction !== "string" || instruction.trim() === "" || !isPositiveInteger(stepNumber)) return null;
+  const optionalFields = readOptionalHandoverFields(markerPayload);
 
   if (state === UserHandoverStateEnum.Waiting) {
     if (timeoutSeconds !== undefined && !isPositiveInteger(timeoutSeconds)) return null;
@@ -33,7 +92,14 @@ function readHandoverEvent(markerPayload: Record<string, unknown>): IStudioUserH
       instruction: instruction,
       stepNumber: stepNumber,
       ...(timeoutSeconds !== undefined ? { timeoutSeconds: timeoutSeconds } : {}),
+      ...optionalFields,
     };
+  }
+
+  if (state === UserHandoverStateEnum.Submitted) {
+    return optionalFields.handoverId !== undefined
+      ? { state: UserHandoverStateEnum.Submitted, instruction: instruction, stepNumber: stepNumber, ...optionalFields }
+      : null;
   }
 
   if (typeof outcome !== "string" || !knownHandoverOutcomes.has(outcome)) return null;
@@ -42,6 +108,7 @@ function readHandoverEvent(markerPayload: Record<string, unknown>): IStudioUserH
     instruction: instruction,
     stepNumber: stepNumber,
     outcome: outcome as UserHandoverOutcomeEnum,
+    ...optionalFields,
   };
 }
 
@@ -100,7 +167,7 @@ export function createHandoverLockListener(lockHandle: ILocalExecutionLockHandle
 
 /**
  * Build a run's handover record from the latest event. An ending keeps the start time of the wait it ends; an ending
- * with no wait before it starts now.
+ * with no wait before it starts now. The start-of-wait screenshot is kept only while the wait lasts.
  *
  * @param params.handoverEvent - The event Studio printed.
  * @param params.previousHandover - The run's handover record before this event, if any.
@@ -122,5 +189,13 @@ export function buildRunUserHandover(params: {
     stepNumber: handoverEvent.stepNumber,
     startedAt: isEndingPreviousWait ? previousHandover.startedAt : params.reportedAt,
     ...(handoverEvent.outcome !== undefined ? { outcome: handoverEvent.outcome } : {}),
+    ...(handoverEvent.handoverId !== undefined ? { handoverId: handoverEvent.handoverId } : {}),
+    ...(handoverEvent.state === UserHandoverStateEnum.Waiting && handoverEvent.screenshotPath !== undefined
+      ? { screenshotPath: handoverEvent.screenshotPath }
+      : {}),
+    ...(handoverEvent.answeredFrom !== undefined ? { answeredFrom: handoverEvent.answeredFrom } : {}),
+    ...(handoverEvent.withMessage === true ? { withMessage: true } : {}),
+    ...(handoverEvent.inputRequest !== undefined ? { inputRequest: handoverEvent.inputRequest } : {}),
+    ...(handoverEvent.secretEntry !== undefined ? { secretEntry: handoverEvent.secretEntry } : {}),
   };
 }

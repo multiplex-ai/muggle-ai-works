@@ -111,7 +111,10 @@ import {
   runUnderStackLease,
 } from "../../local/services/run-stack-gate.js";
 import { resolveElectronBrowserVisibilityFromPreferences } from "../../local/services/electron-browser-visibility.js";
-import { USER_HANDOVER_TOOL_GUIDANCE } from "../../local/services/studio-user-handover-constants.js";
+import {
+  INTERACTIVE_MODE_TOOL_GUIDANCE,
+  USER_HANDOVER_TOOL_GUIDANCE,
+} from "../../local/services/studio-user-handover-constants.js";
 import { formatElectronBrowserVisibilityLine } from "./electron-browser-visibility-line.js";
 import { formatLlmTierLine } from "./llm-tier-line.js";
 import { formatStudioVerdictLine } from "./studio-verdict-line.js";
@@ -121,6 +124,10 @@ import { createUserHandoverProgressListener, formatRunUserHandoverLine } from ".
 import { formatRunCheckoutRefusal } from "./run-checkout-refusal.js";
 import { formatRunStackRefusal, formatStackChangedDuringRun } from "./run-stack-refusal.js";
 import { secretEntryRequestTool, secretSafeListTool, secretSafeRemoveTool } from "./secret-entry-tools.js";
+import { runHandoverRespondTool, runWaitTool } from "./run-handover-tools.js";
+import { createFirstRunWaitSignal } from "./first-run-wait-signal.js";
+import { formatWaitingRunReport } from "./run-report.js";
+import { INTERACTIVE_NEEDS_SHOWN_WINDOW_REFUSAL } from "./run-report-constants.js";
 
 /**
  * Create a child logger for correlation.
@@ -453,7 +460,7 @@ function formatRunUserHandoverReportLine(runId: string): string {
 
 const executeTestGenerationTool: ILocalMcpTool = {
   name: EXECUTE_TEST_GENERATION_TOOL_NAME,
-  description: `Generate an end-to-end (E2E) acceptance test script by launching a real browser against your web app. The browser navigates your app, executes the test case steps (like signing up, filling forms, clicking through flows), and produces a replayable test script with screenshots. Use this to create new browser tests for any user flow. Requires a test case (from muggle-remote-test-case-get) and a localhost URL. ${TEST_CASE_LIMIT_GUIDANCE} Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. ${USER_HANDOVER_TOOL_GUIDANCE}`,
+  description: `Generate an end-to-end (E2E) acceptance test script by launching a real browser against your web app. The browser navigates your app, executes the test case steps (like signing up, filling forms, clicking through flows), and produces a replayable test script with screenshots. Use this to create new browser tests for any user flow. Requires a test case (from muggle-remote-test-case-get) and a localhost URL. ${TEST_CASE_LIMIT_GUIDANCE} Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. ${USER_HANDOVER_TOOL_GUIDANCE} ${INTERACTIVE_MODE_TOOL_GUIDANCE}`,
   inputSchema: ExecuteTestGenerationInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
@@ -482,9 +489,17 @@ const executeTestGenerationTool: ILocalMcpTool = {
       return { content: formatRunStackRefusal(stackRefusal, input.cwd), isError: true, data: stackRefusal };
     }
 
+    if (input.interactive === true && !browserVisibility.isBrowserShown) {
+      return { content: INTERACTIVE_NEEDS_SHOWN_WINDOW_REFUSAL, isError: true };
+    }
+
     const servedStack = await readServedStack({ cwd: input.cwd, localUrl: input.localUrl });
+    const firstRunWait = createFirstRunWaitSignal({
+      isInteractive: input.interactive === true,
+      onUserHandover: createUserHandoverProgressListener(ctx.reportProgress),
+    });
     try {
-      const generationRun = await runUnderStackLease({
+      const generationRunPromise = runUnderStackLease({
         cwd: input.cwd,
         localUrl: input.localUrl,
         execute: () =>
@@ -502,33 +517,42 @@ const executeTestGenerationTool: ILocalMcpTool = {
             priority: input.priority,
             safeRefs: input.safeRefs,
             userHandoverTimeoutSeconds: input.userHandoverTimeoutSeconds,
-            onUserHandover: createUserHandoverProgressListener(ctx.reportProgress),
+            isInteractive: input.interactive,
+            onUserHandover: firstRunWait.onUserHandover,
           }),
       });
+      const finishGenerationReport = async (generationRun: Awaited<typeof generationRunPromise>) => {
+        const content = [
+          "## Test Generation " + (generationRun.status === "passed" ? "Successful" : "Failed"),
+          "",
+          `**Run ID:** ${generationRun.id}`,
+          `**Test Script ID:** ${generationRun.testScriptId}`,
+          `**Status:** ${generationRun.status}`,
+          `**Duration:** ${generationRun.executionTimeMs}ms`,
+          formatLlmTierLine(input.lightMode),
+          formatRunViewUrlLine(generationRun.id),
+          formatRunUserHandoverReportLine(generationRun.id),
+          formatElectronBrowserVisibilityLine(browserVisibility),
+          generationRun.errorMessage ? `**Error:** ${generationRun.errorMessage}` : "",
+        ].filter(Boolean).join("\n");
 
-      const content = [
-        "## Test Generation " + (generationRun.status === "passed" ? "Successful" : "Failed"),
-        "",
-        `**Run ID:** ${generationRun.id}`,
-        `**Test Script ID:** ${generationRun.testScriptId}`,
-        `**Status:** ${generationRun.status}`,
-        `**Duration:** ${generationRun.executionTimeMs}ms`,
-        formatLlmTierLine(input.lightMode),
-        formatRunViewUrlLine(generationRun.id),
-        formatRunUserHandoverReportLine(generationRun.id),
-        formatElectronBrowserVisibilityLine(browserVisibility),
-        generationRun.errorMessage ? `**Error:** ${generationRun.errorMessage}` : "",
-      ].filter(Boolean).join("\n");
+        const stackChange = await findStackChangedDuringRun({ cwd: input.cwd, localUrl: input.localUrl });
+        recordServedStack({ runId: generationRun.id, servedStack: servedStack, stackChange: stackChange });
+        const reportedContent = stackChange ? content + formatStackChangedDuringRun(stackChange) : content;
 
-      const stackChange = await findStackChangedDuringRun({ cwd: input.cwd, localUrl: input.localUrl });
-      recordServedStack({ runId: generationRun.id, servedStack: servedStack, stackChange: stackChange });
-      const reportedContent = stackChange ? content + formatStackChangedDuringRun(stackChange) : content;
-
-      return {
-        content: reportedContent,
-        isError: generationRun.status !== "passed",
-        data: generationRun,
+        return {
+          content: reportedContent,
+          isError: generationRun.status !== "passed",
+          data: generationRun,
+        };
       };
+      const firstWaitRunId = await firstRunWait.raceRunAsync(generationRunPromise);
+      if (firstWaitRunId === null) return await finishGenerationReport(await generationRunPromise);
+      // The run goes on after the call returns; its end still records the stack it was served by.
+      void generationRunPromise.then(finishGenerationReport).catch((error: unknown) => {
+        logger.error("Test generation failed after returning at a wait", { error: error instanceof Error ? error.message : String(error) });
+      });
+      return { content: formatWaitingRunReport(firstWaitRunId), isError: false };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error("Test generation failed", { error: errorMessage });
@@ -539,7 +563,7 @@ const executeTestGenerationTool: ILocalMcpTool = {
 
 const executeReplayTool: ILocalMcpTool = {
   name: "muggle-local-execute-replay",
-  description: `Replay an existing E2E acceptance test script in a real browser to verify your app still works correctly — use this for regression testing after code changes. The browser executes each saved step and captures screenshots so you can see what happened. Requires: (1) test script metadata from muggle-remote-test-script-get, (2) actionScript content from muggle-remote-action-script-get using the testScript.actionScriptId, (3) testCaseDescription, the description from muggle-remote-test-case-get, and (4) a localhost URL. ${TEST_CASE_LIMIT_GUIDANCE} Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. ${USER_HANDOVER_TOOL_GUIDANCE}`,
+  description: `Replay an existing E2E acceptance test script in a real browser to verify your app still works correctly — use this for regression testing after code changes. The browser executes each saved step and captures screenshots so you can see what happened. Requires: (1) test script metadata from muggle-remote-test-script-get, (2) actionScript content from muggle-remote-action-script-get using the testScript.actionScriptId, (3) testCaseDescription, the description from muggle-remote-test-case-get, and (4) a localhost URL. ${TEST_CASE_LIMIT_GUIDANCE} Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. ${USER_HANDOVER_TOOL_GUIDANCE} ${INTERACTIVE_MODE_TOOL_GUIDANCE}`,
   inputSchema: ExecuteReplayInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
@@ -573,10 +597,18 @@ const executeReplayTool: ILocalMcpTool = {
       testCaseId: input.testScript.testCaseId,
       correlationId: ctx.correlationId,
     });
+    if (input.interactive === true && !browserVisibility.isBrowserShown) {
+      return { content: INTERACTIVE_NEEDS_SHOWN_WINDOW_REFUSAL, isError: true };
+    }
+
     const servedStack = await readServedStack({ cwd: input.cwd, localUrl: input.localUrl });
-    const onUserHandover = createUserHandoverProgressListener(ctx.reportProgress);
+    const firstRunWait = createFirstRunWaitSignal({
+      isInteractive: input.interactive === true,
+      onUserHandover: createUserHandoverProgressListener(ctx.reportProgress),
+    });
+    const onUserHandover = firstRunWait.onUserHandover;
     try {
-      const replayRun = await runUnderStackLease({
+      const replayRunPromise = runUnderStackLease({
         cwd: input.cwd,
         localUrl: input.localUrl,
         execute: () =>
@@ -595,7 +627,8 @@ const executeReplayTool: ILocalMcpTool = {
                 priority: input.priority,
                 safeRefs: input.safeRefs,
                 userHandoverTimeoutSeconds: input.userHandoverTimeoutSeconds,
-                onUserHandover: onUserHandover,
+                isInteractive: input.interactive,
+                    onUserHandover: onUserHandover,
               })
             : executeReplay({
                 testScript: input.testScript,
@@ -613,36 +646,45 @@ const executeReplayTool: ILocalMcpTool = {
                 priority: input.priority,
                 safeRefs: input.safeRefs,
                 userHandoverTimeoutSeconds: input.userHandoverTimeoutSeconds,
-                onUserHandover: onUserHandover,
+                isInteractive: input.interactive,
+                    onUserHandover: onUserHandover,
               })
       });
+      const finishReplayReport = async (replayRun: Awaited<typeof replayRunPromise>) => {
+        const content = [
+          "## Test Replay " + (replayRun.status === "passed" ? "Successful" : "Failed"),
+          "",
+          `**Run ID:** ${replayRun.id}`,
+          `**Test Script ID:** ${replayRun.testScriptId}`,
+          `**Status:** ${replayRun.status}`,
+          regeneratingTestCase
+            ? `**Run method:** generation — ${REGENERATES_EACH_RUN_EXPLANATIONS[regeneratingTestCase.regeneratesEachRunReason]}`
+            : "",
+          `**Duration:** ${replayRun.executionTimeMs}ms`,
+          formatLlmTierLine(input.lightMode),
+          formatRunViewUrlLine(replayRun.id),
+          formatRunUserHandoverReportLine(replayRun.id),
+          formatElectronBrowserVisibilityLine(browserVisibility),
+          replayRun.errorMessage ? `**Error:** ${replayRun.errorMessage}` : "",
+        ].filter(Boolean).join("\n");
 
-      const content = [
-        "## Test Replay " + (replayRun.status === "passed" ? "Successful" : "Failed"),
-        "",
-        `**Run ID:** ${replayRun.id}`,
-        `**Test Script ID:** ${replayRun.testScriptId}`,
-        `**Status:** ${replayRun.status}`,
-        regeneratingTestCase
-          ? `**Run method:** generation — ${REGENERATES_EACH_RUN_EXPLANATIONS[regeneratingTestCase.regeneratesEachRunReason]}`
-          : "",
-        `**Duration:** ${replayRun.executionTimeMs}ms`,
-        formatLlmTierLine(input.lightMode),
-        formatRunViewUrlLine(replayRun.id),
-        formatRunUserHandoverReportLine(replayRun.id),
-        formatElectronBrowserVisibilityLine(browserVisibility),
-        replayRun.errorMessage ? `**Error:** ${replayRun.errorMessage}` : "",
-      ].filter(Boolean).join("\n");
+        const stackChange = await findStackChangedDuringRun({ cwd: input.cwd, localUrl: input.localUrl });
+        recordServedStack({ runId: replayRun.id, servedStack: servedStack, stackChange: stackChange });
+        const reportedContent = stackChange ? content + formatStackChangedDuringRun(stackChange) : content;
 
-      const stackChange = await findStackChangedDuringRun({ cwd: input.cwd, localUrl: input.localUrl });
-      recordServedStack({ runId: replayRun.id, servedStack: servedStack, stackChange: stackChange });
-      const reportedContent = stackChange ? content + formatStackChangedDuringRun(stackChange) : content;
-
-      return {
-        content: reportedContent,
-        isError: replayRun.status !== "passed",
-        data: replayRun,
+        return {
+          content: reportedContent,
+          isError: replayRun.status !== "passed",
+          data: replayRun,
+        };
       };
+      const firstWaitRunId = await firstRunWait.raceRunAsync(replayRunPromise);
+      if (firstWaitRunId === null) return await finishReplayReport(await replayRunPromise);
+      // The run goes on after the call returns; its end still records the stack it was served by.
+      void replayRunPromise.then(finishReplayReport).catch((error: unknown) => {
+        logger.error("Test replay failed after returning at a wait", { error: error instanceof Error ? error.message : String(error) });
+      });
+      return { content: formatWaitingRunReport(firstWaitRunId), isError: false };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error("Test replay failed", { error: errorMessage });
@@ -1238,6 +1280,8 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   tasteProfileClearTool,
   // Agent-blind secret entry and the local safe; no tool takes or returns a value
   secretEntryRequestTool,
+  runHandoverRespondTool,
+  runWaitTool,
   secretSafeListTool,
   secretSafeRemoveTool,
   // Client telemetry: skills emit invocation events through this tool

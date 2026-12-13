@@ -16,11 +16,11 @@ export const USER_HANDOVER_RESUMED_LABELS: Record<UserHandoverAnswerSourceEnum, 
   [UserHandoverAnswerSourceEnum.Agent]: "Resumed from the coding agent's chat",
 };
 
-/** How the report names an input request the person answered, by where they answered. */
-export const INPUT_REQUEST_ANSWERED_LABELS: Record<UserHandoverAnswerSourceEnum, string> = {
-  [UserHandoverAnswerSourceEnum.Window]: "Answered in the Muggle Test window",
-  [UserHandoverAnswerSourceEnum.Agent]: "Answered from the coding agent's chat",
-};
+/** How the report names an input request the person answered; Muggle Works passes every answer on. */
+export const INPUT_REQUEST_ANSWERED_LABEL = "Answered through Muggle Works";
+
+/** How the report names an input request the person said no to or cancelled. */
+export const INPUT_REQUEST_CANCELLED_LABEL = "Cancelled by the person";
 
 /** How the report names a run the person stopped, by where they answered. */
 export const USER_HANDOVER_STOPPED_LABELS: Record<UserHandoverAnswerSourceEnum, string> = {
@@ -43,5 +43,5 @@ export const INPUT_REQUEST_WAITING_LABEL = "Waiting for your answer";
 /** Where a chat-answerable wait can be answered, closing its waiting line. */
 export const USER_HANDOVER_ANSWER_PLACES_SENTENCE = "Answer here or in the Muggle Test window.";
 
-/** Where a secret request is answered, closing its waiting line. */
-export const SECRET_REQUEST_ANSWER_PLACE_SENTENCE = "The person answers in its panel in the Muggle Test window; nothing is needed from the chat.";
+/** Closes an input request's waiting line: Muggle Works asks the person, never the Muggle Test window. */
+export const INPUT_REQUEST_ANSWER_PLACE_SENTENCE = "Muggle Works asks the person for the answer; muggle-local-run-wait shows how.";

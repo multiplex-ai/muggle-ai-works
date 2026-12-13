@@ -9,6 +9,7 @@ import {
   SECRET_ENTRY_CSP_NONCE_BYTE_LENGTH,
   SECRET_ENTRY_MAX_BODY_BYTES,
   SECRET_ENTRY_NOT_STORED_ERROR,
+  SECRET_ENTRY_PICK_PATH,
   SECRET_ENTRY_RESPONSE_HEADERS,
   SECRET_ENTRY_STORE_FAILED_ERROR,
   SECRET_ENTRY_SUBMIT_PATH,
@@ -42,9 +43,10 @@ export function isSecretEntryTokenValid(presentedToken: string | undefined, expe
 }
 
 /**
- * Start the one-shot entry server on 127.0.0.1 and a random free port. It serves the page, accepts submits that carry
- * the token from its own origin, keeps serving after a partial failure so failed fields can be resubmitted, and stops
- * itself once the outcome settles; every request after that answers 410.
+ * Start the one-shot entry server on 127.0.0.1 and a random free port. It serves the page, accepts submits (and, when
+ * the caller takes them, picks of a saved entry) that carry the token from its own origin, keeps serving after a
+ * partial failure so failed fields can be resubmitted, and stops itself once the outcome settles; every request after
+ * that answers 410.
  * @param options - Field names, page renderer, field storer and timeout.
  * @returns The running server.
  */
@@ -125,8 +127,8 @@ export async function startSecretEntryServer(options: ISecretEntryServerOptions)
       return;
     }
 
-    const isKnownPost =
-      request.method === "POST" && (requestPath === SECRET_ENTRY_SUBMIT_PATH || requestPath === SECRET_ENTRY_CANCEL_PATH);
+    const knownPostPaths = [SECRET_ENTRY_SUBMIT_PATH, SECRET_ENTRY_CANCEL_PATH, ...(options.pickSavedEntry ? [SECRET_ENTRY_PICK_PATH] : [])];
+    const isKnownPost = request.method === "POST" && knownPostPaths.includes(requestPath);
     if (!isKnownPost) {
       return sendJson(response, 404, { message: "Not found." });
     }
@@ -143,7 +145,47 @@ export async function startSecretEntryServer(options: ISecretEntryServerOptions)
       settle(SecretEntryStatus.Cancelled);
       return;
     }
+    if (requestPath === SECRET_ENTRY_PICK_PATH && options.pickSavedEntry) {
+      await handlePick(request, response, options.pickSavedEntry);
+      return;
+    }
     await handleSubmit(request, response);
+  }
+
+  async function handlePick(
+    request: http.IncomingMessage,
+    response: http.ServerResponse,
+    pickSavedEntry: (entryName: string) => Promise<boolean>,
+  ): Promise<void> {
+    if (isStoring) {
+      return sendJson(response, 409, { message: "A save is already in progress." });
+    }
+    let pickedEntryName: unknown;
+    try {
+      pickedEntryName = (JSON.parse(await readRequestBody(request)) as { entryName?: unknown } | null)?.entryName;
+    } catch {
+      return sendJson(response, 400, { message: "Body is not JSON." });
+    }
+    if (typeof pickedEntryName !== "string" || pickedEntryName === "") {
+      return sendJson(response, 400, { message: "Body names no saved entry." });
+    }
+    isStoring = true;
+    let isPickTaken: boolean;
+    try {
+      isPickTaken = await pickSavedEntry(pickedEntryName);
+    } catch {
+      isPickTaken = false;
+    } finally {
+      isStoring = false;
+    }
+    if (isSettled) {
+      return sendJson(response, 410, { message: "This entry closed while saving." });
+    }
+    if (!isPickTaken) {
+      return sendJson(response, 400, { message: "That saved entry could not be used." });
+    }
+    sendJson(response, 200, { status: SecretEntrySubmitStatus.Created, fields: [] });
+    settle(SecretEntryStatus.Created);
   }
 
   async function handleSubmit(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {

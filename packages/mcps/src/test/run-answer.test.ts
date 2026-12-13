@@ -1,6 +1,6 @@
 /**
  * Answers from the coding agent's chat and input requests on the launcher side: the per-run answer key, sealed
- * answers, the respond tool's refusals and confirmation, run-wait, secret entries saved from Studio, and the first
+ * answers, the respond tool's refusals and confirmation, run-wait, secret entries in the local safe, and the first
  * wait an interactive call returns at.
  */
 import * as fs from "node:fs";
@@ -18,7 +18,7 @@ vi.mock("../mcp/local/services/run-result-storage-service.js", () => ({
   getRunResultStorageService: () => ({ getRunResult: (runId: string) => runStore.records.get(runId) }),
 }));
 
-import { openSealedSecretValue, sealSecretValue, SecretSafeKeyStoreBackend, type ISecretSafeKeyStore } from "../mcp/local/services/secret-safe/index.js";
+import { openSealedSecretValue, SecretSafeKeyStoreBackend, type ISecretSafeKeyStore } from "../mcp/local/services/secret-safe/index.js";
 import { readSecretSafeIndex } from "../mcp/local/services/secret-safe/secret-safe-store.js";
 import { issueRunAnswerKeyAsync, forgetRunAnswerKey, resolveRunAnswerKeyAsync } from "../mcp/local/services/run-answer/run-answer-key.js";
 import { respondToRunHandoverAsync } from "../mcp/local/services/run-answer/run-handover-respond.js";
@@ -26,7 +26,8 @@ import { waitForRunEndOrWaitAsync } from "../mcp/local/services/run-answer/run-w
 import { buildSecretEntryHint, buildSecretEntryName } from "../mcp/local/services/run-answer/secret-entry-naming.js";
 import {
   listSecretEntryMetadata,
-  saveSubmittedSecretEntryAsync,
+  readSecretEntryFieldValuesAsync,
+  saveSecretEntryToSafeAsync,
   writeRunSecretEntriesFileAsync,
 } from "../mcp/local/services/run-answer/run-secret-entries.js";
 import { cleanupRunInteractionAsync } from "../mcp/local/services/run-answer/run-interaction.js";
@@ -151,15 +152,40 @@ describe("respondToRunHandoverAsync", () => {
     expect(fs.existsSync(path.join(tempDir, `${RUN_ID}_handover_answer`))).toBe(false);
   });
 
-  it("refuses answers a wait does not take: a value to a handover, a message to a request, anything but stop to a secret", async () => {
+  it("refuses answers a wait does not take: a value to a handover, a message to a request", async () => {
     storeWaitingRun();
     expect((await respond({ action: UserHandoverAnswerActionEnum.Answer, value: "482913" })).message).toContain(
       "takes resume, stop or message",
     );
     storeWaitingRun({ inputRequest: { kind: InputRequestKindEnum.Confirmation, prompt: "Publish?" } });
     expect((await respond({ action: UserHandoverAnswerActionEnum.Message, message: "yes" })).isRefused).toBe(true);
+  });
+
+  it("refuses a value for an account, card or payment request, saying values never pass through the chat", async () => {
+    for (const secretKind of [InputRequestKindEnum.Account, InputRequestKindEnum.PaymentCard, InputRequestKindEnum.PaymentConfirmation]) {
+      storeWaitingRun({ inputRequest: { kind: secretKind, prompt: "Sign in", site: "x.com" } });
+      for (const answer of [
+        { action: UserHandoverAnswerActionEnum.Answer, value: "hunter2" },
+        { action: UserHandoverAnswerActionEnum.Answer },
+        { action: UserHandoverAnswerActionEnum.Resume },
+        { action: UserHandoverAnswerActionEnum.Message, message: "my password is hunter2" },
+      ]) {
+        const refusal = await respond(answer);
+        expect(refusal.isRefused).toBe(true);
+        expect(refusal.message).toBe(
+          `Step 3 asks for ${secretKind}, whose values never pass through the chat: the person gives them in Muggle Works' secret entry, whose link muggle-local-run-wait shows. This tool takes only stop for it.`,
+        );
+      }
+    }
+    expect(fs.existsSync(path.join(tempDir, `${RUN_ID}_handover_answer`))).toBe(false);
+  });
+
+  it("still takes a stop for a secret request", async () => {
     storeWaitingRun({ inputRequest: { kind: InputRequestKindEnum.Account, prompt: "Sign in", site: "x.com" } });
-    expect((await respond({ action: UserHandoverAnswerActionEnum.Resume })).message).toContain("its panel");
+    const answering = respond({ action: UserHandoverAnswerActionEnum.Stop });
+    await vi.waitFor(() => expect(readAnswerFile()).toEqual({ handoverId: HANDOVER_ID, action: "stop" }));
+    storeWaitingRun({ state: UserHandoverStateEnum.Ended, outcome: UserHandoverOutcomeEnum.StoppedByPerson, answeredFrom: "agent", inputRequest: { kind: InputRequestKindEnum.Account, prompt: "Sign in" } });
+    expect((await answering).message).toBe("Handover at step 3: Cancelled by the person");
   });
 
   it("writes a resume for the wait it names and reports Studio's confirmation", async () => {
@@ -246,29 +272,12 @@ describe("secret entries", () => {
     );
   });
 
-  it("saves Studio's sealed submission as one safe entry and seals it again for a later run, metadata only outside", async () => {
+  it("saves an account as one safe entry, reads it back, and seals it again for a later run, metadata only outside", async () => {
     const keyStore = createInMemoryKeyStore();
-    const answerKey = await issueRunAnswerKeyAsync(RUN_ID, keyStore);
-    const submissionPath = path.join(tempDir, `${RUN_ID}_handover_secret_submission`);
-    fs.writeFileSync(
-      submissionPath,
-      JSON.stringify({
-        handoverId: HANDOVER_ID,
-        kind: "account",
-        site: "mcpservers.org",
-        sealedFieldValues: sealSecretValue(
-          JSON.stringify({ identifier: "stan@muggle-ai.com", password: "correct horse battery", stray: "x" }),
-          answerKey,
-          HANDOVER_ID,
-        ),
-      }),
-    );
-
-    const secretEntry = await saveSubmittedSecretEntryAsync({
-      tempDir: tempDir,
-      runId: RUN_ID,
-      handoverId: HANDOVER_ID,
-      answerKey: answerKey,
+    const { secretEntry, fieldValues } = await saveSecretEntryToSafeAsync({
+      kind: SecretEntryKindEnum.Account,
+      site: "mcpservers.org",
+      fieldValues: { identifier: "stan@muggle-ai.com", password: "correct horse battery", authenticatorSecret: "", stray: "x" },
       keyStore: keyStore,
     });
 
@@ -279,9 +288,13 @@ describe("secret entries", () => {
       fieldNames: ["identifier", "password"],
       hint: "s•••@muggle-ai.com",
     });
-    expect(fs.existsSync(submissionPath)).toBe(false);
+    expect(fieldValues).toEqual({ identifier: "stan@muggle-ai.com", password: "correct horse battery" });
     expect(JSON.stringify(readSecretSafeIndex())).not.toContain("correct horse");
     expect(listSecretEntryMetadata()).toEqual([secretEntry]);
+    expect(await readSecretEntryFieldValuesAsync({ entryName: "account_mcpservers_org", keyStore: keyStore })).toEqual({
+      secretEntry: secretEntry,
+      fieldValues: fieldValues,
+    });
 
     const nextRunKey = randomBytes(32);
     const entryMetadata = await writeRunSecretEntriesFileAsync({ tempDir: tempDir, runId: "next-run", answerKey: nextRunKey, keyStore: keyStore });
@@ -293,19 +306,14 @@ describe("secret entries", () => {
     ).toBe("correct horse battery");
   });
 
-  it("refuses a submission naming another wait", async () => {
-    const answerKey = randomBytes(32);
-    fs.writeFileSync(
-      path.join(tempDir, `${RUN_ID}_handover_secret_submission`),
-      JSON.stringify({ handoverId: "another", kind: "account", site: "x.com", sealedFieldValues: sealSecretValue("{}", answerKey, "another") }),
-    );
+  it("refuses to read an entry the safe does not hold as an account or card", async () => {
     await expect(
-      saveSubmittedSecretEntryAsync({ tempDir: tempDir, runId: RUN_ID, handoverId: HANDOVER_ID, answerKey: answerKey, keyStore: createInMemoryKeyStore() }),
-    ).rejects.toThrow("names another wait");
+      readSecretEntryFieldValuesAsync({ entryName: "account_missing", keyStore: createInMemoryKeyStore() }),
+    ).rejects.toThrow("holds no account or card named account_missing");
   });
 
-  it("removes a settled run's answer, submission, entries and screenshots", async () => {
-    for (const leftover of ["_handover_answer", "_handover_secret_submission", "_secret_entries.json", `_handover_${HANDOVER_ID}.png`]) {
+  it("removes a settled run's answer, entries and screenshots", async () => {
+    for (const leftover of ["_handover_answer", "_secret_entries.json", `_handover_${HANDOVER_ID}.png`]) {
       fs.writeFileSync(path.join(tempDir, `${RUN_ID}${leftover}`), "x");
     }
     fs.writeFileSync(path.join(tempDir, "other-run_handover_answer"), "x");
@@ -358,7 +366,7 @@ describe("formatUserHandoverLine for answers and requests", () => {
         inputRequest: { kind: InputRequestKindEnum.Confirmation, prompt: "Publish this post?", content: "Launch day!", destination: "x.com/muggle_ai" },
       }),
     ).toBe(
-      "Waiting for your answer (confirmation): Publish this post? Content: Launch day!. Where: x.com/muggle_ai. Screenshot: C:/tmp/shot.png Answer here or in the Muggle Test window.",
+      "Waiting for your answer (confirmation): Publish this post? Content: Launch day!. Where: x.com/muggle_ai. Screenshot: C:/tmp/shot.png Muggle Works asks the person for the answer; muggle-local-run-wait shows how.",
     );
   });
 
@@ -367,12 +375,12 @@ describe("formatUserHandoverLine for answers and requests", () => {
       formatUserHandoverLine({
         ...endedHandover,
         outcome: UserHandoverOutcomeEnum.Resumed,
-        answeredFrom: UserHandoverAnswerSourceEnum.Window,
+        answeredFrom: UserHandoverAnswerSourceEnum.Agent,
         inputRequest: { kind: InputRequestKindEnum.Account, prompt: "Sign in", site: "mcpservers.org" },
         secretEntry: { name: "account_mcpservers_org", kind: SecretEntryKindEnum.Account, site: "mcpservers.org", fieldNames: ["identifier", "password"], hint: "s•••@muggle-ai.com" },
       }),
     ).toBe(
-      "Handover at step 4: Answered in the Muggle Test window: account for mcpservers.org (s•••@muggle-ai.com), entry account_mcpservers_org",
+      "Handover at step 4: Answered through Muggle Works: account for mcpservers.org (s•••@muggle-ai.com), entry account_mcpservers_org",
     );
   });
 });

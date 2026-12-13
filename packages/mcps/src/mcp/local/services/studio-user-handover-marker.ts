@@ -96,12 +96,6 @@ function readHandoverEvent(markerPayload: Record<string, unknown>): IStudioUserH
     };
   }
 
-  if (state === UserHandoverStateEnum.Submitted) {
-    return optionalFields.handoverId !== undefined
-      ? { state: UserHandoverStateEnum.Submitted, instruction: instruction, stepNumber: stepNumber, ...optionalFields }
-      : null;
-  }
-
   if (typeof outcome !== "string" || !knownHandoverOutcomes.has(outcome)) return null;
   return {
     state: UserHandoverStateEnum.Ended,

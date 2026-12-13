@@ -16,6 +16,9 @@ export const SECRET_ENTRY_BIND_HOST = "127.0.0.1";
 /** Route accepting the form's values. */
 export const SECRET_ENTRY_SUBMIT_PATH = "/submit";
 
+/** Route a saved entry's pick button posts to. */
+export const SECRET_ENTRY_PICK_PATH = "/pick";
+
 /** Route the page's cancel button posts to. */
 export const SECRET_ENTRY_CANCEL_PATH = "/cancel";
 
@@ -30,6 +33,12 @@ export const SECRET_ENTRY_PROJECT_SECRET_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_
 
 /** Heading and page title of the entry form; a secret here is any value the user holds, such as an API key, a token or a password. */
 export const SECRET_ENTRY_PAGE_HEADING = "Enter secrets";
+
+/** The page's submit button when the caller names none. */
+export const SECRET_ENTRY_DEFAULT_SUBMIT_LABEL = "Save";
+
+/** What the page says once every field is stored, when the caller names nothing else. */
+export const SECRET_ENTRY_DEFAULT_COMPLETED_MESSAGE = "Saved. You can close this tab.";
 
 /** Label the page shows in place of a project name for the safe destination. */
 export const SECRET_ENTRY_SAFE_TARGET_LABEL = "Local safe on this computer";

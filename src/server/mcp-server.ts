@@ -27,6 +27,7 @@ import type { ICallerCredentials, IMcpTool } from "../../packages/mcps/src/index
 import { listAgentDocResources, readAgentDocResource } from "./docs-resources/docs-resources.js";
 import { RecordedRequestKind } from "./eval-recording/types.js";
 import type { IEvalRecordingServerOptions } from "./eval-recording/types.js";
+import { createHostFormRequester } from "./host-form-requester.js";
 import { createToolProgressReporter } from "./tool-progress-reporter.js";
 import { SKILL_GET_TOOL_NAME } from "./skill-resources/constants.js";
 import { listSkillPrompts, listSkillResources, readServedSkill, readSkillResource } from "./skill-resources/skill-resources.js";
@@ -360,6 +361,7 @@ export function createUnifiedMcpServer (options: IUnifiedMcpServerOptions): Serv
           sendNotification: extra?.sendNotification,
           correlationId: correlationId,
         }),
+        requestHostForm: createHostFormRequester({ mcpServer: server, relatedRequestId: extra?.requestId }),
       });
       const latency = Date.now() - startTime;
 

@@ -1,6 +1,5 @@
 import type { ToolProgressReporter } from "../../../shared/types.js";
 import {
-  InputRequestKindEnum,
   type IRunUserHandover,
   type RunUserHandoverListener,
   UserHandoverOutcomeEnum,
@@ -8,10 +7,11 @@ import {
 } from "../../local/services/studio-user-handover-types.js";
 import type { IRunResult } from "../../local/types/run-result-storage-types.js";
 import {
-  INPUT_REQUEST_ANSWERED_LABELS,
+  INPUT_REQUEST_ANSWER_PLACE_SENTENCE,
+  INPUT_REQUEST_ANSWERED_LABEL,
+  INPUT_REQUEST_CANCELLED_LABEL,
   INPUT_REQUEST_TIMED_OUT_LABEL,
   INPUT_REQUEST_WAITING_LABEL,
-  SECRET_REQUEST_ANSWER_PLACE_SENTENCE,
   USER_HANDOVER_ANSWER_PLACES_SENTENCE,
   USER_HANDOVER_OUTCOME_LABELS,
   USER_HANDOVER_RESUMED_LABELS,
@@ -19,12 +19,6 @@ import {
   USER_HANDOVER_WAITING_LABEL,
   USER_HANDOVER_WITH_MESSAGE_SUFFIX,
 } from "./user-handover-line-constants.js";
-
-const secretRequestKinds = new Set<InputRequestKindEnum>([
-  InputRequestKindEnum.Account,
-  InputRequestKindEnum.PaymentCard,
-  InputRequestKindEnum.PaymentConfirmation,
-]);
 
 function formatWaitingLine(userHandover: IRunUserHandover): string {
   const { inputRequest } = userHandover;
@@ -41,24 +35,27 @@ function formatWaitingLine(userHandover: IRunUserHandover): string {
     .filter(Boolean)
     .map((detailSentence) => ` ${detailSentence}.`)
     .join("");
-  const answerSentence = secretRequestKinds.has(inputRequest.kind)
-    ? SECRET_REQUEST_ANSWER_PLACE_SENTENCE
-    : USER_HANDOVER_ANSWER_PLACES_SENTENCE;
-  return `${INPUT_REQUEST_WAITING_LABEL} (${inputRequest.kind}): ${inputRequest.prompt}${detailSentences}${screenshotSentence} ${answerSentence}`;
+  return `${INPUT_REQUEST_WAITING_LABEL} (${inputRequest.kind}): ${inputRequest.prompt}${detailSentences}${screenshotSentence} ${INPUT_REQUEST_ANSWER_PLACE_SENTENCE}`;
+}
+
+function formatInputRequestOutcomeLabel(userHandover: IRunUserHandover, outcome: UserHandoverOutcomeEnum): string {
+  if (outcome === UserHandoverOutcomeEnum.TimedOut) return INPUT_REQUEST_TIMED_OUT_LABEL;
+  if (outcome === UserHandoverOutcomeEnum.StoppedByPerson) return INPUT_REQUEST_CANCELLED_LABEL;
+  if (outcome !== UserHandoverOutcomeEnum.Resumed) return USER_HANDOVER_OUTCOME_LABELS[outcome];
+  const secretEntry = userHandover.secretEntry;
+  const entrySentence = secretEntry
+    ? `: ${secretEntry.kind} for ${secretEntry.site} (${secretEntry.hint}), entry ${secretEntry.name}`
+    : "";
+  return `${INPUT_REQUEST_ANSWERED_LABEL}${entrySentence}`;
 }
 
 function formatOutcomeLabel(userHandover: IRunUserHandover): string {
   const { outcome, answeredFrom, inputRequest } = userHandover;
   if (outcome === undefined) return "";
-  if (outcome === UserHandoverOutcomeEnum.TimedOut && inputRequest !== undefined) return INPUT_REQUEST_TIMED_OUT_LABEL;
+  if (inputRequest !== undefined) return formatInputRequestOutcomeLabel(userHandover, outcome);
   if (answeredFrom === undefined) return USER_HANDOVER_OUTCOME_LABELS[outcome];
   if (outcome === UserHandoverOutcomeEnum.StoppedByPerson) return USER_HANDOVER_STOPPED_LABELS[answeredFrom];
   if (outcome !== UserHandoverOutcomeEnum.Resumed) return USER_HANDOVER_OUTCOME_LABELS[outcome];
-  if (inputRequest !== undefined) {
-    const secretEntry = userHandover.secretEntry;
-    const entrySentence = secretEntry ? `: ${secretEntry.kind} for ${secretEntry.site} (${secretEntry.hint}), entry ${secretEntry.name}` : "";
-    return `${INPUT_REQUEST_ANSWERED_LABELS[answeredFrom]}${entrySentence}`;
-  }
   return `${USER_HANDOVER_RESUMED_LABELS[answeredFrom]}${userHandover.withMessage ? USER_HANDOVER_WITH_MESSAGE_SUFFIX : ""}`;
 }
 

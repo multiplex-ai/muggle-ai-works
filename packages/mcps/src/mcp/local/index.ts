@@ -12,7 +12,7 @@
  * via muggle-remote-* cloud tools. Local tools only handle execution and results.
  */
 
-import type { IMcpTool, ToolProgressReporter } from "../../shared/types.js";
+import type { HostFormRequester, IMcpTool, ToolProgressReporter } from "../../shared/types.js";
 
 import { allLocalQaTools } from "../tools/local/index.js";
 import {
@@ -49,11 +49,17 @@ export function getLocalQaTools(): IMcpTool[] {
     description: tool.description,
     inputSchema: tool.inputSchema,
     requiresAuth: !isLocalOnlyTool(tool.name),
-    execute: async (params: { input: unknown; correlationId: string; reportProgress?: ToolProgressReporter }) => {
+    execute: async (params: {
+      input: unknown;
+      correlationId: string;
+      reportProgress?: ToolProgressReporter;
+      requestHostForm?: HostFormRequester;
+    }) => {
       const toolResult = await tool.execute({
         input: params.input,
         correlationId: params.correlationId,
         reportProgress: params.reportProgress,
+        requestHostForm: params.requestHostForm,
       });
       return {
         content: toolResult.content,

@@ -56,6 +56,10 @@ export interface ISecretEntryField {
   source: SecretEntryFieldSource;
   /** File source only: a dotenv path suggested to the user, who can change it. */
   fileHint?: string;
+  /** What the page calls the field; its name when absent. */
+  label?: string;
+  /** The form completes without it; the page marks it optional. */
+  isOptional?: boolean;
 }
 
 /** One entry request, as the MCP tool and the CLI both pass it. */
@@ -125,6 +129,8 @@ export interface ISecretEntryServerOptions {
   renderPage: (cspNonce: string) => string;
   storeFields: SecretEntryFieldStorer;
   timeoutMs: number;
+  /** Answers with a saved entry the person picked instead of typing; true when it took the pick. */
+  pickSavedEntry?: (entryName: string) => Promise<boolean>;
 }
 
 /** A running entry server. */
@@ -146,6 +152,18 @@ export interface ISecretEntryPageField extends ISecretEntryField {
   isReplacingExisting: boolean;
 }
 
+/** One labelled line the page shows above the fields, such as a payment's amount. */
+export interface ISecretEntryPageDetail {
+  label: string;
+  value: string;
+}
+
+/** A saved entry the page offers to pick instead of typing; metadata only. */
+export interface ISecretEntryPageSavedEntry {
+  name: string;
+  hint: string;
+}
+
 /** What the page shows. */
 export interface ISecretEntryPageModel {
   destination: SecretEntryDestination;
@@ -154,6 +172,15 @@ export interface ISecretEntryPageModel {
   purpose: string;
   fields: ISecretEntryPageField[];
   timeoutSeconds: number;
+  /** The page's heading; the generic one when absent. */
+  heading?: string;
+  /** Where the values go, in place of the destination's own sentence. */
+  notice?: string;
+  details?: ISecretEntryPageDetail[];
+  savedEntries?: ISecretEntryPageSavedEntry[];
+  submitLabel?: string;
+  /** What the page says once the entry completed. */
+  completedMessage?: string;
 }
 
 /** Secret store a project destination writes to. */

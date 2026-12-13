@@ -614,15 +614,11 @@ function resolveFailedRunStatus(executionResult: IElectronExecutionResult): RunR
 function createUserHandoverRunListener(params: {
   runId: string;
   keepLockThroughHandover: StudioUserHandoverListener;
-  saveSubmittedSecret?: StudioUserHandoverListener;
   onUserHandover?: RunUserHandoverListener;
 }): StudioUserHandoverListener {
   let latestHandover: IRunUserHandover | undefined;
   return (handoverEvent: IStudioUserHandoverEvent) => {
     params.keepLockThroughHandover(handoverEvent);
-    params.saveSubmittedSecret?.(handoverEvent);
-    // A submitted secret is part of the wait, which the record keeps showing until it ends.
-    if (handoverEvent.state === UserHandoverStateEnum.Submitted) return;
     latestHandover = buildRunUserHandover({
       handoverEvent: handoverEvent,
       previousHandover: latestHandover,
@@ -994,7 +990,6 @@ async function runTestGenerationLocked(params: {
         onStudioUserHandover: createUserHandoverRunListener({
           runId: runId,
           keepLockThroughHandover: params.onStudioUserHandover,
-          saveSubmittedSecret: runInteraction.secretSubmissionListener,
           onUserHandover: params.onUserHandover,
         }),
         safeRefs: params.safeRefs,
@@ -1308,7 +1303,6 @@ async function runReplayLocked(params: {
         onStudioUserHandover: createUserHandoverRunListener({
           runId: runId,
           keepLockThroughHandover: params.onStudioUserHandover,
-          saveSubmittedSecret: runInteraction.secretSubmissionListener,
           onUserHandover: params.onUserHandover,
         }),
         safeRefs: params.safeRefs,

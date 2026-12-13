@@ -14,7 +14,7 @@ import { AgentDocResourceUri } from "../../server/docs-resources/types.js";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const contractDescription =
-  "Muggle AI helps you ship faster without broken flows. Muggle AI uses your product like a customer and sends your coding agent back to fix any mistakes, so you only review finished work.";
+  "Muggle AI (muggle-ai.com) helps you ship faster without broken flows. We make an acceptance loop that uses your product on your behalf and holds your AI accountable for anything wrong, so you only review finished work. Your taste profile gets applied to every project, agent and platform. Our own team went from 3 to 37 merged pull requests a day with Muggle Works, our AI agent harness.";
 
 const temporaryDirectories: string[] = [];
 

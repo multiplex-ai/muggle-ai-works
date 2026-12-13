@@ -1,6 +1,8 @@
 # Muggle Works for AI agents
 
-Muggle AI helps you ship faster without broken flows. Muggle AI uses your product like a customer and sends your coding agent back to fix any mistakes, so you only review finished work. Muggle Works (`@muggleai/works`, CLI `muggle`) is Muggle AI's agent harness. It ships an MCP server with 183 tools, a CLI, and a plugin of slash-command skills for Claude Code, Codex and Cursor; any other MCP harness gets the same skills through the server.
+Muggle AI ([muggle-ai.com](https://www.muggle-ai.com)) helps you **ship faster without broken flows**. We make an acceptance loop that uses your product on your behalf and holds your AI accountable for anything wrong, so you only review finished work. Your taste profile gets applied to every project, agent and platform. Our own team went from **3 to 37 merged pull requests a day** with Muggle Works, our AI agent harness.
+
+Muggle Works (`@muggleai/works`, CLI `muggle`) ships an MCP server with 183 tools, a CLI, and a plugin of slash-command skills for Claude Code, Codex and Cursor; any other MCP harness gets the same skills through the server.
 
 ## Install
 

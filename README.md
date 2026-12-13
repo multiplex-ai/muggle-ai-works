@@ -1,8 +1,6 @@
 # Muggle Works
 
-**Muggle AI helps you ship faster without broken flows.**
-
-Muggle AI uses your product like a customer and sends your coding agent back to fix any mistakes, so you only review finished work. Muggle AI also lets you carry your taste profile to every project, agent and platform. Our own team went from 3 to 37 merged pull requests a day with Muggle Works, our AI agent harness.
+Muggle AI ([muggle-ai.com](https://www.muggle-ai.com)) helps you **ship faster without broken flows**. We make an acceptance loop that uses your product on your behalf and holds your AI accountable for anything wrong, so you only review finished work. Your taste profile gets applied to every project, agent and platform. Our own team went from **3 to 37 merged pull requests a day** with Muggle Works, our AI agent harness.
 
 [![npm](https://img.shields.io/npm/v/@muggleai/works.svg)](https://www.npmjs.com/package/@muggleai/works)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
@@ -605,10 +603,10 @@ so the result carries a viewUrl straight to the dashboard
 
 | Package | Purpose | Install |
 | :------ | :------ | :------ |
-| **Muggle Works** (this repo) | Delivery-cycle harness, MCP server, acceptance testing | `/plugin install muggleai@muggle-works` · `codex plugin add muggle@muggle-works` |
+| **Muggle Works** (this repo) | AI agent harness, MCP server, acceptance loop | `/plugin install muggleai@muggle-works` · `codex plugin add muggle@muggle-works` |
 | **[muggle-ai-teams](https://github.com/multiplex-ai/muggle-ai-teams)** | Agent orchestration, workflow steps, rules | `npm install @muggleai/teams` |
 
-With both installed, muggle-ai-teams folds acceptance testing into each workflow step: test instructions written per slice at **Plan**, per-slice browser tests at **Build**, a full regression sweep at **Verify**, and results published and linked in the PR at **Ship**. Frontend slices get browser tests; backend-only slices are covered by unit tests, with the skip reasoned in writing.
+With both installed, muggle-ai-teams folds the acceptance loop into each workflow step: test instructions written per slice at **Plan**, per-slice browser tests at **Build**, a full regression sweep at **Verify**, and results published and linked in the PR at **Ship**. Frontend slices get browser tests; backend-only slices are covered by unit tests, with the skip reasoned in writing.
 
 Want it hosted, with nothing to configure? [Muggle AI](https://www.muggle-ai.com).
 

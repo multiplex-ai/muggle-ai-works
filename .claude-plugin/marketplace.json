@@ -1,6 +1,6 @@
 {
   "name": "muggle-works",
-  "description": "Muggle Works, the AI agent harness behind Muggle AI: ship faster without broken flows.",
+  "description": "Muggle AI helps you ship faster without broken flows. Muggle Works is our AI agent harness.",
   "owner": {
     "name": "Muggle AI",
     "email": "support@muggle-ai.com"
@@ -9,7 +9,7 @@
     {
       "name": "muggleai",
       "source": "./plugin",
-      "description": "Muggle Works, the AI agent harness behind Muggle AI: ship faster without broken flows.",
+      "description": "Muggle AI helps you ship faster without broken flows. Muggle Works is our AI agent harness.",
       "version": "5.38.0"
     }
   ]

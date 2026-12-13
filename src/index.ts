@@ -1,5 +1,5 @@
 /**
- * @muggleai/works - Ship quality products, not just code.
+ * @muggleai/works - Muggle Works, our AI agent harness.
  *
  * Muggle AI helps you ship faster without broken flows.
  * Provides MCP tools and CLI for:

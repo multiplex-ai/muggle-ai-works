@@ -25,12 +25,15 @@ interface CapturedHandler {
 }
 
 const handlers: CapturedHandler[] = [];
+const clientState = vi.hoisted(() => ({ capabilities: undefined as Record<string, unknown> | undefined }));
 
 vi.mock("@modelcontextprotocol/sdk/server/index.js", () => ({
   Server: vi.fn(function (this: Record<string, unknown>) {
     this.setRequestHandler = (schema: { _capturedName?: string }, handler: (req: unknown) => unknown) => {
       handlers.push({ schema, handler });
     };
+    this.getClientCapabilities = () => clientState.capabilities;
+    this.elicitInput = vi.fn();
   }),
 }));
 
@@ -250,6 +253,21 @@ describe("createUnifiedMcpServer handlers", () => {
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ reportProgress: undefined }));
     expect(sendNotification).not.toHaveBeenCalled();
     expect(res.isError).toBe(false);
+  });
+
+  it("CallTool gives the tool a host form requester only when the client declared form elicitation", async () => {
+    const execute = vi.fn(async () => ({ content: "done", isError: false }));
+    registerTools([makeTool({ name: "asking", execute })]);
+    createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
+    const callTool = handlerFor("callTool") as (req: unknown, extra: unknown) => unknown;
+
+    await callTool({ params: { name: "asking", arguments: {} } }, { requestId: 7 });
+    expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ requestHostForm: undefined }));
+
+    clientState.capabilities = { elicitation: { form: {} } };
+    await callTool({ params: { name: "asking", arguments: {} } }, { requestId: 8 });
+    clientState.capabilities = undefined;
+    expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ requestHostForm: expect.any(Function) }));
   });
 
   it("CallTool defaults arguments to an empty object", async () => {

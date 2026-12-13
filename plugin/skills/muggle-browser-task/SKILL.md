@@ -94,7 +94,7 @@ Filter for scripts where `status` equals `ACTIVE` or `PUBLISHED`. If all returne
    - `testCase`: the full object from step 1 above
    - `localUrl`: from Step 1
    - `mutations`: the `mutations[]` array from Step 1 (omit if empty)
-   - `interactive`: `true` — the person is in this chat; follow [`_shared/run-handover.md`](../_shared/run-handover.md) whenever the call returns at a wait
+   - `interactive`: `true` — the person is in this chat; whenever the call returns at a wait, follow [`_shared/run-handover.md`](../_shared/run-handover.md): show Muggle Works' request, wait for the host's form when Works opened one, otherwise ask here; for an account, card or payment show Works' instructions and link and never ask for the values in chat
 
 3. Tell the user:
 > Script generation is running in the Muggle Test window. Once complete, run `/muggle-do "<original prompt>"` again to execute the task.
@@ -123,7 +123,7 @@ Load and call `muggle-local-execute-replay` with:
 - `testCaseDescription`: the `description` from Step 6 (from `muggle-remote-test-case-get`)
 - `localUrl`: from Step 1
 - `mutations`: the `mutations[]` array from Step 1 (omit if empty)
-- `interactive`: `true` — when the call returns at a wait, follow [`_shared/run-handover.md`](../_shared/run-handover.md)
+- `interactive`: `true` — when the call returns at a wait, follow [`_shared/run-handover.md`](../_shared/run-handover.md): show Muggle Works' request, wait for the host's form when Works opened one, otherwise ask here; for an account, card or payment show Works' instructions and link and never ask for the values in chat
 
 Tell the user:
 > Running **[useCaseName]** on [domain]. Watch the Muggle Test window — it will execute the task with your parameters applied.

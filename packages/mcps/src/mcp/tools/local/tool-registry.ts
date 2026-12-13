@@ -126,8 +126,7 @@ import { formatRunStackRefusal, formatStackChangedDuringRun } from "./run-stack-
 import { secretEntryRequestTool, secretSafeListTool, secretSafeRemoveTool } from "./secret-entry-tools.js";
 import { runHandoverRespondTool, runWaitTool } from "./run-handover-tools.js";
 import { createFirstRunWaitSignal } from "./first-run-wait-signal.js";
-import { formatWaitingRunReport } from "./run-report.js";
-import { INTERACTIVE_NEEDS_SHOWN_WINDOW_REFUSAL } from "./run-report-constants.js";
+import { reportWaitingRunAsync } from "./run-report.js";
 
 /**
  * Create a child logger for correlation.
@@ -489,10 +488,6 @@ const executeTestGenerationTool: ILocalMcpTool = {
       return { content: formatRunStackRefusal(stackRefusal, input.cwd), isError: true, data: stackRefusal };
     }
 
-    if (input.interactive === true && !browserVisibility.isBrowserShown) {
-      return { content: INTERACTIVE_NEEDS_SHOWN_WINDOW_REFUSAL, isError: true };
-    }
-
     const servedStack = await readServedStack({ cwd: input.cwd, localUrl: input.localUrl });
     const firstRunWait = createFirstRunWaitSignal({
       isInteractive: input.interactive === true,
@@ -552,7 +547,10 @@ const executeTestGenerationTool: ILocalMcpTool = {
       void generationRunPromise.then(finishGenerationReport).catch((error: unknown) => {
         logger.error("Test generation failed after returning at a wait", { error: error instanceof Error ? error.message : String(error) });
       });
-      return { content: formatWaitingRunReport(firstWaitRunId), isError: false };
+      return {
+        content: await reportWaitingRunAsync({ runId: firstWaitRunId, requestHostForm: ctx.requestHostForm }),
+        isError: false,
+      };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error("Test generation failed", { error: errorMessage });
@@ -597,10 +595,6 @@ const executeReplayTool: ILocalMcpTool = {
       testCaseId: input.testScript.testCaseId,
       correlationId: ctx.correlationId,
     });
-    if (input.interactive === true && !browserVisibility.isBrowserShown) {
-      return { content: INTERACTIVE_NEEDS_SHOWN_WINDOW_REFUSAL, isError: true };
-    }
-
     const servedStack = await readServedStack({ cwd: input.cwd, localUrl: input.localUrl });
     const firstRunWait = createFirstRunWaitSignal({
       isInteractive: input.interactive === true,
@@ -684,7 +678,10 @@ const executeReplayTool: ILocalMcpTool = {
       void replayRunPromise.then(finishReplayReport).catch((error: unknown) => {
         logger.error("Test replay failed after returning at a wait", { error: error instanceof Error ? error.message : String(error) });
       });
-      return { content: formatWaitingRunReport(firstWaitRunId), isError: false };
+      return {
+        content: await reportWaitingRunAsync({ runId: firstWaitRunId, requestHostForm: ctx.requestHostForm }),
+        isError: false,
+      };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error("Test replay failed", { error: errorMessage });

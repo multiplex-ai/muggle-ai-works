@@ -4,8 +4,6 @@ export enum UserHandoverStateEnum {
   Waiting = "waiting",
   /** The wait is over; the outcome says how. */
   Ended = "ended",
-  /** The person entered a secret in its Studio panel; the launcher saves it and answers with the entry's metadata. */
-  Submitted = "submitted",
 }
 
 /** How a handover to the person at the computer ended. */
@@ -26,9 +24,9 @@ export enum UserHandoverOutcomeEnum {
 
 /** Where the person answered a run's wait. A wire contract with Studio. */
 export enum UserHandoverAnswerSourceEnum {
-  /** A button, field or panel in the Muggle Test window. */
+  /** A button in the Muggle Test window. */
   Window = "window",
-  /** The coding agent's chat, through the respond tool. */
+  /** The run's answer file, which Muggle Works writes from the chat, the host's form or its secret entry. */
   Agent = "agent",
 }
 
@@ -40,7 +38,7 @@ export enum UserHandoverAnswerActionEnum {
   Stop = "stop",
   /** Resume the run and hand the person's message to the step predictor. */
   Message = "message",
-  /** Answer a text request with a value, or a secret request with the saved entry. */
+  /** Answer a text request or a payment confirmation with a value, or an account or card request with an entry. */
   Answer = "answer",
 }
 

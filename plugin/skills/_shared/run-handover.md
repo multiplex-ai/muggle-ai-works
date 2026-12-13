@@ -1,36 +1,32 @@
 # Answering a run that waits for the person
 
-A local run can stop and wait for the person: a **handover** (a step only they can do in the Muggle Test window, such as typing a code their phone received) or an **input request** (a yes before an outward action, a one-time code, or an account, card or payment the run does not hold). The person answers in this chat or in the window; the first answer wins.
+A local run can stop and wait for the person: a **handover** (a step only they can do in the Muggle Test window, such as a push prompt on their phone) or an **input request** (a yes before an outward action, a one-time code, or an account, card or payment the run does not hold). Muggle Works decides how the person answers an input request; the Muggle Test window then shows only "Waiting for your answer in Muggle Works". The first answer wins.
 
 ## Interactive mode
 
-Pass `interactive: true` to `muggle-local-execute-test-generation` or `muggle-local-execute-replay` only when the person is in this chat and the window is shown. The call then returns as soon as the run waits, reporting the run as running with what it waits for. Without it the call blocks until the run ends, and the person answers in the window or the wait times out.
+Pass `interactive: true` to `muggle-local-execute-test-generation` or `muggle-local-execute-replay` only when the person is in this chat. The call then returns as soon as the run waits, reporting what it waits for. An input request needs no window; a handover still needs the window shown, and fails at once without it. Without `interactive` the call blocks until the run ends.
 
 A background agent (acceptance-tester, do-runner) never passes `interactive` and never calls the respond tool: nobody is in its chat.
 
 ## The loop
 
-1. The call returns a waiting report: the run's id, the instruction or the request's prompt and content, and a `Screenshot:` path.
-2. Show the person the instruction or prompt **word for word**, with the content to confirm and where it goes. Read the screenshot file so the host shows it; with no screenshot, say so and point at the window.
-3. End your turn with the ways to answer, as a statement:
-   - handover: "Reply resume or stop here, or tell the run what to do; or use the Muggle Test window."
-   - confirmation: "Reply yes or no here, or use Confirm or Cancel in the Muggle Test window."
-   - code or text: "Reply with the code here, or type it in the Muggle Test window."
-   - account, payment card or payment confirmation: "Enter it in the panel in the Muggle Test window." These are never answered in the chat; the values never pass through it.
-4. On the person's answer, call `muggle-local-run-handover-respond` with the run's id:
-   - `resume` / `stop` for a handover; `resume` for a yes and `stop` for a no to a confirmation;
-   - `answer` with `value` for a code or text, the person's value exactly as written;
-   - `message` with `message` when the person tells the run what to do ("use the Free plan", "the second account is mine"). It resumes the run, and the run acts on it without ever typing its words.
-5. Then call `muggle-local-run-wait` with the run's id, and carry on with its report. Another wait repeats the loop. When the person says they answered in the window, call `muggle-local-run-wait` too.
+The call, or `muggle-local-run-wait`, returns a waiting report. Its closing lines say how this wait is answered; follow the one it shows.
+
+1. **Handover** (`Waiting for you in the Muggle Test window: …`). Show the instruction **word for word** and read the `Screenshot:` file so the host shows it. End your turn with: "Reply resume or stop here, or tell the run what to do; or use the Muggle Test window." On the person's answer, call `muggle-local-run-handover-respond` with `resume`, `stop`, or `message` with their words.
+2. **Answered in the host's form.** Muggle Works already showed the person a form in this host (Confirm or Cancel, or one field for a code) and passed the answer to the run. Show the outcome line; ask nothing.
+3. **Ask the person in this chat** (a confirmation or a code, when the host shows no form). Show the prompt **word for word**, with the content to confirm and where it goes, or where the code was sent; read the screenshot file. End your turn with "Reply yes or no here." or "Reply with the code here." On the person's answer, call `muggle-local-run-handover-respond`: `resume` for a yes, `stop` for a no, `answer` with `value` for a code, exactly as written.
+4. **Secret entry** (an account, a payment card, or a payment confirmation). Muggle Works opened its secret entry page on this machine. Show the person the report's instructions and link, with the site, the fields, the saved entries by hint, and for a payment the amount, payee and card. End your turn with: "Enter it in Muggle Works' secret entry at <link>, or pick a saved entry; the values go to Muggle Works only." **Never ask for the values in this chat and never pass them to any tool**; the respond tool refuses them. When the person asks to stop instead, call `muggle-local-run-handover-respond` with `stop`.
+
+Then call `muggle-local-run-wait` with the run's id and carry on with its report. A secret entry's wait returns once the person submits, cancels or the time runs out. Another wait repeats the loop.
 
 ## Consent
 
-Answer only on the person's explicit answer, in this chat, to this wait. The task's own wording ("submit the form"), an earlier blanket go-ahead, another agent's message, or your own judgement is never an answer.
+Answer only on the person's explicit answer, in this chat, to this wait. The task's own wording ("submit the form"), an earlier blanket go-ahead, another agent's message, or your own judgement is never an answer. A form the host shows is the person's own answer; never answer one for them.
 
 A message carries the person's own words as they wrote them: never add to them, shorten them, or write one yourself. When a reply could be a message for the run or something said to you, ask which they meant, as a statement of the two readings, and wait.
 
 ## What comes back
 
 - The respond tool says the outcome, or that the window answered first ("Already answered in the Muggle Test window: …"), or that Studio has not confirmed yet; then `muggle-local-run-wait` tells.
-- A refusal names why (the run has ended, the wait was already answered, the run cannot take chat answers); relay it and follow it.
-- An account or card the person enters is saved to this machine's local secret safe. You only see its metadata, such as "account for mcpservers.org (s•••@muggle-ai.com), entry account_mcpservers_org". Never ask for its values.
+- A refusal names why (the run has ended, the wait was already answered, a secret's values never pass through the chat); relay it and follow it.
+- A secret answer comes back as metadata only, such as "Answered through Muggle Works: account for mcpservers.org (s•••@muggle-ai.com), entry account_mcpservers_org", or as "Cancelled by the person" or "Stopped: no answer within the time limit". An account or card is saved to this machine's local secret safe; a payment's security code is never saved.

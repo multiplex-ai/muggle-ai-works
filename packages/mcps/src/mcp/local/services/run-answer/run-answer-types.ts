@@ -1,9 +1,5 @@
 import type { ISealedSecretValue } from "../secret-safe/secret-safe-types.js";
-import type {
-  ISecretEntryMetadata,
-  StudioUserHandoverListener,
-  UserHandoverAnswerActionEnum,
-} from "../studio-user-handover-types.js";
+import type { ISecretEntryMetadata, UserHandoverAnswerActionEnum } from "../studio-user-handover-types.js";
 
 /**
  * The run's `<runId>_handover_answer` file, as Studio reads it.
@@ -13,23 +9,12 @@ import type {
 export interface IUserHandoverAnswerFile {
   handoverId: string;
   action: UserHandoverAnswerActionEnum;
-  /** A message or text answer sealed under the run's answer key with `handoverId` bound. */
+  /** A message, text answer or payment security code sealed under the run's answer key with `handoverId` bound. */
   sealedText?: ISealedSecretValue;
-  /** The safe entry a secret request's values were saved into. */
+  /** The safe entry an account or card request was answered with. */
   secretEntry?: ISecretEntryMetadata;
-}
-
-/**
- * Studio's `<runId>_handover_secret_submission`: values entered in a secret panel, sealed with `handoverId` bound.
- *
- * Output shape: `{ "handoverId": "7c9e…", "kind": "account", "site": "x.com", "sealedFieldValues": { … } }`
- */
-export interface ISecretSubmissionFile {
-  handoverId: string;
-  kind: string;
-  site: string;
-  /** JSON of field name to value. */
-  sealedFieldValues: ISealedSecretValue;
+  /** That entry's values as JSON of field name to value, sealed like `sealedText`. */
+  sealedFieldValues?: ISealedSecretValue;
 }
 
 /**
@@ -43,15 +28,23 @@ export interface ISavedSecretEntriesFile {
 }
 
 /**
- * What a run's launch adds for answers and input requests: action params for the script, environment for Studio,
- * and the launching process's listener that saves secrets entered in Studio.
+ * An account or card with its values, held in memory only to answer a request.
+ *
+ * Output shape: `{ secretEntry: { name: "account_x_com", … }, fieldValues: { identifier: "…", password: "…" } }`
+ */
+export interface ISecretEntryWithValues {
+  secretEntry: ISecretEntryMetadata;
+  fieldValues: Record<string, string>;
+}
+
+/**
+ * What a run's launch adds for answers and input requests: action params for the script and environment for Studio.
  *
  * Output shape: `{ actionParams: { interactive: true, savedSecretEntries: [] }, studioEnv: { MUGGLE_RUN_ANSWER_KEY: "…" } }`
  */
 export interface IRunInteraction {
   actionParams: Record<string, unknown>;
   studioEnv: Record<string, string>;
-  secretSubmissionListener?: StudioUserHandoverListener;
 }
 
 /** What the respond tool reports: the outcome line or the refusal, and whether it refused. */

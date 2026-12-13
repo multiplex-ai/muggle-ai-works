@@ -1,5 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
-
 import { sealSecretValue } from "../secret-safe/secret-safe-crypto.js";
 import { getRunResultStorageService } from "../run-result-storage-service.js";
 import {
@@ -11,11 +9,13 @@ import {
   UserHandoverStateEnum,
 } from "../studio-user-handover-types.js";
 import type { IRunResult } from "../../types/run-result-storage-types.js";
+import { SECRET_INPUT_REQUEST_KINDS } from "../input-request/input-request-constants.js";
 import {
-  USER_HANDOVER_ANSWER_CONFIRM_POLL_MS,
   USER_HANDOVER_ANSWER_CONFIRM_TIMEOUT_MS,
   USER_HANDOVER_ANSWER_TEXT_MAX_LENGTH,
+  USER_HANDOVER_ANSWER_UNCONFIRMED_MESSAGE,
 } from "./run-answer-constants.js";
+import { waitForStudioConfirmationAsync } from "./run-answer-confirmation.js";
 import { writeUserHandoverAnswerFileAsync } from "./run-answer-file.js";
 import { resolveRunAnswerKeyAsync } from "./run-answer-key.js";
 import type { IRunHandoverRespondResult, IUserHandoverAnswerFile } from "./run-answer-types.js";
@@ -44,8 +44,26 @@ function describeAllowedActions(inputRequest: IInputRequest | undefined): string
     case InputRequestKindEnum.Text:
       return "answer with the person's value, or stop";
     default:
-      return "stop only; the person answers it in its panel in the Muggle Test window";
+      return "stop only";
   }
+}
+
+/**
+ * Refuse anything but stop for a waiting account, card or payment request: its values never pass through the chat.
+ *
+ * @returns The refusal, or null when the run does not wait on a secret request or the answer is a stop.
+ */
+function findSecretValueRefusal(params: {
+  userHandover: IRunUserHandover | undefined;
+  action: UserHandoverAnswerActionEnum;
+}): IRunHandoverRespondResult | null {
+  const { userHandover } = params;
+  const inputRequest = userHandover?.state === UserHandoverStateEnum.Waiting ? userHandover.inputRequest : undefined;
+  if (inputRequest === undefined || !SECRET_INPUT_REQUEST_KINDS.has(inputRequest.kind)) return null;
+  if (params.action === UserHandoverAnswerActionEnum.Stop) return null;
+  return refuse(
+    `Step ${userHandover?.stepNumber} asks for ${inputRequest.kind}, whose values never pass through the chat: the person gives them in Muggle Works' secret entry, whose link muggle-local-run-wait shows. This tool takes only stop for it.`,
+  );
 }
 
 /**
@@ -117,27 +135,11 @@ function findRunWaitRefusal(params: {
   return null;
 }
 
-async function waitForStudioConfirmationAsync(params: {
-  runId: string;
-  handoverId: string;
-  confirmTimeoutMs: number;
-}): Promise<IRunUserHandover | null> {
-  const deadline = Date.now() + params.confirmTimeoutMs;
-  while (Date.now() < deadline) {
-    await delay(USER_HANDOVER_ANSWER_CONFIRM_POLL_MS);
-    const runResult = getRunResultStorageService().getRunResult(params.runId);
-    const userHandover = runResult?.userHandover;
-    const hasWaitEnded = userHandover !== undefined && (userHandover.state === UserHandoverStateEnum.Ended || userHandover.handoverId !== params.handoverId);
-    if (hasWaitEnded) return userHandover;
-    if (runResult !== undefined && runResult.status !== "pending" && runResult.status !== "running") return userHandover ?? null;
-  }
-  return null;
-}
-
 /**
  * Answer a local run's wait with the person's answer from the coding agent's chat: resume, stop, a message, or a text
- * request's value. The answer is written for Studio, any text sealed under the run's answer key, and the call waits a
- * few seconds for Studio to confirm it. The first answer wins, so Studio may report the window answered first.
+ * request's value. An account, card or payment request takes only stop; its values never pass through the chat. The
+ * answer is written for Studio, any text sealed under the run's answer key, and the call waits a few seconds for
+ * Studio to confirm it. The first answer wins, so Studio may report the window answered first.
  *
  * @param params.runId - The run that waits.
  * @param params.action - What the answer does.
@@ -157,9 +159,11 @@ export async function respondToRunHandoverAsync(params: {
   formatOutcomeLine: (userHandover: IRunUserHandover) => string;
   confirmTimeoutMs?: number;
 }): Promise<IRunHandoverRespondResult> {
+  const runResult = getRunResultStorageService().getRunResult(params.runId);
+  const secretValueRefusal = findSecretValueRefusal({ userHandover: runResult?.userHandover, action: params.action });
+  if (secretValueRefusal) return secretValueRefusal;
   const shapeRefusal = findAnswerShapeRefusal(params);
   if (shapeRefusal) return shapeRefusal;
-  const runResult = getRunResultStorageService().getRunResult(params.runId);
   const waitRefusal = findRunWaitRefusal({ ...params, runResult: runResult });
   if (waitRefusal) return waitRefusal;
   const userHandover = runResult?.userHandover as IRunUserHandover;
@@ -182,7 +186,7 @@ export async function respondToRunHandoverAsync(params: {
   if (confirmedHandover === null || confirmedHandover.handoverId !== handoverId) {
     return {
       isRefused: false,
-      message: "Answer delivered; Studio has not confirmed it yet. Check the run with muggle-local-run-wait.",
+      message: USER_HANDOVER_ANSWER_UNCONFIRMED_MESSAGE,
     };
   }
   const outcomeLine = params.formatOutcomeLine(confirmedHandover);

@@ -4,7 +4,7 @@
 
 import type { ZodSchema } from "zod";
 
-import type { ToolProgressReporter } from "../../../shared/types.js";
+import type { HostFormRequester, ToolProgressReporter } from "../../../shared/types.js";
 
 /**
  * MCP tool result.
@@ -28,6 +28,8 @@ export interface IToolExecutionContext {
   correlationId: string;
   /** Sends the calling host a progress update; absent when the call asked for none. */
   reportProgress?: ToolProgressReporter;
+  /** Asks the calling host to show the person a form; absent when the host cannot. */
+  requestHostForm?: HostFormRequester;
 }
 
 /**

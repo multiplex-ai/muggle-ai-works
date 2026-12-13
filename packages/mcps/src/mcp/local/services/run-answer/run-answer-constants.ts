@@ -3,9 +3,6 @@ import { SecretEntryKindEnum } from "../studio-user-handover-types.js";
 /** Suffix of `<tempDir>/<runId>_handover_answer`, where the launcher writes an answer to a run's wait. A wire contract with Studio. */
 export const USER_HANDOVER_ANSWER_FILE_SUFFIX = "_handover_answer";
 
-/** Suffix of `<tempDir>/<runId>_handover_secret_submission`, where Studio hands sealed panel values over. A wire contract with Studio. */
-export const SECRET_SUBMISSION_FILE_SUFFIX = "_handover_secret_submission";
-
 /** Suffix of `<tempDir>/<runId>_secret_entries.json`, where the launcher seals the safe's accounts and cards for a run. A wire contract with Studio. */
 export const SECRET_ENTRIES_FILE_SUFFIX = "_secret_entries.json";
 
@@ -27,6 +24,10 @@ export const USER_HANDOVER_ANSWER_TEXT_MAX_LENGTH = 1000;
 /** How long the respond tool waits for Studio to confirm an answer (ms). */
 export const USER_HANDOVER_ANSWER_CONFIRM_TIMEOUT_MS = 10_000;
 
+/** What an answer's sender reports when Studio does not confirm the answer in time. */
+export const USER_HANDOVER_ANSWER_UNCONFIRMED_MESSAGE =
+  "Answer delivered; Studio has not confirmed it yet. Check the run with muggle-local-run-wait.";
+
 /** How often the respond tool reads the run record while it waits for Studio's confirmation (ms). */
 export const USER_HANDOVER_ANSWER_CONFIRM_POLL_MS = 250;
 
@@ -36,10 +37,16 @@ export const RUN_WAIT_MAX_MS = 1_800_000;
 /** How often the run-wait tool reads the run record (ms). */
 export const RUN_WAIT_POLL_MS = 1_000;
 
-/** Field names of each secret entry kind, in panel order. A wire contract with Studio's panels. */
+/** Field names of each secret entry kind, in entry order: the keys of an answer's `sealedFieldValues`. A wire contract with Studio. */
 export const SECRET_ENTRY_FIELD_NAMES: Record<SecretEntryKindEnum, string[]> = {
   [SecretEntryKindEnum.Account]: ["identifier", "password", "authenticatorSecret"],
   [SecretEntryKindEnum.PaymentCard]: ["number", "expiry", "cardholderName", "billingPostalCode"],
+};
+
+/** How a person reads each secret entry kind, such as in an entry's description. */
+export const SECRET_ENTRY_KIND_LABELS: Record<SecretEntryKindEnum, string> = {
+  [SecretEntryKindEnum.Account]: "Account",
+  [SecretEntryKindEnum.PaymentCard]: "Payment card",
 };
 
 /** Stands in for the hidden middle of a hint. */

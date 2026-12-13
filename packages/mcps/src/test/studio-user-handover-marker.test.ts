@@ -241,13 +241,9 @@ describe("parseStudioUserHandoverLine with answers and input requests", () => {
     expect(parseStudioUserHandoverLine(line)).toEqual({ state: "ended", instruction: "Act", stepNumber: 2, outcome: "not_interactive" });
   });
 
-  it("reads a submitted secret only with its wait's identity", () => {
-    const submitted = { state: "submitted", instruction: "Sign in", stepNumber: 1 };
+  it("ignores a submitted line: Studio takes no secret input", () => {
+    const submitted = { state: "submitted", instruction: "Sign in", stepNumber: 1, handoverId: "h-2" };
     expect(parseStudioUserHandoverLine(`[muggle-user-handover] ${JSON.stringify(submitted)}`)).toBeNull();
-    expect(parseStudioUserHandoverLine(`[muggle-user-handover] ${JSON.stringify({ ...submitted, handoverId: "h-2" })}`)).toMatchObject({
-      state: "submitted",
-      handoverId: "h-2",
-    });
   });
 
   it("keeps the start-of-wait screenshot on the record only while the wait lasts", () => {

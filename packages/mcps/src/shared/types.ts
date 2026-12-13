@@ -208,6 +208,56 @@ export interface IMcpToolResult {
  */
 export type ToolProgressReporter = (progressMessage: string) => Promise<void>;
 
+/** How the person closed a form the calling host showed. */
+export enum HostFormActionEnum {
+  /** Submitted the form: a yes, or the values entered. */
+  Accept = "accept",
+  /** Declined it: a no. */
+  Decline = "decline",
+  /** Dismissed it without choosing. */
+  Cancel = "cancel",
+}
+
+/** One text field of a host form. */
+export interface IHostFormTextField {
+  title: string;
+  description: string;
+}
+
+/**
+ * A form for the calling host to show the person, through MCP elicitation.
+ *
+ * Output shape: `{ message: "Publish this post?
+Content: Launch day!", textFields: {}, timeoutMs: 1800000 }`
+ */
+export interface IHostFormRequest {
+  /** What the person reads above the form. */
+  message: string;
+  /** Text fields by name; empty for a yes-or-no form. */
+  textFields: Record<string, IHostFormTextField>;
+  /** How long the host may keep the form open. */
+  timeoutMs: number;
+  /** Aborts the form, such as when the wait it answers has ended. */
+  abortSignal?: AbortSignal;
+}
+
+/**
+ * How the person answered a host form.
+ *
+ * Output shape: `{ action: "accept", textValues: { value: "482913" } }`
+ */
+export interface IHostFormReply {
+  action: HostFormActionEnum;
+  /** The text the person entered, by field name; empty unless accepted. */
+  textValues: Record<string, string>;
+}
+
+/**
+ * Asks the calling host to show the person a form and returns their answer. Rejects when the host fails, times out or
+ * the form is aborted.
+ */
+export type HostFormRequester = (hostForm: IHostFormRequest) => Promise<IHostFormReply>;
+
 /**
  * MCP tool definition.
  */
@@ -220,6 +270,14 @@ export interface IMcpTool {
   inputSchema: unknown;
   /** Whether tool requires authentication (default: true for cloud E2E acceptance tools). */
   requiresAuth?: boolean;
-  /** Execute the tool; `reportProgress` is given only when the call asked for progress updates. */
-  execute: (params: { input: unknown; correlationId: string; reportProgress?: ToolProgressReporter }) => Promise<IMcpToolResult>;
+  /**
+   * Execute the tool; `reportProgress` is given only when the call asked for progress updates, and `requestHostForm`
+   * only when the host declared it can show forms.
+   */
+  execute: (params: {
+    input: unknown;
+    correlationId: string;
+    reportProgress?: ToolProgressReporter;
+    requestHostForm?: HostFormRequester;
+  }) => Promise<IMcpToolResult>;
 }

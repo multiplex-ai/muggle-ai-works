@@ -7,7 +7,8 @@ Every signal appended to `~/.muggle-ai/taste/signals.jsonl` is announced once, i
 State on disk at 19:45 UTC, `tasteChatCapture=always`:
 
 - `taste/capture/model-calls.json` held `{ modelCallDay: "2026-12-13", modelCallCount: 24 }`, written 00:14 UTC. 24 is `MAX_MODEL_CALLS_PER_DAY`, so every later tick returned at `hasModelCallLeft` in `captureUnderLock`; `state.json` was last written at 00:14 UTC.
-- 239 transcripts held 3.1 GB unread since `captureSince` (2026-12-04). `listUnreadTranscripts` sorts least recently modified first, so the backlog spent the day's 24 calls in the first 14 minutes of the UTC day and the live session (`0393c502`, 55 MB, never read) sat last in the queue. The newest ChatChoice journaled carried a turn time of 2026-12-11T00:12Z: capture was two days behind before it stopped.
+- 71 transcripts held 352 MB unread since `captureSince` (2026-12-04), 15 of them never read. `listUnreadTranscripts` sorts least recently modified first, so the backlog spent the day's 24 calls in the first 14 minutes of the UTC day and the live session sat last in the queue.
+- The live session lost its place. On 2026-12-12 at 19:50 UTC the session entered a worktree and Claude Code moved its transcript from `projects/C--Users-stan4-Github-muggle-social/0393c502….jsonl` to `projects/…-qwen4-outreach-intro/0393c502….jsonl`. Positions are keyed by path, so `captureUnderLock` dropped the old one as missing and the new path started at offset 0: capture would re-read the whole 55 MB session and re-send turns since 2026-12-04 it had already journaled before reaching the new ones. Its choices from 2026-12-04 to 2026-12-11 are in the journal; none from 2026-12-12 on are.
 - 9 of the user's messages in `0393c502` after 18:52 UTC were typed while the agent was busy. Claude Code records those as `attachment` lines of type `queued_command` (`commandMode: "prompt"`, `origin.kind: "human"`), never as a `user` line, and `collectChatTurns` reads only `user` lines. Even with calls left, those choices were invisible.
 
 Neither long sessions nor compaction filtered anything: the compact summary is a `user` line without `origin.kind: "human"`, correctly skipped.
@@ -18,8 +19,9 @@ Neither long sessions nor compaction filtered anything: the compact summary is a
 
 1. **Live first.** `listUnreadTranscripts` returns transcripts most recently modified first, so the tick's byte budget and model calls reach the live session before backlog.
 2. **Backlog budget.** A batch is *backlog* when its newest turn is older than `LIVE_WINDOW_MS` (6 h). A backlog batch may only call the model while today's count is below `MAX_BACKLOG_CALLS_PER_DAY` (12); the other 12 of the 24 stay reserved for live batches. `captureUnderLock` still returns early only when no call of either kind is left.
-3. **Queued messages.** `collectChatTurns` reads a `queued_command` attachment with `commandMode: "prompt"` and `origin.kind: "human"` as a typed turn, under the same slash-command, interrupt and screening rules as a typed `user` line.
-4. **Session of origin.** `journalChoice` stores `sessionId` (the transcript file name without `.jsonl`) on each ChatChoice signal, so the callout can show it in the session it came from.
+3. **Position follows a moved transcript.** Positions are keyed by session id, the transcript's file name. A session found at a new path keeps its offset when the file there is at least that long; a shorter file starts over. `state.json` written by the earlier release, keyed by path, is migrated on read.
+4. **Queued messages.** `collectChatTurns` reads a `queued_command` attachment with `commandMode: "prompt"` and `origin.kind: "human"` as a typed turn, under the same slash-command, interrupt and screening rules as a typed `user` line.
+5. **Session of origin.** `journalChoice` stores `sessionId` (the transcript file name without `.jsonl`) on each ChatChoice signal, so the callout can show it in the session it came from.
 
 ### Callout
 
@@ -42,6 +44,7 @@ Neither long sessions nor compaction filtered anything: the compact summary is a
 | `src/taste-capture/transcript-discovery.ts` | newest-first order |
 | `src/taste-capture/turn-batching.ts` | `isBacklogBatch` |
 | `src/taste-capture/capture-step.ts` | backlog budget check, `sessionId` on journaled choices |
+| `src/taste-capture/capture-state.ts` | positions keyed by session id, migration from path keys |
 | `src/taste-capture/transcript-turns.ts` | queued-command turns |
 | `packages/mcps/src/shared/taste-profile/types.ts` | optional `sessionId` on `ITasteSignal` |
 | `src/taste-callout/` (new) | `types.ts`, `constants.ts`, `callout-format.ts`, `callout-cursor.ts`, `callout-selection.ts` |
@@ -54,6 +57,7 @@ Neither long sessions nor compaction filtered anything: the compact summary is a
 - **Callout through a hook `systemMessage`.** Rejected: telling the agent to echo a line after each append (skipped under load, and the watch daemon has no agent), and an OS notification (not in the session).
 - **One shared journal cursor.** Rejected: a cursor per session, which replays every signal into every open session.
 - **Live first plus a reserved half of the daily calls.** Rejected: raising `MAX_MODEL_CALLS_PER_DAY` (spends the user's allowance and 3.1 GB of backlog still wins), and dropping backlog older than a cutoff (loses real choices).
+- **Positions keyed by session id.** Rejected: keying by path and deduplicating journaled choices by quote, which still spends a model call per re-read batch.
 - **Queued messages read as turns.** Rejected: reading `queue-operation` lines, which also record removals and duplicate the attachment.
 - **Shell fast path before node.** Rejected: starting node on every hook, which adds ~150 ms to every prompt and tool call.
 

@@ -1,7 +1,7 @@
 {
   "name": "muggle",
   "version": "5.38.0",
-  "description": "Muggle AI helps you ship faster without broken flows. Muggle Works is our AI agent harness.",
+  "description": "Muggle AI helps you ship faster to your taste without breaking anything.",
   "contextFileName": "AGENTS.md",
   "mcpServers": {
     "muggle": {

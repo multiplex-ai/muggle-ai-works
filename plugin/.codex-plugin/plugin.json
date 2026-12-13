@@ -1,7 +1,7 @@
 {
   "name": "muggle",
   "version": "5.38.0",
-  "description": "Muggle AI helps you ship faster without broken flows. Muggle Works is our AI agent harness.",
+  "description": "Muggle AI helps you ship faster to your taste without breaking anything.",
   "author": {
     "name": "Muggle AI",
     "email": "support@muggle-ai.com"
@@ -25,8 +25,8 @@
   "hooks": "./hooks/codex-hooks.json",
   "interface": {
     "displayName": "Muggle AI",
-    "shortDescription": "Muggle AI helps you ship faster without broken flows. Muggle Works is our AI agent harness.",
-    "longDescription": "Muggle AI (muggle-ai.com) helps you ship faster without broken flows. We make an acceptance loop that uses your product on your behalf and holds your AI accountable for anything wrong, so you only review finished work. Your taste profile gets applied to every project, agent and platform. Our own team went from 3 to 37 merged pull requests a day with Muggle Works, our AI agent harness.",
+    "shortDescription": "Muggle AI helps you ship faster to your taste without breaking anything.",
+    "longDescription": "Muggle AI (muggle-ai.com) helps you ship faster to your taste without breaking anything. We make an acceptance loop that uses your product on your behalf and holds your AI accountable for anything wrong, so you only review finished work. Your taste profile gets applied to every project, agent and platform. Our own team went from 3 to 37 merged pull requests a day with Muggle Works, our AI agent harness.",
     "developerName": "Muggle AI",
     "category": "Developer Tools",
     "capabilities": [

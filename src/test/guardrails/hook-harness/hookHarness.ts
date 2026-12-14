@@ -2,7 +2,8 @@ import { spawnSync } from "child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { delimiter, join } from "path";
-import type { GuardrailState } from "../../../guardrails/types.js";
+import { writePrStateScan } from "../../../guardrails/sessionState.js";
+import type { GuardrailState, ProviderPrState } from "../../../guardrails/types.js";
 import { commandsForSlot, loadHooksManifest } from "../footprint/footprint.js";
 import type { HookSlot } from "../footprint/types.js";
 import { PLUGIN_SCRIPTS_DIR } from "../support/constants.js";
@@ -60,6 +61,11 @@ export function writeGuardrailState(
 ): void {
   mkdirSync(join(home, ...GUARDRAIL_STATE_PATH_SEGMENTS), { recursive: true });
   writeFileSync(guardrailStateFile(home, state.sessionId), JSON.stringify(state, null, 2));
+}
+
+/** Writes the watch gate's provider scan answers for `sessionId` under `home`, as the detached scan job would. */
+export function writeWatchPrStateScan(home: string, sessionId: string, states: Record<string, ProviderPrState>): void {
+  writePrStateScan(sessionId, { states: states }, join(home, ...GUARDRAIL_STATE_PATH_SEGMENTS));
 }
 
 /** A muggle-do session slot's directory under `home`. */

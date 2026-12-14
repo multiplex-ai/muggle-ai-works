@@ -82,9 +82,14 @@ export function findSyncHookOutcome(transcriptTail: string, hookEventName: strin
 /**
  * The message a rewake companion wakes Claude with: the Stop block's reason or the prompt context the cancelled run
  * would have returned, under a line naming the check.
+ * @param messagePrefix - the line naming the check; defaults to the event's late-delivery line.
  * @returns "" when the output holds nothing to deliver.
  */
-export function rewakeMessage(hookEventName: string, hookOutput: string): string {
+export function rewakeMessage(
+  hookEventName: string,
+  hookOutput: string,
+  messagePrefix: string = REWAKE_MESSAGE_PREFIX[hookEventName] ?? "",
+): string {
   let parsedOutput: GuardrailHookOutput;
   try {
     parsedOutput = JSON.parse(hookOutput) as GuardrailHookOutput;
@@ -98,5 +103,5 @@ export function rewakeMessage(hookEventName: string, hookOutput: string): string
         : undefined
       : (parsedOutput.hookSpecificOutput?.additionalContext ?? parsedOutput.additional_context);
   if (!deliveredText) return "";
-  return `${REWAKE_MESSAGE_PREFIX[hookEventName] ?? ""}\n\n${deliveredText}`;
+  return `${messagePrefix}\n\n${deliveredText}`;
 }

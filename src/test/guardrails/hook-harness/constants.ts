@@ -39,12 +39,14 @@ export const WALKTHROUGH_PROBE_BRANCH_PR_URL_ENV = "STUB_PR_URL";
 export const WALKTHROUGH_PROBE_PR_CONTENT_ENV = "STUB_PR_CONTENT";
 
 /**
- * Bash body of a `gh` stand-in for the walkthrough gate's two provider reads: `--json body,comments` is the
- * walkthrough probe and prints the PR's content; anything else is the branch-PR lookup and prints its url.
+ * Bash body of a `gh` stand-in for the Stop gates' provider reads: `--json body,comments` is the walkthrough probe
+ * and prints the PR's content; `--json state` is the watch gate's scan and reports the PR open; anything else is the
+ * branch-PR lookup and prints its url.
  */
 export const WALKTHROUGH_PROBE_GH_STUB_BODY =
   `for a in "$@"; do\n` +
   `  if [ "$a" = "body,comments" ]; then printf '%s' "$${WALKTHROUGH_PROBE_PR_CONTENT_ENV}"; exit 0; fi\n` +
+  `  if [ "$a" = "state" ]; then printf 'OPEN'; exit 0; fi\n` +
   `done\n` +
   `printf '%s' "$${WALKTHROUGH_PROBE_BRANCH_PR_URL_ENV}"\n`;
 

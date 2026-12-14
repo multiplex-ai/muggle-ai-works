@@ -57,6 +57,9 @@ import {
   REWAKE_TRANSCRIPT_TAIL_BYTES,
   RECONCILE_REPLAY_TIMEOUT_MS,
   SKIP_DECLARED_FOR_ANOTHER_CHANGE_REASON,
+  WATCH_GATE_SUBCOMMAND,
+  WATCH_SCAN_REWAKE_PREFIX,
+  WATCH_SCAN_WAIT_MS,
 } from "./constants.js";
 import { detectFalseCapabilityClaim, lastAssistantText } from "./capabilityClaim.js";
 import {
@@ -89,6 +92,7 @@ import { buildE2eOwedReason } from "./e2eOwedReason.js";
 import {
   findUnwatchedHandledPrs,
   prsAwaitingStateScan,
+  prsDeferredForStateScan,
   resolveOwedWatchPrs,
   scanProviderPrStates,
   watchGateDecision,
@@ -674,8 +678,8 @@ function watchGate(): string {
   const state = readState(sessionId);
   const unwatchedPrUrls = findUnwatchedHandledPrs(state.prsHandled);
   const prStateScan = readPrStateScan(sessionId);
-  // A provider lookup outlasts a hook, so a detached scan runs it and the next
-  // turn end decides on what landed — the split the walkthrough gate uses.
+  // A provider lookup outlasts a hook, so a detached scan runs it; a PR it has
+  // not answered yet is deferred to the Stop companion (rewake) or the next turn end.
   if (state.watchSkipped !== true && prsAwaitingStateScan(unwatchedPrUrls, state, prStateScan).length > 0) {
     startBackgroundJob(GuardrailBackgroundJob.ScanWatchPrStates, [sessionId]);
   }
@@ -692,9 +696,8 @@ function watchGate(): string {
   const armCommand = `${muggleSkill("/muggle:muggle-pr-followup")} ${decision.unwatched[0]}`;
   const reason =
     decision.blockCount === 1
-      ? `PR ${prList} has no live watch: arm it with \`${armCommand}\` (--resume if its slot exists). ` +
-        `Already merged or closed? End the turn again to clear this; otherwise skip with ` +
-        `\`echo "MUGGLE_WATCH_SKIP: <reason>"\`.`
+      ? `PR ${prList} has no live watch: arm it with \`${armCommand}\` (--resume if its slot exists), ` +
+        `or skip with \`echo "MUGGLE_WATCH_SKIP: <reason>"\`.`
       : `PR watch still owed for ${prList} (reminder ${decision.blockCount}/${MAX_WATCH_BLOCKS}): ` +
         `arm it per arm-watcher.md via ${armCommand} (--resume when its slot exists), or record a legitimate skip via ` +
         `\`echo "MUGGLE_WATCH_SKIP: <reason>"\`.`;
@@ -1147,7 +1150,7 @@ const handlers: Record<string, () => string> = {
   "record-delegation": recordDelegation,
   "e2e-gate": e2eGate,
   "terminal-gate": terminalGate,
-  "watch-gate": watchGate,
+  [WATCH_GATE_SUBCOMMAND]: watchGate,
   "watch-follow-through-gate": watchFollowThroughGate,
   "build-followthrough-gate": buildFollowthroughGate,
   "walkthrough-gate": walkthroughGate,
@@ -1340,8 +1343,35 @@ function rewake(): string {
   if (hookEventName === "Stop") reconcileCancelledRecorders();
   const outcome = awaitSyncHookOutcome(hookEventName);
   const savedOutput = takeSyncHookOutput(sessionId, hookEventName, payloadDigest(rawPayload));
-  if (outcome === SyncHookOutcome.Delivered) return "";
-  return rewakeMessage(hookEventName, savedOutput ? savedOutput.hookOutput : runFiringGates());
+  if (outcome === SyncHookOutcome.Delivered) {
+    // A synchronous block already holds the turn; with no saved output, whether it blocked is unknown.
+    if (!savedOutput || rewakeMessage(hookEventName, savedOutput.hookOutput)) return "";
+  } else {
+    const lateText = rewakeMessage(hookEventName, savedOutput ? savedOutput.hookOutput : runFiringGates());
+    if (lateText) return lateText;
+  }
+  const isWatchGateFiring = process.argv.slice(3).includes(WATCH_GATE_SUBCOMMAND);
+  return hookEventName === "Stop" && isWatchGateFiring ? deferredWatchRewake() : "";
+}
+
+/**
+ * Settles the PRs the watch gate deferred while their provider scan had not answered: waits a bounded time for the
+ * answers, then runs the gate again when an unwatched PR is owed. An answer still missing at the deadline stays
+ * silent, and the next turn end decides.
+ * @returns the wake message for an open, unwatched PR, else "".
+ */
+function deferredWatchRewake(): string {
+  const state = readState(sessionId);
+  const unwatchedPrUrls = findUnwatchedHandledPrs(state.prsHandled);
+  const deadline = Date.now() + WATCH_SCAN_WAIT_MS;
+  let prStateScan = readPrStateScan(sessionId);
+  while (prsDeferredForStateScan(unwatchedPrUrls, state, prStateScan).length > 0 && Date.now() < deadline) {
+    waitSync(REWAKE_OUTCOME_POLL_MS);
+    prStateScan = readPrStateScan(sessionId);
+  }
+  const owedWatchPrUrls = resolveOwedWatchPrs(withoutDelegatedPrs(unwatchedPrUrls, state, Date.now()), state, prStateScan);
+  if (owedWatchPrUrls.length === 0) return "";
+  return rewakeMessage("Stop", watchGate(), WATCH_SCAN_REWAKE_PREFIX);
 }
 
 function saveSyncHookOutput(hookOutput: string): void {

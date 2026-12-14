@@ -598,10 +598,13 @@ async function stopExecutionGracefullyAsync(params: {
 /** The error message stored for an execution that failed or was stopped. */
 function describeElectronFailure(params: { executionResult: IElectronExecutionResult; timeoutMs: number }): string {
   const { executionResult } = params;
-  const headline =
-    executionResult.stopReason !== undefined
-      ? describeStoppedRun({ reason: executionResult.stopReason, timeoutMs: params.timeoutMs })
-      : `Electron exited with code ${executionResult.exitCode}.`;
+  let headline = `Electron exited with code ${executionResult.exitCode}.`;
+  if (executionResult.stopReason !== undefined) {
+    headline = describeStoppedRun({ reason: executionResult.stopReason, timeoutMs: params.timeoutMs });
+  } else if (executionResult.exitCode === 0) {
+    // A clean, unstopped exit fails only when Studio quit before writing its generated script.
+    headline = "Studio exited (code 0) before writing a generated script — was the window closed?";
+  }
   return `${headline}\nSTDOUT:\n${executionResult.stdout}\nSTDERR:\n${executionResult.stderr}`;
 }
 
@@ -936,6 +939,8 @@ async function runTestGenerationLocked(params: {
     localExecutionContext: localExecutionContextBase,
   });
 
+  const startedAt = Date.now();
+
   try {
     // Create local test script record
     const localTestScript = storage.createTestScript({
@@ -946,7 +951,6 @@ async function runTestGenerationLocked(params: {
     });
 
     const runId = runResult.id;
-    const startedAt = Date.now();
 
     // Resolved once so the session the studio clears and the value replay reads off the
     // recording can never disagree.
@@ -1033,15 +1037,20 @@ async function runTestGenerationLocked(params: {
         spawnAtMs: startedAt,
       });
 
-      if (executionResult.exitCode !== 0 || executionResult.stopReason !== undefined) {
+      const generatedScriptPath = path.join(
+        path.dirname(inputFilePath),
+        `gen_${path.basename(inputFilePath)}`,
+      );
+      const hasGeneratedScript = await fs.access(generatedScriptPath).then(
+        () => true,
+        () => false,
+      );
+
+      if (executionResult.exitCode !== 0 || executionResult.stopReason !== undefined || !hasGeneratedScript) {
         const failureMessage = describeElectronFailure({ executionResult: executionResult, timeoutMs: timeoutMs });
 
         const sessionsDir = getStorageService().getSessionsDir();
         const artifactsDir = path.join(sessionsDir, runId);
-        const generatedScriptPath = path.join(
-          path.dirname(inputFilePath),
-          `gen_${path.basename(inputFilePath)}`,
-        );
         // goal_not_achievable and partial-progress failures often still leave a gen_*.json
         // with the agent's attempted steps + halt summary. Persist it so reviewers can see
         // what was tried, and read the studio's cloud refs off it — the backend still
@@ -1086,10 +1095,6 @@ async function runTestGenerationLocked(params: {
         };
       }
 
-      const generatedScriptPath = path.join(
-        path.dirname(inputFilePath),
-        `gen_${path.basename(inputFilePath)}`,
-      );
       const generatedScriptRaw = await fs.readFile(generatedScriptPath, "utf-8");
       const generatedScript = JSON.parse(generatedScriptRaw) as Record<string, unknown>;
       const generatedSteps = generatedScript.steps;
@@ -1135,15 +1140,17 @@ async function runTestGenerationLocked(params: {
       };
     } finally {
       await cleanupTempFiles({
-        filePaths: [inputFilePath, authFilePath],
+        filePaths: [inputFilePath, authFilePath, ...(mutationsFilePath !== undefined ? [mutationsFilePath] : [])],
       });
     }
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
     const completedAt = Date.now();
+    const executionTimeMs = completedAt - startedAt;
 
     storage.updateRunResult(runResult.id, {
       status: "failed",
+      executionTimeMs: executionTimeMs,
       errorMessage: errorMessage,
       localExecutionContext: {
         ...localExecutionContextBase,
@@ -1154,7 +1161,7 @@ async function runTestGenerationLocked(params: {
     return {
       id: runResult.id,
       status: "failed",
-      executionTimeMs: 0,
+      executionTimeMs: executionTimeMs,
       errorMessage: errorMessage,
     };
   }
@@ -1268,9 +1275,10 @@ async function runReplayLocked(params: {
     localExecutionContext: localExecutionContextBase,
   });
 
+  const startedAt = Date.now();
+
   try {
     const runId = runResult.id;
-    const startedAt = Date.now();
 
     const runInteraction = await prepareRunInteractionAsync({
       tempDir: await ensureTempDir(),
@@ -1396,15 +1404,17 @@ async function runReplayLocked(params: {
       };
     } finally {
       await cleanupTempFiles({
-        filePaths: [inputFilePath, authFilePath],
+        filePaths: [inputFilePath, authFilePath, ...(mutationsFilePath !== undefined ? [mutationsFilePath] : [])],
       });
     }
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
     const completedAt = Date.now();
+    const executionTimeMs = completedAt - startedAt;
 
     storage.updateRunResult(runResult.id, {
       status: "failed",
+      executionTimeMs: executionTimeMs,
       errorMessage: errorMessage,
       localExecutionContext: {
         ...localExecutionContextBase,
@@ -1415,7 +1425,7 @@ async function runReplayLocked(params: {
     return {
       id: runResult.id,
       status: "failed",
-      executionTimeMs: 0,
+      executionTimeMs: executionTimeMs,
       errorMessage: errorMessage,
     };
   }

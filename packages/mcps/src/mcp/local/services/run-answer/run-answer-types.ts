@@ -38,12 +38,26 @@ export interface ISecretEntryWithValues {
 }
 
 /**
+ * The action params a run's launch adds for answers and input requests; metadata only, never a value.
+ *
+ * Output shape: `{ secretInputRequests: true, savedSecretEntries: [{ name: "payment_card_x_com", … }] }`
+ */
+export interface IRunInteractionActionParams {
+  /** The caller turned interactive mode on: Studio may raise any input request. */
+  interactive?: boolean;
+  /** Studio may raise account, payment card and payment confirmation requests, which Works answers in its secret entry page. */
+  secretInputRequests?: boolean;
+  /** The local safe's accounts and cards. */
+  savedSecretEntries?: ISecretEntryMetadata[];
+}
+
+/**
  * What a run's launch adds for answers and input requests: action params for the script and environment for Studio.
  *
- * Output shape: `{ actionParams: { interactive: true, savedSecretEntries: [] }, studioEnv: { MUGGLE_RUN_ANSWER_KEY: "…" } }`
+ * Output shape: `{ actionParams: { interactive: true, secretInputRequests: true, savedSecretEntries: [] }, studioEnv: { MUGGLE_RUN_ANSWER_KEY: "…" } }`
  */
 export interface IRunInteraction {
-  actionParams: Record<string, unknown>;
+  actionParams: IRunInteractionActionParams;
   studioEnv: Record<string, string>;
 }
 

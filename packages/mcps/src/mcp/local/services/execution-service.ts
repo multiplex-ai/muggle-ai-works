@@ -664,7 +664,7 @@ async function executeElectronAppAsync(params: {
   onStudioUserHandover?: StudioUserHandoverListener;
   /** Field name to `safe:<name>`, resolved here into `MUGGLE_SAFE_<FIELD>` variables. */
   safeRefs?: Record<string, string>;
-  /** Environment an interactive run adds, such as its answer key; never logged. */
+  /** Environment the run adds for answers and input requests, such as its answer key; never logged. */
   runInteractionEnv?: Record<string, string>;
 }): Promise<IElectronExecutionResult> {
   const mode = params.runType === "replay" ? "engine" : "explore";
@@ -963,6 +963,7 @@ async function runTestGenerationLocked(params: {
       tempDir: await ensureTempDir(),
       runId: runId,
       isInteractive: params.isInteractive === true,
+      isWindowShown: params.showUi === true,
       isTypingSafeEntries: false,
     });
     const actionScript = buildGenerationActionScript({
@@ -1284,6 +1285,7 @@ async function runReplayLocked(params: {
       tempDir: await ensureTempDir(),
       runId: runId,
       isInteractive: params.isInteractive === true,
+      isWindowShown: params.showUi === true,
       isTypingSafeEntries: JSON.stringify(actionScript).includes(SAFE_ENTRY_STEP_MARKER),
     });
     const builtActionScript = buildReplayActionScript({

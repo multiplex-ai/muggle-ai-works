@@ -1,5 +1,5 @@
 /**
- * Tunables for the cross-process single-flight lock at
+ * Tunables for the cross-process local-run pool at
  * {@link ./local-execution-lock.ts}. Kept separate so the logic file stays
  * logic-only.
  */
@@ -33,3 +33,22 @@ export const WAITER_ABANDON_MS = 5 * POLL_INTERVAL_MS;
  * teardown and result handling after it.
  */
 export const HOLD_OVERRUN_GRACE_MS = STOP_REQUEST_GRACE_MS + 3 * 60_000;
+
+/** How many local runs execute at once on this machine when the installed Studio gives each its own session. */
+export const DEFAULT_LOCAL_RUN_CONCURRENCY_LIMIT = 3;
+
+/** Environment variable overriding {@link DEFAULT_LOCAL_RUN_CONCURRENCY_LIMIT}; a positive integer, 1 for one run at a time. */
+export const LOCAL_RUN_CONCURRENCY_ENV_VAR = "MUGGLE_LOCAL_RUN_CONCURRENCY";
+
+/**
+ * `holderCwd` written while only pooled runs hold. An older server reads only that field and the pid
+ * list, and joins a holder whose cwd matches its own; no checkout matches the empty string, so it
+ * waits until every pooled run has ended.
+ */
+export const POOLED_LEGACY_HOLDER_CWD = "";
+
+/** Prefix of the id a holder an older server recorded is known by here; it is never written back as a pooled holder. */
+export const LEGACY_HOLDER_ID_PREFIX = "legacy-holder-";
+
+/** Prefix of the id a run an older server resumed after its session wait is known by here. */
+export const LEGACY_RESUMED_HOLDER_ID_PREFIX = "legacy-resumed-";

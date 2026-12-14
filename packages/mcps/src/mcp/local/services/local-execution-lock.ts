@@ -1,23 +1,30 @@
 /**
- * Cross-process single-flight lock for local Electron execution.
+ * Cross-process pool for local Electron execution.
  *
- * Serializes muggle-test runs across worktrees so a second invocation from a
- * different branch waits for the first to finish. Within one worktree the lock
- * is reentrant — multiple parallel calls from the same `cwd` share it via a
- * pid list and refcount.
+ * Bounds how many muggle-test runs execute at once on this machine, across
+ * worktrees and MCP server processes. A run whose Studio browses in a session
+ * folder of its own takes one of up to `concurrencyLimit` slots; a run whose
+ * Studio cannot do that is exclusive, starting only once every slot is free and
+ * keeping every other run out until it ends. A slot freed is refilled from the
+ * waiting line.
  *
- * Waiting callers form a line served oldest open pull request first, then in
- * the order they asked; a waiter that stops polling or exits loses its place.
- * A holder past its run's timeout and grace is taken as stuck and passed over,
- * so no live but unresponsive process holds every other session back.
+ * Waiting callers form a line served by class, then oldest open pull request,
+ * then in the order they asked; a waiter that stops polling or exits loses its
+ * place, and an exclusive waiter holds back everyone behind it. A holder past
+ * its run's timeout and grace is taken as stuck and stops counting, so no live
+ * but unresponsive process holds every other run back.
  *
  * A run whose Studio waits for its session stops counting until Studio holds
- * it, so another run may start meanwhile. A run whose Studio waits for the
+ * it, so another run may start meanwhile; it then counts again even past the
+ * limit, since it is already under way. A run whose Studio waits for the
  * person at the computer keeps counting, its deadline moved later by the wait.
  *
- * Key identity = caller's absolute cwd. A "change" = a worktree path.
+ * Older servers read only `holderCwd`, `holderPids` and `holdDeadlineAt`, which
+ * are written beside the holders so they wait for pooled runs; their holders
+ * read as exclusive here.
  */
 
+import { randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -31,18 +38,23 @@ import type {
   StudioJobPriorityEnum,
 } from "../../../shared/queue-priority/queue-priority-types.js";
 import {
+  DEFAULT_LOCAL_RUN_CONCURRENCY_LIMIT,
   HOLD_OVERRUN_GRACE_MS,
+  LEGACY_HOLDER_ID_PREFIX,
+  LEGACY_RESUMED_HOLDER_ID_PREFIX,
+  LOCAL_RUN_CONCURRENCY_ENV_VAR,
   LOCK_FILE_NAME,
   MODIFY_LOCK_RETRY_MS,
   MODIFY_LOCK_STALE_MS,
   MODIFY_LOCK_SUFFIX,
   POLL_INTERVAL_MS,
+  POOLED_LEGACY_HOLDER_CWD,
   WAIT_LOG_INTERVAL_MS,
   WAITER_ABANDON_MS,
 } from "./local-execution-lock-constants.js";
 import {
   type ILocalExecutionLockHandle,
-  type ILockResumedHolder,
+  type ILockHolder,
   type ILockState,
   type ILockWaiter,
   type ITryAcquireOutcome,
@@ -117,7 +129,10 @@ async function withModifyLock<T>(fn: () => Promise<T>): Promise<T> {
     try {
       fileHandle = await fs.open(modifyPath, "wx");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      // On Windows a sidecar another acquirer is still deleting refuses a new open with EPERM until it is gone.
+      const openErrorCode = (error as NodeJS.ErrnoException).code;
+      const isSidecarBusy = openErrorCode === "EEXIST" || (openErrorCode === "EPERM" && os.platform() === "win32");
+      if (!isSidecarBusy) throw error;
       // Try to clean up a stale modify-lock left by a crashed acquirer.
       try {
         const stat = await fs.stat(modifyPath);
@@ -142,314 +157,351 @@ async function withModifyLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * One attempt, under the modify-lock. The caller takes the lock when no other
- * checkout holds it and no other checkout's waiter ranks ahead; otherwise it
+ * How many runs may execute at once, from {@link LOCAL_RUN_CONCURRENCY_ENV_VAR} when it holds a
+ * positive integer, else {@link DEFAULT_LOCAL_RUN_CONCURRENCY_LIMIT}.
+ *
+ * @param env - The environment to read; the process's own unless a test passes another.
+ */
+export function resolveLocalRunConcurrencyLimit(env: NodeJS.ProcessEnv = process.env): number {
+  const configuredLimit = Number.parseInt(env[LOCAL_RUN_CONCURRENCY_ENV_VAR]?.trim() ?? "", 10);
+  return Number.isInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : DEFAULT_LOCAL_RUN_CONCURRENCY_LIMIT;
+}
+
+function isLegacyHolder(holder: ILockHolder): boolean {
+  return holder.holderId.startsWith(LEGACY_HOLDER_ID_PREFIX) || holder.holderId.startsWith(LEGACY_RESUMED_HOLDER_ID_PREFIX);
+}
+
+// An older server records its holders only as pids beside ours, and its resumed runs apart; both need the
+// machine to themselves. A pid the holder list does not account for is one of its holders.
+function readRecordedHolders(state: ILockState): ILockHolder[] {
+  const pooledHolders = state.holders ?? [];
+  const unaccountedPids = [...state.holderPids];
+  for (const pooledHolder of pooledHolders) {
+    const pidIndex = unaccountedPids.indexOf(pooledHolder.pid);
+    if (pidIndex >= 0) unaccountedPids.splice(pidIndex, 1);
+  }
+  const legacyHolders = unaccountedPids.map((pid, holderIndex) => ({
+    holderId: `${LEGACY_HOLDER_ID_PREFIX}${pid}-${holderIndex}`,
+    cwd: state.holderCwd,
+    pid: pid,
+    acquiredAt: state.acquiredAt,
+    holdDeadlineAt: state.holdDeadlineAt ?? Number.POSITIVE_INFINITY,
+    isExclusive: true,
+  }));
+  const legacyResumedHolders = (state.resumedHolders ?? []).map((resumedHolder, holderIndex) => ({
+    holderId: `${LEGACY_RESUMED_HOLDER_ID_PREFIX}${resumedHolder.pid}-${holderIndex}`,
+    cwd: resumedHolder.cwd,
+    pid: resumedHolder.pid,
+    acquiredAt: state.acquiredAt,
+    holdDeadlineAt: resumedHolder.holdDeadlineAt,
+    isExclusive: true,
+  }));
+  return [...pooledHolders, ...legacyHolders, ...legacyResumedHolders];
+}
+
+// A holder whose process exited crashed; one alive past its deadline is stuck. Either way it stops counting.
+function findResponsiveHolders(params: { state: ILockState; now: number }): ILockHolder[] {
+  return readRecordedHolders(params.state).filter((holder) => {
+    if (!pidIsAlive(holder.pid)) {
+      getLogger().warn("Dropping an exited local-execution holder", { holderCwd: holder.cwd, exitedPid: holder.pid });
+      return false;
+    }
+    if (params.now > holder.holdDeadlineAt) {
+      getLogger().warn("Passing over a stuck local-execution holder — it outran its run timeout", {
+        stuckCwd: holder.cwd,
+        stuckPid: holder.pid,
+        overrunSec: Math.round((params.now - holder.holdDeadlineAt) / 1000),
+      });
+      return false;
+    }
+    return true;
+  });
+}
+
+function isSameWaiter(left: ILockWaiter, right: ILockWaiter): boolean {
+  if (left.waiterId !== undefined || right.waiterId !== undefined) return left.waiterId === right.waiterId;
+  return left.cwd === right.cwd && left.pid === right.pid;
+}
+
+// Absent on a waiter an older server recorded, which needs the machine to itself.
+function isExclusiveWaiter(waiter: ILockWaiter): boolean {
+  return waiter.isExclusive !== false;
+}
+
+// Written so an older server reads it as it wrote it: its holders keep their cwd, which it must match to release.
+function buildState(params: { holders: ILockHolder[]; waiters: ILockWaiter[] }): ILockState {
+  const pidHolders = params.holders.filter((holder) => !holder.holderId.startsWith(LEGACY_RESUMED_HOLDER_ID_PREFIX));
+  const legacyPidHolder = pidHolders.find((holder) => holder.holderId.startsWith(LEGACY_HOLDER_ID_PREFIX));
+  const legacyResumedHolders = params.holders.filter((holder) => holder.holderId.startsWith(LEGACY_RESUMED_HOLDER_ID_PREFIX));
+  return {
+    holders: params.holders.filter((holder) => !isLegacyHolder(holder)),
+    holderCwd: legacyPidHolder?.cwd ?? POOLED_LEGACY_HOLDER_CWD,
+    holderPids: pidHolders.map((holder) => holder.pid),
+    acquiredAt: pidHolders.length === 0 ? 0 : Math.min(...pidHolders.map((holder) => holder.acquiredAt)),
+    holdDeadlineAt: pidHolders.length === 0 ? undefined : Math.max(...pidHolders.map((holder) => holder.holdDeadlineAt)),
+    waiters: params.waiters,
+    ...(legacyResumedHolders.length === 0
+      ? {}
+      : {
+          resumedHolders: legacyResumedHolders.map((holder) => ({
+            cwd: holder.cwd,
+            pid: holder.pid,
+            holdDeadlineAt: holder.holdDeadlineAt,
+          })),
+        }),
+  };
+}
+
+async function commitState(params: { holders: ILockHolder[]; waiters: ILockWaiter[] }): Promise<void> {
+  if (params.holders.length === 0 && params.waiters.length === 0) {
+    await deleteStateFile();
+    return;
+  }
+  await writeState(buildState(params));
+}
+
+/**
+ * Whether a caller may take a slot now. An exclusive holder keeps everyone out; an exclusive caller
+ * needs every slot free and no one ahead of it. Otherwise the caller takes a slot when more are free
+ * than callers waiting ahead of it, and no exclusive caller waits ahead.
+ */
+function isSlotFreeForCaller(params: {
+  caller: ILockWaiter;
+  holders: ILockHolder[];
+  waitersAhead: ILockWaiter[];
+  concurrencyLimit: number;
+}): boolean {
+  if (params.holders.some((holder) => holder.isExclusive)) return false;
+  if (isExclusiveWaiter(params.caller)) return params.holders.length === 0 && params.waitersAhead.length === 0;
+  if (params.waitersAhead.some(isExclusiveWaiter)) return false;
+  return params.holders.length + params.waitersAhead.length < params.concurrencyLimit;
+}
+
+/**
+ * One attempt, under the modify-lock. The caller takes a slot when one is free for it; otherwise it
  * records its place in line and is told who blocks it.
  */
-async function tryAcquireOnce(params: { caller: ILockWaiter; holdLimitMs: number }): Promise<ITryAcquireOutcome> {
+async function tryAcquireOnce(params: {
+  caller: ILockWaiter;
+  holderId: string;
+  holdLimitMs: number;
+  concurrencyLimit: number;
+}): Promise<ITryAcquireOutcome> {
   return await withModifyLock(async (): Promise<ITryAcquireOutcome> => {
     const now = Date.now();
     const existing = await readState();
-    const isCaller = (waiter: ILockWaiter) => waiter.cwd === params.caller.cwd && waiter.pid === params.caller.pid;
-    const previousPlace = existing?.waiters?.find(isCaller);
+    const previousPlace = existing?.waiters?.find((waiter) => isSameWaiter(waiter, params.caller));
     const caller: ILockWaiter = {
       ...params.caller,
       enqueuedAt: Math.min(params.caller.enqueuedAt, previousPlace?.enqueuedAt ?? Number.POSITIVE_INFINITY),
       lastPolledAt: now,
     };
     const otherWaiters = (existing?.waiters ?? []).filter(
-      (waiter) => !isCaller(waiter) && pidIsAlive(waiter.pid) && now - waiter.lastPolledAt <= WAITER_ABANDON_MS,
+      (waiter) => !isSameWaiter(waiter, caller) && pidIsAlive(waiter.pid) && now - waiter.lastPolledAt <= WAITER_ABANDON_MS,
     );
-    const holderPids = existing === null ? [] : findResponsiveHolderPids({ state: existing, now: now });
-    const resumedHolders = existing === null ? [] : findResponsiveResumedHolders({ state: existing, now: now });
-    const isHeldByPeer =
-      (holderPids.length > 0 && existing?.holderCwd !== caller.cwd) ||
-      resumedHolders.some((resumedHolder) => resumedHolder.cwd !== caller.cwd);
-    // Waiters from the caller's own checkout share the lock with it, so only other checkouts can be ahead.
-    const isPeerAhead = otherWaiters.some((waiter) => waiter.cwd !== caller.cwd && compareQueuePlaces(waiter, caller) < 0);
+    const holders = existing === null ? [] : findResponsiveHolders({ state: existing, now: now });
+    const waitersAhead = otherWaiters.filter((waiter) => compareQueuePlaces(waiter, caller) < 0);
 
-    if (!isHeldByPeer && !isPeerAhead) {
-      const isJoining = existing !== null && holderPids.length > 0;
-      await writeState({
-        holderCwd: caller.cwd,
-        holderPids: [...holderPids, caller.pid],
-        acquiredAt: isJoining ? existing.acquiredAt : now,
-        holdDeadlineAt: Math.max(isJoining ? (existing.holdDeadlineAt ?? 0) : 0, now + params.holdLimitMs),
-        waiters: otherWaiters,
-        resumedHolders: resumedHolders,
-      });
+    if (
+      isSlotFreeForCaller({
+        caller: caller,
+        holders: holders,
+        waitersAhead: waitersAhead,
+        concurrencyLimit: params.concurrencyLimit,
+      })
+    ) {
+      const acquiredHolder: ILockHolder = {
+        holderId: params.holderId,
+        cwd: caller.cwd,
+        pid: caller.pid,
+        acquiredAt: now,
+        holdDeadlineAt: now + params.holdLimitMs,
+        isExclusive: isExclusiveWaiter(caller),
+      };
+      await commitState({ holders: [...holders, acquiredHolder], waiters: otherWaiters });
       return { acquired: true };
     }
 
     const line = [...otherWaiters, caller].sort(compareQueuePlaces);
-    const blockingState: ILockState =
-      existing === null || holderPids.length === 0
-        ? { holderCwd: "", holderPids: [], acquiredAt: 0, waiters: line, resumedHolders: resumedHolders }
-        : { ...existing, holderPids: holderPids, waiters: line, resumedHolders: resumedHolders };
+    const blockingState = buildState({ holders: holders, waiters: line });
     await writeState(blockingState);
-    return { acquired: false, blockingState: blockingState, position: line.findIndex(isCaller) + 1 };
+    return {
+      acquired: false,
+      blockingState: blockingState,
+      position: line.findIndex((waiter) => isSameWaiter(waiter, caller)) + 1,
+    };
   });
 }
 
-// A holder whose process exited crashed; one alive past its deadline is stuck. Either way the lock passes on.
-function findResponsiveHolderPids(params: { state: ILockState; now: number }): number[] {
-  const liveHolderPids = params.state.holderPids.filter((pid) => pidIsAlive(pid));
-  if (liveHolderPids.length < params.state.holderPids.length) {
-    getLogger().warn("Dropping exited local-execution lock holders", {
-      holderCwd: params.state.holderCwd,
-      exitedPids: params.state.holderPids.filter((pid) => !liveHolderPids.includes(pid)),
-    });
-  }
-  const isStuck = params.state.holdDeadlineAt !== undefined && params.now > params.state.holdDeadlineAt;
-  if (liveHolderPids.length > 0 && isStuck) {
-    getLogger().warn("Breaking stuck local-execution lock — its holder outran its run timeout", {
-      stuckCwd: params.state.holderCwd,
-      stuckPids: liveHolderPids,
-      overrunSec: Math.round((params.now - (params.state.holdDeadlineAt as number)) / 1000),
-    });
-    return [];
-  }
-  return liveHolderPids;
+// A holder an older server rewrote keeps its pid but loses its id, so it is then known by its pid.
+function isOwnHolder(holder: ILockHolder, params: { holderId: string; normalizedCwd: string; pid: number }): boolean {
+  return holder.holderId === params.holderId || (holder.holderId.startsWith(LEGACY_HOLDER_ID_PREFIX) && holder.pid === params.pid);
 }
 
-// A resumed run that exited or outran its deadline stops keeping other checkouts out.
-function findResponsiveResumedHolders(params: { state: ILockState; now: number }): ILockResumedHolder[] {
-  return (params.state.resumedHolders ?? []).filter(
-    (resumedHolder) => pidIsAlive(resumedHolder.pid) && params.now <= resumedHolder.holdDeadlineAt,
-  );
-}
-
-function withoutFirstMatch<T>(entries: T[], isMatch: (entry: T) => boolean): T[] {
-  const removalIndex = entries.findIndex(isMatch);
-  return removalIndex < 0 ? entries : [...entries.slice(0, removalIndex), ...entries.slice(removalIndex + 1)];
-}
-
-async function commitStateWithout(params: {
-  existing: ILockState;
-  remainingPids: number[];
-  remainingResumedHolders: ILockResumedHolder[];
-}): Promise<void> {
-  if (params.remainingPids.length > 0) {
-    await writeState({
-      ...params.existing,
-      holderPids: params.remainingPids,
-      resumedHolders: params.remainingResumedHolders,
-    });
-    return;
-  }
-  const waiters = params.existing.waiters ?? [];
-  if (waiters.length === 0 && params.remainingResumedHolders.length === 0) {
-    await deleteStateFile();
-    return;
-  }
-  await writeState({
-    holderCwd: "",
-    holderPids: [],
-    acquiredAt: 0,
-    waiters: waiters,
-    resumedHolders: params.remainingResumedHolders,
-  });
-}
-
-async function removeHolder(params: { normalizedCwd: string; pid: number; holdState: LockHoldStateEnum }): Promise<void> {
+async function removeHolder(params: { holderId: string; normalizedCwd: string; pid: number }): Promise<void> {
   await withModifyLock(async () => {
     const existing = await readState();
     if (existing === null) return;
-    const resumedHolders = existing.resumedHolders ?? [];
-
-    if (params.holdState === LockHoldStateEnum.ResumedBesidePeer) {
-      await commitStateWithout({
-        existing: existing,
-        remainingPids: existing.holderPids,
-        remainingResumedHolders: withoutFirstMatch(
-          resumedHolders,
-          (resumedHolder) => resumedHolder.cwd === params.normalizedCwd && resumedHolder.pid === params.pid,
-        ),
-      });
-      return;
+    const holders = findResponsiveHolders({ state: existing, now: Date.now() });
+    const removalIndex = holders.findIndex((holder) => isOwnHolder(holder, params));
+    if (removalIndex < 0) {
+      getLogger().warn("Release skipped — no longer a holder; its slot passed on", { ourCwd: params.normalizedCwd });
     }
-
-    if (existing.holderCwd !== params.normalizedCwd || !existing.holderPids.includes(params.pid)) {
-      getLogger().warn("Release skipped — no longer a holder; the lock passed on", {
-        ourCwd: params.normalizedCwd,
-        holderCwd: existing.holderCwd,
-      });
-      return;
-    }
-
-    await commitStateWithout({
-      existing: existing,
-      remainingPids: withoutFirstMatch(existing.holderPids, (holderPid) => holderPid === params.pid),
-      remainingResumedHolders: resumedHolders,
+    await commitState({
+      holders: removalIndex < 0 ? holders : [...holders.slice(0, removalIndex), ...holders.slice(removalIndex + 1)],
+      waiters: existing.waiters ?? [],
     });
   });
 }
 
-/**
- * Count a run again after its Studio session wait. It rejoins the holders when the lock is free or still its
- * checkout's; when another checkout took the lock meanwhile, the run is already under way, so it counts beside them.
- */
-async function reclaimHolder(params: {
-  normalizedCwd: string;
-  pid: number;
-  holdDeadlineAt: number;
-}): Promise<LockHoldStateEnum> {
-  return await withModifyLock(async (): Promise<LockHoldStateEnum> => {
-    const now = Date.now();
+/** Count a run again after its Studio session wait: it is already under way, so it counts even past the limit. */
+async function reclaimHolder(params: { holder: ILockHolder }): Promise<void> {
+  await withModifyLock(async () => {
     const existing = await readState();
-    const holderPids = existing === null ? [] : findResponsiveHolderPids({ state: existing, now: now });
-    const resumedHolders = existing === null ? [] : findResponsiveResumedHolders({ state: existing, now: now });
-
-    if (existing !== null && holderPids.length > 0 && existing.holderCwd !== params.normalizedCwd) {
-      await writeState({
-        ...existing,
-        holderPids: holderPids,
-        resumedHolders: [
-          ...resumedHolders,
-          { cwd: params.normalizedCwd, pid: params.pid, holdDeadlineAt: params.holdDeadlineAt },
-        ],
-      });
-      return LockHoldStateEnum.ResumedBesidePeer;
-    }
-
-    const isJoining = existing !== null && holderPids.length > 0;
-    await writeState({
-      holderCwd: params.normalizedCwd,
-      holderPids: [...holderPids, params.pid],
-      acquiredAt: isJoining ? existing.acquiredAt : now,
-      holdDeadlineAt: Math.max(isJoining ? (existing.holdDeadlineAt ?? 0) : 0, params.holdDeadlineAt),
-      waiters: existing?.waiters ?? [],
-      resumedHolders: resumedHolders,
-    });
-    return LockHoldStateEnum.Holding;
+    const holders = existing === null ? [] : findResponsiveHolders({ state: existing, now: Date.now() });
+    await commitState({ holders: [...holders, params.holder], waiters: existing?.waiters ?? [] });
   });
 }
 
-/** Move a counted run's deadline later in the lock state; a run no longer counted has nothing to move. */
+/** Move a counted run's deadline later in the pool state; a run no longer counted has nothing to move. */
 async function extendHolderDeadline(params: {
+  holderId: string;
   normalizedCwd: string;
   pid: number;
-  holdState: LockHoldStateEnum;
   holdDeadlineAt: number;
 }): Promise<void> {
   await withModifyLock(async () => {
     const existing = await readState();
     if (existing === null) return;
-    const isThisRun = (resumedHolder: ILockResumedHolder) =>
-      resumedHolder.cwd === params.normalizedCwd && resumedHolder.pid === params.pid;
-
-    if (params.holdState === LockHoldStateEnum.ResumedBesidePeer) {
-      await writeState({
-        ...existing,
-        resumedHolders: (existing.resumedHolders ?? []).map((resumedHolder) =>
-          isThisRun(resumedHolder)
-            ? { ...resumedHolder, holdDeadlineAt: Math.max(resumedHolder.holdDeadlineAt, params.holdDeadlineAt) }
-            : resumedHolder,
-        ),
-      });
-      return;
-    }
-
-    if (existing.holderCwd !== params.normalizedCwd || !existing.holderPids.includes(params.pid)) return;
-    // Same-checkout holders share one deadline, so it only ever moves later.
-    await writeState({ ...existing, holdDeadlineAt: Math.max(existing.holdDeadlineAt ?? 0, params.holdDeadlineAt) });
+    const holders = readRecordedHolders(existing);
+    if (!holders.some((holder) => isOwnHolder(holder, params))) return;
+    await commitState({
+      holders: holders.map((holder) =>
+        isOwnHolder(holder, params)
+          ? { ...holder, holdDeadlineAt: Math.max(holder.holdDeadlineAt, params.holdDeadlineAt) }
+          : holder,
+      ),
+      waiters: existing.waiters ?? [],
+    });
   });
 }
 
 // Session-wait states arrive from a stream handler and release from the run's end, so each change waits for the one before.
-function createLockHandle(params: {
-  normalizedCwd: string;
-  pid: number;
-  holdDeadlineAt: number;
-}): ILocalExecutionLockHandle {
+function createLockHandle(params: { holder: ILockHolder }): ILocalExecutionLockHandle {
   let holdState = LockHoldStateEnum.Holding;
-  let holdDeadlineAt = params.holdDeadlineAt;
+  let holdDeadlineAt = params.holder.holdDeadlineAt;
   let pendingTransition: Promise<void> = Promise.resolve();
   const enqueueTransition = (applyTransition: () => Promise<void>): Promise<void> => {
     pendingTransition = pendingTransition.catch(() => undefined).then(applyTransition);
     return pendingTransition;
   };
-  const holderIdentity = { normalizedCwd: params.normalizedCwd, pid: params.pid };
+  const holderIdentity = {
+    holderId: params.holder.holderId,
+    normalizedCwd: params.holder.cwd,
+    pid: params.holder.pid,
+  };
 
   return {
     release: () =>
       enqueueTransition(async () => {
         const leavingState = holdState;
         holdState = LockHoldStateEnum.Released;
-        if (leavingState === LockHoldStateEnum.Released || leavingState === LockHoldStateEnum.YieldedForSessionWait) {
-          return;
-        }
-        await removeHolder({ ...holderIdentity, holdState: leavingState });
+        if (leavingState !== LockHoldStateEnum.Holding) return;
+        await removeHolder(holderIdentity);
       }),
     yieldForSessionWait: () =>
       enqueueTransition(async () => {
-        if (holdState !== LockHoldStateEnum.Holding && holdState !== LockHoldStateEnum.ResumedBesidePeer) return;
-        await removeHolder({ ...holderIdentity, holdState: holdState });
+        if (holdState !== LockHoldStateEnum.Holding) return;
+        await removeHolder(holderIdentity);
         holdState = LockHoldStateEnum.YieldedForSessionWait;
       }),
     reclaimAfterSessionWait: () =>
       enqueueTransition(async () => {
         if (holdState !== LockHoldStateEnum.YieldedForSessionWait) return;
-        holdState = await reclaimHolder({ ...holderIdentity, holdDeadlineAt: holdDeadlineAt });
+        await reclaimHolder({ holder: { ...params.holder, acquiredAt: Date.now(), holdDeadlineAt: holdDeadlineAt } });
+        holdState = LockHoldStateEnum.Holding;
       }),
     extendHoldDeadline: (extensionMs: number) =>
       enqueueTransition(async () => {
         holdDeadlineAt += extensionMs;
-        if (holdState !== LockHoldStateEnum.Holding && holdState !== LockHoldStateEnum.ResumedBesidePeer) return;
-        await extendHolderDeadline({ ...holderIdentity, holdState: holdState, holdDeadlineAt: holdDeadlineAt });
+        if (holdState !== LockHoldStateEnum.Holding) return;
+        await extendHolderDeadline({ ...holderIdentity, holdDeadlineAt: holdDeadlineAt });
       }),
   };
 }
 
 /**
- * Acquire the local-execution lock. Resolves when the caller may proceed.
+ * Take a slot in the local-run pool. Resolves when the caller may proceed.
  *
- * Same `cwd` as the current holder → reentrant, returns immediately unless
- * another checkout waits ahead of it.
- * Different `cwd` → takes a place in line and polls every {@link POLL_INTERVAL_MS}ms
- * until the holder releases and no checkout ahead still waits.
- * Dead holder pids, or live ones past their deadline → break-and-take-over.
+ * A non-exclusive caller takes one of `concurrencyLimit` slots, waiting in line
+ * while all are taken or callers ranked ahead fill the free ones. An exclusive
+ * caller waits until no run holds a slot. Dead holder pids, or live ones past
+ * their deadline, stop counting.
  *
  * Logs a "waiting for ..." line every {@link WAIT_LOG_INTERVAL_MS}ms while blocked.
  *
  * @param params.cwd - The caller's checkout.
  * @param params.runTimeoutMs - The run's own timeout; past it and {@link HOLD_OVERRUN_GRACE_MS}, the caller is taken as stuck.
+ * @param params.isExclusive - The run's Studio cannot browse in a session folder of its own, so it must run alone.
+ * @param params.concurrencyLimit - Slots for runs that are not exclusive; {@link resolveLocalRunConcurrencyLimit} when absent.
  * @param params.lookUpPullRequest - Finds the checkout's open pull request, which ranks its place; `gh` unless a test injects its own.
  * @param params.priority - The run's class, which ranks its place ahead of its pull request; absent reads as Internal.
  */
 export async function acquireLocalExecutionLock(params: {
   cwd: string;
   runTimeoutMs: number;
+  isExclusive: boolean;
+  concurrencyLimit?: number;
   lookUpPullRequest?: PullRequestLookup;
   priority?: StudioJobPriorityEnum;
 }): Promise<ILocalExecutionLockHandle> {
   const normalizedCwd = normalizeCwd(params.cwd);
   const pid = process.pid;
   const startWaitAt = Date.now();
+  const holderId = randomUUID();
+  const concurrencyLimit = params.concurrencyLimit ?? resolveLocalRunConcurrencyLimit();
   const caller: ILockWaiter = {
+    waiterId: holderId,
     cwd: normalizedCwd,
     pid: pid,
     priority: params.priority,
     pullRequest: await (params.lookUpPullRequest ?? lookUpCheckoutPullRequest)(normalizedCwd),
     enqueuedAt: startWaitAt,
     lastPolledAt: startWaitAt,
+    isExclusive: params.isExclusive,
   };
   let lastWaitLogAt = 0;
 
   while (true) {
     const holdLimitMs = params.runTimeoutMs + HOLD_OVERRUN_GRACE_MS;
-    const outcome = await tryAcquireOnce({ caller: caller, holdLimitMs: holdLimitMs });
+    const outcome = await tryAcquireOnce({
+      caller: caller,
+      holderId: holderId,
+      holdLimitMs: holdLimitMs,
+      concurrencyLimit: concurrencyLimit,
+    });
     if (outcome.acquired) {
-      return createLockHandle({ normalizedCwd: normalizedCwd, pid: pid, holdDeadlineAt: Date.now() + holdLimitMs });
+      const acquiredAt = Date.now();
+      return createLockHandle({
+        holder: {
+          holderId: holderId,
+          cwd: normalizedCwd,
+          pid: pid,
+          acquiredAt: acquiredAt,
+          holdDeadlineAt: acquiredAt + holdLimitMs,
+          isExclusive: params.isExclusive,
+        },
+      });
     }
 
     const now = Date.now();
     if (now - lastWaitLogAt >= WAIT_LOG_INTERVAL_MS) {
       const waitedSec = Math.round((now - startWaitAt) / 1000);
-      getLogger().info("Waiting for local-execution lock", {
+      getLogger().info("Waiting for a local-execution slot", {
         ourCwd: normalizedCwd,
-        heldBy: outcome.blockingState?.holderCwd,
-        heldByPids: outcome.blockingState?.holderPids,
+        isExclusive: params.isExclusive,
+        concurrencyLimit: concurrencyLimit,
+        heldBy: outcome.blockingState?.holders?.map((holder) => holder.cwd),
         position: outcome.position,
         lineLength: outcome.blockingState?.waiters?.length,
         waitedSec: waitedSec,
@@ -461,7 +513,7 @@ export async function acquireLocalExecutionLock(params: {
   }
 }
 
-/** Read the current lock state without modifying it. Returns null if unheld. */
+/** Read the current pool state without modifying it. Returns null if nothing holds or waits. */
 export async function readLocalExecutionLockState(): Promise<ILockState | null> {
   return readState();
 }

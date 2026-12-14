@@ -41,6 +41,11 @@ export const TestChainingCatalogGetInputSchema = z.object({
   projectId: TestStateProjectIdSchema,
 });
 
+/** Input of muggle-remote-test-state-graph-run-start. */
+export const TestStateGraphRunStartInputSchema = z.object({
+  projectId: TestStateProjectIdSchema,
+});
+
 /** Input of muggle-remote-test-chaining-settings-update. */
 export const TestChainingSettingsUpdateInputSchema = z.object({
   projectId: TestStateProjectIdSchema,

@@ -63,7 +63,8 @@ For a publicly reachable URL, run in Muggle's cloud. Each `muggle-remote-workflo
 | Step | Start | Poll |
 | :--- | :---- | :--- |
 | Scan a site for use cases | `muggle-remote-workflow-start-website-scan` | `muggle-remote-workflow-get-website-scan-latest-run` |
-| Process a requirements doc | `muggle-remote-prd-file-upload`, `muggle-remote-workflow-start-prd-file-process` | `muggle-remote-wf-get-prd-process-latest-run` |
+| Propose use cases from a requirements doc | `muggle-remote-prd-file-upload`, `muggle-remote-workflow-start-prd-file-process` | `muggle-remote-wf-get-prd-process-latest-run` |
+| Add proposed use cases and detect their test cases | `muggle-remote-use-case-candidates-approve` | `muggle-remote-wf-get-tc-detect-batch-latest-run` |
 | Detect test cases | `muggle-remote-workflow-start-test-case-detection` | `muggle-remote-wf-get-tc-detect-latest-run` |
 | Generate scripts | `muggle-remote-workflow-start-test-script-generation[-bulk]` | `muggle-remote-wf-get-ts-gen-latest-run` |
 | Replay scripts | `muggle-remote-workflow-start-test-script-replay[-bulk]` | `muggle-remote-wf-get-ts-replay-latest-run`, `muggle-remote-wf-get-ts-replay-bulk-latest-run` |
@@ -90,7 +91,7 @@ Claude Code: `/muggle:<name>` or the alias. Codex: `$muggle:<name>`. Any other h
 | `muggle-test-feature-local` | `/mtestlocal` | Test one named flow against localhost |
 | `muggle-test-prepare` | `/mtestprep` | Check and start the dev servers a run needs |
 | `muggle-test-import` | `/mimport` | Import Playwright, Cypress, Gherkin or test-plan docs as test cases; hands PRDs to `muggle-prd-import` |
-| `muggle-prd-import` | `/mprd` | Import PRD or requirements files: Muggle extracts use cases and test cases, reported with links |
+| `muggle-prd-import` | `/mprd` | Import PRD or requirements files: Muggle proposes use cases, adds the ones you pick and writes their test cases, reported with links |
 | `muggle-test-regenerate-missing` | `/mregen` | Bulk-regenerate scripts for test cases that have none |
 | `muggle-browser-task` | `/mbt` | Carry out a real action on a website (not a pass/fail test) |
 | `muggle-pr-visual-walkthrough` | `/mpr` | Post existing results to a PR |

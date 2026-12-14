@@ -79,7 +79,7 @@ Flows left unapproved stay on the dashboard as candidates.
 
 Call `muggle-remote-use-case-candidates-approve` **once**, with every chosen candidate id in `approvedCandidateIds`.
 
-Approving a flow starts writing its tests on its own: the backend runs test case detection for each approved flow, then script generation for each test case it finds. **Never** call `muggle-remote-workflow-start-test-case-detection` for them — a second start doubles the work and the tokens.
+Approving a flow starts writing its tests on its own: the backend runs one test case detection batch for every approved flow, then script generation for each test case it finds. **Never** call `muggle-remote-workflow-start-test-case-detection` for them — a second start doubles the work and the tokens.
 
 ### 9. Point the repo at the project
 

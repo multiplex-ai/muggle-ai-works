@@ -25,6 +25,11 @@ const UPLOAD_TOOL = "muggle-remote-prd-file-upload";
 const START_TOOL = "muggle-remote-workflow-start-prd-file-process";
 const POLL_TOOL = "muggle-remote-wf-get-prd-process-latest-run";
 const STATE_GRAPH_SETTINGS_TOOL = "muggle-remote-test-chaining-settings-update";
+const CANDIDATES_READ_TOOL = "muggle-remote-use-case-discovery-memory-get";
+const CANDIDATES_APPROVE_TOOL = "muggle-remote-use-case-candidates-approve";
+const DETECTION_BATCH_POLL_TOOL = "muggle-remote-wf-get-tc-detect-batch-latest-run";
+const SINGLE_DETECTION_START_TOOL = "muggle-remote-workflow-start-test-case-detection";
+const STATE_GRAPH_RUN_START_TOOL = "muggle-remote-test-state-graph-run-start";
 
 // A Windows checkout holds CRLF, and the line lookups below match on line boundaries.
 function read(filePath: string): string {
@@ -81,6 +86,19 @@ describe("muggle-prd-import contract", () => {
     expect(read(PRD_IMPORT_SKILL)).toContain("**Already imported**");
   });
 
+  it("offers the import's proposals and approves the user's choice as one batch", () => {
+    const skill = read(PRD_IMPORT_SKILL);
+    const approveLines = skill.split("\n").filter((line) => line.includes(CANDIDATES_APPROVE_TOOL));
+
+    expect(skill).toContain(CANDIDATES_READ_TOOL);
+    expect(skill).toContain("`useCase.sourceMetadata.prdFileId`");
+    expect(approveLines.some((line) => line.includes("**once**"))).toBe(true);
+    expect(approveLines.some((line) => line.includes(`**Never** call \`${SINGLE_DETECTION_START_TOOL}\``))).toBe(true);
+    expect(skill).toContain(DETECTION_BATCH_POLL_TOOL);
+    expect(skill).toContain("`testCaseDetectionBatchWorkflowRuntimeId`");
+    expect(skill).not.toContain("use cases created");
+  });
+
   it("never turns the test state graph on by itself", () => {
     const settingsLines = read(PRD_IMPORT_SKILL)
       .split("\n")
@@ -88,6 +106,14 @@ describe("muggle-prd-import contract", () => {
 
     expect(settingsLines.length).toBeGreaterThan(0);
     expect(settingsLines.every((line) => line.includes("Never turn it on unasked"))).toBe(true);
+  });
+
+  it("offers a graph run when the agent was turned on with no graph, and never starts one unasked", () => {
+    const skill = read(PRD_IMPORT_SKILL);
+
+    expect(skill).toContain("`hasStateGraph`");
+    expect(skill).toContain(STATE_GRAPH_RUN_START_TOOL);
+    expect(skill).toContain("Never start a run unasked");
   });
 
   it("leaves muggle-test-import routing PRDs to it rather than restating the PRD procedure", () => {

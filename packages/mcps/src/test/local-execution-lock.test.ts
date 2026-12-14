@@ -1,4 +1,4 @@
-/** Tests for the cross-worktree single-flight lock. */
+/** Tests for the cross-worktree local-run pool. */
 
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -86,14 +86,25 @@ async function acquire(
   cwd: string,
   pullRequest: ICheckoutPullRequest | null = null,
   priority?: StudioJobPriorityEnum,
+  options: { isExclusive?: boolean; concurrencyLimit?: number } = {},
 ) {
   const { acquireLocalExecutionLock } = await loadLockModule();
   return await acquireLocalExecutionLock({
     cwd: cwd,
     runTimeoutMs: RUN_TIMEOUT_MS,
+    isExclusive: options.isExclusive ?? false,
+    concurrencyLimit: options.concurrencyLimit ?? 1,
     lookUpPullRequest: async () => pullRequest,
     priority: priority,
   });
+}
+
+function acquirePooled(cwd: string, concurrencyLimit: number) {
+  return acquire(cwd, null, undefined, { concurrencyLimit: concurrencyLimit });
+}
+
+function acquireExclusive(cwd: string) {
+  return acquire(cwd, null, undefined, { isExclusive: true, concurrencyLimit: 3 });
 }
 
 async function waitForWaiters(count: number): Promise<void> {
@@ -104,7 +115,18 @@ async function waitForWaiters(count: number): Promise<void> {
   }
 }
 
-describe("local-execution-lock", () => {
+async function isAcquiredWithin(acquirePromise: Promise<unknown>, waitMs: number): Promise<boolean> {
+  return await Promise.race([
+    acquirePromise.then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), waitMs)),
+  ]);
+}
+
+async function holderCwds(): Promise<string[]> {
+  return ((await readLockFile()).holders ?? []).map((holder: { cwd: string }) => holder.cwd);
+}
+
+describe("local-execution pool", () => {
   it("creates the lock file on first acquire and deletes it on release", async () => {
     const handle = await acquire("/some/worktree");
     expect(fs.existsSync(lockFilePath())).toBe(true);
@@ -113,39 +135,89 @@ describe("local-execution-lock", () => {
     expect(fs.existsSync(lockFilePath())).toBe(false);
   });
 
-  it("is reentrant for the same cwd (refcounted)", async () => {
-    const handle1 = await acquire("/same/worktree");
-    const handle2 = await acquire("/same/worktree");
+  it("runs checkouts side by side up to the limit, refilling a slot as one frees", async () => {
+    const firstRun = await acquirePooled("/worktree/a", 2);
+    const secondRun = await acquirePooled("/worktree/b", 2);
+    const thirdRun = acquirePooled("/worktree/c", 2);
 
-    expect((await readLockFile()).holderPids).toHaveLength(2);
+    expect(await isAcquiredWithin(thirdRun, 300)).toBe(false);
+    expect(await holderCwds()).toEqual([normalized("/worktree/a"), normalized("/worktree/b")]);
 
-    await handle1.release();
-    expect(fs.existsSync(lockFilePath())).toBe(true);
+    await firstRun.release();
+    const thirdHandle = await thirdRun;
+    expect(await holderCwds()).toEqual([normalized("/worktree/b"), normalized("/worktree/c")]);
 
-    await handle2.release();
+    await secondRun.release();
+    await thirdHandle.release();
     expect(fs.existsSync(lockFilePath())).toBe(false);
   });
 
-  it("makes a different-cwd caller wait until released", async () => {
-    const firstHandle = await acquire("/worktree/a");
+  it("counts runs of one checkout and process separately, each releasing only its own slot", async () => {
+    const firstRun = await acquirePooled("/same/worktree", 3);
+    const secondRun = await acquirePooled("/same/worktree", 3);
+    expect((await readLockFile()).holders).toHaveLength(2);
 
-    let secondAcquired = false;
-    const secondAcquirePromise = (async () => {
-      const handle = await acquire("/worktree/b");
-      secondAcquired = true;
-      return handle;
-    })();
+    await firstRun.release();
+    await firstRun.release();
+    expect((await readLockFile()).holders).toHaveLength(1);
 
-    await new Promise((r) => setTimeout(r, 500));
-    expect(secondAcquired).toBe(false);
+    await secondRun.release();
+    expect(fs.existsSync(lockFilePath())).toBe(false);
+  });
 
-    await firstHandle.release();
+  it("starts an exclusive run only once every slot is free, and keeps every other run out while it holds", async () => {
+    const pooledRun = await acquirePooled("/worktree/a", 3);
+    const exclusiveRun = acquireExclusive("/worktree/old-studio");
+    expect(await isAcquiredWithin(exclusiveRun, 300)).toBe(false);
 
-    const secondHandle = await secondAcquirePromise;
-    expect(secondAcquired).toBe(true);
-    expect((await readLockFile()).holderCwd).toBe(normalized("/worktree/b"));
+    await pooledRun.release();
+    const exclusiveHandle = await exclusiveRun;
+    const blockedRun = acquirePooled("/worktree/b", 3);
+    expect(await isAcquiredWithin(blockedRun, 300)).toBe(false);
 
-    await secondHandle.release();
+    await exclusiveHandle.release();
+    await (await blockedRun).release();
+  });
+
+  it("holds later runs back behind an exclusive run waiting ahead, though slots are free", async () => {
+    const pooledRun = await acquirePooled("/worktree/a", 3);
+    const exclusiveRun = acquireExclusive("/worktree/old-studio");
+    await waitForWaiters(1);
+
+    const laterRun = acquirePooled("/worktree/b", 3);
+    expect(await isAcquiredWithin(laterRun, 300)).toBe(false);
+
+    await pooledRun.release();
+    await (await exclusiveRun).release();
+    await (await laterRun).release();
+  });
+
+  it("writes the fields an older server reads so it waits while pooled runs hold", async () => {
+    const firstRun = await acquirePooled("/worktree/a", 2);
+    const secondRun = await acquirePooled("/worktree/b", 2);
+
+    const state = await readLockFile();
+    expect(state.holderCwd).toBe("");
+    expect(state.holderPids).toEqual([process.pid, process.pid]);
+    expect(state.holdDeadlineAt).toBe(Math.max(...state.holders.map((holder: { holdDeadlineAt: number }) => holder.holdDeadlineAt)));
+
+    await firstRun.release();
+    await secondRun.release();
+  });
+
+  it("reads an older server's holder as exclusive", async () => {
+    writeLockFile({
+      holderCwd: normalized("/worktree/old-server"),
+      holderPids: [process.pid],
+      acquiredAt: Date.now(),
+      holdDeadlineAt: Date.now() + 60_000,
+    });
+
+    const pooledRun = acquirePooled("/worktree/a", 3);
+    expect(await isAcquiredWithin(pooledRun, 300)).toBe(false);
+
+    writeLockFile({ ...(await readLockFile()), holderCwd: "", holderPids: [] });
+    await (await pooledRun).release();
   });
 
   it("breaks a stale lock when all holder pids are dead", async () => {
@@ -154,9 +226,8 @@ describe("local-execution-lock", () => {
     const handle = await acquire("/fresh/worktree");
 
     const state = await readLockFile();
-    expect(state.holderCwd).toBe(normalized("/fresh/worktree"));
+    expect(await holderCwds()).toEqual([normalized("/fresh/worktree")]);
     expect(state.holderPids).toEqual([process.pid]);
-
     await handle.release();
   });
 
@@ -170,7 +241,7 @@ describe("local-execution-lock", () => {
 
     const handle = await acquire("/fresh/worktree");
 
-    expect((await readLockFile()).holderCwd).toBe(normalized("/fresh/worktree"));
+    expect(await holderCwds()).toEqual([normalized("/fresh/worktree")]);
     await handle.release();
   });
 
@@ -180,26 +251,31 @@ describe("local-execution-lock", () => {
 
     const handle = await acquire("/some/worktree");
 
-    expect((await readLockFile()).holdDeadlineAt).toBeGreaterThanOrEqual(before + RUN_TIMEOUT_MS + HOLD_OVERRUN_GRACE_MS);
+    expect((await readLockFile()).holders[0].holdDeadlineAt).toBeGreaterThanOrEqual(
+      before + RUN_TIMEOUT_MS + HOLD_OVERRUN_GRACE_MS,
+    );
     await handle.release();
   });
 
-  it("moves a holder's deadline later while its Studio waits for the person, keeping other checkouts out", async () => {
-    const waitingRun = await acquire("/worktree/a");
-    const deadlineAtAcquire = (await readLockFile()).holdDeadlineAt;
+  it("moves only its own holder's deadline later while its Studio waits for the person", async () => {
+    const waitingRun = await acquirePooled("/worktree/a", 2);
+    const otherRun = await acquirePooled("/worktree/b", 2);
+    const [waitingDeadlineAt, otherDeadlineAt] = (await readLockFile()).holders.map(
+      (holder: { holdDeadlineAt: number }) => holder.holdDeadlineAt,
+    );
 
     await waitingRun.extendHoldDeadline(10 * 60_000);
 
-    const extendedState = await readLockFile();
-    expect(extendedState).toMatchObject({ holderCwd: normalized("/worktree/a"), holderPids: [process.pid] });
-    expect(extendedState.holdDeadlineAt).toBeGreaterThanOrEqual(deadlineAtAcquire + 10 * 60_000);
+    const extendedHolders = (await readLockFile()).holders;
+    expect(extendedHolders[0].holdDeadlineAt).toBeGreaterThanOrEqual(waitingDeadlineAt + 10 * 60_000);
+    expect(extendedHolders[1].holdDeadlineAt).toBe(otherDeadlineAt);
     await waitingRun.release();
-    expect(fs.existsSync(lockFilePath())).toBe(false);
+    await otherRun.release();
   });
 
-  it("moves nothing in the lock state for a run that already released", async () => {
-    const releasedRun = await acquire("/worktree/a");
-    const otherRun = await acquire("/worktree/a");
+  it("moves nothing in the pool state for a run that already released", async () => {
+    const releasedRun = await acquirePooled("/worktree/a", 2);
+    const otherRun = await acquirePooled("/worktree/a", 2);
     await releasedRun.release();
     const stateBeforeExtend = await readLockFile();
 
@@ -257,26 +333,6 @@ describe("local-execution-lock", () => {
     expect(served).toEqual(["/worktree/internal", "/worktree/unnamed", "/worktree/promotion"]);
   });
 
-  it("holds a same-checkout join back while another checkout waits ahead of it", async () => {
-    const first = await acquire("/worktree/a", pullRequestOpenedAt(5_000));
-    const ahead = acquire("/worktree/b", pullRequestOpenedAt(1_000));
-    await waitForWaiters(1);
-
-    let isJoined = false;
-    const join = acquire("/worktree/a", pullRequestOpenedAt(5_000)).then((handle) => {
-      isJoined = true;
-      return handle;
-    });
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(isJoined).toBe(false);
-
-    await first.release();
-    const aheadHandle = await ahead;
-    expect((await readLockFile()).holderCwd).toBe(normalized("/worktree/b"));
-    await aheadHandle.release();
-    await (await join).release();
-  });
-
   it("keeps the waiting line when the last holder releases", async () => {
     const holder = await acquire("/worktree/a");
     const waiter = { cwd: normalized("/worktree/b"), pid: process.pid, enqueuedAt: Date.now(), lastPolledAt: Date.now() };
@@ -284,7 +340,7 @@ describe("local-execution-lock", () => {
 
     await holder.release();
 
-    expect(await readLockFile()).toMatchObject({ holderPids: [], waiters: [waiter] });
+    expect(await readLockFile()).toMatchObject({ holderPids: [], holders: [], waiters: [waiter] });
   });
 
   it("drops waiters that exited or stopped polling", async () => {
@@ -302,99 +358,60 @@ describe("local-execution-lock", () => {
     const handle = await acquire("/worktree/fresh");
 
     const state = await readLockFile();
-    expect(state.holderCwd).toBe(normalized("/worktree/fresh"));
+    expect(await holderCwds()).toEqual([normalized("/worktree/fresh")]);
     expect(state.waiters).toEqual([]);
     await handle.release();
   });
 });
 
-describe("local-execution-lock while Studio waits for its session", () => {
-  async function isAcquiredWithin(acquirePromise: Promise<unknown>, waitMs: number): Promise<boolean> {
-    return await Promise.race([
-      acquirePromise.then(() => true),
-      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), waitMs)),
-    ]);
-  }
+describe("resolveLocalRunConcurrencyLimit", () => {
+  it.each([
+    { configuredLimit: undefined, expectedLimit: 3 },
+    { configuredLimit: "5", expectedLimit: 5 },
+    { configuredLimit: "1", expectedLimit: 1 },
+    { configuredLimit: "0", expectedLimit: 3 },
+    { configuredLimit: "many", expectedLimit: 3 },
+  ])("reads $configuredLimit as $expectedLimit", async ({ configuredLimit, expectedLimit }) => {
+    const { resolveLocalRunConcurrencyLimit } = await loadLockModule();
+    const env = configuredLimit === undefined ? {} : { MUGGLE_LOCAL_RUN_CONCURRENCY: configuredLimit };
 
-  it("lets another checkout start while the only holder waits for its session", async () => {
+    expect(resolveLocalRunConcurrencyLimit(env)).toBe(expectedLimit);
+  });
+});
+
+describe("local-execution pool while Studio waits for its session", () => {
+  it("frees the run's slot while it waits, so another run may start", async () => {
     const waitingRun = await acquire("/worktree/a");
 
     await waitingRun.yieldForSessionWait();
     const otherRun = await acquire("/worktree/b");
 
-    expect(await readLockFile()).toMatchObject({ holderCwd: normalized("/worktree/b"), holderPids: [process.pid] });
+    expect(await holderCwds()).toEqual([normalized("/worktree/b")]);
     await otherRun.release();
     await waitingRun.release();
     expect(fs.existsSync(lockFilePath())).toBe(false);
   });
 
-  it("stops counting only the waiting run among same-checkout holders", async () => {
-    const waitingRun = await acquire("/worktree/a");
-    const runningRun = await acquire("/worktree/a");
-
-    await waitingRun.yieldForSessionWait();
-
-    expect((await readLockFile()).holderPids).toEqual([process.pid]);
-    await runningRun.release();
-    await waitingRun.release();
-    expect(fs.existsSync(lockFilePath())).toBe(false);
-  });
-
-  it("counts the run again once Studio holds its session, keeping other checkouts out", async () => {
-    const waitingRun = await acquire("/worktree/a");
-    await waitingRun.yieldForSessionWait();
-
-    await waitingRun.reclaimAfterSessionWait();
-
-    expect(await readLockFile()).toMatchObject({ holderCwd: normalized("/worktree/a"), holderPids: [process.pid] });
-    const blockedRun = acquire("/worktree/c");
-    expect(await isAcquiredWithin(blockedRun, 300)).toBe(false);
-    await waitingRun.release();
-    await (await blockedRun).release();
-  });
-
-  it("counts a run resumed after another checkout took the lock beside it, until the run ends", async () => {
+  it("counts the run again once Studio holds its session, even past the limit, until the run ends", async () => {
     const waitingRun = await acquire("/worktree/a");
     await waitingRun.yieldForSessionWait();
     const otherRun = await acquire("/worktree/b");
 
     await waitingRun.reclaimAfterSessionWait();
 
-    expect(await readLockFile()).toMatchObject({
-      holderCwd: normalized("/worktree/b"),
-      resumedHolders: [{ cwd: normalized("/worktree/a"), pid: process.pid }],
-    });
+    expect(await holderCwds()).toEqual([normalized("/worktree/b"), normalized("/worktree/a")]);
     await otherRun.release();
     const blockedRun = acquire("/worktree/c");
     expect(await isAcquiredWithin(blockedRun, 300)).toBe(false);
 
     await waitingRun.release();
     const servedRun = await blockedRun;
-    expect(await readLockFile()).toMatchObject({ holderCwd: normalized("/worktree/c"), resumedHolders: [] });
+    expect(await holderCwds()).toEqual([normalized("/worktree/c")]);
     await servedRun.release();
     expect(fs.existsSync(lockFilePath())).toBe(false);
   });
 
-  it("extends a resumed run's own deadline, keeping it beside the other checkout", async () => {
-    const waitingRun = await acquire("/worktree/a");
-    await waitingRun.yieldForSessionWait();
-    const otherRun = await acquire("/worktree/b");
-    await waitingRun.reclaimAfterSessionWait();
-    const resumedDeadlineAt = (await readLockFile()).resumedHolders[0].holdDeadlineAt;
-    const holderDeadlineAt = (await readLockFile()).holdDeadlineAt;
-
-    await waitingRun.extendHoldDeadline(5 * 60_000);
-
-    const extendedState = await readLockFile();
-    expect(extendedState).toMatchObject({ holderCwd: normalized("/worktree/b"), holdDeadlineAt: holderDeadlineAt });
-    expect(extendedState.resumedHolders).toEqual([
-      { cwd: normalized("/worktree/a"), pid: process.pid, holdDeadlineAt: resumedDeadlineAt + 5 * 60_000 },
-    ]);
-    await otherRun.release();
-    await waitingRun.release();
-  });
-
-  it("passes over a resumed run whose process exited", async () => {
+  it("passes over a run an older server resumed whose process exited", async () => {
     writeLockFile({
       holderCwd: "",
       holderPids: [],
@@ -404,7 +421,7 @@ describe("local-execution-lock while Studio waits for its session", () => {
 
     const handle = await acquire("/worktree/fresh");
 
-    expect(await readLockFile()).toMatchObject({ holderCwd: normalized("/worktree/fresh"), resumedHolders: [] });
+    expect(await holderCwds()).toEqual([normalized("/worktree/fresh")]);
     await handle.release();
   });
 });

@@ -26,6 +26,6 @@ Questions to the user, PR descriptions and comments, PR watchers, and any step t
 
 On the completion notification, the session resumes the skill at its named re-entry step with the report as input. An agent that ends without a report: the session runs the step itself.
 
-## One local run at a time
+## Local runs side by side
 
-An agent driving the local stack owns it until its report lands. The session starts no other local run and starts or stops no service meanwhile; a second background request waits behind it. A remote run drives the cloud and needs no queue.
+An agent driving the local stack owns its services until its report lands: the session starts or stops no service meanwhile. Local runs execute concurrently up to the machine's local-run limit, each in a session of its own, so another background run against the same granted stack lease starts alongside. One that needs a different lease waits for it through `muggle stack claim`. A remote run drives the cloud and needs no queue.

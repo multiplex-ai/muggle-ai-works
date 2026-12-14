@@ -18,12 +18,13 @@ A **change** is what gets one E2E run and one report: a whole wave, or one PR of
 
 Decide the lane when the change reaches Stage 6, not at pre-flight; a change that ran inline in an earlier cycle can run in the background now.
 
-## One local run at a time
+## Local runs side by side
 
-Local runs share one studio browser and the stack's ports, and two studio runs at once corrupt each other — both report infra failures that read as product signal. So:
+Each local run browses in a studio session of its own, and the MCP runs up to the machine's local-run limit at once (3 by default, `MUGGLE_LOCAL_RUN_CONCURRENCY`), refilling a slot as one frees. The stack's ports still serve one checkout's code at a time, and the stack lease (`muggle stack claim` / `check`) decides whose. So:
 
-- At most one local acceptance-tester is in flight from this session. Further changes queue in the order they reached Stage 6.
-- No inline local run starts while a background one is in flight, and the main session neither starts nor stops services meanwhile — the agent owns the local stack for its run.
+- Acceptance-testers whose changes run against the same granted lease, such as a wave's combined stack, are in flight together. A change that needs another lease queues behind it in the order it reached Stage 6, and its wait shows on its PR as `queued, position N`.
+- The main session neither starts nor stops services while a local run is in flight — the agents own the local stack for their runs.
+- An installed studio that predates per-run sessions runs one case at a time; the MCP enforces it, so nothing here changes.
 - A run against a preview or staging URL drives the cloud rather than the local studio and needs no queue.
 
 Each change's `state.md` tracks its place: `E2E dispatch: queued` → `running — dispatched <ISO-8601>` → `reported — <verdict> (<runIds>)`.

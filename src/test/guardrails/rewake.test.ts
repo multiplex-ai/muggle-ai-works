@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "fs";
+import { existsSync, mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { REWAKE_MESSAGE_PREFIX, SYNC_HOOK_OUTPUT_SUFFIX, WATCH_SCAN_REWAKE_PREFIX } from "../../guardrails/constants.js";
 import { findSyncHookOutcome, payloadDigest, rewakeMessage, transcriptAnchor } from "../../guardrails/rewake.js";
 import { takeSyncHookOutput, writeSyncHookOutput } from "../../guardrails/sessionState.js";
-import { SyncHookOutcome } from "../../guardrails/types.js";
+import { ProviderPrState, SyncHookOutcome } from "../../guardrails/types.js";
 import { GUARDRAIL_STATE_PATH_SEGMENTS } from "./hook-harness/constants.js";
-import { createHookHome, runGuardrailCli } from "./hook-harness/hookHarness.js";
+import { createHookHome, runGuardrailCli, writeGuardrailState, writeWatchPrStateScan } from "./hook-harness/hookHarness.js";
 
 const SYNC_STOP_COMMAND = 'set -- guardrail-dispatch.sh guardrail-capability-claim.sh; . "${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh"';
 const REWAKE_STOP_COMMAND = 'set -- guardrail-rewake.sh guardrail-capability-claim.sh; . "${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh"';
@@ -180,22 +180,18 @@ describe("rewake (cli entry)", () => {
 
   // A turn end whose synchronous run delivered `syncOutput`, with one unwatched
   // PR the background provider scan answered as `scanState`.
-  const seedDeliveredWatchTurn = (sessionId: string, scanState: string, syncOutput = "{}"): string => {
+  const seedDeliveredWatchTurn = (sessionId: string, scanState: ProviderPrState, syncOutput = "{}"): string => {
     const payload = stopPayload(sessionId);
+    writeGuardrailState(home, { sessionId: sessionId, prsHandled: [WATCH_PR] });
+    writeWatchPrStateScan(home, sessionId, { [WATCH_PR]: scanState });
     const stateDir = join(home, ...GUARDRAIL_STATE_PATH_SEGMENTS);
-    mkdirSync(stateDir, { recursive: true });
-    writeFileSync(join(stateDir, `${sessionId}.json`), JSON.stringify({ sessionId: sessionId, prsHandled: [WATCH_PR] }));
-    writeFileSync(
-      join(stateDir, `${sessionId}.pr-state-scan.json`),
-      JSON.stringify({ states: { [WATCH_PR]: scanState } }),
-    );
     writeSyncHookOutput(sessionId, "Stop", { payloadDigest: payloadDigest(payload), hookOutput: syncOutput }, stateDir);
     writeFileSync(transcriptPath, [assistantLine(CLOSING_REPLY), stopRecord("hook_success", SYNC_STOP_COMMAND)].join("\n"));
     return payload;
   };
 
   it("wakes Claude when a PR the synchronous run deferred is open and unwatched", () => {
-    const payload = seedDeliveredWatchTurn("rw-watch-open", "OPEN");
+    const payload = seedDeliveredWatchTurn("rw-watch-open", ProviderPrState.Open);
     const rewakeRun = runGuardrailCli({ home: home, cliArgs: ["rewake", "watch-gate"], stdin: payload });
     expect(rewakeRun.status).toBe(2);
     expect(rewakeRun.stderr).toContain(WATCH_SCAN_REWAKE_PREFIX);
@@ -203,7 +199,7 @@ describe("rewake (cli entry)", () => {
   });
 
   it("stays silent when a PR the synchronous run deferred merged or closed", () => {
-    for (const scanState of ["MERGED", "CLOSED"]) {
+    for (const scanState of [ProviderPrState.Merged, ProviderPrState.Closed]) {
       const payload = seedDeliveredWatchTurn(`rw-watch-${scanState}`, scanState);
       const rewakeRun = runGuardrailCli({ home: home, cliArgs: ["rewake", "watch-gate"], stdin: payload });
       expect(rewakeRun.status).toBe(0);
@@ -213,7 +209,7 @@ describe("rewake (cli entry)", () => {
 
   it("stays silent when the synchronous run already blocked the turn end", () => {
     const blocked = JSON.stringify({ decision: "block", reason: "run E2E" });
-    const payload = seedDeliveredWatchTurn("rw-watch-blocked", "OPEN", blocked);
+    const payload = seedDeliveredWatchTurn("rw-watch-blocked", ProviderPrState.Open, blocked);
     const rewakeRun = runGuardrailCli({ home: home, cliArgs: ["rewake", "watch-gate"], stdin: payload });
     expect(rewakeRun.status).toBe(0);
     expect(rewakeRun.stderr).toBe("");

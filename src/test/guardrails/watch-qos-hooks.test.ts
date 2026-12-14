@@ -7,7 +7,14 @@ import { MAX_WATCH_BLOCKS } from "../../guardrails/constants.js";
 import { WATCH_QOS_LEDGER_ENV_VAR } from "../../watch-qos/constants.js";
 import { hashWatchQosIdentity } from "../../watch-qos/identity.js";
 import { WatchQosDetector, WatchQosHost, WatchQosSignal, type WatchQosLedgerRecord } from "../../watch-qos/types.js";
-import { createHookHome, runGuardrailCli, writeGuardrailState, writeSessionSlotFiles } from "./hook-harness/hookHarness.js";
+import {
+  createHookHome,
+  runGuardrailCli,
+  writeGuardrailState,
+  writeSessionSlotFiles,
+  writeWatchPrStateScan,
+} from "./hook-harness/hookHarness.js";
+import { ProviderPrState } from "../../guardrails/types.js";
 import { WATCH_FIXTURE_REPO } from "./support/constants.js";
 import { watchSlotFiles } from "./support/watchSlotFixture.js";
 
@@ -68,6 +75,7 @@ describe("turn-end watch gate QoS detectors", () => {
   it("records watch-missed for each unwatched PR when the gate gives up after its block budget", () => {
     const home = createHookHome("qos-watch-missed-");
     writeGuardrailState(home, { sessionId: "s-missed", prsHandled: [PR_URL], watchBlockCount: MAX_WATCH_BLOCKS });
+    writeWatchPrStateScan(home, "s-missed", { [PR_URL]: ProviderPrState.Open });
     expect(runHook(home, "watch-gate", { session_id: "s-missed" })).toBe("{}");
     expect(ledgerOf(home).map((record) => record.signal)).toEqual([WatchQosSignal.WatchMissed]);
   });
@@ -75,6 +83,7 @@ describe("turn-end watch gate QoS detectors", () => {
   it("records no miss while the gate is still blocking", () => {
     const home = createHookHome("qos-watch-blocking-");
     openPr(home, "s-blocking");
+    writeWatchPrStateScan(home, "s-blocking", { [PR_URL]: ProviderPrState.Open });
     expect(JSON.parse(runHook(home, "watch-gate", { session_id: "s-blocking" })).decision).toBe("block");
     expect(ledgerOf(home).map((record) => record.signal)).toEqual([WatchQosSignal.PrOpened]);
   });

@@ -171,7 +171,10 @@ export const STOP_GATE_SKIP_MARKERS: Record<HandoffStopGate, string> = {
 };
 
 /** Gates that decide on a provider lookup, which only a POSIX `gh` stub can answer. */
-export const PROVIDER_DEPENDENT_STOP_GATES: readonly HandoffStopGate[] = [HandoffStopGate.Walkthrough];
+export const PROVIDER_DEPENDENT_STOP_GATES: readonly HandoffStopGate[] = [
+  HandoffStopGate.Walkthrough,
+  HandoffStopGate.Watch,
+];
 
 /** Ceiling for replaying the steps every case shares, about twenty CLI spawns. */
 export const SHARED_REPLAY_TIMEOUT_MS = 120_000;

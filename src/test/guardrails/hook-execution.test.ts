@@ -17,7 +17,9 @@ import {
   walkthroughProbeAnswerEnvironment,
   writeGuardrailState,
   writeSessionSlotFiles,
+  writeWatchPrStateScan,
 } from "./hook-harness/hookHarness.js";
+import { ProviderPrState } from "../../guardrails/types.js";
 
 // End-to-end hook contract. The per-function guardrail logic is unit-tested
 // elsewhere; this file exercises the *entry* the way Claude Code runs it —
@@ -142,11 +144,6 @@ describe("guardrail hook execution (cli entry)", () => {
     expect(runHook("e2e-gate", event({ session_id: "fresh" })).out).toBe("{}");
   });
 
-  // The background provider scan's answer; the gate owes a watch only once it reads OPEN.
-  const answerPrStateScan = (session: string, states: Record<string, string>): void => {
-    writeFileSync(join(home, ".muggle-ai", "guardrails", `${session}.pr-state-scan.json`), JSON.stringify({ states: states }));
-  };
-
   it("pr-opened -> watch-gate: an opened PR that no slot tracks blocks the Stop", () => {
     const session = "watch-chain";
     runHook(
@@ -158,7 +155,7 @@ describe("guardrail hook execution (cli entry)", () => {
         tool_response: { stdout: "https://github.com/o/r/pull/77\n" },
       }),
     );
-    answerPrStateScan(session, { "https://github.com/o/r/pull/77": "OPEN" });
+    writeWatchPrStateScan(home, session, { "https://github.com/o/r/pull/77": ProviderPrState.Open });
     const gate = JSON.parse(runHook("watch-gate", event({ session_id: session })).out);
     expect(gate.decision).toBe("block");
     expect(gate.reason).toContain("has no live watch");
@@ -192,7 +189,7 @@ describe("guardrail hook execution (cli entry)", () => {
     const otherPr = "https://github.com/o/r/pull/82";
     openPr(session, awaitingRunPr);
     openPr(session, otherPr);
-    answerPrStateScan(session, { [awaitingRunPr]: "OPEN", [otherPr]: "OPEN" });
+    writeWatchPrStateScan(home, session, { [awaitingRunPr]: ProviderPrState.Open, [otherPr]: ProviderPrState.Open });
     runHook(
       "record-delegation",
       event({
@@ -212,7 +209,7 @@ describe("guardrail hook execution (cli entry)", () => {
     const session = "watch-live";
     const url = "https://github.com/o/r/pull/78";
     openPr(session, url);
-    answerPrStateScan(session, { [url]: "OPEN" });
+    writeWatchPrStateScan(home, session, { [url]: ProviderPrState.Open });
     expect(JSON.parse(runHook("watch-gate", event({ session_id: session })).out).decision).toBe("block");
 
     seedWatchSlot("r-pr78", url, { "watch-heartbeat": "" });
@@ -225,7 +222,7 @@ describe("guardrail hook execution (cli entry)", () => {
     const session = "watch-seeded";
     const url = "https://github.com/o/r/pull/80";
     openPr(session, url);
-    answerPrStateScan(session, { [url]: "OPEN" });
+    writeWatchPrStateScan(home, session, { [url]: ProviderPrState.Open });
     seedWatchSlot("r-pr80", url);
     const gate = JSON.parse(runHook("watch-gate", event({ session_id: session })).out);
     expect(gate.decision).toBe("block");
@@ -260,7 +257,7 @@ describe("guardrail hook execution (cli entry)", () => {
         tool_response: { stdout: "https://github.com/o/r/pull/79\n" },
       }),
     );
-    answerPrStateScan(session, { "https://github.com/o/r/pull/79": "OPEN" });
+    writeWatchPrStateScan(home, session, { "https://github.com/o/r/pull/79": ProviderPrState.Open });
     expect(JSON.parse(runHook("watch-gate", event({ session_id: session })).out).decision).toBe("block");
     runHook(
       "record-tests",

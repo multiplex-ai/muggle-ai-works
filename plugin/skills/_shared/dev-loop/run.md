@@ -10,7 +10,7 @@ The caller resolves these before the loop and supplies them per test case:
 
 - `mode` — `replay` or `regen`, already chosen (by the user, or by [`../failure-mode-handling.md`](../failure-mode-handling.md) for change-driven callers).
 - `localUrl` — local execution target. Local-only; never changes the cloud project or test definitions.
-- `cwd` — absolute path of the active working tree (PR-branch worktree if one exists, else repo root). Drives the cross-worktree single-flight lock so concurrent runs serialize, and names the checkout the execute tools check for freshness.
+- `cwd` — absolute path of the active working tree (PR-branch worktree if one exists, else repo root). Names the run's checkout in the machine's local-run pool and the checkout the execute tools check for freshness.
 - `baseBranch` — the change's base, only when it is not the remote default (a stacked change, a PR into a release branch). Omitted, the tools check `cwd` against the remote default.
 - `testCase` / `cloudTestCaseId` / `projectId` — the cloud test case, its id and its project.
 - `showUi` — from the caller's `showElectronBrowser` resolution: omit for visible, `false` for headless.
@@ -42,7 +42,7 @@ It writes them as queued rows under the in-progress banner of the PR's walkthrou
 
 ## Sequence
 
-One local browser exists, so **execution is sequential** — one test case at a time, in the caller's order. The pre/post fetches are independent across test cases and should be issued in parallel batches around the sequential execute calls.
+Each local run browses in a session of its own, so **execution is concurrent** up to the machine's local-run limit (3 by default, `MUGGLE_LOCAL_RUN_CONCURRENCY` overrides it): issue the execute calls together in the caller's order, and as one returns, issue the next so a freed slot refills. Calls past the limit wait their turn inside the tool. An installed Studio that predates per-run sessions runs one case at a time, and the tool enforces that too. The pre/post fetches are independent across test cases and go out in parallel batches around the execute calls. A case that depends on another's outcome, such as a prerequisite, still waits for it.
 
 Per test case, or per record when it has [records](#records), branch on `mode`:
 

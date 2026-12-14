@@ -23,6 +23,12 @@ Every new branch starts at the latest `origin/<base>` — never at HEAD, never a
 4. Install dependencies and run setup in that worktree.
 5. Keep all edits and commits for the change in that same worktree.
 
+## A session pinned to one worktree
+
+A host that pins a session to a worktree (Claude Code's `EnterWorktree`) confines every edit and every git call in that repo to the pinned folder, and the session's subagents inherit the pin. A multi-repo wave, or a change whose worktree is not the pinned one, then cannot write its own worktrees: each edit is refused as "a different worktree".
+
+Leave the pin before building there — `ExitWorktree` with `keep`, which deletes nothing — and carry on. The per-change worktrees above stay the isolation. Leaving needs no approval and is never a question for the user: like stepping out before [teardown](#tear-down), it is part of the cycle.
+
 ## Test in the worktree
 
 - Run lint, typecheck, and unit/integration tests from the worktree.

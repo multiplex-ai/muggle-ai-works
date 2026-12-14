@@ -88,7 +88,7 @@ function createProgram (): Command {
 
   program
     .name("muggle")
-    .description("Unified MCP server for Muggle AI — cloud E2E and local E2E testing")
+    .description("Muggle Works, our AI agent harness: MCP server and CLI. Muggle AI helps you ship faster to your taste without breaking anything.")
     .version(packageVersion);
 
   program

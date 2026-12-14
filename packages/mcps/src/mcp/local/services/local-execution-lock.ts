@@ -106,6 +106,16 @@ async function readState(): Promise<ILockState | null> {
   }
 }
 
+// Writers truncate before they write, so a read that skips the modify-lock can land mid-write; the next poll reads again.
+async function readStateOutsideModifyLock(): Promise<ILockState | null> {
+  try {
+    return await readState();
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+}
+
 async function writeState(state: ILockState): Promise<void> {
   await fs.writeFile(lockFilePath(), JSON.stringify(state, null, 2), "utf-8");
 }
@@ -432,7 +442,7 @@ async function findEndedSessionLease(params: {
   callerSessionKey: string;
   isLeaseLive: StackLeaseLivenessReader;
 }): Promise<string | undefined> {
-  const state = await readState();
+  const state = await readStateOutsideModifyLock();
   const sessionHold = state?.sessionHold;
   if (sessionHold === undefined || sessionHold.sessionKey === params.callerSessionKey) return undefined;
   if ((state?.holders ?? []).some((holder) => sessionKeyOf(holder) === sessionHold.sessionKey)) return undefined;

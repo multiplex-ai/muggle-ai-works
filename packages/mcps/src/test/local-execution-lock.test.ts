@@ -276,6 +276,23 @@ describe("local-execution lock held by one work session", () => {
     await (await run).release();
   });
 
+  it("waits out another process's half-written lock file instead of failing the run", async () => {
+    const modifyLockFilePath = lockFilePath() + ".modify";
+    await loadLockModule();
+    fs.mkdirSync(path.dirname(lockFilePath()), { recursive: true });
+    fs.writeFileSync(modifyLockFilePath, JSON.stringify({ pid: process.pid, ts: Date.now() }));
+    fs.writeFileSync(lockFilePath(), '{"holders": [');
+
+    const run = acquire("/fresh/worktree");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    writeLockFile({ holders: [], holderCwd: "", holderPids: [], acquiredAt: 0, holdDeadlineAt: 0, waiters: [] });
+    fs.unlinkSync(modifyLockFilePath);
+
+    const handle = await run;
+    expect(await holderCwds()).toEqual([normalized("/fresh/worktree")]);
+    await handle.release();
+  });
+
   it("breaks a stale lock when all holder pids are dead", async () => {
     writeLockFile({ holderCwd: path.resolve("/dead/worktree"), holderPids: [DEAD_PID], acquiredAt: Date.now() - 60_000 });
 

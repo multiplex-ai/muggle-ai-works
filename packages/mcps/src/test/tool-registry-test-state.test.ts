@@ -152,6 +152,29 @@ describe("muggle-remote-test-chaining-settings-update", () => {
   });
 });
 
+describe("muggle-remote-test-state-graph-run-start", () => {
+  it("posts a run to the project's test state graph agent", () => {
+    const upstreamCall = mapToolInput("muggle-remote-test-state-graph-run-start", { projectId: PROJECT_ID });
+
+    expect(upstreamCall.method).toBe("POST");
+    expect(upstreamCall.path).toBe(`${PROJECT_PATH}/test-chaining/state-graph-agent/runs`);
+    expect(upstreamCall.body).toBeUndefined();
+  });
+
+  it("returns the started run's runtime", async () => {
+    answerUpstreamWith(202, { workflowRuntimeId: "wr-graph-1", status: "PENDING" });
+
+    const toolResult = await executeQaTool("muggle-remote-test-state-graph-run-start", { projectId: PROJECT_ID }, "corr-1");
+
+    expect(toolResult.isError).toBe(false);
+    expect(JSON.parse(toolResult.content)).toEqual({ workflowRuntimeId: "wr-graph-1", status: "PENDING" });
+  });
+
+  it("rejects a call without a project id", () => {
+    expect(getQaToolByName("muggle-remote-test-state-graph-run-start")!.inputSchema.safeParse({}).success).toBe(false);
+  });
+});
+
 describe("muggle-remote-test-state-create", () => {
   it("posts the state with its facts and check", () => {
     const upstreamCall = mapToolInput("muggle-remote-test-state-create", STATE_CREATE_INPUT);

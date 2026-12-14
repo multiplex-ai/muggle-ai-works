@@ -94,6 +94,7 @@ import {
   buildTestChainingCatalogPath,
   buildTestChainingPlanPath,
   buildTestChainingSettingsPath,
+  buildTestStateGraphRunsPath,
   buildTestStatesPath,
   pickTestCaseTestStateFields,
 } from "./test-state-upstream.js";
@@ -247,7 +248,8 @@ const useCaseTools: IQaToolDefinition[] = [
   },
   {
     name: "muggle-remote-use-case-candidates-approve",
-    description: "Approve (graduate) selected use case candidates into actual use cases.",
+    description:
+      "Approve (graduate) selected use case candidates into actual use cases. Approving starts one test case detection batch for every approved use case; the response's testCaseDetectionBatchWorkflowRuntimeId is followed with muggle-remote-wf-get-tc-detect-batch-latest-run.",
     inputSchema: schemas.UseCaseCandidatesApproveInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.UseCaseCandidatesApproveInputSchema>;
@@ -656,7 +658,7 @@ const testStateTools: IQaToolDefinition[] = [
   {
     name: "muggle-remote-test-chaining-catalog-get",
     description:
-      "Get a project's test states and roles. A state is a named set of facts about one account set's data that tests start from and leave, each fact scoped to the account set or account-wide, with a quick read-only check. A role is a kind of account a test acts as, CREATED by Muggle or SUPPLIED by the customer. Also returns freshAccountSetStateId (the state a newly formed account set starts in) and parallelAccountSetLimit; a project with none saved returns an empty catalog. Response shape: { projectId, states: [{ id, name, facts: [{ statement, scope, roleId }], check }], roles: [{ id, name, source, allowsChanges }], freshAccountSetStateId, parallelAccountSetLimit, updatedAt }.",
+      "Get a project's test states and roles. A state is a named set of facts about one account set's data that tests start from and leave, each fact scoped to the account set or account-wide, with a quick read-only check. A role is a kind of account a test acts as, CREATED by Muggle or SUPPLIED by the customer. Also returns freshAccountSetStateId (the state a newly formed account set starts in), parallelAccountSetLimit, isStateGraphAgentEnabled and hasStateGraph (true once a test state graph agent run completed); a project with none saved returns an empty catalog. Response shape: { projectId, states: [{ id, name, facts: [{ statement, scope, roleId }], check }], roles: [{ id, name, source, allowsChanges }], freshAccountSetStateId, parallelAccountSetLimit, isStateGraphAgentEnabled, hasStateGraph, updatedAt }.",
     inputSchema: schemas.TestChainingCatalogGetInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.TestChainingCatalogGetInputSchema>;
@@ -669,7 +671,7 @@ const testStateTools: IQaToolDefinition[] = [
   {
     name: "muggle-remote-test-chaining-settings-update",
     description:
-      "Set a project's freshAccountSetStateId (the state a newly formed account set starts in, such as 'New patient'; null clears it), parallelAccountSetLimit (the most account sets a batch runs at once) and isStateGraphAgentEnabled (whether test case changes start the test state graph agent, off by default). Omitted fields stay unchanged. Returns the whole catalog, as muggle-remote-test-chaining-catalog-get does.",
+      "Set a project's freshAccountSetStateId (the state a newly formed account set starts in, such as 'New patient'; null clears it), parallelAccountSetLimit (the most account sets a batch runs at once) and isStateGraphAgentEnabled (whether test case changes start the test state graph agent, off by default). Omitted fields stay unchanged. Returns the whole catalog, as muggle-remote-test-chaining-catalog-get does. After turning isStateGraphAgentEnabled on, a catalog with hasStateGraph false means the project has no graph yet: offer the user to start a run with muggle-remote-test-state-graph-run-start, asking as the session's chatQuestions preference allows. Never start one unasked.",
     inputSchema: schemas.TestChainingSettingsUpdateInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.TestChainingSettingsUpdateInputSchema>;
@@ -681,6 +683,19 @@ const testStateTools: IQaToolDefinition[] = [
         method: "PUT",
         path: buildTestChainingSettingsPath(toolInput.projectId),
         body: body,
+      };
+    },
+  },
+  {
+    name: "muggle-remote-test-state-graph-run-start",
+    description:
+      "Start a test state graph agent run on a project: it places the project's test cases on its test states, adding setup tests where a state has no producer. It spends from the wallet. Never start one unasked. Returns { workflowRuntimeId, status }.",
+    inputSchema: schemas.TestStateGraphRunStartInputSchema,
+    mapToUpstream: (input) => {
+      const toolInput = input as z.infer<typeof schemas.TestStateGraphRunStartInputSchema>;
+      return {
+        method: "POST",
+        path: buildTestStateGraphRunsPath(toolInput.projectId),
       };
     },
   },
@@ -1015,6 +1030,19 @@ const workflowTools: IQaToolDefinition[] = [
       return {
         method: "GET",
         path: `${MUGGLE_TEST_PREFIX}/workflow/test-case/test-case-detection/${toolInput.workflowRuntimeId}/run/latest`,
+      };
+    },
+  },
+  {
+    name: "muggle-remote-wf-get-tc-detect-batch-latest-run",
+    description:
+      "Get the latest run status for a test case detection batch workflow runtime, the one muggle-remote-use-case-candidates-approve returns as testCaseDetectionBatchWorkflowRuntimeId. Its result names the use cases that failed and whether the new test cases were connected to the test state graph.",
+    inputSchema: schemas.WorkflowGetLatestRunInputSchema,
+    mapToUpstream: (input) => {
+      const toolInput = input as z.infer<typeof schemas.WorkflowGetLatestRunInputSchema>;
+      return {
+        method: "GET",
+        path: `${MUGGLE_TEST_PREFIX}/workflow/test-case/test-case-detection-batch/${toolInput.workflowRuntimeId}/run/latest`,
       };
     },
   },
@@ -1590,7 +1618,8 @@ const prdFileTools: IQaToolDefinition[] = [
   },
   {
     name: "muggle-remote-workflow-start-prd-file-process",
-    description: "Start a PRD file processing workflow to extract use cases.",
+    description:
+      "Start a PRD file processing workflow. It proposes use cases as candidates in the project's discovery memory, each with useCase.sourceMetadata.prdFileId set to the returned prdFile.id; it creates no use case. Approve the chosen candidates with muggle-remote-use-case-candidates-approve.",
     inputSchema: schemas.PrdFileProcessStartInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.PrdFileProcessStartInputSchema>;

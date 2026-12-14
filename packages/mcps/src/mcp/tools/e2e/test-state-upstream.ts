@@ -44,6 +44,15 @@ export function buildTestChainingSettingsPath(projectId: string): string {
 }
 
 /**
+ * Builds the path that starts a test state graph agent run on a project.
+ * @param projectId - Project ID.
+ * @returns e.g. `/v1/protected/muggle-test/projects/<projectId>/test-chaining/state-graph-agent/runs`.
+ */
+export function buildTestStateGraphRunsPath(projectId: string): string {
+  return `${MUGGLE_TEST_PREFIX}/projects/${projectId}/test-chaining/state-graph-agent/runs`;
+}
+
+/**
  * Builds the path of a project's test chaining plan preview.
  * @param projectId - Project ID.
  * @returns e.g. `/v1/protected/muggle-test/projects/<projectId>/test-chaining/plan`.

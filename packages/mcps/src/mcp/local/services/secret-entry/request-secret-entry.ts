@@ -11,6 +11,7 @@ import { renderSecretEntryHtml } from "./render-secret-entry-html.js";
 import {
   SECRET_ENTRY_DEFAULT_TIMEOUT_SECONDS,
   SECRET_ENTRY_MAX_TIMEOUT_SECONDS,
+  SECRET_ENTRY_PRIVACY_CUE_BY_DESTINATION,
   SECRET_ENTRY_PROJECT_SECRET_NAME_PATTERN,
   SECRET_ENTRY_SAFE_TARGET_LABEL,
 } from "./secret-entry-constants.js";
@@ -19,6 +20,7 @@ import { startSecretEntryServer } from "./secret-entry-server.js";
 import {
   SecretEntryDestination,
   SecretEntryFailureReason,
+  SecretEntryFieldFormat,
   SecretEntryFieldSource,
   SecretEntryStatus,
   type IPreparedSecretEntryDestination,
@@ -66,16 +68,12 @@ export async function requestSecretEntry(
     return { ...resultBase, ...preparedOrFailure };
   }
 
-  const pageModel: ISecretEntryPageModel = {
-    destination: request.destination,
+  const pageModel = buildSecretEntryPageModel({
+    request: request,
     targetLabel: preparedOrFailure.targetLabel,
-    purpose: request.purpose,
+    existingNames: preparedOrFailure.existingNames,
     timeoutSeconds: timeoutSeconds,
-    fields: request.fields.map((field) => ({
-      ...field,
-      isReplacingExisting: preparedOrFailure.existingNames.has(field.name),
-    })),
-  };
+  });
   const entryServer = await startSecretEntryServer({
     fieldNames: request.fields.map((field) => field.name),
     renderPage: (cspNonce) => renderSecretEntryHtml(pageModel, cspNonce),
@@ -113,6 +111,35 @@ export async function requestSecretEntry(
   const serverOutcome = await entryServer.outcome;
   logSettledOutcome(serverOutcome.status);
   return { ...resultBase, status: serverOutcome.status, fields: serverOutcome.fields };
+}
+
+/**
+ * What the page shows for a tool or CLI entry: its fields as generic secrets unless they name a format, a replace warning
+ * on each name that already exists, and the privacy cue of its destination.
+ * @param params.request - The entry request.
+ * @param params.targetLabel - Project name, or the safe's label.
+ * @param params.existingNames - Names already at the destination.
+ * @param params.timeoutSeconds - How long the form stays open.
+ * @returns The page model.
+ */
+export function buildSecretEntryPageModel(params: {
+  request: ISecretEntryRequest;
+  targetLabel: string;
+  existingNames: ReadonlySet<string>;
+  timeoutSeconds: number;
+}): ISecretEntryPageModel {
+  return {
+    destination: params.request.destination,
+    targetLabel: params.targetLabel,
+    purpose: params.request.purpose,
+    timeoutSeconds: params.timeoutSeconds,
+    privacyCue: SECRET_ENTRY_PRIVACY_CUE_BY_DESTINATION[params.request.destination],
+    fields: params.request.fields.map((field) => ({
+      ...field,
+      format: field.format ?? SecretEntryFieldFormat.GenericSecret,
+      isReplacingExisting: params.existingNames.has(field.name),
+    })),
+  };
 }
 
 async function prepareDestination(

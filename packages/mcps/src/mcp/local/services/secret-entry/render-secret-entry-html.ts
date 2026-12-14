@@ -1,16 +1,28 @@
 import { escapeHtml } from "../../../../shared/escape-html.js";
+import { renderFieldFormatScript } from "./field-format/check-field-format.js";
+import { FIELD_FORMAT_INPUT_ATTRIBUTES, SECRET_ENTRY_PRIVACY_CUE_LINES } from "./field-format/field-format-constants.js";
 import {
   SECRET_ENTRY_CANCEL_PATH,
   SECRET_ENTRY_DEFAULT_COMPLETED_MESSAGE,
   SECRET_ENTRY_DEFAULT_SUBMIT_LABEL,
+  SECRET_ENTRY_EMPTY_VALUE_ERROR,
   SECRET_ENTRY_PAGE_HEADING,
   SECRET_ENTRY_PICK_PATH,
   SECRET_ENTRY_SUBMIT_PATH,
   SECRET_ENTRY_TOKEN_HEADER,
 } from "./secret-entry-constants.js";
 import {
+  SECRET_ENTRY_CARD_ICON,
+  SECRET_ENTRY_CHECK_ICON,
+  SECRET_ENTRY_CLOSE_ICON,
+  SECRET_ENTRY_LOCK_ICON,
+  SECRET_ENTRY_PERSON_ICON,
+} from "./secret-entry-icons.js";
+import {
   SecretEntryDestination,
+  SecretEntryFieldFormat,
   SecretEntryFieldSource,
+  SecretEntryPrivacyCue,
   type ISecretEntryPageDetail,
   type ISecretEntryPageField,
   type ISecretEntryPageModel,
@@ -36,6 +48,8 @@ export function buildSecretEntryCsp(cspNonce: string): string {
 
 /**
  * Render the entry form as a self-contained page: inline style and script under the response's CSP nonce, no external assets.
+ * The form sits in one panel centered in the window, under a privacy cue naming where the values go. Each value field is
+ * shaped and checked as it is typed by its format's rule, and submit stays disabled until every required field is valid.
  * The token never appears in the markup; the script reads it from the URL fragment and then drops the fragment. Saved
  * entries appear by name and hint only, each with a button that picks it.
  * @param pageModel - What the page shows.
@@ -50,6 +64,10 @@ export function renderSecretEntryHtml(pageModel: ISecretEntryPageModel, cspNonce
       : "Values go straight to this project's secrets in Muggle AI. The agent that asked never sees them.");
   const heading = escapeHtml(pageModel.heading ?? SECRET_ENTRY_PAGE_HEADING);
   const timeoutMinutes = Math.max(1, Math.round(pageModel.timeoutSeconds / 60));
+  const submitIcon = pageModel.privacyCue === SecretEntryPrivacyCue.PaymentOnly ? SECRET_ENTRY_CARD_ICON : SECRET_ENTRY_CHECK_ICON;
+  const savedEntryIcon = pageModel.fields.some((field) => field.format === SecretEntryFieldFormat.CardNumber)
+    ? SECRET_ENTRY_CARD_ICON
+    : SECRET_ENTRY_PERSON_ICON;
 
   return `<!doctype html>
 <html lang="en">
@@ -59,30 +77,60 @@ export function renderSecretEntryHtml(pageModel: ISecretEntryPageModel, cspNonce
 <meta name="referrer" content="no-referrer">
 <title>${heading} — Muggle AI</title>
 <style nonce="${cspNonce}">
-  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1a1a1a; --muted:#666; --line:#e2e2e2; --chip:#f4f4f7;
-          --accent:#3b5bdb; --ok:#2b8a3e; --warn:#b35c00; --error:#c0392b; }
+  :root { color-scheme: light dark; --page:#eef0f5; --bg:#ffffff; --fg:#1a1a1a; --muted:#5f6068; --line:#dcdde3; --chip:#f4f4f7;
+          --accent:#3b5bdb; --ok:#2b8a3e; --ok-soft:#ebfbee; --warn:#b35c00; --error:#c0392b;
+          --shadow:0 1px 2px rgba(16,24,40,.06), 0 16px 40px rgba(16,24,40,.12); }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#16161a; --fg:#ececf0; --muted:#9a9aa5; --line:#2c2c33; --chip:#202027;
-            --accent:#748ffc; --ok:#69db7c; --warn:#ffa94d; --error:#ff6b6b; }
+    :root { --page:#0b0b0e; --bg:#18181d; --fg:#ececf0; --muted:#a0a0ab; --line:#2f2f37; --chip:#222229;
+            --accent:#748ffc; --ok:#69db7c; --ok-soft:#1b2e20; --warn:#ffa94d; --error:#ff6b6b;
+            --shadow:0 1px 2px rgba(0,0,0,.5), 0 16px 40px rgba(0,0,0,.55); }
   }
-  body { margin:0; padding:32px 16px 64px; background:var(--bg); color:var(--fg);
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; min-height:100dvh; display:flex; padding:24px 16px; background:var(--page); color:var(--fg);
          font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; }
-  .wrap { max-width:560px; margin:0 auto; }
-  h1 { font-size:20px; margin:0 0 4px; }
+  .panel { margin:auto; width:100%; max-width:520px; background:var(--bg); border:1px solid var(--line); border-radius:16px;
+           box-shadow:var(--shadow); padding:28px 28px 20px; }
+  @media (max-width:480px) { .panel { padding:20px 18px 14px; border-radius:14px; } }
+  .cue { display:flex; align-items:center; gap:10px; margin:0 0 18px; padding:8px 12px 8px 8px; border-radius:999px;
+         background:var(--chip); border:1px solid var(--line); color:var(--muted); font-size:13px; font-weight:600;
+         transition:color .2s, background-color .2s, border-color .2s; }
+  .cue-mark { position:relative; flex:none; display:grid; place-items:center; width:30px; height:30px; border-radius:50%;
+              background:var(--bg); color:var(--accent); transition:color .2s; }
+  .cue-mark::after { content:""; position:absolute; inset:0; border-radius:50%; border:2px solid currentColor; opacity:0; pointer-events:none; }
+  .cue-mark .icon { width:18px; height:18px; }
+  .lock-shackle { transform:translateY(-3px); }
+  .cue.is-sealed { color:var(--ok); background:var(--ok-soft); border-color:var(--ok); }
+  .cue.is-sealed .cue-mark { color:var(--ok); }
+  .cue.is-sealed .lock-shackle { transform:none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .lock-shackle { transition:transform .3s cubic-bezier(.3,1.6,.6,1); }
+    .cue.is-pulsing .cue-mark::after { animation:cue-ring .8s ease-out 1; }
+    @keyframes cue-ring { from { opacity:.7; transform:scale(1); } to { opacity:0; transform:scale(1.8); } }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cue, .cue-mark { transition:none; }
+  }
+  h1 { font-size:21px; line-height:1.3; margin:0 0 4px; }
   .target { font-weight:600; margin:0 0 12px; word-break:break-word; }
-  .purpose { background:var(--chip); border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin:0 0 12px; }
+  .purpose { background:var(--chip); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:0 0 12px; }
   .note { color:var(--muted); font-size:13px; margin:0 0 20px; }
   .field { border-top:1px solid var(--line); padding:16px 0; }
   label { display:block; font-weight:600; margin:0 0 2px; }
   .description { color:var(--muted); font-size:13px; margin:0 0 8px; }
-  input { box-sizing:border-box; width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px;
-          background:var(--bg); color:var(--fg); font:inherit; margin:0 0 6px; }
+  input { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg);
+          font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif; margin:0 0 6px; }
+  input:focus { outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent); }
+  input[aria-invalid="true"] { border-color:var(--error); }
+  input[data-format="card-number"], input[data-format="card-expiry"], input[data-format="card-security-code"] {
+    font-variant-numeric:tabular-nums; letter-spacing:.04em; }
   .replaces { color:var(--warn); font-size:13px; margin:0 0 6px; }
   .field-status { font-size:13px; margin:0; min-height:1em; }
   .field-status.ok { color:var(--ok); }
   .field-status.error { color:var(--error); }
-  .actions { display:flex; gap:12px; margin:20px 0 12px; }
-  button { font:inherit; padding:8px 16px; border-radius:6px; border:1px solid var(--line); cursor:pointer; background:var(--chip); color:var(--fg); }
+  .actions { display:flex; flex-wrap:wrap; gap:12px; margin:20px 0 12px; }
+  button { display:inline-flex; align-items:center; justify-content:center; gap:8px; font:inherit; font-weight:600; padding:9px 16px;
+           border-radius:8px; border:1px solid var(--line); cursor:pointer; background:var(--chip); color:var(--fg); }
+  button .icon { width:16px; height:16px; flex:none; }
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
   button:disabled { opacity:.5; cursor:default; }
   .details { margin:0 0 12px; display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; }
@@ -98,23 +146,25 @@ export function renderSecretEntryHtml(pageModel: ISecretEntryPageModel, cspNonce
 </style>
 </head>
 <body>
-<main class="wrap">
+<main class="panel">
+  <p class="cue" id="privacy-cue"><span class="cue-mark">${SECRET_ENTRY_LOCK_ICON}</span><span>${escapeHtml(SECRET_ENTRY_PRIVACY_CUE_LINES[pageModel.privacyCue])}</span></p>
   <h1>${heading}</h1>
   <p class="target">${escapeHtml(pageModel.targetLabel)}</p>
   <p class="purpose">${escapeHtml(pageModel.purpose)}</p>
 ${renderDetails(pageModel.details ?? [])}
   <p class="note">${escapeHtml(destinationLine)} This form closes in ${timeoutMinutes} minute${timeoutMinutes === 1 ? "" : "s"}.</p>
-${renderSavedEntries(pageModel.savedEntries ?? [])}
-  <form id="entry-form" autocomplete="off" novalidate>
+${renderSavedEntries(pageModel.savedEntries ?? [], savedEntryIcon)}
+  <form id="entry-form" novalidate>
 ${pageModel.fields.map(renderField).join("\n")}
     <div class="actions">
-      <button type="submit" class="primary" id="submit-button">${escapeHtml(pageModel.submitLabel ?? SECRET_ENTRY_DEFAULT_SUBMIT_LABEL)}</button>
-      <button type="button" id="cancel-button">Cancel</button>
+      <button type="submit" class="primary" id="submit-button" disabled>${submitIcon}<span>${escapeHtml(pageModel.submitLabel ?? SECRET_ENTRY_DEFAULT_SUBMIT_LABEL)}</span></button>
+      <button type="button" id="cancel-button">${SECRET_ENTRY_CLOSE_ICON}<span>Cancel</span></button>
     </div>
     <p class="status" id="status" role="status" aria-live="polite"></p>
   </form>
 </main>
 <script nonce="${cspNonce}">
+${renderFieldFormatScript()}
 ${renderPageScript(pageModel.completedMessage ?? SECRET_ENTRY_DEFAULT_COMPLETED_MESSAGE)}
 </script>
 </body>
@@ -130,12 +180,12 @@ function renderDetails(details: ISecretEntryPageDetail[]): string {
   return `  <dl class="details">${detailRows}</dl>`;
 }
 
-function renderSavedEntries(savedEntries: ISecretEntryPageSavedEntry[]): string {
+function renderSavedEntries(savedEntries: ISecretEntryPageSavedEntry[], savedEntryIcon: string): string {
   if (savedEntries.length === 0) return "";
   const pickButtons = savedEntries
     .map(
       (savedEntry) =>
-        `<button type="button" data-entry-name="${escapeHtml(savedEntry.name)}">Use ${escapeHtml(savedEntry.hint)}</button>`,
+        `<button type="button" data-entry-name="${escapeHtml(savedEntry.name)}">${savedEntryIcon}<span>Use ${escapeHtml(savedEntry.hint)}</span></button>`,
     )
     .join("\n      ");
   return `  <section class="saved" id="saved-entries">
@@ -147,6 +197,26 @@ function renderSavedEntries(savedEntries: ISecretEntryPageSavedEntry[]): string 
   </section>`;
 }
 
+function renderValueInput(field: ISecretEntryPageField, inputId: string): string {
+  const format = field.format ?? SecretEntryFieldFormat.GenericSecret;
+  const inputAttributes = FIELD_FORMAT_INPUT_ATTRIBUTES[format];
+  const attributeList = [
+    `id="${inputId}"`,
+    `name="${escapeHtml(field.name)}"`,
+    `data-role="value"`,
+    `data-format="${format}"`,
+    `type="${field.isMasked ? "password" : inputAttributes.type}"`,
+    `autocomplete="${inputAttributes.autocomplete}"`,
+    `spellcheck="false"`,
+    `aria-describedby="${inputId}-status"`,
+    ...(inputAttributes.inputMode !== undefined ? [`inputmode="${inputAttributes.inputMode}"`] : []),
+    ...(inputAttributes.maxLength !== undefined ? [`maxlength="${inputAttributes.maxLength}"`] : []),
+    ...(field.securityCodeLength !== undefined ? [`data-security-code-length="${field.securityCodeLength}"`] : []),
+    ...(field.isOptional ? [] : [`aria-required="true"`]),
+  ];
+  return `<input ${attributeList.join(" ")}>`;
+}
+
 function renderField(field: ISecretEntryPageField, fieldPosition: number): string {
   const inputId = `field-${fieldPosition}`;
   const replacesLine = field.isReplacingExisting
@@ -154,15 +224,15 @@ function renderField(field: ISecretEntryPageField, fieldPosition: number): strin
     : "";
   const inputs =
     field.source === SecretEntryFieldSource.File
-      ? `<input id="${inputId}" data-role="path" type="text" spellcheck="false" placeholder="Path to a .env file" value="${escapeHtml(field.fileHint ?? "")}" aria-label="${escapeHtml(field.name)} file path">
-      <input data-role="key" type="text" spellcheck="false" placeholder="Key in that file, e.g. API_TOKEN" aria-label="${escapeHtml(field.name)} key">`
-      : `<input id="${inputId}" data-role="value" type="${field.isMasked ? "password" : "text"}" spellcheck="false" autocomplete="off">`;
-  return `    <div class="field" data-field-name="${escapeHtml(field.name)}" data-source="${field.source}">
+      ? `<input id="${inputId}" data-role="path" type="text" spellcheck="false" autocomplete="off" placeholder="Path to a .env file" value="${escapeHtml(field.fileHint ?? "")}" aria-label="${escapeHtml(field.name)} file path">
+      <input data-role="key" type="text" spellcheck="false" autocomplete="off" placeholder="Key in that file, e.g. API_TOKEN" aria-label="${escapeHtml(field.name)} key">`
+      : renderValueInput(field, inputId);
+  return `    <div class="field" data-field-name="${escapeHtml(field.name)}" data-source="${field.source}" data-optional="${field.isOptional === true}">
       <label for="${inputId}">${escapeHtml(field.label ?? field.name)}${field.isOptional ? ' <span class="optional">(optional)</span>' : ""}</label>
       <p class="description">${escapeHtml(field.description)}</p>
       ${replacesLine}
       ${inputs}
-      <p class="field-status" data-role="status"></p>
+      <p class="field-status" data-role="status" id="${inputId}-status" aria-live="polite"></p>
     </div>`;
 }
 
@@ -174,6 +244,10 @@ function renderPageScript(completedMessage: string): string {
   var submitButton = document.getElementById("submit-button");
   var cancelButton = document.getElementById("cancel-button");
   var statusLine = document.getElementById("status");
+  var privacyCue = document.getElementById("privacy-cue");
+  var emptyValueMessage = ${JSON.stringify(SECRET_ENTRY_EMPTY_VALUE_ERROR)};
+  var isSaving = false;
+  var isClosed = false;
 
   function setStatus(text, tone) {
     statusLine.textContent = text;
@@ -183,6 +257,97 @@ function renderPageScript(completedMessage: string): string {
   function fieldBoxes() {
     return Array.prototype.slice.call(form.querySelectorAll("[data-field-name]"));
   }
+
+  function formatContext(input) {
+    var today = new Date();
+    var context = { nowYear: today.getFullYear(), nowMonth: today.getMonth() + 1 };
+    if (input.dataset.securityCodeLength) { context.securityCodeLength = Number(input.dataset.securityCodeLength); }
+    return context;
+  }
+
+  function checkValue(input) {
+    var formatRule = fieldFormatChecks[input.dataset.format];
+    if (!formatRule) {
+      return { isValid: true, displayValue: input.value, errorMessage: "" };
+    }
+    return formatRule(input.value, fieldFormatRuleTable, formatContext(input));
+  }
+
+  function boxProblem(box) {
+    var isOptional = box.dataset.optional === "true";
+    if (box.dataset.source === "file") {
+      var isFileNamed = box.querySelector("[data-role=path]").value.trim() !== "" &&
+        box.querySelector("[data-role=key]").value.trim() !== "";
+      return isFileNamed || isOptional ? "" : emptyValueMessage;
+    }
+    var input = box.querySelector("[data-role=value]");
+    if (input.value.trim() === "") { return isOptional ? "" : emptyValueMessage; }
+    var check = checkValue(input);
+    return check.isValid ? "" : (check.errorMessage || emptyValueMessage);
+  }
+
+  function showBoxProblem(box) {
+    if (box.dataset.stored === "true") { return; }
+    var problem = boxProblem(box);
+    var fieldStatus = box.querySelector("[data-role=status]");
+    var valueInput = box.querySelector("[data-role=value]");
+    fieldStatus.textContent = problem;
+    fieldStatus.className = "field-status" + (problem ? " error" : "");
+    if (valueInput) { valueInput.setAttribute("aria-invalid", problem ? "true" : "false"); }
+  }
+
+  function refreshSubmit() {
+    submitButton.disabled = isClosed || isSaving || !fieldBoxes().every(function (box) {
+      return box.dataset.stored === "true" || boxProblem(box) === "";
+    });
+  }
+
+  function isSeparator(character) {
+    return character === " " || character === "/";
+  }
+
+  function reshapeValue(input) {
+    var before = input.value;
+    var displayValue = checkValue(input).displayValue;
+    if (displayValue === before) { return; }
+    var caret = input.selectionStart === null ? before.length : input.selectionStart;
+    var keptBeforeCaret = 0;
+    for (var index = 0; index < caret; index += 1) {
+      if (!isSeparator(before.charAt(index))) { keptBeforeCaret += 1; }
+    }
+    input.value = displayValue;
+    var position = 0;
+    var seen = 0;
+    while (position < displayValue.length && seen < keptBeforeCaret) {
+      if (!isSeparator(displayValue.charAt(position))) { seen += 1; }
+      position += 1;
+    }
+    if (caret >= before.length) { position = displayValue.length; }
+    input.setSelectionRange(position, position);
+  }
+
+  fieldBoxes().forEach(function (box) {
+    box.querySelectorAll("input").forEach(function (input) {
+      input.addEventListener("input", function (event) {
+        var isDeleting = typeof event.inputType === "string" && event.inputType.indexOf("delete") === 0;
+        if (input.dataset.role === "value" && !isDeleting) { reshapeValue(input); }
+        if (box.dataset.touched === "true") { showBoxProblem(box); }
+        refreshSubmit();
+      });
+      input.addEventListener("blur", function () {
+        box.dataset.touched = "true";
+        showBoxProblem(box);
+      });
+    });
+  });
+
+  form.addEventListener("focusin", function (event) {
+    if (event.target.tagName !== "INPUT") { return; }
+    privacyCue.classList.add("is-sealed");
+    privacyCue.classList.remove("is-pulsing");
+    void privacyCue.offsetWidth;
+    privacyCue.classList.add("is-pulsing");
+  });
 
   function clearAndLock(box) {
     box.querySelectorAll("input").forEach(function (input) {
@@ -196,6 +361,7 @@ function renderPageScript(completedMessage: string): string {
   }
 
   function closeForm(text, tone) {
+    isClosed = true;
     fieldBoxes().forEach(clearAndLock);
     pickButtons().forEach(function (button) { button.disabled = true; });
     submitButton.disabled = true;
@@ -230,8 +396,14 @@ function renderPageScript(completedMessage: string): string {
     });
   }
 
+  function finishSaving() {
+    isSaving = false;
+    refreshSubmit();
+  }
+
   form.addEventListener("submit", function (event) {
     event.preventDefault();
+    if (submitButton.disabled) { return; }
     var fields = fieldBoxes().filter(function (box) { return box.dataset.stored !== "true"; }).map(function (box) {
       if (box.dataset.source === "file") {
         return {
@@ -242,7 +414,8 @@ function renderPageScript(completedMessage: string): string {
       }
       return { name: box.dataset.fieldName, value: box.querySelector("[data-role=value]").value };
     });
-    submitButton.disabled = true;
+    isSaving = true;
+    refreshSubmit();
     setStatus("Saving…");
     post(${JSON.stringify(SECRET_ENTRY_SUBMIT_PATH)}, { fields: fields }).then(function (reply) {
       if (reply.httpStatus === 410) {
@@ -251,7 +424,7 @@ function renderPageScript(completedMessage: string): string {
       }
       if (reply.httpStatus !== 200) {
         setStatus(reply.body.message || "The entry was rejected.", "error");
-        submitButton.disabled = false;
+        finishSaving();
         return;
       }
       showFieldOutcomes(reply.body.fields);
@@ -260,10 +433,10 @@ function renderPageScript(completedMessage: string): string {
         return;
       }
       setStatus("Some fields were not saved. Correct them and save again.", "error");
-      submitButton.disabled = false;
+      finishSaving();
     }).catch(function () {
       setStatus("Could not reach the entry. It may have timed out.", "error");
-      submitButton.disabled = false;
+      finishSaving();
     });
   });
 
@@ -295,5 +468,7 @@ function renderPageScript(completedMessage: string): string {
       closeForm("Could not reach the entry. It may have timed out.", "error");
     });
   });
+
+  refreshSubmit();
 })();`;
 }

@@ -1,4 +1,5 @@
 import { SECRET_ENTRY_FIELD_NAMES } from "../run-answer/run-answer-constants.js";
+import { resolveCardSecurityCodeLength } from "../secret-entry/field-format/check-field-format.js";
 import {
   InputRequestKindEnum,
   type IRunUserHandover,
@@ -15,7 +16,8 @@ function resolveEntryFieldNames(kind: InputRequestKindEnum): string[] {
 
 /**
  * Build what Works shows for a waiting input request: the prompt and its details, the screenshot, the fields a secret
- * entry asks for, the saved entries of that kind for the site, and a payment's card by its hint.
+ * entry asks for, the saved entries of that kind for the site, and a payment's card by its hint with the length of its
+ * security code.
  *
  * @param params.userHandover - The waiting record; it carries the input request.
  * @param params.savedEntries - The local safe's accounts and cards, metadata only.
@@ -31,10 +33,10 @@ export function buildInputRequestView(params: {
   if (inputRequest === undefined) throw new Error(`The wait at step ${userHandover.stepNumber} is not an input request.`);
   const entryKind = SECRET_ENTRY_KIND_BY_INPUT_REQUEST_KIND[inputRequest.kind];
   const requestedSite = inputRequest.site?.toLowerCase();
-  const cardHint =
-    inputRequest.kind === InputRequestKindEnum.PaymentConfirmation
-      ? params.savedEntries.find((savedEntry) => savedEntry.name === inputRequest.entryName)?.hint
-      : undefined;
+  const isPaymentConfirmation = inputRequest.kind === InputRequestKindEnum.PaymentConfirmation;
+  const cardHint = isPaymentConfirmation
+    ? params.savedEntries.find((savedEntry) => savedEntry.name === inputRequest.entryName)?.hint
+    : undefined;
   return {
     kind: inputRequest.kind,
     stepNumber: userHandover.stepNumber,
@@ -51,5 +53,6 @@ export function buildInputRequestView(params: {
             (savedEntry) => savedEntry.kind === entryKind && savedEntry.site.toLowerCase() === requestedSite,
           ),
     ...(cardHint !== undefined ? { cardHint: cardHint } : {}),
+    ...(isPaymentConfirmation ? { cardSecurityCodeLength: resolveCardSecurityCodeLength(cardHint) } : {}),
   };
 }

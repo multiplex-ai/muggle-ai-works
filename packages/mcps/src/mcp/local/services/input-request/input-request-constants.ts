@@ -1,3 +1,4 @@
+import { SecretEntryFieldFormat } from "../secret-entry/secret-entry-types.js";
 import { USER_HANDOVER_TIMEOUT_MAX_SECONDS } from "../studio-user-handover-constants.js";
 import { InputRequestKindEnum, SecretEntryKindEnum } from "../studio-user-handover-types.js";
 import type { IInputRequestEntryFieldSpec } from "./input-request-types.js";
@@ -20,23 +21,61 @@ export const PAYMENT_SECURITY_CODE_FIELD_NAME = "securityCode";
 
 /** How the secret entry page shows each field an input request asks for, by field name. */
 export const INPUT_REQUEST_ENTRY_FIELD_SPECS: Record<string, IInputRequestEntryFieldSpec> = {
-  identifier: { label: "Sign-in identifier", description: "The email address or username you sign in with.", isMasked: false, isOptional: false },
-  password: { label: "Password", description: "The account's password.", isMasked: true, isOptional: false },
+  identifier: {
+    label: "Sign-in identifier",
+    description: "The email address or username you sign in with.",
+    isMasked: false,
+    isOptional: false,
+    format: SecretEntryFieldFormat.SignInIdentifier,
+  },
+  password: {
+    label: "Password",
+    description: "The account's password.",
+    isMasked: true,
+    isOptional: false,
+    format: SecretEntryFieldFormat.Password,
+  },
   authenticatorSecret: {
     label: "Authenticator secret",
     description: "Only when the site asks for an authenticator code: the setup key behind it.",
     isMasked: true,
     isOptional: true,
+    format: SecretEntryFieldFormat.AuthenticatorSecret,
   },
-  number: { label: "Card number", description: "The long number on the card.", isMasked: false, isOptional: false },
-  expiry: { label: "Expiry", description: "As on the card, such as 08/29.", isMasked: false, isOptional: false },
-  cardholderName: { label: "Cardholder name", description: "The name on the card.", isMasked: false, isOptional: false },
-  billingPostalCode: { label: "Billing postal code", description: "The postal code of the card's billing address.", isMasked: false, isOptional: false },
+  number: {
+    label: "Card number",
+    description: "The long number on the card.",
+    isMasked: false,
+    isOptional: false,
+    format: SecretEntryFieldFormat.CardNumber,
+  },
+  expiry: {
+    label: "Expiry",
+    description: "Month and year as on the card, such as 08/29.",
+    isMasked: false,
+    isOptional: false,
+    format: SecretEntryFieldFormat.CardExpiry,
+  },
+  cardholderName: {
+    label: "Cardholder name",
+    description: "The name on the card.",
+    isMasked: false,
+    isOptional: false,
+    format: SecretEntryFieldFormat.CardholderName,
+  },
+  billingPostalCode: {
+    label: "Billing postal code",
+    description: "The postal code of the card's billing address.",
+    isMasked: false,
+    isOptional: false,
+    format: SecretEntryFieldFormat.PostalCode,
+  },
   [PAYMENT_SECURITY_CODE_FIELD_NAME]: {
     label: "Security code",
     description: "The 3 or 4 digits on the card. Used for this payment only, never saved.",
     isMasked: true,
     isOptional: false,
+    format: SecretEntryFieldFormat.CardSecurityCode,
   },
 };
 

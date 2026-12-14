@@ -4,7 +4,8 @@ set -uo pipefail
 # Walkthrough progress (PostToolUse/muggle local execution tools). A browser
 # run just finished on a working tree whose branch has a PR with a run in
 # flight, so that test case's result goes into the progress table under the
-# PR's in-progress banner — never a decision, always {}. The provider calls run
+# PR's in-progress banner, and under every member PR's when the tree is part of
+# a wave — never a decision, always {}. The provider calls run
 # in a detached job, keyed on the tree the tool call names.
 #
 # The pre-filter re-states the execution tool names, like the rerun notice's,

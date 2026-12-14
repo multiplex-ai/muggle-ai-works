@@ -7,6 +7,7 @@ import {
   reserveWalkthroughComment,
   settleWalkthroughCommentAsSkipped,
   settleWalkthroughCommentForNoAppLogicChange,
+  updateEachDistinctPr,
 } from "../../pr-walkthrough/reserve";
 import {
   renderReservedComment,
@@ -357,3 +358,38 @@ describe("noteE2eCaseFinished", () => {
   });
 });
 
+
+describe("updateEachDistinctPr", () => {
+  const STARTED_AT = new Date("2026-10-30T09:00:00Z");
+  const FINISHED = { testCaseId: "tc-1", title: "Checkout", status: E2eProgressStatus.Passed };
+  const WEB_PR = "https://github.com/acme/web/pull/12";
+  const API_PR = "https://github.com/acme/api/pull/40";
+
+  it("writes a wave's finished row to every member's PR, each PR once", () => {
+    const gh = recorder({
+      "issues/12/comments": listedComments([renderRunningComment(STARTED_AT)]),
+      "issues/40/comments": listedComments([renderRunningComment(STARTED_AT)]),
+    });
+    const reached = updateEachDistinctPr([WEB_PR, null, WEB_PR, "https://github.com/ACME/Web/pull/12", API_PR], (prUrl) =>
+      noteE2eCaseFinished(prUrl, FINISHED, gh.run),
+    );
+    expect(reached).toEqual([WEB_PR, API_PR]);
+    const patched = gh.calls.filter((call) => call.args.includes("PATCH")).map((call) => call.args.join(" "));
+    expect(patched).toHaveLength(2);
+    expect(patched.some((args) => args.includes("repos/acme/web/"))).toBe(true);
+    expect(patched.some((args) => args.includes("repos/acme/api/"))).toBe(true);
+  });
+
+  it("still updates the other PRs when one cannot be read or throws", () => {
+    const gh = recorder({
+      "issues/12/comments": "not json",
+      "issues/40/comments": listedComments([renderRunningComment(STARTED_AT)]),
+    });
+    const throwingPr = "https://github.com/acme/worker/pull/5";
+    const reached = updateEachDistinctPr([WEB_PR, throwingPr, API_PR], (prUrl) => {
+      if (prUrl === throwingPr) throw new Error("provider unreachable");
+      return noteE2eCaseFinished(prUrl, FINISHED, gh.run);
+    });
+    expect(reached).toEqual([API_PR]);
+  });
+});

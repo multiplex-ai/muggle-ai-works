@@ -144,7 +144,7 @@ Every command is a skill with a short alias; both spellings work. In Codex, use 
 | `/muggle:muggle` | `/m` | Command router and menu |
 | `/muggle:muggle-test-prepare` | `/mtestprep` | Verify and start the dev servers a run needs |
 | `/muggle:muggle-test-import` | `/mimport` | Import Playwright, Cypress, or Gherkin tests |
-| `/muggle:muggle-prd-import` | `/mprd` | Import a PRD or requirements doc as use cases and test cases |
+| `/muggle:muggle-prd-import` | `/mprd` | Import a PRD or requirements doc: pick the use cases it proposes, get their test cases |
 | `/muggle:muggle-test-regenerate-missing` | `/mregen` | Bulk-regenerate scripts for cases that have none |
 | `/muggle:muggle-feedback` | `/mfeedback` | Flag a generated script or step as wrong |
 | `/muggle:muggle-bug-report` | `/mbugreport` | Report a bug in Muggle AI and follow the ticket |
@@ -465,7 +465,7 @@ muggle --help
 | `muggle-remote-use-case-prompt-preview` | Preview before creating |
 | `muggle-remote-use-case-update-from-prompt` | Regenerate from a new prompt |
 | `muggle-remote-use-case-discovery-memory-get` | Candidates a site scan discovered |
-| `muggle-remote-use-case-candidates-approve` | Approve discovered candidates |
+| `muggle-remote-use-case-candidates-approve` | Approve discovered candidates; starts one test case detection batch |
 | `muggle-remote-use-case-bulk-preview-submit` | Async batch preview (~50% cheaper) |
 | `muggle-remote-use-case-delete` | Delete (cascades to test cases + scripts) |
 
@@ -488,6 +488,7 @@ muggle --help
 | `muggle-remote-test-state-create` / `-update` / `-delete` | Manage states: facts about one account set's data, plus a check |
 | `muggle-remote-test-role-create` / `-update` / `-delete` | Manage roles: created or supplied accounts a test acts as |
 | `muggle-remote-test-chaining-plan-get` | Preview the account set plan without running anything |
+| `muggle-remote-test-state-graph-run-start` | Start a test state graph agent run that places the project's test cases (spends from the wallet) |
 
 Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-preview-job-get` until terminal, then persist with the matching `-create` tool. `-list` and `-cancel` round out the set.
 
@@ -501,7 +502,7 @@ Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-
 | `muggle-remote-workflow-start-test-script-generation-bulk` | Generate in bulk |
 | `muggle-remote-workflow-start-test-script-replay` | Replay one script |
 | `muggle-remote-workflow-start-test-script-replay-bulk` | Batch replay |
-| `muggle-remote-workflow-start-prd-file-process` | Turn an uploaded requirements doc into use cases |
+| `muggle-remote-workflow-start-prd-file-process` | Propose use cases from an uploaded requirements doc |
 | `muggle-remote-workflow-cancel-run` / `-cancel-runtime` | Cancel in flight |
 | `muggle-remote-workflow-get-website-scan-latest-run`, `muggle-remote-wf-get-*` | Poll the latest run of each workflow type |
 | `muggle-remote-workflow-list-website-scan-runtimes`, `muggle-remote-wf-list-*` | List a workflow type's runtimes |

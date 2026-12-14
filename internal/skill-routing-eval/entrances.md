@@ -31,7 +31,7 @@ The hardest routing lives at the boundaries between siblings; each entrance belo
 **Boundary vs `muggle-test-regenerate-missing`:** import = *new* cases from an outside source; regenerate-missing = *existing* cases in the project that lack a script. **Boundary vs `none`:** importing a library/package into code (`import lodash`) is not this.
 
 ## muggle-prd-import
-**Engage when:** the user wants a **PRD, product spec or requirements document turned into Muggle use cases and test cases** — "import my PRD", "upload this spec to muggle", "turn this PRD into tests", "create muggle test cases from docs/checkout-prd.md", "seed the project from our requirements doc". It uploads each file, lets Muggle extract the use cases and write their test cases, and reports them with links.
+**Engage when:** the user wants a **PRD, product spec or requirements document turned into Muggle use cases and test cases** — "import my PRD", "upload this spec to muggle", "turn this PRD into tests", "create muggle test cases from docs/checkout-prd.md", "seed the project from our requirements doc". It uploads each file, shows the use cases Muggle proposes, adds the ones the user picks, lets Muggle write their test cases in one batch, and reports them with links.
 **Boundary vs `muggle-test-import`:** existing Playwright/Cypress/Gherkin tests, or tests and a PRD together → import; a requirements document alone → this skill.
 **Boundary vs `muggle-do`:** "implement the feature in this spec and open a PR" builds code → muggle-do; this skill only turns the document into tests.
 **Boundary vs `muggle-project-create`:** discovering flows from the live site → project-create.

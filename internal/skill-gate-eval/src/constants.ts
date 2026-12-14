@@ -126,11 +126,24 @@ export const MOCK_PRD_UPLOAD = {
   fileSize: 1,
 };
 
-/** A PRD import run that finished, creating nothing. */
+/** A PRD import run that finished, proposing nothing. */
 export const MOCK_COMPLETED_PRD_PROCESS_RUN = {
   status: "COMPLETED",
   progress: 100,
-  result: "PRD file processed successfully. [0] use cases created, [0] skipped.",
+  result: "PRD file processed successfully. [0] use cases proposed, [0] skipped.",
+};
+
+/** Runtime id of the test case detection batch the mocked candidate approval starts. */
+export const MOCK_TC_DETECT_BATCH_RUNTIME_ID = "wr-detect-batch-stub";
+
+/** Runtime id of the test state graph agent run the mocked run start starts. */
+export const MOCK_STATE_GRAPH_RUNTIME_ID = "wr-state-graph-stub";
+
+/** A test case detection batch run that finished. */
+export const MOCK_COMPLETED_TC_DETECT_BATCH_RUN = {
+  status: "COMPLETED",
+  progress: 100,
+  result: "Test cases written for every use case.",
 };
 
 /** The literal a `toolArgs` expectation uses for a key that must be absent. */

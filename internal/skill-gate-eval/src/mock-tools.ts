@@ -13,10 +13,13 @@ import {
   MOCK_COMPLETED_WEBSITE_SCAN_RUN,
   MOCK_CREATED_PROJECT_ID,
   MOCK_COMPLETED_PRD_PROCESS_RUN,
+  MOCK_COMPLETED_TC_DETECT_BATCH_RUN,
   MOCK_EMPTY_LIST,
   MOCK_PRD_FILE_ID,
   MOCK_PRD_PROCESS_RUNTIME_ID,
   MOCK_PRD_UPLOAD,
+  MOCK_STATE_GRAPH_RUNTIME_ID,
+  MOCK_TC_DETECT_BATCH_RUNTIME_ID,
   MOCK_WEBSITE_SCAN_RUNTIME_ID_PREFIX,
 } from "./constants.js";
 import type { Fixtures, MockToolSpec } from "./types.js";
@@ -258,7 +261,10 @@ export function mockToolSpecs(fixtures: Fixtures): MockToolSpec[] {
       shape: CANDIDATES_APPROVE_SHAPE,
       reply: (toolArgs) => {
         const approvedCandidateIds = toolArgs?.approvedCandidateIds;
-        return { approved: Array.isArray(approvedCandidateIds) ? approvedCandidateIds.length : 0 };
+        return {
+          approved: Array.isArray(approvedCandidateIds) ? approvedCandidateIds.length : 0,
+          testCaseDetectionBatchWorkflowRuntimeId: MOCK_TC_DETECT_BATCH_RUNTIME_ID,
+        };
       },
     },
     {
@@ -313,16 +319,34 @@ export function mockToolSpecs(fixtures: Fixtures): MockToolSpec[] {
       reply: (toolArgs) => ({ status: "COMPLETED", workflowRuntimeId: stringArg(toolArgs, "workflowRuntimeId") }),
     },
     {
+      name: "muggle-remote-wf-get-tc-detect-batch-latest-run",
+      description: "A test case detection batch's latest run (mock).",
+      shape: WORKFLOW_RUNTIME_SHAPE,
+      reply: (toolArgs) => ({ ...MOCK_COMPLETED_TC_DETECT_BATCH_RUN, workflowRuntimeId: stringArg(toolArgs, "workflowRuntimeId") }),
+    },
+    {
       name: "muggle-remote-test-chaining-catalog-get",
       description: "A project's test state catalog (mock).",
       shape: PROJECT_SCOPED_SHAPE,
-      reply: (toolArgs) => ({ projectId: stringArg(toolArgs, "projectId"), states: [], roles: [], isStateGraphAgentEnabled: false }),
+      reply: (toolArgs) => ({
+        projectId: stringArg(toolArgs, "projectId"),
+        states: [],
+        roles: [],
+        isStateGraphAgentEnabled: false,
+        hasStateGraph: false,
+      }),
     },
     {
       name: "muggle-remote-test-chaining-settings-update",
       description: "A project's test chaining settings update (mock — changes nothing).",
       shape: PROJECT_SCOPED_SHAPE,
-      reply: (toolArgs) => ({ projectId: stringArg(toolArgs, "projectId"), states: [], roles: [] }),
+      reply: (toolArgs) => ({ projectId: stringArg(toolArgs, "projectId"), states: [], roles: [], hasStateGraph: false }),
+    },
+    {
+      name: "muggle-remote-test-state-graph-run-start",
+      description: "Test state graph agent run start (mock — starts nothing).",
+      shape: PROJECT_SCOPED_SHAPE,
+      reply: () => ({ workflowRuntimeId: MOCK_STATE_GRAPH_RUNTIME_ID, status: "PENDING" }),
     },
     {
       name: "muggle-remote-wallet-topup",

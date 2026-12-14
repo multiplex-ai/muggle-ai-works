@@ -115,8 +115,8 @@ describe("muggle-do handoff replayed through every guardrail hook", () => {
         expect(fireStopGates(session, silentGates).stdout).toBe(SILENT_HOOK_OUTPUT);
         if (blockingGate === undefined) return;
 
-        // The walkthrough gate decides on a provider scan it runs detached, and stays open until one lands for
-        // the session's PRs, so the turn end is retried until the gate has something to decide on.
+        // The walkthrough and watch gates decide on a provider scan they run detached, and stay open until one lands
+        // for the session's PRs, so the turn end is retried until the gate has something to decide on.
         const blocked = await vi.waitFor(
           () => {
             const hookOutput = parseHookOutput(fireStopGates(session, [blockingGate]).stdout);

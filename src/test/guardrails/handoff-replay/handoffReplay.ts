@@ -195,6 +195,8 @@ function handoffEnvironment(): NodeJS.ProcessEnv {
     // This checkout's skills tree, not whichever installed plugin the shell running the suite points at.
     CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT,
   };
+  // The suite turns provider calls off; here `gh` is the stub or absent, so the watch gate's scan may run and answer.
+  delete environment.MUGGLE_GUARDRAIL_GH_CALLS;
   // A host stamp inherited from that shell would make the hooks answer as Codex or Cursor.
   delete environment[HOOK_HOST_ENV_VAR];
   delete environment.CURSOR_PLUGIN_ROOT;

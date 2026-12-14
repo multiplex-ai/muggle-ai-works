@@ -8,7 +8,7 @@ text{font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif}
 </style>
 <rect class="bg" width="640" height="360" rx="8"/>
 <text class="ink" x="24" y="38" font-size="20" font-weight="600">WebVoyager: completion on the same 86 tasks</text>
-<text class="muted" x="24" y="62" font-size="14">Muggle AI test agent, live websites, WebVoyager judging protocol</text>
+<text class="muted" x="24" y="62" font-size="14">Muggle AI browser agent, live websites, WebVoyager judging protocol</text>
 <line class="rule" x1="70" x2="610" y1="300.0" y2="300.0" stroke-width="1"/>
 <text class="muted" x="60" y="305.0" font-size="13" text-anchor="end">0%</text>
 <line class="rule" x1="70" x2="610" y1="248.0" y2="248.0" stroke-width="1"/>

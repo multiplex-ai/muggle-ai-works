@@ -1,7 +1,7 @@
 /**
- * @muggleai/works - Ship quality products, not just code.
+ * @muggleai/works - Muggle Works, our AI agent harness.
  *
- * Muggle AI helps you ship faster without broken flows.
+ * Muggle AI helps you ship faster to your taste without breaking anything.
  * Provides MCP tools and CLI for:
  * - Cloud E2E acceptance (validate user flows via Muggle AI; muggle-remote-* tools)
  * - Local E2E acceptance (validate your app before pushing; muggle-local-* tools)

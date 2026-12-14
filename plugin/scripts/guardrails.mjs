@@ -1,5 +1,5 @@
 import { spawnSync, execFileSync, spawn } from 'child_process';
-import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, renameSync, statSync, writeSync, unlinkSync, appendFileSync } from 'fs';
+import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, statSync, writeSync, unlinkSync, renameSync, appendFileSync } from 'fs';
 import * as path from 'path';
 import { join, isAbsolute, resolve, basename, dirname } from 'path';
 import * as os from 'os';
@@ -8,6 +8,45 @@ import { fileURLToPath } from 'url';
 import { createHash, randomUUID } from 'crypto';
 
 // src/guardrails/cli.ts
+
+// src/guardrails/store/constants.ts
+var ATOMIC_REPLACE_RETRY_WINDOW_MS = 250;
+var ATOMIC_REPLACE_POLL_INTERVAL_MS = 10;
+var HELD_FILE_ERROR_CODES = /* @__PURE__ */ new Set(["EPERM", "EACCES", "EBUSY"]);
+
+// src/guardrails/store/pause.ts
+function pauseThread(durationMs) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, durationMs);
+}
+
+// src/guardrails/store/types.ts
+var HeldFileReplaceError = class extends Error {
+  constructor(targetPath, lastRenameError) {
+    super(`${targetPath} stayed held by another process; the replacing rename was refused`);
+    this.targetPath = targetPath;
+    this.lastRenameError = lastRenameError;
+    this.name = "HeldFileReplaceError";
+  }
+};
+
+// src/guardrails/store/atomicReplace.ts
+var isHeldFileRefusal = (error) => process.platform === "win32" && HELD_FILE_ERROR_CODES.has(error.code ?? "");
+function replaceFileSync(stagingPath, targetPath) {
+  const deadline = Date.now() + ATOMIC_REPLACE_RETRY_WINDOW_MS;
+  for (; ; ) {
+    try {
+      renameSync(stagingPath, targetPath);
+      return;
+    } catch (error) {
+      if (!isHeldFileRefusal(error)) throw error;
+      if (Date.now() >= deadline) {
+        rmSync(stagingPath, { force: true });
+        throw new HeldFileReplaceError(targetPath, error);
+      }
+      pauseThread(ATOMIC_REPLACE_POLL_INTERVAL_MS);
+    }
+  }
+}
 
 // src/guardrails/constants.ts
 var GH_PR_MERGED_LINE = /\b(?:Merged|Squashed and merged|Rebased and merged) pull request [\w./-]*#(\d+)/;
@@ -138,6 +177,9 @@ var REWAKE_OUTCOME_WAIT_MS = 2e4;
 var REWAKE_OUTCOME_POLL_MS = 250;
 var REWAKE_TRANSCRIPT_TAIL_BYTES = 512e3;
 var REWAKE_ANCHOR_CHARS = 120;
+var WATCH_GATE_SUBCOMMAND = "watch-gate";
+var WATCH_SCAN_WAIT_MS = 8e3;
+var WATCH_SCAN_REWAKE_PREFIX = "Muggle Stop check, delivered after the turn ended because the PR's provider state answered only then \u2014 act on it now:";
 var REWAKE_MESSAGE_PREFIX = {
   Stop: "Muggle Stop check, delivered late because the turn-end hook outlasted its 1 s budget and was cancelled \u2014 act on it now:",
   UserPromptSubmit: "Muggle prompt check, delivered late because the prompt hook outlasted its 1 s budget and was cancelled:"
@@ -180,6 +222,7 @@ var DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+) comment=(\d+)/g;
 var MAX_QUESTION_GATE_BLOCKS = 3;
 var NUMBERED_OPTION_LINE = /^\s*(?:[-*]\s+)?\d+[.)]\s+\S/;
 var MIN_OFFERED_OPTIONS = 2;
+var SKIP_DECLARED_FOR_ANOTHER_CHANGE_REASON = "the session's last E2E skip was verified for another change; declare this PR's own skip from its working tree";
 
 // src/guardrails/store/fileLock.ts
 function isProcessAlive(pid) {
@@ -214,9 +257,6 @@ function breakAbandonedLock(lockPath) {
     return;
   }
 }
-function pauseBetweenAttempts() {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_INTERVAL_MS);
-}
 function withFileLock(lockPath, waitMs, run) {
   const deadline = Date.now() + waitMs;
   for (; ; ) {
@@ -234,7 +274,7 @@ function withFileLock(lockPath, waitMs, run) {
     } catch {
       breakAbandonedLock(lockPath);
       if (Date.now() >= deadline) return void 0;
-      pauseBetweenAttempts();
+      pauseThread(LOCK_POLL_INTERVAL_MS);
       continue;
     }
     try {
@@ -259,7 +299,7 @@ function writeAtomically(target, contents, dirOverride) {
   mkdirSync(baseDir(dirOverride), { recursive: true });
   const staging = `${target}.${process.pid}.tmp`;
   writeFileSync(staging, JSON.stringify(contents, null, 2));
-  renameSync(staging, target);
+  replaceFileSync(staging, target);
 }
 function readState(sessionId2, dirOverride) {
   const f = fileFor(sessionId2, dirOverride);
@@ -301,7 +341,7 @@ function writeE2eStopVerdict(sessionId2, maxBlocks, hookOutput, dirOverride) {
   const staging = `${target}.${process.pid}.tmp`;
   writeFileSync(staging, `${maxBlocks}
 ${hookOutput}`);
-  renameSync(staging, target);
+  replaceFileSync(staging, target);
   writeFileSync(fileFor(sessionId2, dirOverride, E2E_SHELL_BLOCKS_SUFFIX), "", { flag: "a" });
 }
 function readE2eShellBlockCount(sessionId2, dirOverride) {
@@ -341,7 +381,7 @@ function writeReconciledRecord(sessionId2, recordUuid, dirOverride) {
   const target = fileFor(sessionId2, dirOverride, RECONCILED_RECORD_SUFFIX);
   const staging = `${target}.${process.pid}.tmp`;
   writeFileSync(staging, recordUuid);
-  renameSync(staging, target);
+  replaceFileSync(staging, target);
 }
 var lockFor = (sessionId2, dirOverride) => `${fileFor(sessionId2, dirOverride)}.lock`;
 function commitUnderHeldLock(sessionId2, mutate, dirOverride) {
@@ -354,11 +394,16 @@ function commitUnderHeldLock(sessionId2, mutate, dirOverride) {
 }
 function commitState(sessionId2, mutate, dirOverride) {
   mkdirSync(baseDir(dirOverride), { recursive: true });
-  return withFileLock(
-    lockFor(sessionId2, dirOverride),
-    SESSION_STATE_LOCK_WAIT_MS,
-    () => commitUnderHeldLock(sessionId2, mutate, dirOverride)
-  );
+  try {
+    return withFileLock(
+      lockFor(sessionId2, dirOverride),
+      SESSION_STATE_LOCK_WAIT_MS,
+      () => commitUnderHeldLock(sessionId2, mutate, dirOverride)
+    );
+  } catch (error) {
+    if (error instanceof HeldFileReplaceError) return void 0;
+    throw error;
+  }
 }
 var deferredMutationSequence = 0;
 var deferredMutationPrefix = (sessionId2) => `${sessionFileStem(sessionId2)}${DEFERRED_STATE_MUTATION_INFIX}`;
@@ -1192,8 +1237,17 @@ function resolveOwedWatchPrs(unwatchedUrls, state, scan) {
   return unwatchedUrls.filter((prUrl) => {
     if (isTerminalThisSession(prUrl, state)) return false;
     const providerState = scan?.states[prUrl];
-    return providerState === void 0 || providerState === "OPEN" /* Open */;
+    if (providerState === void 0) return !isProviderScanned(prUrl);
+    return providerState === "OPEN" /* Open */;
   });
+}
+function prsDeferredForStateScan(unwatchedUrls, state, scan) {
+  return unwatchedUrls.filter(
+    (prUrl) => !isTerminalThisSession(prUrl, state) && isProviderScanned(prUrl) && scan?.states[prUrl] === void 0
+  );
+}
+function isProviderScanned(prUrl) {
+  return parsePrUrl(prUrl) !== null;
 }
 function prsAwaitingStateScan(unwatchedUrls, state, scan) {
   return unwatchedUrls.filter(
@@ -3244,7 +3298,7 @@ function writeLedger(slotPath, ledger) {
   const target = ledgerPath(slotPath);
   const staging = `${target}.${process.pid}.tmp`;
   writeFileSync(staging, JSON.stringify(ledger, null, 2));
-  renameSync(staging, target);
+  replaceFileSync(staging, target);
 }
 function commitThread(slotPath, threadId, mutate) {
   mkdirSync(slotPath, { recursive: true });
@@ -3722,7 +3776,7 @@ function findSyncHookOutcome(transcriptTail, hookEventName, anchor) {
   }
   return "unrecorded" /* Unrecorded */;
 }
-function rewakeMessage(hookEventName, hookOutput) {
+function rewakeMessage(hookEventName, hookOutput, messagePrefix = REWAKE_MESSAGE_PREFIX[hookEventName] ?? "") {
   let parsedOutput;
   try {
     parsedOutput = JSON.parse(hookOutput);
@@ -3731,7 +3785,7 @@ function rewakeMessage(hookEventName, hookOutput) {
   }
   const deliveredText = hookEventName === "Stop" ? parsedOutput.decision === "block" ? parsedOutput.reason : void 0 : parsedOutput.hookSpecificOutput?.additionalContext ?? parsedOutput.additional_context;
   if (!deliveredText) return "";
-  return `${REWAKE_MESSAGE_PREFIX[hookEventName] ?? ""}
+  return `${messagePrefix}
 
 ${deliveredText}`;
 }
@@ -4123,7 +4177,7 @@ function watchGate() {
   recordGateBlock("watchBlockCount", decision.blockCount);
   const prList = decision.unwatched.join(", ");
   const armCommand = `${muggleSkill("/muggle:muggle-pr-followup")} ${decision.unwatched[0]}`;
-  const reason = decision.blockCount === 1 ? `PR ${prList} has no live watch: arm it with \`${armCommand}\` (--resume if its slot exists). Already merged or closed? End the turn again to clear this; otherwise skip with \`echo "MUGGLE_WATCH_SKIP: <reason>"\`.` : `PR watch still owed for ${prList} (reminder ${decision.blockCount}/${MAX_WATCH_BLOCKS}): arm it per arm-watcher.md via ${armCommand} (--resume when its slot exists), or record a legitimate skip via \`echo "MUGGLE_WATCH_SKIP: <reason>"\`.`;
+  const reason = decision.blockCount === 1 ? `PR ${prList} has no live watch: arm it with \`${armCommand}\` (--resume if its slot exists), or skip with \`echo "MUGGLE_WATCH_SKIP: <reason>"\`.` : `PR watch still owed for ${prList} (reminder ${decision.blockCount}/${MAX_WATCH_BLOCKS}): arm it per arm-watcher.md via ${armCommand} (--resume when its slot exists), or record a legitimate skip via \`echo "MUGGLE_WATCH_SKIP: <reason>"\`.`;
   return blockStop(reason, host);
 }
 function owedWatchWorkLine(work) {
@@ -4390,7 +4444,7 @@ var handlers = {
   "record-delegation": recordDelegation,
   "e2e-gate": e2eGate,
   "terminal-gate": terminalGate,
-  "watch-gate": watchGate,
+  [WATCH_GATE_SUBCOMMAND]: watchGate,
   "watch-follow-through-gate": watchFollowThroughGate,
   "build-followthrough-gate": buildFollowthroughGate,
   "walkthrough-gate": walkthroughGate,
@@ -4436,7 +4490,11 @@ function reserveWalkthroughCommentJob() {
 function settleWalkthroughSkippedJob() {
   const [prUrl, codeOrSessionId, detail] = jobArgs;
   const code = E2E_SKIP_CODES.find((skipCode) => skipCode === codeOrSessionId);
-  const skip = code ? { code, detail: detail ?? "" } : codeOrSessionId ? readState(codeOrSessionId).e2eSkipDeclaration : void 0;
+  const sessionState = code || !codeOrSessionId ? void 0 : readState(codeOrSessionId);
+  if (prUrl && sessionState?.e2eSkipDeclaration && !isPrOfSkipChange(sessionState, prUrl)) {
+    return JSON.stringify({ settled: false, reason: SKIP_DECLARED_FOR_ANOTHER_CHANGE_REASON });
+  }
+  const skip = code ? { code, detail: detail ?? "" } : sessionState?.e2eSkipDeclaration;
   if (!prUrl || !skip) return JSON.stringify({ settled: false, reason: "no accepted E2E skip to settle" });
   settleWalkthroughCommentAsSkipped(prUrl, skip.code, skip.detail);
   return JSON.stringify({ settled: isWalkthroughSettledOnPr(prUrl) });
@@ -4539,8 +4597,27 @@ function rewake() {
   if (hookEventName === "Stop") reconcileCancelledRecorders();
   const outcome = awaitSyncHookOutcome(hookEventName);
   const savedOutput = takeSyncHookOutput(sessionId, hookEventName, payloadDigest(rawPayload));
-  if (outcome === "delivered" /* Delivered */) return "";
-  return rewakeMessage(hookEventName, savedOutput ? savedOutput.hookOutput : runFiringGates());
+  if (outcome === "delivered" /* Delivered */) {
+    if (!savedOutput || rewakeMessage(hookEventName, savedOutput.hookOutput)) return "";
+  } else {
+    const lateText = rewakeMessage(hookEventName, savedOutput ? savedOutput.hookOutput : runFiringGates());
+    if (lateText) return lateText;
+  }
+  const isWatchGateFiring = process.argv.slice(3).includes(WATCH_GATE_SUBCOMMAND);
+  return hookEventName === "Stop" && isWatchGateFiring ? deferredWatchRewake() : "";
+}
+function deferredWatchRewake() {
+  const state = readState(sessionId);
+  const unwatchedPrUrls = findUnwatchedHandledPrs(state.prsHandled);
+  const deadline = Date.now() + WATCH_SCAN_WAIT_MS;
+  let prStateScan = readPrStateScan(sessionId);
+  while (prsDeferredForStateScan(unwatchedPrUrls, state, prStateScan).length > 0 && Date.now() < deadline) {
+    waitSync(REWAKE_OUTCOME_POLL_MS);
+    prStateScan = readPrStateScan(sessionId);
+  }
+  const owedWatchPrUrls = resolveOwedWatchPrs(withoutDelegatedPrs(unwatchedPrUrls, state, Date.now()), state, prStateScan);
+  if (owedWatchPrUrls.length === 0) return "";
+  return rewakeMessage("Stop", watchGate(), WATCH_SCAN_REWAKE_PREFIX);
 }
 function saveSyncHookOutput(hookOutput) {
   const hookEventName = input.hook_event_name ?? "";

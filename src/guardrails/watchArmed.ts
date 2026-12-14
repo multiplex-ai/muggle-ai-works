@@ -167,11 +167,12 @@ function isEndState(providerState: ProviderPrState | undefined): boolean {
  * slot post-merge cleanup already deleted never holds the turn.
  *
  * A merge the session saw clears its PR from the terminal records; the provider
- * scan covers the rest. A PR with no scan entry still blocks: the scan only ever
- * grants an exemption, so before one lands the gate holds exactly where a missing
- * slot always held it. A scan that could not reach the provider clears the PR —
- * arming needs that same provider, so blocking would only push the session
- * toward the skip hatch.
+ * scan covers the rest. A GitHub PR the scan has not answered yet is deferred,
+ * not owed — the scan lands about a second after the turn end that starts it, so
+ * owing it would flag merged PRs — and the asynchronous Stop companion decides on
+ * it once the answer lands. A GitLab MR, which the scan never answers, stays owed.
+ * A scan that could not reach the provider clears the PR — arming needs that same
+ * provider, so blocking would only push the session toward the skip hatch.
  */
 export function resolveOwedWatchPrs(
   unwatchedUrls: string[],
@@ -181,8 +182,24 @@ export function resolveOwedWatchPrs(
   return unwatchedUrls.filter((prUrl) => {
     if (isTerminalThisSession(prUrl, state)) return false;
     const providerState = scan?.states[prUrl];
-    return providerState === undefined || providerState === ProviderPrState.Open;
+    if (providerState === undefined) return !isProviderScanned(prUrl);
+    return providerState === ProviderPrState.Open;
   });
+}
+
+/** The unwatched GitHub PRs the provider scan has not answered yet, which the gate defers rather than owes. */
+export function prsDeferredForStateScan(
+  unwatchedUrls: string[],
+  state: GuardrailState,
+  scan: CachedPrStateScan | null,
+): string[] {
+  return unwatchedUrls.filter(
+    (prUrl) => !isTerminalThisSession(prUrl, state) && isProviderScanned(prUrl) && scan?.states[prUrl] === undefined,
+  );
+}
+
+function isProviderScanned(prUrl: string): boolean {
+  return parsePrUrl(prUrl) !== null;
 }
 
 /**

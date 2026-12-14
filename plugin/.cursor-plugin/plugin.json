@@ -1,7 +1,7 @@
 {
   "name": "muggle",
   "displayName": "Muggle AI",
-  "description": "Muggle Works, the AI agent harness behind Muggle AI: ship faster without broken flows.",
+  "description": "Muggle AI helps you ship faster to your taste without breaking anything.",
   "version": "5.38.0",
   "author": {
     "name": "Muggle AI",
@@ -11,8 +11,8 @@
   "repository": "https://github.com/multiplex-ai/muggle-ai-works",
   "license": "Apache-2.0",
   "keywords": [
-    "e2e-testing",
-    "testing",
+    "acceptance-loop",
+    "agent-harness",
     "mcp",
     "browser-automation",
     "ai-coding",

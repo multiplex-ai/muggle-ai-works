@@ -1,7 +1,7 @@
 {
   "name": "muggle",
   "version": "5.38.0",
-  "description": "Muggle Works, the AI agent harness behind Muggle AI: ship faster without broken flows.",
+  "description": "Muggle AI helps you ship faster to your taste without breaking anything.",
   "author": {
     "name": "Muggle AI",
     "email": "support@muggle-ai.com"
@@ -10,26 +10,23 @@
   "repository": "https://github.com/multiplex-ai/muggle-ai-works",
   "license": "Apache-2.0",
   "keywords": [
-    "acceptance-testing",
-    "testing",
+    "acceptance-loop",
+    "agent-harness",
     "mcp",
     "browser-automation",
     "ai-coding",
     "muggle-ai",
     "ui-validation",
-    "regression-testing",
-    "e2e-testing",
-    "ux-testing",
-    "visual-testing",
-    "frontend-testing"
+    "coding-agent",
+    "taste-profile"
   ],
   "skills": "./skills",
   "mcpServers": "./.codex-mcp.json",
   "hooks": "./hooks/codex-hooks.json",
   "interface": {
     "displayName": "Muggle AI",
-    "shortDescription": "Muggle Works, the AI agent harness behind Muggle AI: ship faster without broken flows.",
-    "longDescription": "Muggle AI uses your product like a customer and sends your coding agent back to fix any mistakes, so you only review finished work. Muggle AI also lets you carry your taste profile to every project, agent and platform. Our own team went from 3 to 37 merged pull requests a day with Muggle Works, our AI agent harness.",
+    "shortDescription": "Muggle AI helps you ship faster to your taste without breaking anything.",
+    "longDescription": "Muggle AI (muggle-ai.com) helps you ship faster to your taste without breaking anything. We make an acceptance loop that uses your product on your behalf and holds your AI accountable for anything wrong, so you only review finished work. Your taste profile gets applied to every project, agent and platform. Our own team went from 3 to 37 merged pull requests a day with Muggle Works, our AI agent harness.",
     "developerName": "Muggle AI",
     "category": "Developer Tools",
     "capabilities": [

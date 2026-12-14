@@ -64,7 +64,7 @@ Focus on the highest-impact tools:
 **File:** `plugin/.claude-plugin/plugin.json`
 **When agents see it:** Marketplace discovery, plugin listings
 
-Update `description` and `keywords` fields. Good keywords: `e2e-testing`, `acceptance-testing`, `testing`, `browser-automation`, `ui-validation`, `regression-testing`, `ux-testing`, `visual-testing`, `frontend-testing`.
+`description` carries the one-line narrative, "Muggle AI helps you ship faster to your taste without breaking anything.", and never describes Muggle AI as testing your product (no "testing tool", "test agent", "E2E testing", "QA"). Good keywords: `acceptance-loop`, `agent-harness`, `browser-automation`, `ui-validation`, `coding-agent`, `taste-profile`.
 
 ## Writing Effective Descriptions
 

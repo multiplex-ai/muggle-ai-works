@@ -210,7 +210,7 @@ fi
 # Line breaks are real ones throughout: escape_for_json encodes them, and a
 # written "\n" would reach the agent as a literal backslash-n.
 context="<EXTREMELY_IMPORTANT>
-You have access to Muggle AI — a real-browser E2E acceptance testing tool.
+You have access to Muggle AI — an acceptance loop that uses your product on your behalf in a real browser and holds your AI accountable for anything wrong, so you only review finished work.
 
 Whenever the user asks you to test, validate, verify, or check if their web app works — use the muggle MCP tools. This includes:
 - Testing user flows (signup, login, checkout, forms, dashboards)

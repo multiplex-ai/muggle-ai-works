@@ -8,7 +8,7 @@
     {
       "name": "muggleai",
       "source": "./plugin",
-      "description": "Muggle Works, the AI agent harness behind Muggle AI: ship faster without broken flows.",
+      "description": "Muggle AI helps you ship faster to your taste without breaking anything.",
       "version": "5.38.0"
     }
   ]

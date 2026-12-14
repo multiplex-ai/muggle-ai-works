@@ -145,8 +145,8 @@ export const ExecuteTestGenerationInputSchema = z.object({
   testCase: TestCaseDetailsSchema.describe("Test case details obtained from muggle-remote-test-case-get"),
   /** Local URL to test against. */
   localUrl: z.string().url().describe("Local URL to test against (e.g., http://localhost:3000)"),
-  /** Absolute path identifying the caller's worktree. Drives the cross-worktree single-flight lock — same path = parallel allowed (intra-change), different path = waits its turn. Required: ambiguity here causes the lock to mis-key, splitting one logical change into two competing holders. */
-  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; keys the single-flight lock. Loopback runs need its base's latest commit."),
+  /** Absolute path identifying the caller's worktree: names the run's checkout in the machine's local-run pool, which runs up to its limit at once and queues the rest by class and pull request age. */
+  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; names the run in the local-run pool. Loopback runs need its base's latest commit."),
   /** Base of a stacked change; the run is refused unless `cwd` contains its latest commit. */
   baseBranch: z.string().min(1).optional().describe("Base branch if not origin's default (e.g. a stacked parent)."),
   /** Optional timeout. */
@@ -192,8 +192,8 @@ export const ExecuteReplayInputSchema = z.object({
   testCaseDescription: z.string().describe(`Copy description from muggle-remote-test-case-get for testScript.testCaseId: the replay reads the current text, not the text from when the script was recorded. ${TEST_CASE_LIMIT_GUIDANCE}`),
   /** Local URL to test against. */
   localUrl: z.string().url().describe("Local URL to test against (e.g., http://localhost:3000)"),
-  /** Absolute path identifying the caller's worktree. Drives the cross-worktree single-flight lock — same path = parallel allowed (intra-change), different path = waits its turn. Required: ambiguity here causes the lock to mis-key, splitting one logical change into two competing holders. */
-  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; keys the single-flight lock. Loopback runs need its base's latest commit."),
+  /** Absolute path identifying the caller's worktree: names the run's checkout in the machine's local-run pool, which runs up to its limit at once and queues the rest by class and pull request age. */
+  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; names the run in the local-run pool. Loopback runs need its base's latest commit."),
   /** Base of a stacked change; the run is refused unless `cwd` contains its latest commit. */
   baseBranch: z.string().min(1).optional().describe("Base branch if not origin's default (e.g. a stacked parent)."),
   /** Optional timeout. */

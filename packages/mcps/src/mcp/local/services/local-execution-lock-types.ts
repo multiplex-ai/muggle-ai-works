@@ -1,49 +1,67 @@
 /**
- * Types for the cross-process single-flight lock at
+ * Types for the cross-process local-run pool at
  * {@link ./local-execution-lock.ts}. Kept separate so the logic file stays
  * logic-only.
  */
 
 import type { IQueuePlace } from "../../../shared/queue-priority/queue-priority-types.js";
 
-/** A caller waiting for the lock. It keeps its place only while it polls and its process lives. */
+/** A caller waiting for a slot. It keeps its place only while it polls and its process lives. */
 export interface ILockWaiter extends IQueuePlace {
+  /** Names this one wait; absent from a waiter an older server recorded, which is then known by cwd and pid. */
+  waiterId?: string;
   /** Normalized cwd of the waiting checkout. */
   cwd: string;
   /** MCP server process waiting. */
   pid: number;
   /** Its last attempt (ms since epoch). */
   lastPolledAt: number;
+  /** Whether the run needs the machine to itself; absent, as an older server records it, reads as true. */
+  isExclusive?: boolean;
+}
+
+/** A run counted against the pool. */
+export interface ILockHolder {
+  /** Names this one hold, so runs of one process and checkout release only their own. */
+  holderId: string;
+  /** Normalized cwd of the run's checkout. */
+  cwd: string;
+  /** MCP server process running it. */
+  pid: number;
+  /** When it took its slot (ms since epoch). For diagnostics only. */
+  acquiredAt: number;
+  /** Past this (ms since epoch) a live run is taken as stuck and stops counting. */
+  holdDeadlineAt: number;
+  /**
+   * Whether the run needs the machine to itself: its Studio cannot browse in a session folder of its
+   * own, so another run beside it would share its cookies, storage and quota database.
+   */
+  isExclusive: boolean;
 }
 
 /**
- * On-disk shape of the lock state. Persisted as JSON at
+ * On-disk shape of the pool state. Persisted as JSON at
  * `<dataDir>/local-execution.lock`.
  */
 export interface ILockState {
-  /** Absolute cwd of the worktree that holds the lock; empty while only waiters are recorded. */
+  /** The runs counted against the pool. Absent from state an older server committed, whose holders read as exclusive. */
+  holders?: ILockHolder[];
+  /** Read by older servers: the holders' shared cwd, never matched by a checkout while pooled runs hold. */
   holderCwd: string;
-  /** Process IDs currently holding the lock. Multiple entries = same-cwd reentrant holders. */
+  /** Read by older servers: the holders' processes. */
   holderPids: number[];
-  /** Acquisition timestamp (ms since epoch). For diagnostics only. */
+  /** Read by older servers: when the first holder took its slot (ms since epoch). */
   acquiredAt: number;
-  /**
-   * When the holders' runs must have ended (ms since epoch). Past it a holder
-   * whose process lives is taken as stuck and the lock passes on. Absent from
-   * state an older writer committed.
-   */
+  /** Read by older servers: the latest holder deadline (ms since epoch). */
   holdDeadlineAt?: number;
-  /** Callers waiting, in the order they are served. Absent from state an older writer committed. */
+  /** Callers waiting, in the order they are served. */
   waiters?: ILockWaiter[];
-  /**
-   * Runs counted again after their Studio session wait while another checkout held the lock. They keep
-   * other checkouts out until they end. Absent from state an older writer committed.
-   */
-  resumedHolders?: ILockResumedHolder[];
+  /** Written by older servers only: runs counted again after a Studio session wait, read as exclusive holders. */
+  resumedHolders?: ILegacyResumedHolder[];
 }
 
-/** A run counted again after its Studio session wait, beside another checkout's holders. */
-export interface ILockResumedHolder {
+/** A run an older server counted again after its Studio session wait. */
+export interface ILegacyResumedHolder {
   /** Normalized cwd of the run's checkout. */
   cwd: string;
   /** MCP server process running it. */
@@ -52,27 +70,25 @@ export interface ILockResumedHolder {
   holdDeadlineAt: number;
 }
 
-/** Where a lock handle's run counts in the lock state. */
+/** Where a lock handle's run counts in the pool. */
 export enum LockHoldStateEnum {
   /** Counted among the holders. */
   Holding = "holding",
   /** Its Studio waits for its session; not counted, so another run may start. */
   YieldedForSessionWait = "yieldedForSessionWait",
-  /** Counted again after its session wait, beside another checkout that took the lock meanwhile. */
-  ResumedBesidePeer = "resumedBesidePeer",
   Released = "released",
 }
 
 /**
  * Handle returned to a successful acquirer. Calling `release` exactly once
- * decrements the holder count and deletes the lock file when it reaches zero.
+ * frees its slot and deletes the lock file when nothing else is recorded.
  */
 export interface ILocalExecutionLockHandle {
-  /** Release the lock. Safe to call once per acquire. */
+  /** Release the slot. Safe to call once per acquire. */
   release: () => Promise<void>;
   /** Stop counting the run while its Studio waits for its session, so another run may start meanwhile. */
   yieldForSessionWait: () => Promise<void>;
-  /** Count the run again once its Studio holds its session. */
+  /** Count the run again once its Studio holds its session; it is already under way, so it counts even past the limit. */
   reclaimAfterSessionWait: () => Promise<void>;
   /** Move the run's hold deadline later, so a run paused for the person at the computer is not taken as stuck. */
   extendHoldDeadline: (extensionMs: number) => Promise<void>;

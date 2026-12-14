@@ -15,11 +15,7 @@ import * as os from "node:os";
 import { fileURLToPath } from "node:url";
 import * as path from "path";
 
-import {
-  getElectronAppDir,
-  getElectronAppVersion,
-  resolveElectronAppPathOrNull,
-} from "../../../shared/config.js";
+import { getElectronAppDir, getElectronAppVersion } from "../../../shared/config.js";
 import { applyLlmEnvOverrides } from "../../../shared/llm-env-service.js";
 import { applySafeRefsToEnv } from "./secret-safe/resolve-secret-ref.js";
 import { getLogger } from "../../../shared/logger.js";
@@ -45,6 +41,13 @@ import {
 } from "./execution-timeout-constants.js";
 import type { StudioJobPriorityEnum } from "../../../shared/queue-priority/queue-priority-types.js";
 import { acquireLocalExecutionLock } from "./local-execution-lock.js";
+import {
+  buildStudioRunSessionEnv,
+  removeAbandonedStudioRunSessionDirsAsync,
+  removeStudioRunSessionDirAsync,
+  resolveStudioLaunchAsync,
+} from "./studio-run-session.js";
+import type { IStudioLaunch } from "./studio-run-session-types.js";
 import { startRunTimeoutTimer } from "./run-timeout-timer.js";
 import type { IRunTimeoutTimer } from "./run-timeout-timer-types.js";
 import { createSessionWaitLockListener, createStudioSessionScopeStdoutReader } from "./studio-session-scope-marker.js";
@@ -644,6 +647,8 @@ async function executeElectronAppAsync(params: {
   runId: string;
   runType: "generation" | "replay" | "websiteScan";
   electronAppPath: string | null;
+  /** The Studio browses in a session folder of the run's own, removed once the run's process exits. */
+  isRunSessionDirSupported: boolean;
   scriptFilePath: string;
   authFilePath: string;
   mutationsFilePath?: string;
@@ -678,14 +683,19 @@ async function executeElectronAppAsync(params: {
   });
   // Safe values exist only in this process and the runner's environment; the log names the variables, never values.
   const { env: safeRefEnv, appliedNames: safeEnvNames } = await applySafeRefsToEnv(llmEnv, params.safeRefs);
-  const electronEnv = { ...safeRefEnv, ...(params.runInteractionEnv ?? {}) };
+  const runSessionEnv = params.isRunSessionDirSupported ? buildStudioRunSessionEnv(params.runId) : {};
+  const electronEnv = { ...safeRefEnv, ...(params.runInteractionEnv ?? {}), ...runSessionEnv };
   delete electronEnv.ELECTRON_RUN_AS_NODE;
+  if (params.isRunSessionDirSupported) {
+    void removeAbandonedStudioRunSessionDirsAsync();
+  }
 
   logger.info("Spawning electron-app for local execution", {
     runId: params.runId,
     mode: mode,
     electronAppPath: electronAppPath,
     spawnArgs: spawnArgs,
+    isRunSessionDirSupported: params.isRunSessionDirSupported,
     llmEnvOverrideNames: llmEnvOverrideNames,
     safeEnvNames: safeEnvNames,
   });
@@ -724,6 +734,9 @@ async function executeElectronAppAsync(params: {
         void ensureTempDir().then((tempDir) => removeStopRequestFileAsync({ tempDir: tempDir, runId: params.runId }));
       }
       void ensureTempDir().then((tempDir) => cleanupRunInteractionAsync({ tempDir: tempDir, runId: params.runId }));
+      if (params.isRunSessionDirSupported) {
+        void removeStudioRunSessionDirAsync(params.runId);
+      }
 
       if (result.ok) {
         resolve(result.payload as IElectronExecutionResult);
@@ -855,14 +868,17 @@ export async function executeTestGeneration(params: {
   isInteractive?: boolean;
   onUserHandover?: RunUserHandoverListener;
 }): Promise<ILocalRunResult> {
+  const studioLaunch = await resolveStudioLaunchAsync();
   const lockHandle = await acquireLocalExecutionLock({
     cwd: params.cwd,
     runTimeoutMs: params.timeoutMs ?? DEFAULT_GENERATION_TIMEOUT_MS,
+    isExclusive: !studioLaunch.isRunSessionDirSupported,
     priority: params.priority,
   });
   try {
     return await runTestGenerationLocked({
       ...params,
+      studioLaunch: studioLaunch,
       onStudioSessionScopeState: createSessionWaitLockListener(lockHandle),
       onStudioUserHandover: createHandoverLockListener(lockHandle),
     });
@@ -885,6 +901,7 @@ async function runTestGenerationLocked(params: {
   userHandoverTimeoutSeconds?: number;
   isInteractive?: boolean;
   onUserHandover?: RunUserHandoverListener;
+  studioLaunch: IStudioLaunch;
   onStudioSessionScopeState: StudioSessionScopeStateListener;
   onStudioUserHandover: StudioUserHandoverListener;
 }): Promise<ILocalRunResult> {
@@ -898,8 +915,8 @@ async function runTestGenerationLocked(params: {
     throw new Error("Missing required testCase.url for local run upload metadata");
   }
 
-  // Resolved once so the build the run record names is the binary the run spawns.
-  const electronAppPath = resolveElectronAppPathOrNull();
+  // Resolved once, before the run took its slot, so the build the run record names is the binary the run spawns.
+  const electronAppPath = params.studioLaunch.electronAppPath;
   const localExecutionContextBase = await getLocalExecutionContextBaseAsync({
     electronAppPath: electronAppPath,
     runByUserId: userId,
@@ -980,6 +997,7 @@ async function runTestGenerationLocked(params: {
         runId: runId,
         runType: "generation",
         electronAppPath: electronAppPath,
+        isRunSessionDirSupported: params.studioLaunch.isRunSessionDirSupported,
         scriptFilePath: inputFilePath,
         mutationsFilePath: mutationsFilePath,
         authFilePath: authFilePath,
@@ -1180,14 +1198,17 @@ export async function executeReplay(params: {
   isInteractive?: boolean;
   onUserHandover?: RunUserHandoverListener;
 }): Promise<ILocalRunResult> {
+  const studioLaunch = await resolveStudioLaunchAsync();
   const lockHandle = await acquireLocalExecutionLock({
     cwd: params.cwd,
     runTimeoutMs: params.timeoutMs ?? DEFAULT_REPLAY_TIMEOUT_MS,
+    isExclusive: !studioLaunch.isRunSessionDirSupported,
     priority: params.priority,
   });
   try {
     return await runReplayLocked({
       ...params,
+      studioLaunch: studioLaunch,
       onStudioSessionScopeState: createSessionWaitLockListener(lockHandle),
       onStudioUserHandover: createHandoverLockListener(lockHandle),
     });
@@ -1212,6 +1233,7 @@ async function runReplayLocked(params: {
   userHandoverTimeoutSeconds?: number;
   isInteractive?: boolean;
   onUserHandover?: RunUserHandoverListener;
+  studioLaunch: IStudioLaunch;
   onStudioSessionScopeState: StudioSessionScopeStateListener;
   onStudioUserHandover: StudioUserHandoverListener;
 }): Promise<ILocalRunResult> {
@@ -1225,8 +1247,8 @@ async function runReplayLocked(params: {
     throw new Error("Missing required testScript.url for local run upload metadata");
   }
 
-  // Resolved once so the build the run record names is the binary the run spawns.
-  const electronAppPath = resolveElectronAppPathOrNull();
+  // Resolved once, before the run took its slot, so the build the run record names is the binary the run spawns.
+  const electronAppPath = params.studioLaunch.electronAppPath;
   const localExecutionContextBase = await getLocalExecutionContextBaseAsync({
     electronAppPath: electronAppPath,
     runByUserId: userId,
@@ -1293,6 +1315,7 @@ async function runReplayLocked(params: {
         runId: runId,
         runType: "replay",
         electronAppPath: electronAppPath,
+        isRunSessionDirSupported: params.studioLaunch.isRunSessionDirSupported,
         scriptFilePath: inputFilePath,
         mutationsFilePath: mutationsFilePath,
         authFilePath: authFilePath,
@@ -1403,8 +1426,8 @@ async function runReplayLocked(params: {
  * Run a website scan (use-case discovery) for a project in the local Studio.
  *
  * Studio writes the candidates it finds into the discovery memory named by
- * `useCaseDiscoverMemoryId`; the caller reads them from there. Parallel calls from one `cwd` share the
- * local execution lock.
+ * `useCaseDiscoverMemoryId`; the caller reads them from there. The scan takes a slot in the local-run
+ * pool like any run.
  *
  * @param params.projectId - Cloud project the scan's candidates belong to.
  * @param params.url - Site URL the scan starts from.
@@ -1427,15 +1450,18 @@ export async function executeWebsiteScan(params: {
   priority?: StudioJobPriorityEnum;
 }): Promise<IWebsiteScanExecutionResult> {
   const timeoutMs = params.timeoutMs ?? DEFAULT_WEBSITE_SCAN_TIMEOUT_MS;
+  const studioLaunch = await resolveStudioLaunchAsync();
   const lockHandle = await acquireLocalExecutionLock({
     cwd: params.cwd,
     runTimeoutMs: timeoutMs,
+    isExclusive: !studioLaunch.isRunSessionDirSupported,
     priority: params.priority,
   });
   try {
     return await runWebsiteScanLocked({
       ...params,
       timeoutMs: timeoutMs,
+      studioLaunch: studioLaunch,
       onStudioSessionScopeState: createSessionWaitLockListener(lockHandle),
     });
   } finally {
@@ -1450,6 +1476,7 @@ async function runWebsiteScanLocked(params: {
   targetUseCaseCandidateCount: number;
   timeoutMs: number;
   showUi?: boolean;
+  studioLaunch: IStudioLaunch;
   onStudioSessionScopeState: StudioSessionScopeStateListener;
 }): Promise<IWebsiteScanExecutionResult> {
   const runId = randomUUID();
@@ -1472,7 +1499,8 @@ async function runWebsiteScanLocked(params: {
     const executionResult = await executeElectronAppAsync({
       runId: runId,
       runType: "websiteScan",
-      electronAppPath: resolveElectronAppPathOrNull(),
+      electronAppPath: params.studioLaunch.electronAppPath,
+      isRunSessionDirSupported: params.studioLaunch.isRunSessionDirSupported,
       scriptFilePath: inputFilePath,
       authFilePath: authFilePath,
       timeoutMs: params.timeoutMs,

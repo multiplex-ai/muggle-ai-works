@@ -5,12 +5,14 @@ import { resolveRunAnswerKeyAsync } from "../run-answer/run-answer-key.js";
 import type { ISecretEntryWithValues, IUserHandoverAnswerFile } from "../run-answer/run-answer-types.js";
 import { readSecretEntryFieldValuesAsync, saveSecretEntryToSafeAsync } from "../run-answer/run-secret-entries.js";
 import { renderSecretEntryHtml } from "../secret-entry/render-secret-entry-html.js";
-import { SECRET_ENTRY_EMPTY_VALUE_ERROR, SECRET_ENTRY_SAFE_TARGET_LABEL } from "../secret-entry/secret-entry-constants.js";
+import { SECRET_ENTRY_SAFE_TARGET_LABEL } from "../secret-entry/secret-entry-constants.js";
 import { startSecretEntryServer } from "../secret-entry/secret-entry-server.js";
 import {
   SecretEntryDestination,
+  SecretEntryFieldFormat,
   SecretEntryFieldOutcome,
   SecretEntryFieldSource,
+  SecretEntryPrivacyCue,
   SecretEntryStatus,
   type ISecretEntryFieldResult,
   type ISecretEntryPageDetail,
@@ -33,13 +35,20 @@ import {
   PAYMENT_SECURITY_CODE_FIELD_NAME,
   SECRET_ENTRY_KIND_BY_INPUT_REQUEST_KIND,
 } from "./input-request-constants.js";
+import { checkInputRequestFields } from "./input-request-field-check.js";
 import type { IInputRequestSecretEntryPage, IInputRequestView } from "./input-request-types.js";
 import { watchInputRequestWaitEnd } from "./input-request-wait-watch.js";
 
 // One page per wait, so asking again for the same wait hands back the page already open.
 const openPagesByHandoverId = new Map<string, IInputRequestSecretEntryPage>();
 
-function buildPageModel(view: IInputRequestView): ISecretEntryPageModel {
+/**
+ * What the secret entry page shows for an account, card or payment request: its details, saved entries, and each field
+ * with its format; a payment's security code field takes its card's length.
+ * @param view - The request's view.
+ * @returns The page model.
+ */
+export function buildInputRequestPageModel(view: IInputRequestView): ISecretEntryPageModel {
   const isPayment = SECRET_ENTRY_KIND_BY_INPUT_REQUEST_KIND[view.kind] === undefined;
   const details: ISecretEntryPageDetail[] = [
     { label: INPUT_REQUEST_ENTRY_DETAIL_LABELS.site, value: view.site },
@@ -52,6 +61,7 @@ function buildPageModel(view: IInputRequestView): ISecretEntryPageModel {
     targetLabel: SECRET_ENTRY_SAFE_TARGET_LABEL,
     purpose: view.prompt,
     timeoutSeconds: INPUT_REQUEST_ANSWER_WINDOW_MS / 1000,
+    privacyCue: isPayment ? SecretEntryPrivacyCue.PaymentOnly : SecretEntryPrivacyCue.LocalSafe,
     heading: INPUT_REQUEST_ENTRY_HEADINGS[view.kind],
     notice: isPayment ? INPUT_REQUEST_ENTRY_PAYMENT_NOTICE : INPUT_REQUEST_ENTRY_SAVED_NOTICE,
     details: details,
@@ -66,8 +76,12 @@ function buildPageModel(view: IInputRequestView): ISecretEntryPageModel {
         description: fieldSpec.description,
         isMasked: fieldSpec.isMasked,
         isOptional: fieldSpec.isOptional,
+        format: fieldSpec.format,
         source: SecretEntryFieldSource.Typed,
         isReplacingExisting: false,
+        ...(fieldSpec.format === SecretEntryFieldFormat.CardSecurityCode && view.cardSecurityCodeLength !== undefined
+          ? { securityCodeLength: view.cardSecurityCodeLength }
+          : {}),
       };
     }),
   };
@@ -92,7 +106,8 @@ function buildEntryAnswerFile(params: {
 
 /**
  * Open Works' local secret entry page for a waiting account, payment card or payment confirmation request. The person
- * enters the values there or picks a saved entry; the values reach this process only. On submit, an account or card is
+ * enters the values there or picks a saved entry; the values reach this process only, where each is checked against its
+ * format and kept in its canonical form. On submit, an account or card is
  * saved to the local safe as one entry named for the kind and site, and the run is answered with the entry's metadata
  * and its values sealed under the run's answer key with the wait bound; a picked entry answers the same way; a
  * payment's security code is sealed for the run only and never saved; cancel stops the run. The page closes when the
@@ -125,20 +140,10 @@ export async function openInputRequestSecretEntryAsync(params: {
     writeUserHandoverAnswerFileAsync({ tempDir: tempDir, runId: runId, answerFile: answerFile });
 
   const storeFields = async (submittedFields: ISecretEntrySubmittedField[]): Promise<ISecretEntryFieldResult[]> => {
-    const enteredValues = Object.fromEntries(
-      submittedFields.map((submittedField) => [submittedField.name, submittedField.value ?? ""]),
-    );
-    const missingFieldNames = view.fieldNames.filter(
-      (fieldName) => !INPUT_REQUEST_ENTRY_FIELD_SPECS[fieldName].isOptional && (enteredValues[fieldName] ?? "").trim() === "",
-    );
-    // Nothing is saved until every required field holds a value, so the person corrects and resubmits them all.
-    if (missingFieldNames.length > 0) {
-      return missingFieldNames.map((fieldName) => ({
-        name: fieldName,
-        outcome: SecretEntryFieldOutcome.Failed,
-        error: SECRET_ENTRY_EMPTY_VALUE_ERROR,
-      }));
-    }
+    const fieldCheck = checkInputRequestFields({ view: view, submittedFields: submittedFields, now: new Date() });
+    // Nothing is saved until every field holds a valid value, so the person corrects and resubmits them all.
+    if (fieldCheck.failedFields.length > 0) return fieldCheck.failedFields;
+    const enteredValues = fieldCheck.canonicalValues;
     if (entryKind === undefined) {
       await writeAnswerAsync({
         handoverId: handoverId,
@@ -164,7 +169,7 @@ export async function openInputRequestSecretEntryAsync(params: {
     return true;
   };
 
-  const pageModel = buildPageModel(view);
+  const pageModel = buildInputRequestPageModel(view);
   const entryServer = await startSecretEntryServer({
     fieldNames: view.fieldNames,
     renderPage: (cspNonce) => renderSecretEntryHtml(pageModel, cspNonce),

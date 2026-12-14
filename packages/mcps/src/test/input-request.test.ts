@@ -55,7 +55,7 @@ import type { IRunResult } from "../mcp/local/types/run-result-storage-types.js"
 
 const RUN_ID = "0b6a8c3e-5d2f-4c1a-9e7b-2f4d6a8c0e1f";
 const PASSWORD_SENTINEL = "sentinel-Pw7!never-in-the-chat";
-const SECURITY_CODE_SENTINEL = "9731";
+const SECURITY_CODE_SENTINEL = "973";
 let tempDir: string;
 let handoverId: string;
 let keyStore: ISecretSafeKeyStore;
@@ -265,9 +265,37 @@ describe("buildInputRequestView", () => {
       content: "$42.00",
       destination: "Shop Test Inc.",
       cardHint: "Visa ••• 4242",
+      cardSecurityCodeLength: 3,
       fieldNames: ["securityCode"],
       savedEntries: [],
     });
+  });
+
+  it.each([
+    { cardHint: "Amex ••• 0005", expectedLength: 4 },
+    { cardHint: "Visa ••• 4242", expectedLength: 3 },
+    { cardHint: "Card ••• 1234", expectedLength: 3 },
+  ])("asks a $expectedLength-digit security code for a payment with $cardHint", ({ cardHint, expectedLength }) => {
+    const paymentCard: ISecretEntryMetadata = { ...savedCard, name: "payment_card_pay_test", hint: cardHint };
+    expect(
+      buildInputRequestView({
+        userHandover: buildWaitingHandover({
+          kind: InputRequestKindEnum.PaymentConfirmation,
+          prompt: "Pay?",
+          entryName: "payment_card_pay_test",
+        }),
+        savedEntries: [paymentCard],
+      }).cardSecurityCodeLength,
+    ).toBe(expectedLength);
+  });
+
+  it("asks a 3-digit security code for a payment naming no saved card", () => {
+    expect(
+      buildInputRequestView({
+        userHandover: buildWaitingHandover({ kind: InputRequestKindEnum.PaymentConfirmation, prompt: "Pay?" }),
+        savedEntries: savedEntries,
+      }).cardSecurityCodeLength,
+    ).toBe(3);
   });
 });
 
@@ -515,6 +543,101 @@ describe("an account, card or payment request in Works' secret entry", () => {
     expect(answerFile.sealedFieldValues).toBeUndefined();
     expect(openSealed(answerFile.sealedText)).toBe(SECURITY_CODE_SENTINEL);
     expect(fs.readFileSync(getSecretSafeIndexPath(), "utf-8")).toBe(safeIndexBefore);
+  });
+
+  it("stores a card typed with display spacing in its canonical shape and seals that shape for the run", async () => {
+    const userHandover = buildWaitingHandover({ kind: InputRequestKindEnum.PaymentCard, prompt: "Add a card", site: "shop.test" });
+    storeRun(userHandover);
+    const presentation = await present(userHandover);
+    const entryUrl = presentation.entryUrl as string;
+
+    const reply = await postFromPage(entryUrl, "/submit", {
+      fields: [
+        { name: "number", value: "4242 4242 4242 4242" },
+        { name: "expiry", value: "8/29" },
+        { name: "cardholderName", value: "Stan" },
+        { name: "billingPostalCode", value: " 94107 " },
+      ],
+    });
+    expect(JSON.parse(reply.body)).toMatchObject({ status: "created" });
+    expect(JSON.parse(openSealed(readAnswerFile().sealedFieldValues))).toEqual({
+      number: "4242424242424242",
+      expiry: "08/29",
+      cardholderName: "Stan",
+      billingPostalCode: "94107",
+    });
+  });
+
+  it("refuses a card whose values fail their formats, field by field, saving nothing", async () => {
+    const userHandover = buildWaitingHandover({ kind: InputRequestKindEnum.PaymentCard, prompt: "Add a card", site: "shop.test" });
+    storeRun(userHandover);
+    const presentation = await present(userHandover);
+
+    const reply = await postFromPage(presentation.entryUrl as string, "/submit", {
+      fields: [
+        { name: "number", value: "4242 4242 4242 4241" },
+        { name: "expiry", value: "13/29" },
+        { name: "cardholderName", value: "Stan" },
+        { name: "billingPostalCode", value: "94107!" },
+      ],
+    });
+    expect(JSON.parse(reply.body)).toMatchObject({
+      status: "incomplete",
+      fields: expect.arrayContaining([
+        { name: "number", outcome: "failed", error: "This card number is not valid. Check the digits." },
+        { name: "expiry", outcome: "failed", error: "The month must be 01 to 12." },
+        { name: "billingPostalCode", outcome: "failed", error: "Use 3 to 10 letters, digits, spaces or hyphens." },
+      ]),
+    });
+    expect(hasAnswerFile()).toBe(false);
+    expect(fs.existsSync(getSecretSafeIndexPath())).toBe(false);
+  });
+
+  it("refuses a security code that does not fit the payment's card, then takes one that does", async () => {
+    await saveSecretEntryToSafeAsync({
+      kind: SecretEntryKindEnum.PaymentCard,
+      site: "shop.test",
+      fieldValues: { number: "378282246310005", expiry: "08/29", cardholderName: "Stan", billingPostalCode: "94107" },
+      keyStore: keyStore,
+    });
+    const userHandover = buildWaitingHandover({
+      kind: InputRequestKindEnum.PaymentConfirmation,
+      prompt: "Pay for the order?",
+      entryName: "payment_card_shop_test",
+    });
+    storeRun(userHandover);
+    const presentation = await present(userHandover);
+    const entryUrl = presentation.entryUrl as string;
+    expect(await getPage(entryUrl)).toContain('data-security-code-length="4"');
+
+    const shortReply = await postFromPage(entryUrl, "/submit", { fields: [{ name: "securityCode", value: "973" }] });
+    expect(JSON.parse(shortReply.body)).toMatchObject({
+      status: "incomplete",
+      fields: [{ name: "securityCode", outcome: "failed", error: "Enter the 4-digit security code." }],
+    });
+    expect(hasAnswerFile()).toBe(false);
+
+    const fittingReply = await postFromPage(entryUrl, "/submit", { fields: [{ name: "securityCode", value: "9731" }] });
+    expect(JSON.parse(fittingReply.body)).toMatchObject({ status: "created" });
+    expect(openSealed(readAnswerFile().sealedText)).toBe("9731");
+  });
+
+  it("refuses a sign-in identifier with an @ that is not an email address", async () => {
+    const userHandover = buildWaitingHandover({ kind: InputRequestKindEnum.Account, prompt: "Sign in to X", site: "x.com" });
+    storeRun(userHandover);
+    const presentation = await present(userHandover);
+
+    const reply = await postFromPage(presentation.entryUrl as string, "/submit", {
+      fields: [
+        { name: "identifier", value: "stan@muggle" },
+        { name: "password", value: PASSWORD_SENTINEL },
+      ],
+    });
+    expect(JSON.parse(reply.body)).toMatchObject({
+      status: "incomplete",
+      fields: [{ name: "identifier", outcome: "failed", error: "Enter a valid email address." }],
+    });
+    expect(hasAnswerFile()).toBe(false);
   });
 
   it("stops the run when the person cancels, and hands back the same page while it is open", async () => {

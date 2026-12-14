@@ -38,6 +38,31 @@ export enum SecretEntryFieldSource {
   File = "file",
 }
 
+/** How a field's value is shaped, checked and offered to autofill; a field without one is a generic secret. */
+export enum SecretEntryFieldFormat {
+  CardNumber = "card-number",
+  CardExpiry = "card-expiry",
+  CardSecurityCode = "card-security-code",
+  CardholderName = "cardholder-name",
+  PostalCode = "postal-code",
+  SignInIdentifier = "sign-in-identifier",
+  Password = "password",
+  /** The setup key behind an authenticator app's codes; never offered to autofill. */
+  AuthenticatorSecret = "authenticator-secret",
+  /** Any value a person holds, such as an API key or a token; stored exactly as typed and never offered to autofill. */
+  GenericSecret = "generic-secret",
+}
+
+/** What the page tells the person about where its values go. */
+export enum SecretEntryPrivacyCue {
+  /** Encrypted into the local safe on this computer. */
+  LocalSafe = "local-safe",
+  /** Sealed for one payment and never saved. */
+  PaymentOnly = "payment-only",
+  /** Sent over an encrypted connection to a project's secrets in Muggle AI. */
+  ProjectCloud = "project-cloud",
+}
+
 /** Why a `failed` request failed before any field was stored. */
 export enum SecretEntryFailureReason {
   /** No OS credential store could hold the safe's data key. */
@@ -60,6 +85,8 @@ export interface ISecretEntryField {
   label?: string;
   /** The form completes without it; the page marks it optional. */
   isOptional?: boolean;
+  /** How the value is shaped and checked; a generic secret when absent. */
+  format?: SecretEntryFieldFormat;
 }
 
 /** One entry request, as the MCP tool and the CLI both pass it. */
@@ -150,6 +177,8 @@ export interface ISecretEntryServer {
 export interface ISecretEntryPageField extends ISecretEntryField {
   /** A project secret or safe entry with this name exists and will be replaced. */
   isReplacingExisting: boolean;
+  /** Security code fields: the digits the card the payment uses takes. */
+  securityCodeLength?: number;
 }
 
 /** One labelled line the page shows above the fields, such as a payment's amount. */
@@ -172,6 +201,7 @@ export interface ISecretEntryPageModel {
   purpose: string;
   fields: ISecretEntryPageField[];
   timeoutSeconds: number;
+  privacyCue: SecretEntryPrivacyCue;
   /** The page's heading; the generic one when absent. */
   heading?: string;
   /** Where the values go, in place of the destination's own sentence. */

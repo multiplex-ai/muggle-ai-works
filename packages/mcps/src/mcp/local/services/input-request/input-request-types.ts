@@ -1,3 +1,4 @@
+import type { ISecretEntryFieldResult, SecretEntryFieldFormat } from "../secret-entry/secret-entry-types.js";
 import type { InputRequestKindEnum, ISecretEntryMetadata } from "../studio-user-handover-types.js";
 
 /** How Muggle Works has the person answer an input request. */
@@ -34,6 +35,8 @@ export interface IInputRequestView {
   savedEntries: ISecretEntryMetadata[];
   /** A payment confirmation's card, by its hint. */
   cardHint?: string;
+  /** A payment confirmation: the digits its card's security code takes. */
+  cardSecurityCodeLength?: number;
 }
 
 /**
@@ -60,6 +63,18 @@ export interface IInputRequestEntryFieldSpec {
   description: string;
   isMasked: boolean;
   isOptional: boolean;
+  format: SecretEntryFieldFormat;
+}
+
+/**
+ * What Works makes of an input request's submitted values: per-field failures, or every value in its canonical form.
+ *
+ * Output shape: `{ failedFields: [], canonicalValues: { number: "4242424242424242", expiry: "08/29", cardholderName: "Stan", billingPostalCode: "94107" } }`
+ */
+export interface IInputRequestFieldCheck {
+  failedFields: ISecretEntryFieldResult[];
+  /** Every requested field's value, canonical; empty when any field failed. */
+  canonicalValues: Record<string, string>;
 }
 
 /**

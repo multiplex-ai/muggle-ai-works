@@ -1,3 +1,5 @@
+import { SecretEntryDestination, SecretEntryPrivacyCue } from "./secret-entry-types.js";
+
 /** Seconds the form waits for the user when the caller names no timeout. */
 export const SECRET_ENTRY_DEFAULT_TIMEOUT_SECONDS = 300;
 
@@ -39,6 +41,12 @@ export const SECRET_ENTRY_DEFAULT_SUBMIT_LABEL = "Save";
 
 /** What the page says once every field is stored, when the caller names nothing else. */
 export const SECRET_ENTRY_DEFAULT_COMPLETED_MESSAGE = "Saved. You can close this tab.";
+
+/** The privacy cue of a tool or CLI entry, by where its values go. */
+export const SECRET_ENTRY_PRIVACY_CUE_BY_DESTINATION: Record<SecretEntryDestination, SecretEntryPrivacyCue> = {
+  [SecretEntryDestination.Project]: SecretEntryPrivacyCue.ProjectCloud,
+  [SecretEntryDestination.Safe]: SecretEntryPrivacyCue.LocalSafe,
+};
 
 /** Label the page shows in place of a project name for the safe destination. */
 export const SECRET_ENTRY_SAFE_TARGET_LABEL = "Local safe on this computer";

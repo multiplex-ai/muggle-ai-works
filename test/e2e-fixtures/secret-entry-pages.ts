@@ -126,6 +126,19 @@ const fixturePagesByRoute: Record<string, () => IFixturePage> = {
       },
       "Fixture project",
     ),
+  "/project-check": () =>
+    buildToolRequestFixture(
+      {
+        destination: SecretEntryDestination.Project,
+        projectId: "00000000-0000-4000-8000-000000000000",
+        purpose: "E2E check of the secret entry form (throwaway values only)",
+        fields: [
+          { name: "e2e_user", description: "Account email for the e2e check", isMasked: false, source: SecretEntryFieldSource.Typed },
+          { name: "e2e_password", description: "Account password for the e2e check", isMasked: true, source: SecretEntryFieldSource.Typed },
+        ],
+      },
+      "Secret Entry Popup (local check)",
+    ),
   "/safe": () =>
     buildToolRequestFixture(
       {

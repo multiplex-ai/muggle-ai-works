@@ -16,7 +16,7 @@ Three rules differ from an in-session run:
 
 - **Your slug and branch are given.** Pre-flight takes `Slug:` and `Branch:` from the brief instead of deriving them, and every branch the cycle creates starts with that `Branch:` value — the design branch `<branch>-design`, a stream's sibling change `<branch>-<suffix>`. The main session recognizes your PRs by that prefix; a PR on any other branch is owed a walkthrough and a watch before you report.
 - **You never ask.** Treat `frontloadQuestions` as `always` whatever the preferences line says. A decision only the user may make is a decision comment on the PR, per [`../skills/_shared/never-block.md`](../skills/_shared/never-block.md); never `AskUserQuestion`.
-- **Stage 6 runs here.** You cannot dispatch an agent, so a stream's background acceptance lane collapses to inline: run each change's E2E yourself — runs sharing the granted stack lease side by side up to the local-run limit — and never stop a stack you did not start.
+- **Stage 6 runs here.** You cannot dispatch an agent, so a stream's background acceptance lane collapses to inline: run each change's E2E yourself — every ready case of the change at once, under its stack lease — and never stop a stack you did not start.
 - **You stop before Stage 8.** Arm no watcher and run no `muggle-pr-followup` command: a watcher started here dies with you. A cycle that stops at Stage 2.5 for its design PR also stops there — its watch is the main session's too.
 
 Never merge, never dispatch an agent, never re-invoke yourself.

@@ -1,9 +1,10 @@
 /**
- * Tunables for the cross-process local-run pool at
+ * Tunables for the cross-process local-run lock at
  * {@link ./local-execution-lock.ts}. Kept separate so the logic file stays
  * logic-only.
  */
 
+import { IDLE_RELEASE_MS } from "../../../shared/service-stack/service-stack-constants.js";
 import { STOP_REQUEST_GRACE_MS } from "./execution-stop-constants.js";
 
 /** Filename of the lock state file, written under {@link getDataDir()}. */
@@ -34,16 +35,25 @@ export const WAITER_ABANDON_MS = 5 * POLL_INTERVAL_MS;
  */
 export const HOLD_OVERRUN_GRACE_MS = STOP_REQUEST_GRACE_MS + 3 * 60_000;
 
-/** How many local runs execute at once on this machine when the installed Studio gives each its own session. */
-export const DEFAULT_LOCAL_RUN_CONCURRENCY_LIMIT = 3;
-
-/** Environment variable overriding {@link DEFAULT_LOCAL_RUN_CONCURRENCY_LIMIT}; a positive integer, 1 for one run at a time. */
+/**
+ * Environment variable capping how many runs the holding work session executes at once; a positive
+ * integer, 1 for one run at a time. Unset, free memory alone decides.
+ */
 export const LOCAL_RUN_CONCURRENCY_ENV_VAR = "MUGGLE_LOCAL_RUN_CONCURRENCY";
 
+/** Free memory one more concurrent run needs: a Studio browser with its own profile, plus headroom. */
+export const RUN_MEMORY_RESERVE_BYTES = 1.5 * 1024 * 1024 * 1024;
+
+/** A run started this recently has not yet taken the memory it will use, so it still counts against free memory. */
+export const RUN_MEMORY_RAMP_MS = 60_000;
+
+/** How long a work session keeps the lock after its last run ends, so its next run starts without losing it. */
+export const SESSION_IDLE_HOLD_MS = IDLE_RELEASE_MS;
+
 /**
- * `holderCwd` written while only pooled runs hold. An older server reads only that field and the pid
- * list, and joins a holder whose cwd matches its own; no checkout matches the empty string, so it
- * waits until every pooled run has ended.
+ * `holderCwd` written while only this server's runs hold. An older server reads only that field and the
+ * pid list, and joins a holder whose cwd matches its own; no checkout matches the empty string, so it
+ * waits until every run has ended.
  */
 export const POOLED_LEGACY_HOLDER_CWD = "";
 

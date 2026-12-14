@@ -15,7 +15,7 @@ One change split across repos. The PRs only work together: the frontend PR calls
 Unrelated changes that ship in the same session: separate bugs, separate tasks. Each PR stands alone — it would pass review and work in production if none of the others ever merged.
 
 - Each PR is its own change, with its own session directory, branch, worktree, E2E run and report.
-- Each run goes to a background acceptance-tester while the session moves on. Runs that share the granted stack lease execute side by side up to the local-run limit; one that needs another lease waits for it.
+- Each run goes to a background acceptance-tester while the session moves on. Each change's cases execute side by side under its own stack lease, one change's session holding the machine at a time; the others wait for it.
 - Procedure: [`background-e2e.md`](background-e2e.md).
 
 A session can hold both. A wave for one feature, opened alongside unrelated fixes, is one change in the stream: it gets one wave run, and each fix gets its own.

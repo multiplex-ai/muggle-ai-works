@@ -28,4 +28,4 @@ On the completion notification, the session resumes the skill at its named re-en
 
 ## Local runs side by side
 
-An agent driving the local stack owns its services until its report lands: the session starts or stops no service meanwhile. Local runs execute concurrently up to the machine's local-run limit, each in a session of its own, so another background run against the same granted stack lease starts alongside. One that needs a different lease waits for it through `muggle stack claim`. A remote run drives the cloud and needs no queue.
+An agent driving the local stack owns its services until its report lands: the session starts or stops no service meanwhile. The machine's local-run lock belongs to one work session at a time — the checkout holding the stack lease — and that session runs all its ready cases at once, each in a browser session of its own. A run from another checkout waits for the lock, and one that needs a different lease waits for it through `muggle stack claim`. A remote run drives the cloud and needs no queue.

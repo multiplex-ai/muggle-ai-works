@@ -15,7 +15,7 @@ export type E2ePlan = z.infer<typeof E2ePlanSchema>;
 
 /** `muggle e2e-plan` flags. */
 export interface E2ePlanFlags {
-  /** The PR to post to; resolved from the branch checked out in `cwd` when absent. */
+  /** The only PR to post to; when absent, the PR of the branch checked out in `cwd` and every PR of its wave. */
   pr?: string;
   /** The working tree under test; the current directory when absent. */
   cwd?: string;

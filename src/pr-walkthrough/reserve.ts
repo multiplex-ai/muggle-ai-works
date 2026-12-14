@@ -254,6 +254,31 @@ export function noteE2eCaseFinished(
   );
 }
 
+/**
+ * Apply one walkthrough update to each distinct PR in `prUrls`, so a PR that cannot be reached never keeps the rest
+ * from theirs. A PR named twice, in any letter case, is updated once; `null` entries are skipped.
+ *
+ * @param updatePr - The update for one PR; returns whether it reached the PR.
+ * @returns The PRs the update reached.
+ */
+export function updateEachDistinctPr(prUrls: (string | null)[], updatePr: (prUrl: string) => boolean): string[] {
+  const seenPrKeys = new Set<string>();
+  const reachedPrUrls: string[] = [];
+  for (const prUrl of prUrls) {
+    if (!prUrl) continue;
+    const pr = parsePrUrl(prUrl);
+    const prKey = pr ? `${pr.repo.toLowerCase()}#${pr.prNumber}` : prUrl;
+    if (seenPrKeys.has(prKey)) continue;
+    seenPrKeys.add(prKey);
+    try {
+      if (updatePr(prUrl)) reachedPrUrls.push(prUrl);
+    } catch {
+      continue;
+    }
+  }
+  return reachedPrUrls;
+}
+
 // A pending placeholder becomes the running notice; a comment that shows a run
 // or a skip gets the banner on top. An earlier banner is dropped first, so a
 // run abandoned mid-way never leaves its start time on the next one.

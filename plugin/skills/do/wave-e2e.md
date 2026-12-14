@@ -57,7 +57,7 @@ The SHAs are what the run tested. A result is only valid for the PRs at those SH
 1. **Open every PR** before Stage 6 starts. The run's report and each PR's walkthrough name the siblings, so all PR numbers must exist before the wave stack starts.
 2. **Body.** Add a `## Wave` section to each PR's body, after `## Validation`: one line per sibling PR (`owner/repo#n`), and the line `Tested together — merge all PRs in this wave together.`
 3. **Title.** Every PR in the wave takes the same prefix.
-4. **Record the PR numbers** on the `Wave members` lines in `state.md` (`… (branch <branch>) → PR #<n>`), so a later cycle on any one PR can find its siblings. Every slot a wave PR's watcher runs from gets the same `Wave` block.
+4. **Record the PR numbers** on the `Wave members` lines in `state.md` (`… (branch <branch>) → PR #<n>`), so a later cycle on any one PR can find its siblings and the run's [PR progress](../_shared/dev-loop/run.md#pr-progress) fills every member's walkthrough comment, not only the one on the tree it runs from. Every slot a wave PR's watcher runs from gets the same `Wave` block.
 
 ## Stage 7 — post the same result to every PR
 

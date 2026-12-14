@@ -3,7 +3,7 @@ import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, rea
 import * as path from 'path';
 import { join, isAbsolute, resolve, basename, dirname } from 'path';
 import * as os from 'os';
-import { homedir, tmpdir, hostname } from 'os';
+import { homedir, hostname, tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 import { createHash, randomUUID } from 'crypto';
 
@@ -208,6 +208,10 @@ var GITHUB_CONVERT_TO_DRAFT_MUTATION = /\bconvertPullRequestToDraft\b/;
 var GITHUB_REST_DRAFT_FIELD = /\bgh\s+api\b[^;&|\n]*\bpulls\b[^;&|\n]*\bdraft=true\b/i;
 var SLOT_STATE_FILE_NAME = "state.md";
 var SLOT_ITERATIONS_DIR_NAME = "iterations";
+var SLOT_WAVE_ON_LINE = /^\s*[-*]?\s*(?:\*\*)?Wave(?:\*\*)?:\s*`?on\b/im;
+var SLOT_WAVE_MEMBERS_HEADER = /^\s*[-*]?\s*(?:\*\*)?Wave members(?:\*\*)?:/i;
+var SLOT_WAVE_MEMBER_LINE = /^\s*[-*]\s*`?([\w.-]+\/[\w.-]+)`?\s*(?:→|->).*?\(branch\s+`?([^\s`)]+)`?\)(?:.*?(?:#|\/pull\/)(\d+))?/;
+var WAVE_MEMBER_HOST = "github.com";
 var STAGE_8_DONE_MARKER = /\bStage 8 done\b/;
 var SLOT_WORKING_TREE_LINE = /^\s*[-*]?\s*(?:\*\*)?(?:Working tree|Worktree)(?:\*\*)?:\s*(.+)$/gim;
 var ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()]*|\/[^\s,()]+)/;
@@ -2276,19 +2280,19 @@ function isForwardCycleInFlight(slotPath, stateText, nowMs) {
   if (stageLogs.some((stageLog) => STAGE_8_DONE_MARKER.test(readSlotText(stageLog)))) return false;
   return nowMs - lastTouchedMs([join(slotPath, SLOT_STATE_FILE_NAME), ...stageLogs]) <= FORWARD_CYCLE_ACTIVE_WINDOW_MS;
 }
-function findActiveMuggleSlots(sessionId2, cwd, nowMs = Date.now(), sessionsDirOverride) {
-  const sessionsDir = join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+function listLiveSlotPaths(sessionsDir) {
   let slugs;
   try {
     slugs = readdirSync(sessionsDir);
   } catch {
     return [];
   }
+  return slugs.filter((slug) => !slug.endsWith(STOPPED_SLOT_SUFFIX)).map((slug) => join(sessionsDir, slug)).filter((slotPath) => !existsSync(join(slotPath, RESULT_FILE_NAME)));
+}
+function findActiveMuggleSlots(sessionId2, cwd, nowMs = Date.now(), sessionsDirOverride) {
+  const sessionsDir = join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
   const activeSlots = [];
-  for (const slug of slugs) {
-    if (slug.endsWith(STOPPED_SLOT_SUFFIX)) continue;
-    const slotPath = join(sessionsDir, slug);
-    if (existsSync(join(slotPath, RESULT_FILE_NAME))) continue;
+  for (const slotPath of listLiveSlotPaths(sessionsDir)) {
     const stateText = readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
     const isOwnedBySession = sessionId2 !== "" && readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id === sessionId2;
     const isOwnedByCwd = cwd !== void 0 && cwd !== "" && isCwdInsideWorkingTree(cwd, slotWorkingTrees(stateText));
@@ -2823,6 +2827,45 @@ function detectFinishedRun(input2) {
     ...viewUrl ? { viewUrl } : {}
   };
 }
+function parseWaveMembers(stateText) {
+  if (!SLOT_WAVE_ON_LINE.test(stateText)) return [];
+  const lines = stateText.split(/\r?\n/);
+  const headerAt = lines.findIndex((line) => SLOT_WAVE_MEMBERS_HEADER.test(line));
+  if (headerAt < 0) return [];
+  const members = [];
+  for (const line of lines.slice(headerAt + 1)) {
+    const memberLine = SLOT_WAVE_MEMBER_LINE.exec(line);
+    if (!memberLine) break;
+    members.push({
+      repo: memberLine[1],
+      branch: memberLine[2],
+      prNumber: memberLine[3] ? Number(memberLine[3]) : void 0
+    });
+  }
+  return members;
+}
+function isMemberChange(member, change) {
+  return `${WAVE_MEMBER_HOST}/${member.repo}`.toLowerCase() === change.repo && member.branch === change.branch;
+}
+function findWavePrUrls(cwd, probes = defaultSkipProbes, sessionsDirOverride) {
+  const treeChange = resolveTreeChange(cwd, probes);
+  if (!treeChange) return [];
+  const sessionsDir = join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+  const wavePrUrls = /* @__PURE__ */ new Set();
+  for (const slotPath of listLiveSlotPaths(sessionsDir)) {
+    const members = parseWaveMembers(readSlotText(join(slotPath, SLOT_STATE_FILE_NAME)));
+    if (!members.some((member) => isMemberChange(member, treeChange))) continue;
+    for (const member of members) {
+      if (member.prNumber !== void 0) {
+        wavePrUrls.add(`https://${WAVE_MEMBER_HOST}/${member.repo}/pull/${member.prNumber}`);
+      }
+    }
+  }
+  return [...wavePrUrls];
+}
+function findProgressPrUrls() {
+  return [defaultPrWalkthroughLookup.branchPrUrl(), ...findWavePrUrls(process.cwd())];
+}
 
 // src/e2e-result/constants.ts
 var ISSUE_REFERENCE_MARKER = /(#|\bGH-)(?=\d)/gi;
@@ -3026,6 +3069,23 @@ function noteE2eCaseFinished(prUrl, finished, run = defaultGhRunner) {
     run,
     (body) => withProgressSection(body, withFinishedCase(readProgressCases(body), finished))
   );
+}
+function updateEachDistinctPr(prUrls, updatePr) {
+  const seenPrKeys = /* @__PURE__ */ new Set();
+  const reachedPrUrls = [];
+  for (const prUrl of prUrls) {
+    if (!prUrl) continue;
+    const pr = parsePrUrl(prUrl);
+    const prKey = pr ? `${pr.repo.toLowerCase()}#${pr.prNumber}` : prUrl;
+    if (seenPrKeys.has(prKey)) continue;
+    seenPrKeys.add(prKey);
+    try {
+      if (updatePr(prUrl)) reachedPrUrls.push(prUrl);
+    } catch {
+      continue;
+    }
+  }
+  return reachedPrUrls;
 }
 function withRunStartedNotice(body, startedAt) {
   const unmarked = withoutRerunNotice(body);
@@ -4514,14 +4574,12 @@ function settleWalkthroughNoAppLogicChangeJob() {
   return "{}";
 }
 function noteWalkthroughRerunJob() {
-  const prUrl = defaultPrWalkthroughLookup.branchPrUrl();
-  if (prUrl) noteE2eRunStarted(prUrl);
+  updateEachDistinctPr(findProgressPrUrls(), (prUrl) => noteE2eRunStarted(prUrl));
   return "{}";
 }
 function noteWalkthroughProgressJob() {
   const finished = parseProgressCase(jobArgs[0]);
-  const prUrl = finished ? defaultPrWalkthroughLookup.branchPrUrl() : null;
-  if (prUrl && finished) noteE2eCaseFinished(prUrl, finished);
+  if (finished) updateEachDistinctPr(findProgressPrUrls(), (prUrl) => noteE2eCaseFinished(prUrl, finished));
   return "{}";
 }
 function scanWatchPrStatesJob() {

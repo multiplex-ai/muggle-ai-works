@@ -526,6 +526,22 @@ export const SLOT_STATE_FILE_NAME = "state.md";
 /** The slot dir holding each iteration's stage markers. */
 export const SLOT_ITERATIONS_DIR_NAME = "iterations";
 
+/** A `state.md` line recording that the cycle's PRs form a multi-repo wave: `- Wave: on`. */
+export const SLOT_WAVE_ON_LINE = /^\s*[-*]?\s*(?:\*\*)?Wave(?:\*\*)?:\s*`?on\b/im;
+
+/** The `state.md` line the wave's member lines follow: `- Wave members:`. */
+export const SLOT_WAVE_MEMBERS_HEADER = /^\s*[-*]?\s*(?:\*\*)?Wave members(?:\*\*)?:/i;
+
+/**
+ * One member line under `Wave members` — `- acme/web → C:\wt\web (branch users/me/x)` — capturing its `owner/repo`,
+ * its branch, and the PR number Stage 5.5 appends to it, written after a `#` or as the PR's URL.
+ */
+export const SLOT_WAVE_MEMBER_LINE =
+  /^\s*[-*]\s*`?([\w.-]+\/[\w.-]+)`?\s*(?:→|->).*?\(branch\s+`?([^\s`)]+)`?\)(?:.*?(?:#|\/pull\/)(\d+))?/;
+
+/** The host a wave member's PR lives on: `state.md` records each member as a bare `owner/repo`. */
+export const WAVE_MEMBER_HOST = "github.com";
+
 /** The stage marker the forward pipeline writes once Stage 8 hands the PR to its watcher. */
 export const STAGE_8_DONE_MARKER = /\bStage 8 done\b/;
 

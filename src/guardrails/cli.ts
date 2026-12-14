@@ -131,6 +131,7 @@ import { detectBackgroundDelegation, withoutDelegatedPrs } from "./delegatedE2e.
 import { isPrCoveredBySkip, isPrOfSkipChange, prsOfSkipChange } from "./skipScope.js";
 import { resolveOpenedPrChange, resolveTreeChange } from "./changeIdentity.js";
 import { detectFinishedRun } from "./finishedRun.js";
+import { findProgressPrUrls } from "./wavePrs.js";
 import { parseProgressCase } from "../pr-walkthrough/progress.js";
 import {
   isWalkthroughSettledOnPr,
@@ -139,6 +140,7 @@ import {
   reserveWalkthroughComment,
   settleWalkthroughCommentAsSkipped,
   settleWalkthroughCommentForNoAppLogicChange,
+  updateEachDistinctPr,
 } from "../pr-walkthrough/reserve.js";
 import { CYCLE_SCOPED_SKIP_CODES, E2E_SKIP_CODES, NON_APP_PATH_SUMMARY } from "../e2e-skip/constants.js";
 import { explainRejection } from "../e2e-skip/resolveSkip.js";
@@ -576,7 +578,8 @@ function classifyGate(): string {
 // Marked before the run rather than after it, so a reviewer opening the PR
 // mid-run reads that the walkthrough is about to change instead of taking the
 // previous run for this head's. The PR is the one on the branch of the tree
-// under test, which in a worktree cycle is not the session's own directory.
+// under test, which in a worktree cycle is not the session's own directory —
+// plus every member's PR when that tree is part of a wave tested as one stack.
 function walkthroughRerunNotice(): string {
   startBackgroundJob(GuardrailBackgroundJob.NoteWalkthroughRerun, [], input.tool_input?.cwd ?? input.cwd);
   return "{}";
@@ -1236,15 +1239,13 @@ function settleWalkthroughNoAppLogicChangeJob(): string {
 }
 
 function noteWalkthroughRerunJob(): string {
-  const prUrl = defaultPrWalkthroughLookup.branchPrUrl();
-  if (prUrl) noteE2eRunStarted(prUrl);
+  updateEachDistinctPr(findProgressPrUrls(), (prUrl) => noteE2eRunStarted(prUrl));
   return "{}";
 }
 
 function noteWalkthroughProgressJob(): string {
   const finished = parseProgressCase(jobArgs[0]);
-  const prUrl = finished ? defaultPrWalkthroughLookup.branchPrUrl() : null;
-  if (prUrl && finished) noteE2eCaseFinished(prUrl, finished);
+  if (finished) updateEachDistinctPr(findProgressPrUrls(), (prUrl) => noteE2eCaseFinished(prUrl, finished));
   return "{}";
 }
 

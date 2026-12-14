@@ -38,7 +38,7 @@ When `cwd`'s branch has a PR, its reviewers see the batch move. Before the batch
 echo '[{"testCaseId":"<id>","title":"<title>"}]' | muggle e2e-plan --cwd "<cwd>"
 ```
 
-It writes them as queued rows under the in-progress banner of the PR's walkthrough comment, and prints `{"posted":false}` when the branch has no PR — never wait on, retry, or report it. Each row then fills in as its execute call returns, from a hook that runs off the main thread; a case the plan did not name, such as a prerequisite, is appended as its own row. Never post per-case updates by hand. The run's walkthrough replaces the whole table once it posts.
+It writes them as queued rows under the in-progress banner of the PR's walkthrough comment, and prints `{"posted":false}` when the branch has no PR — never wait on, retry, or report it. Each row then fills in as its execute call returns, from a hook that runs off the main thread; a case the plan did not name, such as a prerequisite, is appended as its own row. When `cwd`'s branch is a member of a wave recorded in a muggle-do `state.md` ([`../../do/wave-e2e.md`](../../do/wave-e2e.md#what-pre-flight-records)), the plan, the banner and every row land on each member's PR, not only on `cwd`'s. Never post per-case updates by hand. The run's walkthrough replaces the whole table once it posts.
 
 ## Sequence
 

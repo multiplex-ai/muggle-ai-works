@@ -10,6 +10,17 @@ export interface ChangeIdentity {
   branch: string;
 }
 
+/**
+ * One repo of a multi-repo wave, as its slot's `state.md` records it; `prNumber` is absent until its PR is open.
+ *
+ * Output shape: `{ repo: "acme/web", branch: "users/me/fix-login", prNumber: 12 }`
+ */
+export interface WaveMember {
+  repo: string;
+  branch: string;
+  prNumber?: number;
+}
+
 /** The lookups resolving a working tree's change needs: its git files first, git itself for what they leave open. */
 export type TreeChangeProbes = Pick<SkipProbes, "readTextFile" | "runGit">;
 

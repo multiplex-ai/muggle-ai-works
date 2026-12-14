@@ -75,6 +75,20 @@ function isForwardCycleInFlight(slotPath: string, stateText: string, nowMs: numb
   return nowMs - lastTouchedMs([join(slotPath, SLOT_STATE_FILE_NAME), ...stageLogs]) <= FORWARD_CYCLE_ACTIVE_WINDOW_MS;
 }
 
+/** Every muggle-do slot under `sessionsDir` that is neither stopped nor finalized; empty when the dir is unreadable. */
+export function listLiveSlotPaths(sessionsDir: string): string[] {
+  let slugs: string[];
+  try {
+    slugs = readdirSync(sessionsDir);
+  } catch {
+    return [];
+  }
+  return slugs
+    .filter((slug) => !slug.endsWith(STOPPED_SLOT_SUFFIX))
+    .map((slug) => join(sessionsDir, slug))
+    .filter((slotPath) => !existsSync(join(slotPath, RESULT_FILE_NAME)));
+}
+
 /**
  * The muggle-do slots active for a session: slots the session owns (`owner.json`), or whose `state.md` names a working
  * tree holding `cwd`, that have an open PR or a forward cycle that has not reached Stage 8. A stopped or finalized
@@ -89,17 +103,8 @@ export function findActiveMuggleSlots(
   sessionsDirOverride?: string,
 ): string[] {
   const sessionsDir = sessionsDirOverride ?? join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
-  let slugs: string[];
-  try {
-    slugs = readdirSync(sessionsDir);
-  } catch {
-    return [];
-  }
   const activeSlots: string[] = [];
-  for (const slug of slugs) {
-    if (slug.endsWith(STOPPED_SLOT_SUFFIX)) continue;
-    const slotPath = join(sessionsDir, slug);
-    if (existsSync(join(slotPath, RESULT_FILE_NAME))) continue;
+  for (const slotPath of listLiveSlotPaths(sessionsDir)) {
     const stateText = readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
     const isOwnedBySession = sessionId !== "" && readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id === sessionId;
     const isOwnedByCwd = cwd !== undefined && cwd !== "" && isCwdInsideWorkingTree(cwd, slotWorkingTrees(stateText));

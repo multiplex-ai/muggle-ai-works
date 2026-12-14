@@ -142,6 +142,11 @@ describe("guardrail hook execution (cli entry)", () => {
     expect(runHook("e2e-gate", event({ session_id: "fresh" })).out).toBe("{}");
   });
 
+  // The background provider scan's answer; the gate owes a watch only once it reads OPEN.
+  const answerPrStateScan = (session: string, states: Record<string, string>): void => {
+    writeFileSync(join(home, ".muggle-ai", "guardrails", `${session}.pr-state-scan.json`), JSON.stringify({ states: states }));
+  };
+
   it("pr-opened -> watch-gate: an opened PR that no slot tracks blocks the Stop", () => {
     const session = "watch-chain";
     runHook(
@@ -153,6 +158,7 @@ describe("guardrail hook execution (cli entry)", () => {
         tool_response: { stdout: "https://github.com/o/r/pull/77\n" },
       }),
     );
+    answerPrStateScan(session, { "https://github.com/o/r/pull/77": "OPEN" });
     const gate = JSON.parse(runHook("watch-gate", event({ session_id: session })).out);
     expect(gate.decision).toBe("block");
     expect(gate.reason).toContain("has no live watch");
@@ -186,6 +192,7 @@ describe("guardrail hook execution (cli entry)", () => {
     const otherPr = "https://github.com/o/r/pull/82";
     openPr(session, awaitingRunPr);
     openPr(session, otherPr);
+    answerPrStateScan(session, { [awaitingRunPr]: "OPEN", [otherPr]: "OPEN" });
     runHook(
       "record-delegation",
       event({
@@ -205,6 +212,7 @@ describe("guardrail hook execution (cli entry)", () => {
     const session = "watch-live";
     const url = "https://github.com/o/r/pull/78";
     openPr(session, url);
+    answerPrStateScan(session, { [url]: "OPEN" });
     expect(JSON.parse(runHook("watch-gate", event({ session_id: session })).out).decision).toBe("block");
 
     seedWatchSlot("r-pr78", url, { "watch-heartbeat": "" });
@@ -217,6 +225,7 @@ describe("guardrail hook execution (cli entry)", () => {
     const session = "watch-seeded";
     const url = "https://github.com/o/r/pull/80";
     openPr(session, url);
+    answerPrStateScan(session, { [url]: "OPEN" });
     seedWatchSlot("r-pr80", url);
     const gate = JSON.parse(runHook("watch-gate", event({ session_id: session })).out);
     expect(gate.decision).toBe("block");
@@ -251,6 +260,7 @@ describe("guardrail hook execution (cli entry)", () => {
         tool_response: { stdout: "https://github.com/o/r/pull/79\n" },
       }),
     );
+    answerPrStateScan(session, { "https://github.com/o/r/pull/79": "OPEN" });
     expect(JSON.parse(runHook("watch-gate", event({ session_id: session })).out).decision).toBe("block");
     runHook(
       "record-tests",
@@ -266,6 +276,14 @@ describe("guardrail hook execution (cli entry)", () => {
 
   it("watch-gate: silent when no PR was opened this session", () => {
     expect(runHook("watch-gate", event({ session_id: "no-pr" })).out).toBe("{}");
+  });
+
+  // The provider scan answers about a second after the turn end that starts it;
+  // blocking before then flagged already-merged PRs as unwatched.
+  it("watch-gate: a GitHub PR the provider scan has not answered yet does not block", () => {
+    const session = "watch-unanswered";
+    openPr(session, "https://github.com/o/r/pull/83");
+    expect(runHook("watch-gate", event({ session_id: session })).out).toBe("{}");
   });
 
   // These settle before the gate reaches its provider lookups, so they never

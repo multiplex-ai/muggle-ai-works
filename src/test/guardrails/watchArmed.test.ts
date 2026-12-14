@@ -9,6 +9,7 @@ import {
   lookupProviderPrState,
   ownsOpenWatchSlot,
   prsAwaitingStateScan,
+  prsDeferredForStateScan,
   resolveOwedWatchPrs,
   resolveWatchSlotStatus,
   scanProviderPrStates,
@@ -252,9 +253,16 @@ describe("ownsOpenWatchSlot", () => {
 describe("resolveOwedWatchPrs", () => {
   const PR = "https://github.com/o/r/pull/233";
 
-  it("keeps a PR no scan has reached yet, so a missing slot still blocks", () => {
-    expect(resolveOwedWatchPrs([PR], base(), null)).toEqual([PR]);
-    expect(resolveOwedWatchPrs([PR], base(), { states: {} })).toEqual([PR]);
+  // The scan lands about a second after the turn end that started it, so owing
+  // an unanswered PR flagged merged PRs as unwatched.
+  it("defers a GitHub PR the scan has not answered yet", () => {
+    expect(resolveOwedWatchPrs([PR], base(), null)).toEqual([]);
+    expect(resolveOwedWatchPrs([PR], base(), { states: {} })).toEqual([]);
+  });
+
+  it("keeps a GitLab MR, which no scan ever answers", () => {
+    const mergeRequest = "https://gitlab.com/g/p/-/merge_requests/2";
+    expect(resolveOwedWatchPrs([mergeRequest], base(), null)).toEqual([mergeRequest]);
   });
 
   it("keeps a PR the provider reports open", () => {
@@ -275,7 +283,24 @@ describe("resolveOwedWatchPrs", () => {
   it("clears a PR the session saw go terminal, with no scan at all", () => {
     expect(resolveOwedWatchPrs([PR], base({ terminalPending: [233] }), null)).toEqual([]);
     expect(resolveOwedWatchPrs([PR], base({ terminalHandled: [233] }), null)).toEqual([]);
-    expect(resolveOwedWatchPrs([PR], base({ terminalHandled: [234] }), null)).toEqual([PR]);
+    const openScan = { states: { [PR]: ProviderPrState.Open } };
+    expect(resolveOwedWatchPrs([PR], base({ terminalHandled: [234] }), openScan)).toEqual([PR]);
+  });
+});
+
+describe("prsDeferredForStateScan", () => {
+  const ANSWERED_PR = "https://github.com/o/r/pull/1";
+  const UNANSWERED_PR = "https://github.com/o/r/pull/2";
+  const SEEN_TERMINAL_PR = "https://github.com/o/r/pull/3";
+  const MERGE_REQUEST = "https://gitlab.com/g/p/-/merge_requests/4";
+
+  it("lists only GitHub PRs with no scan answer that the session has not seen go terminal", () => {
+    const deferred = prsDeferredForStateScan(
+      [ANSWERED_PR, UNANSWERED_PR, SEEN_TERMINAL_PR, MERGE_REQUEST],
+      base({ terminalHandled: [3] }),
+      { states: { [ANSWERED_PR]: ProviderPrState.Open } },
+    );
+    expect(deferred).toEqual([UNANSWERED_PR]);
   });
 });
 

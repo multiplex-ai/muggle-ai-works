@@ -447,6 +447,19 @@ export const REWAKE_TRANSCRIPT_TAIL_BYTES = 512_000;
 /** Characters of the closing message or prompt matched to find the event's transcript line. */
 export const REWAKE_ANCHOR_CHARS = 120;
 
+/** The guardrails.mjs subcommand that runs the watch gate, as guardrail-watch-gate.sh names it. */
+export const WATCH_GATE_SUBCOMMAND = "watch-gate";
+
+/**
+ * How long the Stop companion waits for the provider scan to answer the PRs the watch gate deferred. Added to
+ * REWAKE_OUTCOME_WAIT_MS it stays under the companion's hooks.json timeout.
+ */
+export const WATCH_SCAN_WAIT_MS = 8_000;
+
+/** Opens the message the Stop companion wakes Claude with when a PR the watch gate deferred turns out open. */
+export const WATCH_SCAN_REWAKE_PREFIX =
+  "Muggle Stop check, delivered after the turn ended because the PR's provider state answered only then — act on it now:";
+
 /** Opens the message a companion wakes Claude with, so the model knows which check it comes from. */
 export const REWAKE_MESSAGE_PREFIX: Record<string, string> = {
   Stop: "Muggle Stop check, delivered late because the turn-end hook outlasted its 1 s budget and was cancelled — act on it now:",

@@ -10,6 +10,7 @@ import type { PinnedAccount, TestCaseDetails, TestScriptDetails } from "../contr
 import { resolveDisplayParams, resolveReplayDisplayParams } from "./display-resolution.js";
 import { rewriteActionScriptUrls } from "./replay-url-rewrite.js";
 import type { DisplayResolution } from "../types/enums.js";
+import type { IRunInteractionActionParams } from "./run-answer/run-answer-types.js";
 import {
   WEBSITE_SCAN_EXPECTED_RESULT,
   WEBSITE_SCAN_GOAL,
@@ -68,7 +69,7 @@ function resolveRunDescription(params: { storedDescription: string; runName: str
  * @param params.runSettingsId - The local runSettings record the run is recorded against; written only when given.
  * @param params.isLightMode - Run Studio's prediction agent on the light tier; written only when true.
  * @param params.userHandoverTimeoutSeconds - How long Studio waits for the person at a handover step; written only when set.
- * @param params.runInteractionParams - Interactive mode, the run's purpose and the safe's entries, metadata only; absent for a run without them.
+ * @param params.runInteractionParams - Interactive mode, secret input requests and the safe's entries, metadata only; absent for a run without them.
  */
 export function buildGenerationActionScript(params: {
   testCase: TestCaseDetails;
@@ -81,7 +82,7 @@ export function buildGenerationActionScript(params: {
   runSettingsId?: string;
   isLightMode?: boolean;
   userHandoverTimeoutSeconds?: number;
-  runInteractionParams?: Record<string, unknown>;
+  runInteractionParams?: IRunInteractionActionParams;
 }): Record<string, unknown> {
   const testCaseRecord = params.testCase as unknown as Record<string, unknown>;
   const projectId = getRequiredStringField({
@@ -213,7 +214,7 @@ export function buildWebsiteScanActionScript(params: {
  * @param params.freshSession - Whether the script was recorded from an empty session; written only when true.
  * @param params.isLightMode - Run Studio's prediction agent on the light tier; written only when true.
  * @param params.userHandoverTimeoutSeconds - How long Studio waits for the person at a handover step; written only when set.
- * @param params.runInteractionParams - Interactive mode, the run's purpose and the safe's entries, metadata only; absent for a run without them.
+ * @param params.runInteractionParams - Interactive mode, secret input requests and the safe's entries, metadata only; absent for a run without them.
  * @throws Error when `displayResolution` differs from the script's recorded size.
  */
 export function buildReplayActionScript(params: {
@@ -228,7 +229,7 @@ export function buildReplayActionScript(params: {
   freshSession?: boolean;
   isLightMode?: boolean;
   userHandoverTimeoutSeconds?: number;
-  runInteractionParams?: Record<string, unknown>;
+  runInteractionParams?: IRunInteractionActionParams;
 }): Record<string, unknown> {
   const testScriptRecord = params.testScript as unknown as Record<string, unknown>;
   const projectId = getRequiredStringField({

@@ -126,6 +126,7 @@ import { formatRunStackRefusal, formatStackChangedDuringRun } from "./run-stack-
 import { secretEntryRequestTool, secretSafeListTool, secretSafeRemoveTool } from "./secret-entry-tools.js";
 import { runHandoverRespondTool, runWaitTool } from "./run-handover-tools.js";
 import { createFirstRunWaitSignal } from "./first-run-wait-signal.js";
+import type { IFirstRunWaitSignal } from "./first-run-wait-signal-types.js";
 import { reportWaitingRunAsync } from "./run-report.js";
 
 /**
@@ -457,6 +458,12 @@ function formatRunUserHandoverReportLine(runId: string): string {
   return storedRunResult ? formatRunUserHandoverLine(storedRunResult) : "";
 }
 
+// A secret request the run's record ended on is also the run's handover line; the report names it once.
+async function formatRunHandoverReportLinesAsync(runId: string, firstRunWait: IFirstRunWaitSignal): Promise<string[]> {
+  const secretEntryLines = await firstRunWait.formatSecretEntryReportLinesAsync();
+  return [...new Set([...secretEntryLines, formatRunUserHandoverReportLine(runId)])];
+}
+
 const executeTestGenerationTool: ILocalMcpTool = {
   name: EXECUTE_TEST_GENERATION_TOOL_NAME,
   description: `Generate an end-to-end (E2E) acceptance test script by launching a real browser against your web app. The browser navigates your app, executes the test case steps (like signing up, filling forms, clicking through flows), and produces a replayable test script with screenshots. Use this to create new browser tests for any user flow. Requires a test case (from muggle-remote-test-case-get) and a localhost URL. ${TEST_CASE_LIMIT_GUIDANCE} Launches an Electron browser — the user's showElectronBrowser preference decides whether its window shows when set to always or never; under ask it defaults to a visible window and showUi: false runs it headless. ${USER_HANDOVER_TOOL_GUIDANCE} ${INTERACTIVE_MODE_TOOL_GUIDANCE}`,
@@ -517,6 +524,7 @@ const executeTestGenerationTool: ILocalMcpTool = {
           }),
       });
       const finishGenerationReport = async (generationRun: Awaited<typeof generationRunPromise>) => {
+        const handoverReportLines = await formatRunHandoverReportLinesAsync(generationRun.id, firstRunWait);
         const content = [
           "## Test Generation " + (generationRun.status === "passed" ? "Successful" : "Failed"),
           "",
@@ -526,7 +534,7 @@ const executeTestGenerationTool: ILocalMcpTool = {
           `**Duration:** ${generationRun.executionTimeMs}ms`,
           formatLlmTierLine(input.lightMode),
           formatRunViewUrlLine(generationRun.id),
-          formatRunUserHandoverReportLine(generationRun.id),
+          ...handoverReportLines,
           formatElectronBrowserVisibilityLine(browserVisibility),
           generationRun.errorMessage ? `**Error:** ${generationRun.errorMessage}` : "",
         ].filter(Boolean).join("\n");
@@ -645,6 +653,7 @@ const executeReplayTool: ILocalMcpTool = {
               })
       });
       const finishReplayReport = async (replayRun: Awaited<typeof replayRunPromise>) => {
+        const handoverReportLines = await formatRunHandoverReportLinesAsync(replayRun.id, firstRunWait);
         const content = [
           "## Test Replay " + (replayRun.status === "passed" ? "Successful" : "Failed"),
           "",
@@ -657,7 +666,7 @@ const executeReplayTool: ILocalMcpTool = {
           `**Duration:** ${replayRun.executionTimeMs}ms`,
           formatLlmTierLine(input.lightMode),
           formatRunViewUrlLine(replayRun.id),
-          formatRunUserHandoverReportLine(replayRun.id),
+          ...handoverReportLines,
           formatElectronBrowserVisibilityLine(browserVisibility),
           replayRun.errorMessage ? `**Error:** ${replayRun.errorMessage}` : "",
         ].filter(Boolean).join("\n");

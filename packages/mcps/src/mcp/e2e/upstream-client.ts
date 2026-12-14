@@ -13,7 +13,7 @@ import { getLogger } from "../../shared/logger.js";
 import { readReleaseManifest } from "../../shared/release_manifest.js";
 
 import { BUG_REPORTS_PATH } from "../../shared/bug-report/index.js";
-import { PUBLIC_UPSTREAM_PATHS } from "./upstream-client-constants.js";
+import { PUBLIC_UPSTREAM_PATHS, WORKFLOW_RUN_PREFIX } from "./upstream-client-constants.js";
 import {
   GatewayError,
   ICallerCredentials,
@@ -33,6 +33,7 @@ const ALLOWED_UPSTREAM_PREFIXES = [
   "/v1/protected/api-keys",
   "/v1/protected/actionScript/",
   "/v1/protected/ios-pool/",
+  `${WORKFLOW_RUN_PREFIX}/`,
   BUG_REPORTS_PATH,
   // Only the caller's own membership read: the organization admin routes stay out of an agent's reach.
   "/v1/protected/organizations/my-organizations",

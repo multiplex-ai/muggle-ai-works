@@ -11,6 +11,8 @@ import { resolveDisplayParams, resolveReplayDisplayParams } from "./display-reso
 import { rewriteActionScriptUrls } from "./replay-url-rewrite.js";
 import type { DisplayResolution } from "../types/enums.js";
 import type { IRunInteractionActionParams } from "./run-answer/run-answer-types.js";
+import { LocalRunWorkflowTypeEnum } from "./local-workflow-run-types.js";
+import type { ILocalWorkflowRunCreateRequest } from "./local-workflow-run-types.js";
 import {
   WEBSITE_SCAN_EXPECTED_RESULT,
   WEBSITE_SCAN_GOAL,
@@ -61,6 +63,14 @@ function resolveRunDescription(params: { storedDescription: string; runName: str
 }
 
 /**
+ * Build the name a local generation's action script and cloud run record carry.
+ * @param testCaseTitle - The generated test case's title.
+ */
+export function buildGenerationRunName(testCaseTitle: string): string {
+  return `Local Generation ${testCaseTitle}`;
+}
+
+/**
  * Build a local action script for test generation (explore mode).
  *
  * @param params.displayResolution - Resolution for this run; overrides the test
@@ -98,11 +108,11 @@ export function buildGenerationActionScript(params: {
 
   return {
     actionScriptId: params.localTestScriptId,
-    actionScriptName: `Local Generation ${params.testCase.title}`,
+    actionScriptName: buildGenerationRunName(params.testCase.title),
     actionType: "UserDefined",
     actionParams: {
-      type: "Test Script Generation Workflow",
-      name: `Local Generation ${params.testCase.title}`,
+      type: LocalRunWorkflowTypeEnum.TestScriptGeneration,
+      name: buildGenerationRunName(params.testCase.title),
       ownerId: params.ownerUserId,
       projectId: projectId,
       useCaseId: useCaseId,
@@ -254,7 +264,7 @@ export function buildReplayActionScript(params: {
     actionScriptName: params.testScript.name,
     actionType: "UserDefined",
     actionParams: {
-      type: "Test Script Replay Workflow",
+      type: LocalRunWorkflowTypeEnum.TestScriptReplay,
       name: params.testScript.name,
       ownerId: params.ownerUserId,
       projectId: projectId,
@@ -303,5 +313,59 @@ export function buildReplayActionScript(params: {
     createdAt: Date.now(),
     isRemoteScript: true,
     status: "active",
+  };
+}
+
+/**
+ * Build the request creating a local generation's cloud run record. A generation's test script and action script
+ * ids are local-only, so the record names neither.
+ * @param testCase - The test case being generated (from muggle-remote-test-case-get).
+ */
+export function buildGenerationLocalWorkflowRunRequest(testCase: TestCaseDetails): ILocalWorkflowRunCreateRequest {
+  return {
+    projectId: testCase.projectId,
+    testCaseId: testCase.id,
+    useCaseId: testCase.useCaseId,
+    name: buildGenerationRunName(testCase.title),
+    workflowType: LocalRunWorkflowTypeEnum.TestScriptGeneration,
+  };
+}
+
+/**
+ * Build the request creating a local replay's cloud run record.
+ * @param testScript - The cloud test script being replayed (from muggle-remote-test-script-get).
+ */
+export function buildReplayLocalWorkflowRunRequest(testScript: TestScriptDetails): ILocalWorkflowRunCreateRequest {
+  return {
+    projectId: testScript.projectId,
+    testCaseId: testScript.testCaseId,
+    testScriptId: testScript.id,
+    actionScriptId: testScript.actionScriptId,
+    useCaseId: testScript.useCaseId,
+    name: testScript.name,
+    workflowType: LocalRunWorkflowTypeEnum.TestScriptReplay,
+  };
+}
+
+/**
+ * Name the cloud run record Studio publishes a local run's steps to. `workflowRunId` stays the local run id the
+ * session folder is keyed on.
+ * @param params.actionScript - A built generation or replay action script.
+ * @param params.cloudWorkflowRunId - The record's id, or undefined when none was created.
+ * @returns The action script with `actionParams.cloudWorkflowRunId` set, or the same script when there is no record.
+ */
+export function attachCloudWorkflowRunId(params: {
+  actionScript: Record<string, unknown>;
+  cloudWorkflowRunId: string | undefined;
+}): Record<string, unknown> {
+  if (params.cloudWorkflowRunId === undefined) {
+    return params.actionScript;
+  }
+  return {
+    ...params.actionScript,
+    actionParams: {
+      ...(params.actionScript.actionParams as Record<string, unknown>),
+      cloudWorkflowRunId: params.cloudWorkflowRunId,
+    },
   };
 }

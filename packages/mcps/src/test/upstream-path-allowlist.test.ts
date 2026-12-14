@@ -62,6 +62,15 @@ describe("upstream path allowlist", () => {
     expect(upstreamResponse.statusCode).toBe(200);
   });
 
+  it.each([
+    "/v1/protected/workflowRun/local",
+    "/v1/protected/workflowRun/run-1/heartbeat",
+    "/v1/protected/workflowRun/run-1/local/conclude",
+  ])("lets the local run record route %s through", async (workflowRunPath) => {
+    const upstreamResponse = await executeGetAsync(workflowRunPath);
+    expect(upstreamResponse.statusCode).toBe(200);
+  });
+
   it("keeps the other organization routes closed", async () => {
     await expect(executeGetAsync("/v1/protected/organizations/org-1/members")).rejects.toThrow("is not allowed");
     await expect(executeGetAsync("/v1/protected/organizations/org-1")).rejects.toThrow("is not allowed");

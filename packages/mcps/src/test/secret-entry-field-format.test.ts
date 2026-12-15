@@ -233,6 +233,15 @@ describe("the secret entry page", () => {
     }
   });
 
+  it("checks an edited field and seals the cue without relying on blur", () => {
+    const pageHtml = renderSecretEntryHtml(buildPageModel({ fields: cardFields }), CSP_NONCE);
+    expect(pageHtml).toContain('input.addEventListener("change", function () { markLeft(box); });');
+    expect(pageHtml).toContain('document.addEventListener("focusin", function (event) { enterField(event.target); });');
+    expect(pageHtml).toContain('document.addEventListener("click", function (event) { enterField(event.target); });');
+    expect(pageHtml).toMatch(/input\.addEventListener\("input", function \(event\) \{[\s\S]*?sealCue\(input\);[\s\S]*?\}\);/);
+    expect(pageHtml).not.toContain('form.addEventListener("focusin"');
+  });
+
   it("starts with submit disabled and keeps everything inline under the response's nonce", () => {
     const pageHtml = renderSecretEntryHtml(buildPageModel({ fields: cardFields }), CSP_NONCE);
     expect(pageHtml).toMatch(/<button type="submit" class="primary" id="submit-button" disabled>/);

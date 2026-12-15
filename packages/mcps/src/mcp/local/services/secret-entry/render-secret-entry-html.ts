@@ -326,28 +326,56 @@ function renderPageScript(completedMessage: string): string {
     input.setSelectionRange(position, position);
   }
 
+  var lastSealedInput = null;
+
+  function sealCue(input) {
+    privacyCue.classList.add("is-sealed");
+    if (input === lastSealedInput) { return; }
+    lastSealedInput = input;
+    privacyCue.classList.remove("is-pulsing");
+    void privacyCue.offsetWidth;
+    privacyCue.classList.add("is-pulsing");
+  }
+
+  function markLeft(box) {
+    box.dataset.touched = "true";
+    showBoxProblem(box);
+  }
+
+  // A runner, autofill or a click that never moves real focus fires no blur, so a field also counts as left once
+  // another field or the page is clicked or focused after it was edited.
+  function leaveOtherBoxes(activeBox) {
+    fieldBoxes().forEach(function (box) {
+      if (box !== activeBox && box.dataset.dirty === "true") { markLeft(box); }
+    });
+  }
+
+  function enterField(target) {
+    var activeBox = target && target.closest ? target.closest("[data-field-name]") : null;
+    leaveOtherBoxes(activeBox);
+    if (target && target.tagName === "INPUT" && activeBox) { sealCue(target); }
+  }
+
   fieldBoxes().forEach(function (box) {
     box.querySelectorAll("input").forEach(function (input) {
       input.addEventListener("input", function (event) {
         var isDeleting = typeof event.inputType === "string" && event.inputType.indexOf("delete") === 0;
+        box.dataset.dirty = "true";
         if (input.dataset.role === "value" && !isDeleting) { reshapeValue(input); }
         if (box.dataset.touched === "true") { showBoxProblem(box); }
+        sealCue(input);
         refreshSubmit();
       });
+      input.addEventListener("change", function () { markLeft(box); });
       input.addEventListener("blur", function () {
-        box.dataset.touched = "true";
-        showBoxProblem(box);
+        if (lastSealedInput === input) { lastSealedInput = null; }
+        markLeft(box);
       });
     });
   });
 
-  form.addEventListener("focusin", function (event) {
-    if (event.target.tagName !== "INPUT") { return; }
-    privacyCue.classList.add("is-sealed");
-    privacyCue.classList.remove("is-pulsing");
-    void privacyCue.offsetWidth;
-    privacyCue.classList.add("is-pulsing");
-  });
+  document.addEventListener("focusin", function (event) { enterField(event.target); });
+  document.addEventListener("click", function (event) { enterField(event.target); });
 
   function clearAndLock(box) {
     box.querySelectorAll("input").forEach(function (input) {

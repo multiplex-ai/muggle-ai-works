@@ -1,0 +1,198 @@
+/**
+ * Static contract lint for the taste profile builder, the effect comparison and the consumers that record effect,
+ * plus a fixture run of the fold the builder's write goes through.
+ *
+ * Prose is the implementation for the agents. These assertions do NOT catch an agent that reads the contract and
+ * ignores it; the fold below is what holds the lessons regardless.
+ */
+
+import { describe, it, expect } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { foldTasteSection } from "../../../packages/mcps/src/shared/taste-profile/taste-preference-fold.js";
+import {
+  TasteCategory,
+  TasteDiscipline,
+  TasteSignalKind,
+  TasteSubject,
+  type ITastePreference,
+} from "../../../packages/mcps/src/shared/taste-profile/types.js";
+import { sectionBody } from "./helpers/markdown-sections";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PLUGIN_DIR = path.resolve(__dirname, "../../../plugin");
+
+const BUILDER = fs.readFileSync(path.join(PLUGIN_DIR, "agents", "taste-profile-builder.md"), "utf8");
+const COMPARER = fs.readFileSync(path.join(PLUGIN_DIR, "agents", "taste-effect-comparer.md"), "utf8");
+const SKILL = fs.readFileSync(path.join(PLUGIN_DIR, "skills", "muggle-taste-profile", "SKILL.md"), "utf8");
+const CODE_TASTE = fs.readFileSync(path.join(PLUGIN_DIR, "skills", "_shared", "code-taste.md"), "utf8");
+const EMAIL_FLOW = fs.readFileSync(
+  path.join(PLUGIN_DIR, "skills", "_shared", "deliverable-categories", "email.md"),
+  "utf8",
+);
+const EMAIL_RULE_HOOK = fs.readFileSync(path.join(PLUGIN_DIR, "scripts", "ensure-electron-app.sh"), "utf8");
+
+const COMPARE_OP = sectionBody(SKILL, /^## Compare$/m);
+const VIEW_OP = sectionBody(SKILL, /^## View$/m);
+const EMAIL_TASTE_SECTION = sectionBody(EMAIL_FLOW, /^## Taste$/m);
+
+describe("parser sanity: refuse to pass vacuously", () => {
+  it("finds the sections it lints", () => {
+    expect(COMPARE_OP.length).toBeGreaterThan(200);
+    expect(VIEW_OP.length).toBeGreaterThan(200);
+    expect(EMAIL_TASTE_SECTION.length).toBeGreaterThan(200);
+  });
+});
+
+describe("the taste profile builder", () => {
+  it("starts from the stored profile and folds only signals newer than each section's distilledAt", () => {
+    expect(BUILDER).toContain("## Start from what was learned");
+    expect(BUILDER).toContain("muggle-local-taste-profile-get");
+    expect(BUILDER).toMatch(/fold point/);
+    expect(BUILDER).toMatch(/after the fold point/);
+  });
+
+  it("keeps a preference whose signals left the journal, and removes one only by retiring its id", () => {
+    expect(BUILDER).toContain("A preference whose signals are no longer in the journal is not removed");
+    expect(BUILDER).toContain("retiredPreferenceIds");
+    expect(BUILDER).toContain("the user deleted it");
+    expect(BUILDER).toContain("newer signals overturn it");
+    expect(BUILDER).not.toMatch(/A rebuild sends every section, which replaces the old ones/);
+    expect(BUILDER).toContain("Never clear a section during a build");
+  });
+
+  it("with a seed, still reads the stored profile and decides each stored preference against it", () => {
+    expect(BUILDER).toContain("to start from as well as the stored profile");
+    expect(BUILDER).toMatch(/With a `seed`, its preferences join the draft too/);
+    expect(BUILDER).toContain("send it once under the stored `id` with the larger `signalCount`, not the sum");
+    expect(BUILDER).toContain("takes its seed `lastSeenAt` as `firstSeenAt` before any new signal moves it");
+    expect(BUILDER).toContain("a stored or merged preference folds signals after the stored section's `distilledAt`");
+    expect(BUILDER).toContain("A stored preference without one is sent again with one");
+  });
+
+  it("leaves evidence trimming to the tool and cuts a lesson only when still over", () => {
+    expect(BUILDER).toContain("the tool then trims evidence down to one entry per preference");
+    expect(BUILDER).toContain("Cut preferences from the bottom of the ranking only when the allowance is still over");
+  });
+
+  it("keeps ids, and a merge keeps the older one", () => {
+    expect(BUILDER).toMatch(/keep the stored one on every preference/);
+    expect(BUILDER).toContain("the merged preference keeps the **older** `id`");
+  });
+
+  it("reads chat choices instead of ignoring them", () => {
+    expect(BUILDER).not.toMatch(/Ignore every `ChatChoice` signal/);
+    expect(BUILDER).toContain("`ChatChoice` signals are signals like any other");
+  });
+
+  it("sets a subject on every preference and never files code taste as General", () => {
+    expect(BUILDER).toContain("`subject`, on every preference");
+    for (const subject of Object.values(TasteSubject)) {
+      expect(BUILDER).toContain(`\`${subject}\``);
+    }
+    expect(BUILDER).toContain("`Code` is never `General`");
+    expect(BUILDER).toMatch(/\*\*Re-file\*\* every stored `General` preference whose evidence is about how code/);
+  });
+
+  it("counts a corrective signal after firstSeenAt as a repeat correction, and an approval as none", () => {
+    expect(BUILDER).toContain("repeatCorrectionsByDay");
+    expect(BUILDER).toContain("after the preference's `firstSeenAt`");
+    expect(BUILDER).toContain("An approval that restates the preference is not a correction");
+  });
+
+  it("never releases a held upload itself", () => {
+    expect(BUILDER).toContain("`held-shrink` → never confirm it yourself");
+    expect(BUILDER).toContain("needs-input: shrink");
+  });
+});
+
+describe("the fold the builder writes through", () => {
+  const learnedPreference: ITastePreference = {
+    id: "tp_0123456789ab",
+    subject: TasteSubject.Product,
+    statement: "Keep exported types in their own types file",
+    appliesWhen: "Adding an exported interface or enum",
+    evidence: [
+      { kind: TasteSignalKind.ReviewComment, excerpt: "types in types.ts", recordedAt: "2026-12-09T00:00:00.000Z" },
+      { kind: TasteSignalKind.ReviewComment, excerpt: "move this interface", recordedAt: "2026-12-01T00:00:00.000Z" },
+    ],
+    category: TasteCategory.Naming,
+    discipline: TasteDiscipline.Code,
+    signalCount: 12,
+    lastSeenAt: "2026-12-09T00:00:00.000Z",
+  };
+
+  it("keeps a preference whose signals are absent from the journal, with its prior support", () => {
+    const rebuiltFromPartialJournal = {
+      distilledAt: "2026-12-14T00:00:00.000Z",
+      preferences: [{ ...learnedPreference, signalCount: 1, evidence: [learnedPreference.evidence[0]] }],
+    };
+
+    const foldedSection = foldTasteSection(
+      { distilledAt: "2026-12-10T00:00:00.000Z", preferences: [learnedPreference] },
+      rebuiltFromPartialJournal,
+    );
+
+    expect(foldedSection.preferences).toHaveLength(1);
+    expect(foldedSection.preferences[0].signalCount).toBe(12);
+    expect(foldedSection.preferences[0].evidence).toEqual(learnedPreference.evidence);
+  });
+});
+
+describe("the Compare op and its agent", () => {
+  it("runs only on request, in the background, through the pinned comparer", () => {
+    expect(COMPARE_OP).toContain("never starts on its own");
+    expect(COMPARE_OP).toContain("run_in_background: true");
+    expect(COMPARE_OP).toContain("muggle:taste-effect-comparer");
+  });
+
+  it("adds Studio only on explicit include, since it bills the wallet", () => {
+    expect(COMPARE_OP).toContain("`includeStudio: true` only when the user asked");
+    expect(COMPARER).toContain("Default `false`");
+  });
+
+  it("caps situations, judges blind with shuffled labels, writes a dated local report and records results", () => {
+    expect(COMPARER).toContain("At most 3 situations per preference and 60 in all");
+    expect(COMPARER).toContain("coin flip");
+    expect(COMPARER).toMatch(/never pass it/);
+    expect(COMPARER).toContain("~/.muggle-ai/taste/effect/reports/<YYYY-MM-DD>.md");
+    expect(COMPARER).toContain("muggle-local-taste-comparison-record");
+    expect(COMPARER).toContain("Nothing you produce leaves the machine");
+  });
+
+  it("builds situations from the preference's own signals without leaking the answer", () => {
+    expect(COMPARER).toContain("from its own signals");
+    expect(COMPARER).toContain("the arm must not see the answer");
+  });
+});
+
+describe("the View op", () => {
+  it("prints the effect summary and each preference's effect", () => {
+    expect(VIEW_OP).toContain("effectSummary");
+    expect(VIEW_OP).toContain("repeat corrections in the last two weeks against the two before");
+    expect(VIEW_OP).toContain("**not taking hold**");
+    expect(VIEW_OP).toContain("**dead weight**");
+  });
+});
+
+describe("consumers record what they applied", () => {
+  it("a coding agent records Applied", () => {
+    expect(CODE_TASTE).toContain("muggle-local-taste-application-record");
+    expect(CODE_TASTE).toContain('consumer: "CodingAgent"');
+  });
+
+  it("every email drafted records Applied through the session rule", () => {
+    expect(EMAIL_RULE_HOOK).toContain("muggle-local-taste-application-record (consumer EmailDrafting, outcome Applied)");
+  });
+
+  it("the email check judges Email taste and records held, violated or not observable", () => {
+    expect(EMAIL_TASTE_SECTION).toContain('disciplines: ["Email"]');
+    expect(EMAIL_TASTE_SECTION).toContain('consumer: "EmailCheck"');
+    for (const outcome of ["Held", "Violated", "NotObservable"]) {
+      expect(EMAIL_TASTE_SECTION).toContain(outcome);
+    }
+    expect(EMAIL_TASTE_SECTION).toContain("A violated preference makes the verdict `FAIL`");
+  });
+});

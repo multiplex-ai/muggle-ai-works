@@ -48,6 +48,7 @@ describe("plugin agent contracts", () => {
     expect(agentFiles).toContain("visual-walkthrough-builder.md");
     expect(agentFiles).toContain("test-prepare-runner.md");
     expect(agentFiles).toContain("taste-profile-builder.md");
+    expect(agentFiles).toContain("taste-effect-comparer.md");
     expect(agentFiles).toContain("do-runner.md");
   });
 
@@ -179,6 +180,7 @@ describe("skill -> agent dispatch consistency", () => {
     { skill: "muggle-test-prepare", agent: "test-prepare-runner" },
     { skill: "muggle-pr-visual-walkthrough", agent: "visual-walkthrough-builder" },
     { skill: "muggle-taste-profile", agent: "taste-profile-builder" },
+    { skill: "muggle-taste-profile", agent: "taste-effect-comparer" },
     { skill: "muggle-do", agent: "do-runner" },
   ];
 
@@ -211,6 +213,7 @@ describe("skill -> agent dispatch consistency", () => {
     expect(tiersDoc).toContain("visual-walkthrough-builder");
     expect(tiersDoc).toContain("test-prepare-runner");
     expect(tiersDoc).toContain("taste-profile-builder");
+    expect(tiersDoc).toContain("taste-effect-comparer");
     expect(tiersDoc).toContain("do-runner");
   });
 });

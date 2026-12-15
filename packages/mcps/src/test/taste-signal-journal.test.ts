@@ -9,7 +9,7 @@ import { getTasteSignalJournalPath } from "../shared/taste-profile/taste-paths.j
 import { reviewCommentKeyOf } from "../shared/taste-profile/taste-review-comment-key.js";
 import { appendTasteSignal, deleteTasteSignalsOfKind, listTasteSignals } from "../shared/taste-profile/taste-signal-journal.js";
 import { TasteDiscipline, TastePolarity, TasteSignalKind, TasteSubject } from "../shared/taste-profile/types.js";
-import { TASTE_UPLOADABLE_SIGNAL_KINDS } from "../shared/taste-profile/constants.js";
+import { TASTE_APPENDABLE_SIGNAL_KINDS } from "../shared/taste-profile/constants.js";
 import {
   TasteEvidenceSchema,
   TasteSignalAppendInputSchema,
@@ -143,11 +143,11 @@ describe("chat choice signals", () => {
     expect(fs.existsSync(getTasteSignalJournalPath(dataDir))).toBe(false);
   });
 
-  it("is listable but neither appendable nor usable as evidence through the tools", () => {
+  it("is listable and usable as evidence, but appended only by chat capture", () => {
     expect(TasteSignalListInputSchema.safeParse({ kind: "ChatChoice" }).success).toBe(true);
     expect(TasteSignalAppendInputSchema.safeParse({ kind: "ChatChoice", text: "x" }).success).toBe(false);
     const evidence = { excerpt: "x", recordedAt: "2026-11-30T08:15:00.000Z" };
-    expect(TasteEvidenceSchema.safeParse({ ...evidence, kind: "ChatChoice" }).success).toBe(false);
+    expect(TasteEvidenceSchema.safeParse({ ...evidence, kind: "ChatChoice" }).success).toBe(true);
     expect(TasteEvidenceSchema.safeParse({ ...evidence, kind: "ReviewComment" }).success).toBe(true);
   });
 
@@ -157,8 +157,8 @@ describe("chat choice signals", () => {
     expect(TasteSignalClearInputSchema.safeParse({}).success).toBe(false);
   });
 
-  it("lists the three uploadable kinds", () => {
-    expect([...TASTE_UPLOADABLE_SIGNAL_KINDS]).toEqual(["ReviewComment", "E2eFeedback", "ApprovedRequest"]);
+  it("lists the three kinds a flow appends", () => {
+    expect([...TASTE_APPENDABLE_SIGNAL_KINDS]).toEqual(["ReviewComment", "E2eFeedback", "ApprovedRequest"]);
   });
 });
 

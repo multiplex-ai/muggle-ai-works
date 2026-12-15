@@ -72,7 +72,7 @@ prefs_limits_file="${hook_dir}/../config/onboarding-limits.json"
 # chat follows it as surely as one a skill drafts. The preferences always ride
 # inline, bounded by the profile's own size allowance: a pointer would rely on the
 # agent remembering to fetch them.
-email_taste_rule='Email taste: before you draft or revise any email, in a skill or in an ordinary chat, follow the user'"'"'s Email taste; the user'"'"'s instruction in this session and the drafting flow'"'"'s own rules come first. When the user edits or rejects a draft, record what changed and why with muggle-local-taste-signal-append (kind ReviewComment, classification draft-edit, discipline Email).'
+email_taste_rule='Email taste: before you draft or revise any email, in a skill or in an ordinary chat, follow the user'"'"'s Email taste; the user'"'"'s instruction in this session and the drafting flow'"'"'s own rules come first. Once the draft is written, record the ids of the Email preferences you applied with muggle-local-taste-application-record (consumer EmailDrafting, outcome Applied). When the user edits or rejects a draft, record what changed and why with muggle-local-taste-signal-append (kind ReviewComment, classification draft-edit, discipline Email).'
 
 onboarding_directive='Muggle Test first-run setup has not been run on this machine. Before acting on the user request, acknowledge what they asked for, then offer them the one-time setup walkthrough (the `onboard` operation of the muggle-preferences skill) which explains how Muggle Test works and saves their preferences. Accepting the recommended defaults takes one keystroke. If they decline, record the skip and carry on with their request using defaults.'
 
@@ -172,7 +172,7 @@ session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ON
         const emailLines = userPreferences
           .filter((preference) => preference && preference.discipline === 'Email' && typeof preference.statement === 'string')
           .map((preference) => {
-            const preferenceLine = '- ' + preference.statement + (preference.appliesWhen ? ' (' + preference.appliesWhen + ')' : '');
+            const preferenceLine = '- ' + preference.statement + (preference.appliesWhen ? ' (' + preference.appliesWhen + ')' : '') + (typeof preference.id === 'string' ? ' [' + preference.id + ']' : '');
             const examples = preference.examples;
             if (!examples || typeof examples.follows !== 'string' || typeof examples.breaks !== 'string') {
               return preferenceLine;

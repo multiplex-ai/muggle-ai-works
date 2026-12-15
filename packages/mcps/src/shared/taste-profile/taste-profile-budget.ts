@@ -25,6 +25,10 @@ function countPreferenceCharacters(preference: ITastePreference): number {
   );
 }
 
+function resolvePreferenceAllowance(preference: ITastePreference): TasteAllowance {
+  return preference.discipline === TasteDiscipline.Code ? TasteAllowance.Code : TasteAllowance.OtherDisciplines;
+}
+
 /**
  * Characters of a section's statements, contexts, evidence excerpts and examples, the text an agent renders into its
  * prompt, split by allowance. A preference without a discipline counts with the other disciplines.
@@ -37,11 +41,49 @@ export function countSectionCharacters(tasteSection: ITasteSection): TasteAllowa
     [TasteAllowance.OtherDisciplines]: 0,
   };
   for (const preference of tasteSection.preferences) {
-    const allowance =
-      preference.discipline === TasteDiscipline.Code ? TasteAllowance.Code : TasteAllowance.OtherDisciplines;
-    characterCounts[allowance] += countPreferenceCharacters(preference);
+    characterCounts[resolvePreferenceAllowance(preference)] += countPreferenceCharacters(preference);
   }
   return characterCounts;
+}
+
+// The lowest-ranked preference holding the most evidence entries gives one up first, so the best-supported lessons
+// keep their excerpts longest.
+function findEvidenceTrimIndex(preferences: readonly ITastePreference[], allowance: TasteAllowance): number {
+  let trimIndex = -1;
+  preferences.forEach((preference, preferenceIndex) => {
+    const isTrimmable = resolvePreferenceAllowance(preference) === allowance && preference.evidence.length > 1;
+    if (isTrimmable && (trimIndex < 0 || preference.evidence.length >= preferences[trimIndex].evidence.length)) {
+      trimIndex = preferenceIndex;
+    }
+  });
+  return trimIndex;
+}
+
+function dropOldestEvidence(preference: ITastePreference): ITastePreference {
+  const newestFirstEvidence = [...preference.evidence].sort(
+    (leftEvidence, rightEvidence) => Date.parse(rightEvidence.recordedAt) - Date.parse(leftEvidence.recordedAt),
+  );
+  return { ...preference, evidence: newestFirstEvidence.slice(0, -1) };
+}
+
+/**
+ * Trim evidence before any lesson is cut: while an allowance is over budget, drop the oldest evidence entry of the
+ * lowest-ranked preference holding the most, keeping at least one per preference. Signal counts are untouched.
+ * @param tasteSection - A section ranked best first.
+ * @returns The section with evidence trimmed only as far as each allowance needs; it may still be over budget.
+ */
+export function trimSectionEvidenceToAllowances(tasteSection: ITasteSection): ITasteSection {
+  const trimmedPreferences = [...tasteSection.preferences];
+  for (const allowance of Object.values(TasteAllowance)) {
+    while (countSectionCharacters({ ...tasteSection, preferences: trimmedPreferences })[allowance] > TASTE_SECTION_CHARACTER_BUDGET) {
+      const trimIndex = findEvidenceTrimIndex(trimmedPreferences, allowance);
+      if (trimIndex < 0) {
+        break;
+      }
+      trimmedPreferences[trimIndex] = dropOldestEvidence(trimmedPreferences[trimIndex]);
+    }
+  }
+  return { ...tasteSection, preferences: trimmedPreferences };
 }
 
 /**

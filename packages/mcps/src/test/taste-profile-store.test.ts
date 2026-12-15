@@ -26,6 +26,7 @@ import {
   TasteCategory,
   TasteDiscipline,
   TasteSignalKind,
+  TasteSubject,
   type ITasteEvidence,
   type ITasteSection,
 } from "../shared/taste-profile/types.js";
@@ -42,6 +43,7 @@ function buildSection(statement: string, evidence: ITasteEvidence[] = [buildEvid
         statement: statement,
         appliesWhen: "c",
         evidence: evidence,
+        subject: TasteSubject.Product,
         category: TasteCategory.Copy,
         discipline: TasteDiscipline.WebUi,
         signalCount: 2,
@@ -80,8 +82,10 @@ describe("taste profile store", () => {
     writeTasteProfileSections({ projectSections: { p1: buildSection("a2") } }, dataDir);
 
     const storedProfile = readTasteProfile(dataDir);
-    expect(storedProfile.userSection).toEqual(buildSection("u1"));
-    expect(storedProfile.projectSections).toEqual({ p1: buildSection("a2"), p2: buildSection("b") });
+    expect(storedProfile.userSection).toMatchObject(buildSection("u1"));
+    expect(storedProfile.projectSections).toMatchObject({ p1: buildSection("a2"), p2: buildSection("b") });
+    expect(Object.keys(storedProfile.projectSections)).toEqual(["p1", "p2"]);
+    expect(storedProfile.projectSections.p1.preferences).toHaveLength(1);
   });
 
   it("clears one project's section, or the whole profile", () => {

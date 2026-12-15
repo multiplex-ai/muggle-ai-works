@@ -34,6 +34,7 @@ Runs after the probes and the frame extraction, on the same frames the review vi
 - A preference about motion, timing or sound cannot be seen in stills. Record it as `not observable` and leave `passed` unset; it never fails the check and is never guessed.
 - A violated preference makes the verdict `FAIL`, and the entry names it.
 - No profile, no matching preference, or a failed read: apply nothing and record one `review` entry named `taste: none applied`, with `passed` true.
+- Record each finding with `muggle-local-taste-application-record`, `consumer: "VideoCheck"` and `ref` the PR URL: one call with the ids that held (`outcome: "Held"`), one with those violated (`Violated`), one with those not observable (`NotObservable`). The record stays on this machine.
 - On a public repository the PR's validation section carries only the counts of preferences applied, held and violated. The statements stay in the local report, and nothing here uploads a frame or the profile.
 
 ## Inconclusive when

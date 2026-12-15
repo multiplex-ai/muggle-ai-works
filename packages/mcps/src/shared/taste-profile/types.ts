@@ -2,6 +2,8 @@
  * Shapes for the taste profile: the local signal journal and the distilled profile.
  */
 
+import type { ITasteEffectSummary } from "./effect/types.js";
+
 /** Area of product taste a preference speaks to. Values match the prompt-service contract. */
 export enum TasteCategory {
   /** How things are named: identifiers, labels, terminology. */
@@ -38,7 +40,7 @@ export enum TastePolarity {
   Rejected = "Rejected",
 }
 
-/** What a captured chat choice is about. */
+/** What a chat choice or a preference is about; only Product and Writing reach runs, and WayOfWorking never leaves the machine. Values match the prompt-service contract. */
 export enum TasteSubject {
   /** The product being built. */
   Product = "Product",
@@ -135,8 +137,19 @@ export interface ITastePreferenceExamples {
   breaks: string;
 }
 
+/**
+ * Repeat corrections a preference received, keyed by the UTC day (`YYYY-MM-DD`) of each corrective signal.
+ *
+ * Output shape: `{ "2026-12-10": 2, "2026-12-13": 1 }`
+ */
+export type TasteRepeatCorrectionsByDay = Record<string, number>;
+
 /** One distilled entry of the profile: the conclusion, where it holds, and what it rests on. */
 export interface ITastePreference {
+  /** Stable identity, `tp_` plus 12 lowercase hex characters; kept across builds, rewording and merges. Absent only on a legacy stored file. */
+  id?: string;
+  /** What the preference is about; absent on profiles built before subjects existed, which runs then withhold. */
+  subject?: TasteSubject;
   /** The taste, phrased as guidance. */
   statement: string;
   /** The situation the conclusion was drawn from and where it holds; runs apply it only there. */
@@ -152,6 +165,12 @@ export interface ITastePreference {
   signalCount: number;
   /** ISO-8601 time the newest supporting signal was seen. */
   lastSeenAt: string;
+  /** ISO-8601 time the preference first appeared in the profile; a corrective signal after it is a repeat correction. Local only. */
+  firstSeenAt?: string;
+  /** Corrective signals about the preference given after `firstSeenAt`; the sum of `repeatCorrectionsByDay`. Local only. */
+  repeatCorrectionCount?: number;
+  /** Repeat corrections per day, for the two-week trend. Local only. */
+  repeatCorrectionsByDay?: TasteRepeatCorrectionsByDay;
 }
 
 /** A user-wide or per-project block of preferences. */
@@ -200,16 +219,38 @@ export interface ITasteSectionBudgetViolation {
 export interface ITasteSectionScreenResult {
   screenedSection: ITasteSection;
   redactionCount: number;
+  /** Preferences left out because they stay on the machine: way-of-working and chat-derived ones. */
+  keptLocalPreferenceCount: number;
 }
 
 /**
  * Result of screening a profile before upload.
  *
- * Output shape: `{ screenedProfile: { userSection, projectSections }, redactionCount: 2 }`
+ * Output shape: `{ screenedProfile: { userSection, projectSections }, redactionCount: 2, keptLocalPreferenceCount: 3 }`
  */
 export interface ITasteProfileScreenResult {
   screenedProfile: ITasteProfile;
   redactionCount: number;
+  /** Preferences left out because they stay on the machine: way-of-working and chat-derived ones. */
+  keptLocalPreferenceCount: number;
+}
+
+/**
+ * How much one section would lose against the server copy if it were uploaded.
+ *
+ * Output shape: `{ sectionName: "user", serverPreferenceCount: 61, sentPreferenceCount: 9, serverSignalCount: 240, sentSignalCount: 31, droppedStatements: ["Keep types in their own file"] }`
+ */
+export interface ITasteSectionShrink {
+  /** `user` for the user-wide section, otherwise the project id. */
+  sectionName: string;
+  serverPreferenceCount: number;
+  sentPreferenceCount: number;
+  /** Summed `signalCount` of the server copy's preferences. */
+  serverSignalCount: number;
+  /** Summed `signalCount` of the preferences that would be sent. */
+  sentSignalCount: number;
+  /** Statements of server preferences that no sent preference carries on by id or statement. */
+  droppedStatements: string[];
 }
 
 /** What was last uploaded for one section. */
@@ -251,11 +292,13 @@ export interface ITasteSectionUploadReport {
 /**
  * The local profile with each section's upload status and where its readable copy lives.
  *
- * Output shape: `{ tasteProfile: { userSection, projectSections }, sectionUploadReports: { user: { status: "never-uploaded" } }, viewPath: "/home/u/.muggle-ai/taste/profile.md" }`
+ * Output shape: `{ tasteProfile: { userSection, projectSections }, sectionUploadReports: { user: { status: "never-uploaded" } }, effectSummary: { windowDays: 14, ... }, viewPath: "/home/u/.muggle-ai/taste/profile.md" }`
  */
 export interface ITasteProfileOverview {
   tasteProfile: ITasteProfile;
   sectionUploadReports: Record<string, ITasteSectionUploadReport>;
+  /** Applications, repeat corrections and the last comparison, per preference and overall. */
+  effectSummary: ITasteEffectSummary;
   viewPath: string;
 }
 

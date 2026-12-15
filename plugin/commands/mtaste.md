@@ -1,5 +1,5 @@
 ---
-description: Build, view, upload or clear your taste profile
+description: Build, view, compare, upload or clear your taste profile
 argument-hint: [build | view | clear]
 allowed-tools: [Skill]
 ---

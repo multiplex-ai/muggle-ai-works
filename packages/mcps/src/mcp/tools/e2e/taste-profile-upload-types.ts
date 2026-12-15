@@ -6,6 +6,7 @@ import type {
   ITasteProfile,
   ITasteProfileSectionUpdate,
   ITasteSectionBudgetViolation,
+  ITasteSectionShrink,
   TasteDiscipline,
 } from "../../../shared/taste-profile/types.js";
 
@@ -21,6 +22,8 @@ export enum TasteProfileUploadOutcome {
   NothingToUpload = "nothing-to-upload",
   /** A section's Code or other-disciplines allowance exceeds the character budget; nothing was sent. */
   OverBudget = "over-budget",
+  /** A section would drop more than a quarter of the server copy's preferences or signals; nothing was sent. */
+  HeldShrink = "held-shrink",
 }
 
 /** What the backend accepted from one upload. */
@@ -34,6 +37,8 @@ export interface ITasteProfilePutOutcome {
 /** Options for one upload attempt. */
 export interface ITasteProfileUploadRequest {
   hasUserApprovedThisUpload: boolean;
+  /** The user saw what a held upload would drop from the server copy and chose to upload anyway. */
+  hasUserConfirmedShrink?: boolean;
   correlationId: string;
   /** Muggle home directory to use instead of `~/.muggle-ai` (tests). */
   dataDirOverride?: string;
@@ -42,7 +47,7 @@ export interface ITasteProfileUploadRequest {
 /**
  * Result of one upload attempt.
  *
- * Output shape: `{ outcome: "uploaded", message: "...", redactionCount: 1, heldBackDisciplines: ["Email"], uploadedProjectIds: ["p1"], hasUploadedUserSection: true, remoteProfile: {...} }`
+ * Output shape: `{ outcome: "uploaded", message: "...", redactionCount: 1, keptLocalPreferenceCount: 2, heldBackDisciplines: ["Email"], uploadedProjectIds: ["p1"], hasUploadedUserSection: true, remoteProfile: {...} }`
  */
 export interface ITasteProfileUploadResult {
   outcome: TasteProfileUploadOutcome;
@@ -54,6 +59,10 @@ export interface ITasteProfileUploadResult {
   hasUploadedUserSection?: boolean;
   uploadedProjectIds?: string[];
   overBudgetSections?: ITasteSectionBudgetViolation[];
+  /** Sections the upload would shrink against the server copy, with the statements it would drop. */
+  shrunkSections?: ITasteSectionShrink[];
+  /** Way-of-working and chat-derived preferences, which stay on this machine. */
+  keptLocalPreferenceCount?: number;
   /** The profile the backend holds after the upload. */
   remoteProfile?: unknown;
   /** The screened profile that was, or would be, sent. */

@@ -18,3 +18,9 @@ export const RUN_HANDOVER_RESPOND_TOOL_NAME = "muggle-local-run-handover-respond
 
 /** Name of the local tool that waits for a local run's end or its next wait. */
 export const RUN_WAIT_TOOL_NAME = "muggle-local-run-wait";
+
+/** Name of the local tool that records which taste preferences a consumer applied and what came of each. */
+export const TASTE_APPLICATION_RECORD_TOOL_NAME = "muggle-local-taste-application-record";
+
+/** Name of the local tool that records one taste comparison run's results. */
+export const TASTE_COMPARISON_RECORD_TOOL_NAME = "muggle-local-taste-comparison-record";

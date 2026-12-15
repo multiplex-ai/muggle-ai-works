@@ -6,6 +6,8 @@ How this user likes code written, read from the profile on this machine. No uplo
 
 **Apply** a preference only where its `appliesWhen` matches the work at hand; skip it when unsure.
 
+**Record** once the work is written: `muggle-local-taste-application-record` with the `id` of each preference you applied, `consumer: "CodingAgent"`, `outcome: "Applied"` and `ref` the pull request, branch or file. None applied → record nothing. The record stays on this machine.
+
 **Precedence**, highest first:
 
 1. The user's instruction in the session.

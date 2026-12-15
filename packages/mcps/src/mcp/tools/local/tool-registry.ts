@@ -43,6 +43,8 @@ import {
   TasteProfileGetInputSchema,
   TasteProfileSetInputSchema,
   TasteProfileClearInputSchema,
+  TasteApplicationRecordInputSchema,
+  TasteComparisonRecordInputSchema,
   GmailGrantAccessTokenInputSchema,
   FailureEventType,
   WorkflowEventType,
@@ -67,7 +69,12 @@ import {
   LAST_HOST_FILE_NAME,
 } from "../../../shared/last-host.js";
 import { MUGGLE_HOME_DISPLAY_DIR } from "../../../shared/cwd-keyed-cache-constants.js";
-import { EXECUTE_TEST_GENERATION_TOOL_NAME, GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME } from "./tool-name-constants.js";
+import {
+  EXECUTE_TEST_GENERATION_TOOL_NAME,
+  GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME,
+  TASTE_APPLICATION_RECORD_TOOL_NAME,
+  TASTE_COMPARISON_RECORD_TOOL_NAME,
+} from "./tool-name-constants.js";
 import {
   appendTasteSignal,
   clearLocalTasteProfile,
@@ -76,11 +83,18 @@ import {
   describeBudgetViolations,
   filterTasteProfileByDisciplines,
   findOverBudgetSections,
+  foldIntoLocalTasteProfile,
   getLocalTasteProfileOverview,
   getTasteProfilePath,
   getTasteSignalJournalPath,
+  isTasteComparisonReportPresent,
   listTasteSignals,
+  recordLocalTasteApplication,
+  recordLocalTasteComparison,
+  TASTE_COMPARISON_REPORTS_DIR_NAME,
+  TASTE_COMPARISON_SITUATION_CEILING,
   TASTE_DIR_NAME,
+  TASTE_EFFECT_DIR_NAME,
   TASTE_PROFILE_FILE_NAME,
   TASTE_PROFILE_VIEW_FILE_NAME,
   TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS,
@@ -992,6 +1006,7 @@ const telemetryEventEmitTool: ILocalMcpTool = {
 const TASTE_JOURNAL_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_SIGNAL_JOURNAL_FILE_NAME}`;
 const TASTE_PROFILE_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_PROFILE_FILE_NAME}`;
 const TASTE_PROFILE_VIEW_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_PROFILE_VIEW_FILE_NAME}`;
+const TASTE_COMPARISON_REPORTS_DISPLAY_DIR = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_EFFECT_DIR_NAME}/${TASTE_COMPARISON_REPORTS_DIR_NAME}`;
 
 // Character counts cover the stored sections, however the returned profile is narrowed.
 function describeTasteProfile(
@@ -1003,6 +1018,7 @@ function describeTasteProfile(
     path: getTasteProfilePath(),
     viewPath: tasteProfileOverview.viewPath,
     sectionUploadStatus: tasteProfileOverview.sectionUploadReports,
+    effectSummary: tasteProfileOverview.effectSummary,
     characterBudget: TASTE_SECTION_CHARACTER_BUDGET,
     userSectionCharacters: countSectionCharacters(tasteProfile.userSection ?? { preferences: [], distilledAt: "" }),
     projectSectionCharacters: Object.fromEntries(
@@ -1099,8 +1115,10 @@ const tasteProfileGetTool: ILocalMcpTool = {
     `Get the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}) with each section's character counts (statements, contexts, evidence excerpts and examples) against the budget. ` +
     'Pass disciplines to read only those plus General, e.g. ["Code"] before writing or reviewing code, ["Email"] before drafting or reviewing an email. ' +
     "Returns JSON { path, viewPath (readable profile.md), sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|matches-uploaded-copy-except-held-back|changed-since-upload, uploadedAt } }, " +
+    "effectSummary: { windowDays, appliedPreferenceCount, heldCount, violatedCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparison: { comparedAt, reportPath, overallDifference }, " +
+    "preferenceEffects: { <preferenceId>: { applicationCount, heldCount, violatedCount, repeatCorrectionCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparisonDifference, isNotTakingHold, isDeadWeight } } }, " +
     "characterBudget (per allowance), userSectionCharacters: { Code, OtherDisciplines }, projectSectionCharacters: { <projectId>: { Code, OtherDisciplines } }, " +
-    "profile: { userSection, projectSections } }; an unbuilt profile has a null userSection and no projectSections.",
+    "profile: { userSection, projectSections } }; every preference carries its id, which consumers pass to muggle-local-taste-application-record. An unbuilt profile has a null userSection and no projectSections.",
   inputSchema: TasteProfileGetInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
@@ -1117,14 +1135,16 @@ const tasteProfileGetTool: ILocalMcpTool = {
 const tasteProfileSetTool: ILocalMcpTool = {
   name: "muggle-local-taste-profile-set",
   description:
-    `Write distilled sections to the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}). Each named section replaces the stored one; others are kept. ` +
-    "Each preference carries its conclusion (statement), the context it applies in (appliesWhen), its category, " +
+    `Fold distilled sections into the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}); sections not named are kept. ` +
+    "A stored preference the write leaves out is kept, and one it repeats (same id, or same discipline and statement) keeps its id and never loses support: the larger signalCount, the newest evidence of both, the earlier firstSeenAt, per day the stored repeat corrections plus those among the new evidence, or the write's own count when larger. " +
+    "Name in retiredPreferenceIds the stored preferences removed on purpose: deleted by the user, overturned by newer signals, merged into an older one (the merge keeps the older id), or trimmed to fit an allowance. " +
+    "Each preference carries its id (keep the stored one; omit for a new preference), its subject (Product, Writing or WayOfWorking), its conclusion (statement), the context it applies in (appliesWhen), its category, " +
     "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, Email, or General only when its signals span two or more disciplines other than Code), " +
-    "signalCount (supporting journal signals) and lastSeenAt (ISO-8601 time of the newest one), and 1–3 evidence entries, newest first, " +
+    "signalCount (supporting signals, the stored count plus new ones) and lastSeenAt (ISO-8601 time of the newest one), repeatCorrectionsByDay (corrective signals given after firstSeenAt, per UTC day), and 1–3 evidence entries, newest first, " +
     `each { kind, excerpt (the user's own words, at most ${TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS} characters, screened before upload), sourceRef, recordedAt } copied from the journal, ` +
     "and examples { follows, breaks }: one short concrete instance that follows it and one that breaks it, screened before upload. " +
     "Rank preferences by signalCount, then lastSeenAt; distilledAt is the ISO-8601 time the section was distilled. " +
-    `Each section has two allowances of ${TASTE_SECTION_CHARACTER_BUDGET} characters of statements, contexts, evidence excerpts and examples, one for Code preferences and one for all others; a write over either is refused. ` +
+    `Each section has two allowances of ${TASTE_SECTION_CHARACTER_BUDGET} characters of statements, contexts, evidence excerpts and examples, one for Code preferences and one for all others; a folded section over either first loses evidence, oldest first and down to one entry per preference, and is refused only if still over. ` +
     `Re-renders the readable ${TASTE_PROFILE_VIEW_DISPLAY_PATH}. Nothing is uploaded; that is muggle-remote-taste-profile-upload.`,
   inputSchema: TasteProfileSetInputSchema,
   execute: async (ctx) => {
@@ -1132,13 +1152,15 @@ const tasteProfileSetTool: ILocalMcpTool = {
     logger.info("Executing muggle-local-taste-profile-set");
 
     const input = TasteProfileSetInputSchema.parse(ctx.input);
-    const overBudgetSections = findOverBudgetSections(input);
+    const sectionUpdate = { userSection: input.userSection, projectSections: input.projectSections };
+    const retiredPreferenceIds = input.retiredPreferenceIds ?? [];
+    const overBudgetSections = findOverBudgetSections(foldIntoLocalTasteProfile(sectionUpdate, retiredPreferenceIds));
     if (overBudgetSections.length > 0) {
       return {
         content: JSON.stringify(
           {
             error: "OVER_BUDGET",
-            message: `Over the ${TASTE_SECTION_CHARACTER_BUDGET}-character allowance: ${describeBudgetViolations(overBudgetSections)}. Nothing was written.`,
+            message: `Over the ${TASTE_SECTION_CHARACTER_BUDGET}-character allowance once folded into the stored sections: ${describeBudgetViolations(overBudgetSections)}. Nothing was written; shorten, or retire preferences with retiredPreferenceIds.`,
             overBudgetSections: overBudgetSections,
           },
           null,
@@ -1148,7 +1170,7 @@ const tasteProfileSetTool: ILocalMcpTool = {
       };
     }
 
-    setLocalTasteProfileSections(input);
+    setLocalTasteProfileSections(sectionUpdate, undefined, retiredPreferenceIds);
     return {
       content: JSON.stringify(describeTasteProfile(getLocalTasteProfileOverview()), null, 2),
       isError: false,
@@ -1179,6 +1201,74 @@ const tasteProfileClearTool: ILocalMcpTool = {
   },
 };
 
+const tasteApplicationRecordTool: ILocalMcpTool = {
+  name: TASTE_APPLICATION_RECORD_TOOL_NAME,
+  description:
+    "Record which taste preferences a consumer applied to one piece of work and what came of them, kept on this machine. " +
+    "Call it after applying taste: a coding agent (consumer CodingAgent) or an agent drafting email (EmailDrafting) passes outcome Applied for the preferences it used; " +
+    "a check that judges its output against taste (VideoCheck, EmailCheck) calls once per outcome: Held for preferences the work followed, Violated for those it broke, NotObservable for those it could not show. " +
+    "Pass preferenceIds from muggle-local-taste-profile-get and ref for the work (PR URL, branch or file). " +
+    `Returns JSON { recordedCount, unknownPreferenceIds }; ids the local profile does not hold are skipped. Re-renders ${TASTE_PROFILE_VIEW_DISPLAY_PATH}. Nothing is uploaded.`,
+  inputSchema: TasteApplicationRecordInputSchema,
+  execute: async (ctx) => {
+    const logger = createChildLogger(ctx.correlationId);
+    logger.info(`Executing ${TASTE_APPLICATION_RECORD_TOOL_NAME}`);
+
+    const input = TasteApplicationRecordInputSchema.parse(ctx.input);
+    const recordResult = recordLocalTasteApplication({
+      preferenceIds: input.preferenceIds,
+      consumer: input.consumer,
+      outcome: input.outcome,
+      ref: input.ref,
+    });
+
+    return { content: JSON.stringify(recordResult), isError: false };
+  },
+};
+
+const tasteComparisonRecordTool: ILocalMcpTool = {
+  name: TASTE_COMPARISON_RECORD_TOOL_NAME,
+  description:
+    "Record one taste comparison run's results, kept on this machine: per preference, the situations the blind judge found it applicable to and how many of them the output made with the profile, and the one made without it, followed. " +
+    `A run holds at most ${TASTE_COMPARISON_SITUATION_CEILING} situations in all. Pass the absolute path of the dated report the run wrote under ${TASTE_COMPARISON_REPORTS_DISPLAY_DIR}. ` +
+    `Returns JSON { effectSummary }; re-renders ${TASTE_PROFILE_VIEW_DISPLAY_PATH}, which links the newest report. Nothing is uploaded.`,
+  inputSchema: TasteComparisonRecordInputSchema,
+  execute: async (ctx) => {
+    const logger = createChildLogger(ctx.correlationId);
+    logger.info(`Executing ${TASTE_COMPARISON_RECORD_TOOL_NAME}`);
+
+    const input = TasteComparisonRecordInputSchema.parse(ctx.input);
+    const situationTotal = input.results.reduce((total, comparisonResult) => total + comparisonResult.situationCount, 0);
+    if (situationTotal > TASTE_COMPARISON_SITUATION_CEILING) {
+      return {
+        content: JSON.stringify({
+          error: "OVER_SITUATION_CEILING",
+          message: `${situationTotal} situations exceed the ceiling of ${TASTE_COMPARISON_SITUATION_CEILING} per comparison. Nothing was recorded.`,
+        }),
+        isError: true,
+      };
+    }
+    if (!isTasteComparisonReportPresent(input.reportPath)) {
+      return {
+        content: JSON.stringify({
+          error: "REPORT_NOT_FOUND",
+          message: `No report at ${input.reportPath}. Write the dated report first, then record the comparison. Nothing was recorded.`,
+        }),
+        isError: true,
+      };
+    }
+    const comparedAt = input.comparedAt ?? new Date().toISOString();
+    const effectSummary = recordLocalTasteComparison(
+      input.results.map((comparisonResult) => ({
+        ...comparisonResult,
+        reportPath: input.reportPath,
+        comparedAt: comparedAt,
+      })),
+    );
+
+    return { content: JSON.stringify({ effectSummary: effectSummary }, null, 2), isError: false };
+  },
+};
 
 function renderGmailAccessTokenResult(
   projectId: string,
@@ -1284,6 +1374,8 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   tasteProfileGetTool,
   tasteProfileSetTool,
   tasteProfileClearTool,
+  tasteApplicationRecordTool,
+  tasteComparisonRecordTool,
   // Agent-blind secret entry and the local safe; no tool takes or returns a value
   secretEntryRequestTool,
   runHandoverRespondTool,

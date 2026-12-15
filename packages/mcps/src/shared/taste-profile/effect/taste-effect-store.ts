@@ -1,0 +1,120 @@
+/**
+ * Local store of taste effect data (`~/.muggle-ai/taste/effect/`): append-only applications and comparison results,
+ * keyed by preference id. Never uploaded.
+ */
+
+import * as fs from "fs";
+import * as path from "path";
+
+import { getTasteApplicationsPath, getTasteComparisonsPath } from "./taste-effect-paths.js";
+import { TasteApplicationOutcome, TasteConsumer, type ITasteApplication, type ITasteComparisonResult } from "./types.js";
+
+const knownConsumers = new Set<string>(Object.values(TasteConsumer));
+const knownOutcomes = new Set<string>(Object.values(TasteApplicationOutcome));
+
+function isTasteApplication(candidate: unknown): candidate is ITasteApplication {
+  if (typeof candidate !== "object" || candidate === null) {
+    return false;
+  }
+  const record = candidate as Record<string, unknown>;
+  return (
+    typeof record.preferenceId === "string" &&
+    typeof record.consumer === "string" &&
+    knownConsumers.has(record.consumer) &&
+    typeof record.outcome === "string" &&
+    knownOutcomes.has(record.outcome) &&
+    typeof record.recordedAt === "string"
+  );
+}
+
+function isTasteComparisonResult(candidate: unknown): candidate is ITasteComparisonResult {
+  if (typeof candidate !== "object" || candidate === null) {
+    return false;
+  }
+  const record = candidate as Record<string, unknown>;
+  return (
+    typeof record.preferenceId === "string" &&
+    typeof record.situationCount === "number" &&
+    typeof record.withProfileFollowedCount === "number" &&
+    typeof record.withoutProfileFollowedCount === "number" &&
+    typeof record.reportPath === "string" &&
+    typeof record.comparedAt === "string"
+  );
+}
+
+function appendJsonLines(journalPath: string, journalEntries: readonly unknown[]): void {
+  if (journalEntries.length === 0) {
+    return;
+  }
+  fs.mkdirSync(path.dirname(journalPath), { recursive: true });
+  fs.appendFileSync(journalPath, journalEntries.map((journalEntry) => `${JSON.stringify(journalEntry)}\n`).join(""), "utf-8");
+}
+
+// A line that does not parse, or no longer matches the shape, is skipped rather than failing the read.
+function readJsonLines<T>(journalPath: string, isExpectedShape: (candidate: unknown) => candidate is T): T[] {
+  if (!fs.existsSync(journalPath)) {
+    return [];
+  }
+  return fs
+    .readFileSync(journalPath, "utf-8")
+    .split("\n")
+    .flatMap((journalLine) => {
+      if (journalLine.trim().length === 0) {
+        return [];
+      }
+      try {
+        const parsedLine: unknown = JSON.parse(journalLine);
+        return isExpectedShape(parsedLine) ? [parsedLine] : [];
+      } catch {
+        return [];
+      }
+    });
+}
+
+/**
+ * Append applications to the local journal, creating it on first use.
+ * @param applications - The applications to record.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ */
+export function appendTasteApplications(applications: readonly ITasteApplication[], dataDirOverride?: string): void {
+  appendJsonLines(getTasteApplicationsPath(dataDirOverride), applications);
+}
+
+/**
+ * Every recorded application, oldest first.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns The applications; empty when none were recorded.
+ */
+export function listTasteApplications(dataDirOverride?: string): ITasteApplication[] {
+  return readJsonLines(getTasteApplicationsPath(dataDirOverride), isTasteApplication);
+}
+
+/**
+ * Append comparison results to the local journal, creating it on first use.
+ * @param comparisonResults - One result per compared preference.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ */
+export function appendTasteComparisonResults(
+  comparisonResults: readonly ITasteComparisonResult[],
+  dataDirOverride?: string,
+): void {
+  appendJsonLines(getTasteComparisonsPath(dataDirOverride), comparisonResults);
+}
+
+/**
+ * Every recorded comparison result, oldest first.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns The results; empty when no comparison was recorded.
+ */
+export function listTasteComparisonResults(dataDirOverride?: string): ITasteComparisonResult[] {
+  return readJsonLines(getTasteComparisonsPath(dataDirOverride), isTasteComparisonResult);
+}
+
+/**
+ * Remove the applications and comparison results. Dated comparison reports are kept.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ */
+export function clearTasteEffectJournals(dataDirOverride?: string): void {
+  fs.rmSync(getTasteApplicationsPath(dataDirOverride), { force: true });
+  fs.rmSync(getTasteComparisonsPath(dataDirOverride), { force: true });
+}

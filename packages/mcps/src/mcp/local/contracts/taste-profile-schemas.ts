@@ -7,9 +7,11 @@ import { z } from "zod";
 import {
   TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS,
   TASTE_EVIDENCE_MAX_PER_PREFERENCE,
-  TASTE_UPLOADABLE_SIGNAL_KINDS,
+  TASTE_PREFERENCE_ID_PATTERN,
+  TASTE_APPENDABLE_SIGNAL_KINDS,
 } from "../../../shared/taste-profile/constants.js";
-import { TasteCategory, TasteDiscipline, TasteSignalKind } from "../../../shared/taste-profile/types.js";
+import { TasteApplicationOutcome, TasteConsumer } from "../../../shared/taste-profile/effect/types.js";
+import { TasteCategory, TasteDiscipline, TasteSignalKind, TasteSubject } from "../../../shared/taste-profile/types.js";
 
 const isoDateTimeSchema = z.string().datetime({ offset: true });
 
@@ -19,7 +21,7 @@ const isoDateTimeSchema = z.string().datetime({ offset: true });
 
 /** One signal a preference rests on. */
 export const TasteEvidenceSchema = z.object({
-  kind: z.enum(TASTE_UPLOADABLE_SIGNAL_KINDS),
+  kind: z.nativeEnum(TasteSignalKind),
   excerpt: z
     .string()
     .trim()
@@ -36,8 +38,12 @@ export const TastePreferenceExamplesSchema = z.object({
   breaks: z.string().trim().min(1).describe("Instance that breaks it."),
 });
 
+const preferenceIdSchema = z.string().regex(TASTE_PREFERENCE_ID_PATTERN);
+
 /** One distilled preference: the conclusion, where it holds, and what it rests on. */
 export const TastePreferenceSchema = z.object({
+  id: preferenceIdSchema.optional().describe("Keep the stored id; omit for a new one."),
+  subject: z.nativeEnum(TasteSubject),
   statement: z.string().trim().min(1).describe("The conclusion."),
   appliesWhen: z.string().trim().min(1).describe("Where it holds; runs apply it only there."),
   evidence: z.array(TasteEvidenceSchema).min(1).max(TASTE_EVIDENCE_MAX_PER_PREFERENCE),
@@ -46,17 +52,28 @@ export const TastePreferenceSchema = z.object({
   discipline: z.nativeEnum(TasteDiscipline),
   signalCount: z.number().int().min(1),
   lastSeenAt: isoDateTimeSchema,
+  firstSeenAt: isoDateTimeSchema.optional(),
+  repeatCorrectionCount: z.number().int().min(0).optional(),
+  repeatCorrectionsByDay: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.number().int().min(0)).optional(),
 });
 
-/** A user-wide or per-project section. */
-export const TasteSectionSchema = z.object({
-  preferences: z.array(TastePreferenceSchema),
-  distilledAt: isoDateTimeSchema,
-});
+/** A user-wide or per-project section; no id repeats within it. */
+export const TasteSectionSchema = z
+  .object({
+    preferences: z.array(TastePreferenceSchema),
+    distilledAt: isoDateTimeSchema,
+  })
+  .refine(
+    (tasteSection) => {
+      const sectionIds = tasteSection.preferences.flatMap((preference) => (preference.id === undefined ? [] : [preference.id]));
+      return new Set(sectionIds).size === sectionIds.length;
+    },
+    { message: "Each preference id appears once per section; a merge keeps the older id and retires the other." },
+  );
 
 /** Input for muggle-local-taste-signal-append. */
 export const TasteSignalAppendInputSchema = z.object({
-  kind: z.enum(TASTE_UPLOADABLE_SIGNAL_KINDS).describe("Flow the signal came from."),
+  kind: z.enum(TASTE_APPENDABLE_SIGNAL_KINDS).describe("Flow the signal came from."),
   discipline: z
     .nativeEnum(TasteDiscipline)
     .optional()
@@ -107,6 +124,10 @@ export const TasteProfileSetInputSchema = z
       .record(z.string().min(1), TasteSectionSchema)
       .optional()
       .describe("Replaces each named project's section, keyed by Muggle Test project id; other projects are kept."),
+    retiredPreferenceIds: z
+      .array(preferenceIdSchema)
+      .optional()
+      .describe("Stored preferences removed on purpose; every other stored one is kept."),
   })
   .refine((sectionUpdate) => sectionUpdate.userSection !== undefined || sectionUpdate.projectSections !== undefined, {
     message: "Name userSection, projectSections, or both.",
@@ -120,3 +141,40 @@ export const TasteProfileClearInputSchema = z.object({
 });
 
 export type TasteProfileClearInput = z.infer<typeof TasteProfileClearInputSchema>;
+
+/** Input for muggle-local-taste-application-record. */
+export const TasteApplicationRecordInputSchema = z.object({
+  preferenceIds: z.array(preferenceIdSchema).min(1).describe("Ids of the preferences applied, from the local profile."),
+  consumer: z.nativeEnum(TasteConsumer).describe("Who applied them."),
+  outcome: z
+    .nativeEnum(TasteApplicationOutcome)
+    .describe("Applied for a consumer that only steers; Held, Violated or NotObservable for one that judges its output."),
+  ref: z.string().min(1).optional().describe("The work they were applied to, e.g. a PR URL, branch or file."),
+});
+
+export type TasteApplicationRecordInput = z.infer<typeof TasteApplicationRecordInputSchema>;
+
+/** One preference's result in a comparison run. */
+export const TasteComparisonResultSchema = z
+  .object({
+    preferenceId: preferenceIdSchema,
+    discipline: z.nativeEnum(TasteDiscipline),
+    situationCount: z.number().int().min(1).describe("Situations the judge found it applicable to."),
+    withProfileFollowedCount: z.number().int().min(0),
+    withoutProfileFollowedCount: z.number().int().min(0),
+  })
+  .refine(
+    (comparisonResult) =>
+      comparisonResult.withProfileFollowedCount <= comparisonResult.situationCount &&
+      comparisonResult.withoutProfileFollowedCount <= comparisonResult.situationCount,
+    { message: "A followed count cannot exceed situationCount." },
+  );
+
+/** Input for muggle-local-taste-comparison-record. */
+export const TasteComparisonRecordInputSchema = z.object({
+  reportPath: z.string().min(1).describe("Absolute path of the dated report this comparison wrote."),
+  comparedAt: isoDateTimeSchema.optional().describe("When the comparison ran; defaults to now."),
+  results: z.array(TasteComparisonResultSchema).min(1),
+});
+
+export type TasteComparisonRecordInput = z.infer<typeof TasteComparisonRecordInputSchema>;

@@ -6,6 +6,8 @@ How this user likes videos made and judged, read from the profile on this machin
 
 **Apply** a preference only where its `appliesWhen` matches the video at hand; skip it when unsure.
 
+**Record** once the video is made: `muggle-local-taste-application-record` with the `id` of each preference you applied, `consumer: "CodingAgent"`, `outcome: "Applied"` and `ref` the render or its source file. A check that judges a video records its own findings instead. None applied → record nothing. The record stays on this machine.
+
 **Precedence**, highest first:
 
 1. The user's instruction in the session.

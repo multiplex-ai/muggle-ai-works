@@ -2,14 +2,44 @@
  * Constants for the taste profile.
  */
 
-import { TasteAllowance, TasteDiscipline, TasteSectionUploadStatus, TasteSignalKind } from "./types.js";
+import {
+  TasteAllowance,
+  TasteDiscipline,
+  TasteSectionUploadStatus,
+  TasteSignalKind,
+  TasteSubject,
+} from "./types.js";
 
-/** Signal kinds the backend accepts as evidence, and so the only ones the tools append or upload. */
-export const TASTE_UPLOADABLE_SIGNAL_KINDS = [
+/** Signal kinds a Muggle flow appends through the append tool; ChatChoice comes only from chat capture. */
+export const TASTE_APPENDABLE_SIGNAL_KINDS = [
   TasteSignalKind.ReviewComment,
   TasteSignalKind.E2eFeedback,
   TasteSignalKind.ApprovedRequest,
 ] as const;
+
+/** Prefix of every preference id. */
+export const TASTE_PREFERENCE_ID_PREFIX = "tp_";
+
+/** Lowercase hex characters after the prefix of a preference id. */
+export const TASTE_PREFERENCE_ID_HEX_LENGTH = 12;
+
+/** A well-formed preference id: the prefix, then 12 lowercase hex characters. */
+export const TASTE_PREFERENCE_ID_PATTERN = /^tp_[0-9a-f]{12}$/;
+
+/** Subjects whose preferences never leave the machine; their only consumers read the local profile. */
+export const TASTE_LOCAL_ONLY_SUBJECTS: readonly TasteSubject[] = [TasteSubject.WayOfWorking];
+
+/** Evidence kinds that keep their preference on the machine: chat-derived taste is not uploaded without its own consent. */
+export const TASTE_LOCAL_ONLY_EVIDENCE_KINDS: readonly TasteSignalKind[] = [TasteSignalKind.ChatChoice];
+
+/** Signal kinds that correct the agent whatever their polarity; a ChatChoice corrects only when it is a rejection. */
+export const TASTE_CORRECTIVE_SIGNAL_KINDS: readonly TasteSignalKind[] = [
+  TasteSignalKind.ReviewComment,
+  TasteSignalKind.E2eFeedback,
+];
+
+/** Share of a section's preferences, or of their summed signal count, an upload may drop against the server copy before it is held. */
+export const TASTE_UPLOAD_SHRINK_THRESHOLD = 0.25;
 
 /** Directory under the Muggle home directory holding the journal and the profile. */
 export const TASTE_DIR_NAME = "taste";

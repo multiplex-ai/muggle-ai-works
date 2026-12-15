@@ -146,7 +146,7 @@ Every command is a skill with a short alias; both spellings work. In Codex, use 
 | `/muggle:muggle-test-regenerate-missing` | `/mregen` | Bulk-regenerate scripts for cases that have none |
 | `/muggle:muggle-feedback` | `/mfeedback` | Flag a generated script or step as wrong |
 | `/muggle:muggle-bug-report` | `/mbugreport` | Report a bug in Muggle AI and follow the ticket |
-| `/muggle:muggle-taste-profile` | `/mtaste` | Build, view, upload, or clear your taste profile |
+| `/muggle:muggle-taste-profile` | `/mtaste` | Build, view, compare, upload, or clear your taste profile |
 | `/muggle:muggle-preferences` | `/mprefs` | View, set, or reset preferences |
 | `/muggle:muggle-model-source` | `/mmodel` | Show or switch who supplies the model for local runs |
 | `/muggle:muggle-upgrade` | `/mupgrade` | Update to the latest version |
@@ -535,7 +535,7 @@ Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-
 
 **Integrations** — Slack: `muggle-remote-slack-channel-list`, `-slack-channel-set`, `-slack-disconnect`. GitHub: `muggle-remote-github-repository-list`, `-github-config-set`, `-github-disconnect`.
 
-**Administration** — `muggle-remote-prd-file-*` (upload, list and delete requirements docs), `muggle-remote-secret-*` (credentials for test environments, with `-secret-group-*` and `-secret-type-list`), `muggle-local-secret-entry-request` (the user types secrets such as API keys, tokens or passwords into a local form, stored in the project or the local safe without the agent seeing them) with `muggle-local-secret-safe-list` / `-remove`, `muggle-remote-wallet-*` (top-ups, payment methods, auto-topup), `muggle-remote-recommend-cicd-setup` / `-recommend-schedule`, `muggle-remote-user-feedback-*`, `muggle-remote-bug-report-*` (file, list, read and reply to bug reports about Muggle AI, with `muggle-local-bug-report-context-get` gathering the harness context they carry), `muggle-remote-taste-profile-*` (upload, get and delete the taste profile, kept locally by `muggle-local-taste-signal-*` and `muggle-local-taste-profile-*`).
+**Administration** — `muggle-remote-prd-file-*` (upload, list and delete requirements docs), `muggle-remote-secret-*` (credentials for test environments, with `-secret-group-*` and `-secret-type-list`), `muggle-local-secret-entry-request` (the user types secrets such as API keys, tokens or passwords into a local form, stored in the project or the local safe without the agent seeing them) with `muggle-local-secret-safe-list` / `-remove`, `muggle-remote-wallet-*` (top-ups, payment methods, auto-topup), `muggle-remote-recommend-cicd-setup` / `-recommend-schedule`, `muggle-remote-user-feedback-*`, `muggle-remote-bug-report-*` (file, list, read and reply to bug reports about Muggle AI, with `muggle-local-bug-report-context-get` gathering the harness context they carry), `muggle-remote-taste-profile-*` (upload, get and delete the taste profile, kept locally by `muggle-local-taste-signal-*` and `muggle-local-taste-profile-*`), `muggle-local-taste-application-record` / `muggle-local-taste-comparison-record` (record, on this machine only, which preferences each consumer applied and what an on-demand comparison measured).
 
 **Resources** — `muggle://docs/agents` ([AGENTS.md](AGENTS.md)) and `muggle://docs/llms` ([llms.txt](llms.txt)), read from the installed package through `resources/list` and `resources/read`.
 
@@ -592,7 +592,7 @@ so the result carries a viewUrl straight to the dashboard
 ├── run-results/          # One record per local run, read by muggle-local-run-result-*
 ├── test-scripts/         # Locally generated scripts, read by muggle-local-test-script-*
 ├── safe/                 # Local secret safe
-├── taste/                # Local taste profile and signals
+├── taste/                # Local taste profile and signals; effect/ holds applications and comparison reports
 ├── telemetry/            # Local telemetry event log
 ├── muggle-do/sessions/   # Cycle state, iterations, PR watchers
 └── electron-app/{version}/

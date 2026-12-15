@@ -7,7 +7,9 @@ import { resolvePreferences } from "../../../shared/preferences-service.js";
 import { PreferenceKey } from "../../../shared/preferences-types.js";
 import {
   describeBudgetViolations,
+  describeShrunkTasteSections,
   findOverBudgetSections,
+  findShrunkTasteSections,
   isTasteProfileEmpty,
   readLocalTasteProfile,
   recordTasteProfileUploadAndRender,
@@ -17,9 +19,12 @@ import {
   TASTE_DISCIPLINE_LABELS,
   TASTE_LATER_DISCIPLINES,
   TASTE_SECTION_CHARACTER_BUDGET,
+  TASTE_UPLOAD_SHRINK_THRESHOLD,
   TasteProfileUploadDecision,
+  type ITastePreference,
   type ITasteProfile,
   type ITasteProfileSectionUpdate,
+  type ITasteSection,
   type TasteDiscipline,
 } from "../../../shared/taste-profile/index.js";
 import { GatewayError } from "../../e2e/types.js";
@@ -38,6 +43,52 @@ function toSectionUpdate(tasteProfile: ITasteProfile): ITasteProfileSectionUpdat
     ...(tasteProfile.userSection ? { userSection: tasteProfile.userSection } : {}),
     ...(Object.keys(tasteProfile.projectSections).length > 0 ? { projectSections: tasteProfile.projectSections } : {}),
   };
+}
+
+function parseServerTasteSection(serverSection: unknown): ITasteSection | null {
+  if (typeof serverSection !== "object" || serverSection === null) {
+    return null;
+  }
+  const serverPreferences = (serverSection as { preferences?: unknown }).preferences;
+  if (!Array.isArray(serverPreferences)) {
+    return null;
+  }
+  const comparablePreferences = serverPreferences.filter(
+    (serverPreference): serverPreference is ITastePreference =>
+      typeof serverPreference === "object" &&
+      serverPreference !== null &&
+      typeof (serverPreference as ITastePreference).statement === "string" &&
+      typeof (serverPreference as ITastePreference).signalCount === "number",
+  );
+  return { preferences: comparablePreferences, distilledAt: String((serverSection as ITasteSection).distilledAt ?? "") };
+}
+
+// Only the counts, ids and statements are compared, so a server shape this client does not know still compares.
+function parseServerTasteProfile(serverData: unknown): ITasteProfile {
+  const serverRecord = typeof serverData === "object" && serverData !== null ? (serverData as Record<string, unknown>) : {};
+  const serverProjectSections =
+    typeof serverRecord.projectSections === "object" && serverRecord.projectSections !== null
+      ? (serverRecord.projectSections as Record<string, unknown>)
+      : {};
+  return {
+    userSection: parseServerTasteSection(serverRecord.userSection),
+    projectSections: Object.fromEntries(
+      Object.entries(serverProjectSections).flatMap(([projectId, serverSection]) => {
+        const parsedSection = parseServerTasteSection(serverSection);
+        return parsedSection === null ? [] : [[projectId, parsedSection]];
+      }),
+    ),
+  };
+}
+
+async function getServerTasteProfileAsync(correlationId: string): Promise<ITasteProfile> {
+  const credentials = await getCallerCredentialsAsync();
+  const upstreamResponse = await getPromptServiceClient().execute(
+    { method: "GET", path: TASTE_PROFILE_PATH },
+    credentials,
+    correlationId,
+  );
+  return parseServerTasteProfile(upstreamResponse.data);
 }
 
 // The backend names only the first invalid field, so the refused discipline is read off the preference it points at.
@@ -97,6 +148,8 @@ function describeUploadMessage(heldBackDisciplines: readonly TasteDiscipline[]):
 
 /**
  * Read the local profile, apply the `tasteProfileUpload` gate, screen it and PUT every section it holds.
+ * Way-of-working and chat-derived preferences stay on the machine. An upload that would drop more than a quarter
+ * of a section's preferences or supporting signals against the server copy is held, unless the user confirmed it.
  * A successful upload records each section's upload state and re-renders `profile.md`. A backend that does
  * not accept a later discipline (Code, Email) gets everything else, and `heldBackDisciplines` names what stayed.
  * @param uploadRequest - Consent for this upload, the correlation id, and an optional data dir.
@@ -129,6 +182,7 @@ export async function uploadTasteProfileAsync(
       outcome: TasteProfileUploadOutcome.NeedsConsent,
       message: "tasteProfileUpload is set to ask. Run its picker, then call again with hasUserApprovedThisUpload: true if the user agreed.",
       redactionCount: screenResult.redactionCount,
+      keptLocalPreferenceCount: screenResult.keptLocalPreferenceCount,
       screenedProfile: screenResult.screenedProfile,
     };
   }
@@ -143,6 +197,20 @@ export async function uploadTasteProfileAsync(
     };
   }
 
+  if (uploadRequest.hasUserConfirmedShrink !== true) {
+    const serverProfile = await getServerTasteProfileAsync(uploadRequest.correlationId);
+    const shrunkSections = findShrunkTasteSections(screenResult.screenedProfile, serverProfile);
+    if (shrunkSections.length > 0) {
+      return {
+        outcome: TasteProfileUploadOutcome.HeldShrink,
+        message: `Held on this machine: the upload would drop more than ${TASTE_UPLOAD_SHRINK_THRESHOLD * 100}% of what the server holds (${describeShrunkTasteSections(shrunkSections)}). Show the user the dropped statements; upload again with hasUserConfirmedShrink: true only if they agree.`,
+        redactionCount: screenResult.redactionCount,
+        keptLocalPreferenceCount: screenResult.keptLocalPreferenceCount,
+        shrunkSections: shrunkSections,
+      };
+    }
+  }
+
   const putOutcome = await putTasteProfileAsync(screenResult.screenedProfile, uploadRequest.correlationId);
   recordTasteProfileUploadAndRender(
     screenResult.screenedProfile,
@@ -155,6 +223,7 @@ export async function uploadTasteProfileAsync(
     outcome: TasteProfileUploadOutcome.Uploaded,
     message: describeUploadMessage(putOutcome.heldBackDisciplines),
     redactionCount: screenResult.redactionCount,
+    keptLocalPreferenceCount: screenResult.keptLocalPreferenceCount,
     heldBackDisciplines: putOutcome.heldBackDisciplines,
     hasUploadedUserSection: putOutcome.sentSections.userSection !== undefined,
     uploadedProjectIds: Object.keys(putOutcome.sentSections.projectSections ?? {}),

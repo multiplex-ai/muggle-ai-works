@@ -110,6 +110,19 @@ describe.skipIf(!isBashAvailable)("ensure-electron-app.sh Email taste", () => {
     expect(context).not.toContain(POINTER_MARKER);
   });
 
+  it("names each Email preference's id and asks for the applied ids to be recorded", () => {
+    const context = runHookWithProfile({
+      userSection: {
+        distilledAt: "2026-12-01T00:00:00.000Z",
+        preferences: [{ ...makePreference("Lead with what the reader gets", TasteDiscipline.Email), id: "tp_0123456789ab" }],
+      },
+      projectSections: {},
+    });
+
+    expect(context).toContain("- Lead with what the reader gets (cold outreach) [tp_0123456789ab]");
+    expect(context).toContain("muggle-local-taste-application-record (consumer EmailDrafting, outcome Applied)");
+  });
+
   it("keeps the rule when the profile cannot be parsed", () => {
     const home = makeWarmHookHome();
     writeMuggleDataFile(home, PROFILE_PATH, "not a profile");

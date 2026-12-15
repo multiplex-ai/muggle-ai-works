@@ -6,6 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 const upstreamExecute = vi.hoisted(() => vi.fn());
+const upstreamPut = vi.hoisted(() => vi.fn());
 
 vi.mock("../shared/config.js", () => ({
   getConfig: () => ({
@@ -48,6 +49,8 @@ import {
   TasteDiscipline,
   TasteProfileUploadDecision,
   TasteSignalKind,
+  TasteSubject,
+  type ITastePreference,
   type ITasteSection,
 } from "../shared/taste-profile/types.js";
 
@@ -82,10 +85,19 @@ function upload(hasUserApprovedThisUpload: boolean) {
   });
 }
 
+let serverProfileData: unknown;
+
 beforeEach(() => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "taste-upload-"));
+  serverProfileData = { userSection: null, projectSections: {} };
+  upstreamPut.mockReset();
+  upstreamPut.mockResolvedValue({ statusCode: 200, data: { userSection: null, projectSections: {} }, headers: {} });
   upstreamExecute.mockReset();
-  upstreamExecute.mockResolvedValue({ statusCode: 200, data: { userSection: null, projectSections: {} }, headers: {} });
+  upstreamExecute.mockImplementation(async (upstreamCall: { method: string }, ...forwardedArguments: unknown[]) =>
+    upstreamCall.method === "GET"
+      ? { statusCode: 200, data: serverProfileData, headers: {} }
+      : upstreamPut(upstreamCall, ...forwardedArguments),
+  );
 });
 
 afterEach(() => {
@@ -110,7 +122,7 @@ describe("uploadTasteProfileAsync", () => {
     const uploadResult = await upload(true);
 
     expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.NothingToUpload);
-    expect(upstreamExecute).not.toHaveBeenCalled();
+    expect(upstreamPut).not.toHaveBeenCalled();
   });
 
   it("refuses under never, even with approval", async () => {
@@ -120,7 +132,7 @@ describe("uploadTasteProfileAsync", () => {
     const uploadResult = await upload(true);
 
     expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.Refused);
-    expect(upstreamExecute).not.toHaveBeenCalled();
+    expect(upstreamPut).not.toHaveBeenCalled();
   });
 
   it("asks for consent under the default ask, returning the screened profile", async () => {
@@ -131,7 +143,7 @@ describe("uploadTasteProfileAsync", () => {
     expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.NeedsConsent);
     expect(uploadResult.redactionCount).toBe(1);
     expect(uploadResult.screenedProfile?.userSection?.preferences[0].statement).toBe(`Ping ${TASTE_REDACTION_MARKER} on failures`);
-    expect(upstreamExecute).not.toHaveBeenCalled();
+    expect(upstreamPut).not.toHaveBeenCalled();
   });
 
   it("uploads the screened sections under ask with approval", async () => {
@@ -145,12 +157,13 @@ describe("uploadTasteProfileAsync", () => {
     expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.Uploaded);
     expect(uploadResult.hasUploadedUserSection).toBe(true);
     expect(uploadResult.uploadedProjectIds).toEqual(["p1"]);
-    expect(upstreamExecute).toHaveBeenCalledTimes(1);
-    const [upstreamCall, credentials, correlationId] = upstreamExecute.mock.calls[0];
+    expect(upstreamPut).toHaveBeenCalledTimes(1);
+    const [upstreamCall, credentials, correlationId] = upstreamPut.mock.calls[0];
     expect(upstreamCall.method).toBe("PUT");
     expect(upstreamCall.path).toBe("/v1/protected/muggle-test/taste-profile");
     expect(upstreamCall.body.userSection.preferences[0].statement).toBe(`Ping ${TASTE_REDACTION_MARKER} on failures`);
-    expect(upstreamCall.body.projectSections.p1).toEqual(buildSection("Name tables in plural"));
+    expect(upstreamCall.body.projectSections.p1).toMatchObject(buildSection("Name tables in plural"));
+    expect(upstreamCall.body.projectSections.p1.preferences[0].id).toMatch(/^tp_[0-9a-f]{12}$/);
     expect(credentials).toEqual({ bearerToken: "test-token" });
     expect(correlationId).toBe("test-correlation");
   });
@@ -161,7 +174,7 @@ describe("uploadTasteProfileAsync", () => {
     const uploadResult = await upload(true);
 
     expect(uploadResult.redactionCount).toBe(1);
-    expect(upstreamExecute.mock.calls[0][0].body.userSection.preferences[0].statement).toBe("No f****** drafts");
+    expect(upstreamPut.mock.calls[0][0].body.userSection.preferences[0].statement).toBe("No f****** drafts");
     expect(readLocalTasteProfile(dataDir).userSection?.preferences[0].statement).toBe("No fucking drafts");
     expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("matches-uploaded-copy");
   });
@@ -176,7 +189,7 @@ describe("uploadTasteProfileAsync", () => {
 
     await upload(true);
 
-    expect(upstreamExecute.mock.calls[0][0].body.userSection.preferences[0].examples).toEqual({
+    expect(upstreamPut.mock.calls[0][0].body.userSection.preferences[0].examples).toEqual({
       follows: "Your checkout now passes every test we ran.",
       breaks: `Write to ${TASTE_REDACTION_MARKER}, I hope this email finds you well.`,
     });
@@ -191,7 +204,7 @@ describe("uploadTasteProfileAsync", () => {
     expect(fs.readFileSync(getTasteProfileViewPath(dataDir), "utf-8")).toContain("Last uploaded: never uploaded");
     await upload(false);
 
-    const uploadedBody = upstreamExecute.mock.calls[0][0].body;
+    const uploadedBody = upstreamPut.mock.calls[0][0].body;
     expect(uploadedBody.userSection.preferences[0].discipline).toBe(TasteDiscipline.WebUi);
     expect(uploadedBody.projectSections.p1.preferences[0].discipline).toBe(TasteDiscipline.MobileApp);
     expect(Object.keys(readTasteUploadState(dataDir)).sort()).toEqual(["p1", "user"]);
@@ -218,7 +231,8 @@ describe("uploadTasteProfileAsync", () => {
     const uploadResult = await upload(false);
 
     expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.Uploaded);
-    expect(upstreamExecute.mock.calls[0][0].body).toEqual({ projectSections: { p1: buildSection("Dates as YYYY-MM-DD") } });
+    expect(upstreamPut.mock.calls[0][0].body).toMatchObject({ projectSections: { p1: buildSection("Dates as YYYY-MM-DD") } });
+    expect(upstreamPut.mock.calls[0][0].body).not.toHaveProperty("userSection");
   });
 
   it("refuses a section over the budget without sending", async () => {
@@ -235,7 +249,7 @@ describe("uploadTasteProfileAsync", () => {
     expect(uploadResult.message).toContain(
       `Over the ${TASTE_SECTION_CHARACTER_BUDGET.toLocaleString("en-US")}-character allowance: user (other disciplines).`,
     );
-    expect(upstreamExecute).not.toHaveBeenCalled();
+    expect(upstreamPut).not.toHaveBeenCalled();
   });
 });
 
@@ -262,12 +276,12 @@ describe("upload to a server that does not accept Code", () => {
   });
 
   it("uploads everything but Code and says Code stayed on the machine", async () => {
-    upstreamExecute.mockRejectedValueOnce(buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE));
+    upstreamPut.mockRejectedValueOnce(buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE));
 
     const uploadResult = await upload(false);
 
-    expect(upstreamExecute).toHaveBeenCalledTimes(2);
-    const retriedBody = upstreamExecute.mock.calls[1][0].body;
+    expect(upstreamPut).toHaveBeenCalledTimes(2);
+    const retriedBody = upstreamPut.mock.calls[1][0].body;
     expect(retriedBody.userSection.preferences).toHaveLength(1);
     expect(retriedBody.projectSections.p1.preferences.map((preference: { discipline: string }) => preference.discipline)).toEqual([
       TasteDiscipline.WebUi,
@@ -284,7 +298,7 @@ describe("upload to a server that does not accept Code", () => {
   });
 
   it("reports a later change to the uploaded preferences as changed since upload", async () => {
-    upstreamExecute.mockRejectedValueOnce(buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE));
+    upstreamPut.mockRejectedValueOnce(buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE));
     await upload(false);
 
     setLocalTasteProfileSections({ projectSections: { p1: buildSection("Changed after upload") } }, dataDir);
@@ -295,8 +309,8 @@ describe("upload to a server that does not accept Code", () => {
   it("sends Code once the server accepts it", async () => {
     const uploadResult = await upload(false);
 
-    expect(upstreamExecute).toHaveBeenCalledTimes(1);
-    expect(upstreamExecute.mock.calls[0][0].body.projectSections.p1.preferences).toHaveLength(2);
+    expect(upstreamPut).toHaveBeenCalledTimes(1);
+    expect(upstreamPut.mock.calls[0][0].body.projectSections.p1.preferences).toHaveLength(2);
     expect(uploadResult.heldBackDisciplines).toEqual([]);
     expect(readTasteUploadState(dataDir).p1.heldBackDisciplines).toBeUndefined();
   });
@@ -305,22 +319,22 @@ describe("upload to a server that does not accept Code", () => {
     ["another 400", buildRefusal("ProjectSections.p1.preferences.1.statement: Required")],
     ["a server error", buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE, 500)],
   ])("does not retry %s", async (_label, refusal) => {
-    upstreamExecute.mockRejectedValue(refusal);
+    upstreamPut.mockRejectedValue(refusal);
 
     await expect(upload(false)).rejects.toBe(refusal);
 
-    expect(upstreamExecute).toHaveBeenCalledTimes(1);
+    expect(upstreamPut).toHaveBeenCalledTimes(1);
     expect(readTasteUploadState(dataDir)).toEqual({});
   });
 
   it("does not retry a discipline refusal when the profile holds no Code", async () => {
     setLocalTasteProfileSections({ projectSections: { p1: buildSection("Dates as YYYY-MM-DD") } }, dataDir);
     const refusal = buildRefusal(UNKNOWN_DISCIPLINE_MESSAGE);
-    upstreamExecute.mockRejectedValue(refusal);
+    upstreamPut.mockRejectedValue(refusal);
 
     await expect(upload(false)).rejects.toBe(refusal);
 
-    expect(upstreamExecute).toHaveBeenCalledTimes(1);
+    expect(upstreamPut).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -330,7 +344,7 @@ describe("upload to a server that does not accept Email", () => {
   }
 
   function listSentDisciplines(callIndex: number, projectId: string): string[] {
-    return upstreamExecute.mock.calls[callIndex][0].body.projectSections[projectId].preferences.map(
+    return upstreamPut.mock.calls[callIndex][0].body.projectSections[projectId].preferences.map(
       (preference: { discipline: string }) => preference.discipline,
     );
   }
@@ -355,13 +369,13 @@ describe("upload to a server that does not accept Email", () => {
   });
 
   it("holds back only Email when the server accepts Code", async () => {
-    upstreamExecute.mockRejectedValueOnce(
+    upstreamPut.mockRejectedValueOnce(
       buildRefusal("ProjectSections.p1.preferences.2.discipline: Invalid enum value, received 'Email'"),
     );
 
     const uploadResult = await upload(false);
 
-    expect(upstreamExecute).toHaveBeenCalledTimes(2);
+    expect(upstreamPut).toHaveBeenCalledTimes(2);
     expect(listSentDisciplines(1, "p1")).toEqual([TasteDiscipline.WebUi, TasteDiscipline.Code]);
     expect(uploadResult.heldBackDisciplines).toEqual([TasteDiscipline.Email]);
     expect(uploadResult.message).toContain("without Email taste");
@@ -372,13 +386,13 @@ describe("upload to a server that does not accept Email", () => {
   });
 
   it("holds back Code and then Email from a server that predates both", async () => {
-    upstreamExecute
+    upstreamPut
       .mockRejectedValueOnce(buildRefusal("ProjectSections.p1.preferences.1.discipline: Invalid enum value"))
       .mockRejectedValueOnce(buildRefusal("ProjectSections.p1.preferences.1.discipline: Invalid enum value"));
 
     const uploadResult = await upload(false);
 
-    expect(upstreamExecute).toHaveBeenCalledTimes(3);
+    expect(upstreamPut).toHaveBeenCalledTimes(3);
     expect(listSentDisciplines(2, "p1")).toEqual([TasteDiscipline.WebUi]);
     expect(uploadResult.heldBackDisciplines).toEqual([TasteDiscipline.Code, TasteDiscipline.Email]);
     expect(uploadResult.message).toContain("without Code and Email taste");
@@ -386,11 +400,11 @@ describe("upload to a server that does not accept Email", () => {
 
   it("does not hold back a discipline every server accepts", async () => {
     const refusal = buildRefusal("ProjectSections.p1.preferences.0.discipline: Invalid enum value");
-    upstreamExecute.mockRejectedValue(refusal);
+    upstreamPut.mockRejectedValue(refusal);
 
     await expect(upload(false)).rejects.toBe(refusal);
 
-    expect(upstreamExecute).toHaveBeenCalledTimes(1);
+    expect(upstreamPut).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -417,5 +431,151 @@ describe("remote taste profile tools", () => {
     const uploadTool = getQaToolByName("muggle-remote-taste-profile-upload")!;
     expect(uploadTool.localHandler).toBeDefined();
     expect(uploadTool.inputSchema.safeParse({ hasUserApprovedThisUpload: true }).success).toBe(true);
+    expect(uploadTool.inputSchema.safeParse({ hasUserConfirmedShrink: true }).success).toBe(true);
+  });
+});
+
+function buildServerPreference(statement: string, signalCount: number): Partial<ITastePreference> {
+  return { statement: statement, signalCount: signalCount, discipline: TasteDiscipline.WebUi };
+}
+
+describe("shrink guard against the server copy", () => {
+  beforeEach(() => {
+    setLocalTasteProfileSections({ userSection: buildSection("Use kebab-case routes") }, dataDir);
+    setUploadPreference(PreferenceValue.Always);
+  });
+
+  it("holds an upload that drops more than a quarter of the server's preferences, naming what it drops", async () => {
+    serverProfileData = {
+      userSection: {
+        distilledAt: "2026-12-10T00:00:00.000Z",
+        preferences: [
+          buildServerPreference("Use kebab-case routes", 3),
+          buildServerPreference("Keep types in their own file", 1),
+          buildServerPreference("Primary actions sit bottom-right", 1),
+        ],
+      },
+      projectSections: {},
+    };
+
+    const uploadResult = await upload(false);
+
+    expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.HeldShrink);
+    expect(uploadResult.shrunkSections).toEqual([
+      {
+        sectionName: "user",
+        serverPreferenceCount: 3,
+        sentPreferenceCount: 1,
+        serverSignalCount: 5,
+        sentSignalCount: 3,
+        droppedStatements: ["Keep types in their own file", "Primary actions sit bottom-right"],
+      },
+    ]);
+    expect(upstreamPut).not.toHaveBeenCalled();
+    expect(readTasteUploadState(dataDir)).toEqual({});
+  });
+
+  it("holds an upload that keeps the preferences but drops more than a quarter of their signals", async () => {
+    serverProfileData = {
+      userSection: { distilledAt: "2026-12-10T00:00:00.000Z", preferences: [buildServerPreference("Use kebab-case routes", 9)] },
+      projectSections: {},
+    };
+
+    expect((await upload(false)).outcome).toBe(TasteProfileUploadOutcome.HeldShrink);
+  });
+
+  it("holds an upload whose count holds but whose lessons replace most of the server's", async () => {
+    serverProfileData = {
+      userSection: {
+        distilledAt: "2026-12-10T00:00:00.000Z",
+        preferences: [buildServerPreference("Keep types in their own file", 1)],
+      },
+      projectSections: {},
+    };
+
+    const uploadResult = await upload(false);
+
+    expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.HeldShrink);
+    expect(uploadResult.shrunkSections?.[0]).toMatchObject({
+      serverPreferenceCount: 1,
+      sentPreferenceCount: 1,
+      droppedStatements: ["Keep types in their own file"],
+    });
+    expect(upstreamPut).not.toHaveBeenCalled();
+  });
+
+  it("uploads a drop of exactly a quarter", async () => {
+    serverProfileData = {
+      userSection: { distilledAt: "2026-12-10T00:00:00.000Z", preferences: [buildServerPreference("Use kebab-case routes", 4)] },
+      projectSections: {},
+    };
+
+    expect((await upload(false)).outcome).toBe(TasteProfileUploadOutcome.Uploaded);
+  });
+
+  it("uploads a held shrink once the user confirms it, without reading the server copy", async () => {
+    serverProfileData = {
+      userSection: { distilledAt: "2026-12-10T00:00:00.000Z", preferences: [buildServerPreference("Use kebab-case routes", 40)] },
+      projectSections: {},
+    };
+
+    const uploadResult = await uploadTasteProfileAsync({
+      hasUserApprovedThisUpload: false,
+      hasUserConfirmedShrink: true,
+      correlationId: "test-correlation",
+      dataDirOverride: dataDir,
+    });
+
+    expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.Uploaded);
+    expect(upstreamExecute).toHaveBeenCalledTimes(1);
+  });
+
+  it("compares only the sections being sent", async () => {
+    serverProfileData = {
+      userSection: null,
+      projectSections: {
+        p9: { distilledAt: "2026-12-10T00:00:00.000Z", preferences: [buildServerPreference("Project taste", 12)] },
+      },
+    };
+
+    expect((await upload(false)).outcome).toBe(TasteProfileUploadOutcome.Uploaded);
+  });
+});
+
+describe("preferences that stay on the machine", () => {
+  function buildPreferenceWith(statement: string, overrides: Partial<ITastePreference>): ITastePreference {
+    return { ...buildSection(statement).preferences[0], ...overrides };
+  }
+
+  it("sends neither way-of-working nor chat-derived preferences, nor first-seen times and repeat corrections", async () => {
+    const section: ITasteSection = {
+      distilledAt: "2026-12-14T00:00:00.000Z",
+      preferences: [
+        buildPreferenceWith("Use kebab-case routes", {
+          subject: TasteSubject.Product,
+          repeatCorrectionCount: 2,
+          repeatCorrectionsByDay: { "2026-12-12": 2 },
+        }),
+        buildPreferenceWith("Open a draft PR only when asked", { subject: TasteSubject.WayOfWorking }),
+        buildPreferenceWith("Never say free", {
+          subject: TasteSubject.Writing,
+          evidence: [{ kind: TasteSignalKind.ChatChoice, excerpt: "don't fucking say free", recordedAt: "2026-12-11T00:00:00.000Z" }],
+        }),
+      ],
+    };
+    setLocalTasteProfileSections({ userSection: section }, dataDir);
+    setUploadPreference(PreferenceValue.Always);
+
+    const uploadResult = await upload(false);
+
+    const sentPreferences = upstreamPut.mock.calls[0][0].body.userSection.preferences;
+    expect(sentPreferences.map((preference: ITastePreference) => preference.statement)).toEqual(["Use kebab-case routes"]);
+    expect(sentPreferences[0].subject).toBe(TasteSubject.Product);
+    expect(sentPreferences[0]).not.toHaveProperty("firstSeenAt");
+    expect(sentPreferences[0]).not.toHaveProperty("repeatCorrectionCount");
+    expect(sentPreferences[0]).not.toHaveProperty("repeatCorrectionsByDay");
+    expect(uploadResult.keptLocalPreferenceCount).toBe(2);
+    expect(readLocalTasteProfile(dataDir).userSection?.preferences).toHaveLength(3);
+    expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("matches-uploaded-copy");
   });
 });

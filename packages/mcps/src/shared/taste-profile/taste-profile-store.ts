@@ -7,6 +7,7 @@ import * as path from "path";
 
 import { TASTE_DEFAULT_DISCIPLINE } from "./constants.js";
 import { getTasteProfilePath } from "./taste-paths.js";
+import { isSectionIdentityResolved, resolveSectionPreferenceIdentity } from "./taste-preference-identity.js";
 import type { ITasteProfile, ITasteProfileSectionUpdate, ITasteSection } from "./types.js";
 
 /**
@@ -36,8 +37,31 @@ function resolveSectionDisciplines(storedSection: ITasteSection): ITasteSection 
   };
 }
 
+function listProfileSections(tasteProfile: ITasteProfile): ITasteSection[] {
+  return [...(tasteProfile.userSection ? [tasteProfile.userSection] : []), ...Object.values(tasteProfile.projectSections)];
+}
+
+function resolveProfileIdentity(tasteProfile: ITasteProfile): ITasteProfile {
+  return {
+    userSection: tasteProfile.userSection ? resolveSectionPreferenceIdentity(tasteProfile.userSection) : null,
+    projectSections: Object.fromEntries(
+      Object.entries(tasteProfile.projectSections).map(([projectId, projectSection]) => [
+        projectId,
+        resolveSectionPreferenceIdentity(projectSection),
+      ]),
+    ),
+  };
+}
+
+function writeTasteProfile(tasteProfile: ITasteProfile, dataDirOverride?: string): void {
+  const profilePath = getTasteProfilePath(dataDirOverride);
+  fs.mkdirSync(path.dirname(profilePath), { recursive: true });
+  fs.writeFileSync(profilePath, `${JSON.stringify(resolveProfileIdentity(tasteProfile), null, 2)}\n`, "utf-8");
+}
+
 /**
- * Read the local profile, resolving a preference stored without a discipline to WebUi.
+ * Read the local profile, resolving a preference stored without a discipline to WebUi. A preference stored without
+ * an id or a first-seen time gets one, and the file is rewritten with it so the id stays the same on every read.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The stored profile, or an empty one when the file is missing or unreadable.
  */
@@ -48,7 +72,7 @@ export function readTasteProfile(dataDirOverride?: string): ITasteProfile {
       return createEmptyTasteProfile();
     }
     const storedProfile = JSON.parse(fs.readFileSync(profilePath, "utf-8")) as Partial<ITasteProfile>;
-    return {
+    const resolvedProfile: ITasteProfile = {
       userSection: storedProfile.userSection ? resolveSectionDisciplines(storedProfile.userSection) : null,
       projectSections: Object.fromEntries(
         Object.entries(storedProfile.projectSections ?? {}).map(([projectId, projectSection]) => [
@@ -57,20 +81,24 @@ export function readTasteProfile(dataDirOverride?: string): ITasteProfile {
         ]),
       ),
     };
+    if (listProfileSections(resolvedProfile).every(isSectionIdentityResolved)) {
+      return resolvedProfile;
+    }
+    const identifiedProfile = resolveProfileIdentity(resolvedProfile);
+    try {
+      writeTasteProfile(identifiedProfile, dataDirOverride);
+    } catch {
+      // Ids derive from content, so an unwritable file still yields the same ids on the next read.
+    }
+    return identifiedProfile;
   } catch {
     return createEmptyTasteProfile();
   }
 }
 
-
-function writeTasteProfile(tasteProfile: ITasteProfile, dataDirOverride?: string): void {
-  const profilePath = getTasteProfilePath(dataDirOverride);
-  fs.mkdirSync(path.dirname(profilePath), { recursive: true });
-  fs.writeFileSync(profilePath, `${JSON.stringify(tasteProfile, null, 2)}\n`, "utf-8");
-}
-
 /**
- * Replace each section the update names and keep the others, as the backend's PUT does.
+ * Replace each section the update names and keep the others, as the backend's PUT does. Every preference written
+ * carries an id and a first-seen time; ids already present are kept.
  * @param sectionUpdate - Sections to replace.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The profile as written.

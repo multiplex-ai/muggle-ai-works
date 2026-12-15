@@ -157,7 +157,11 @@ describe("screenTasteProfile", () => {
 
   it("keeps a null user section null", () => {
     const screenResult = screenTasteProfile({ userSection: null, projectSections: {} });
-    expect(screenResult).toEqual({ screenedProfile: { userSection: null, projectSections: {} }, redactionCount: 0 });
+    expect(screenResult).toEqual({
+      screenedProfile: { userSection: null, projectSections: {} },
+      redactionCount: 0,
+      keptLocalPreferenceCount: 0,
+    });
   });
 });
 

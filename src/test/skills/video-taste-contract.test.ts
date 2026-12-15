@@ -44,6 +44,11 @@ describe("the video taste reader", () => {
     expect(VIDEO_TASTE).toMatch(/No profile, nothing that matches, or a failed read: carry on without asking/);
   });
 
+  it("records the preferences an agent making a video applied, locally", () => {
+    expect(VIDEO_TASTE).toContain("muggle-local-taste-application-record");
+    expect(VIDEO_TASTE).toContain('outcome: "Applied"');
+  });
+
   it("links nothing back to the flow or the categories index", () => {
     expect(VIDEO_TASTE).not.toMatch(/\]\([^)]*deliverable-categories/);
   });
@@ -63,6 +68,14 @@ describe("the video flow's taste section", () => {
   it("fails the check on a violated preference and never on one that stills cannot show", () => {
     expect(TASTE_SECTION).toContain("A violated preference makes the verdict `FAIL`");
     expect(TASTE_SECTION).toContain("`not observable`");
+  });
+
+  it("records each finding as held, violated or not observable", () => {
+    expect(TASTE_SECTION).toContain("muggle-local-taste-application-record");
+    expect(TASTE_SECTION).toContain('consumer: "VideoCheck"');
+    for (const outcome of ["Held", "Violated", "NotObservable"]) {
+      expect(TASTE_SECTION).toContain(outcome);
+    }
   });
 
   it("states when no taste was applied instead of staying silent", () => {

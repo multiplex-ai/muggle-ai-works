@@ -3,10 +3,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  attachCloudWorkflowRunId,
   buildGenerationActionScript,
+  buildGenerationLocalWorkflowRunRequest,
   buildReplayActionScript,
+  buildReplayLocalWorkflowRunRequest,
   buildWebsiteScanActionScript,
 } from "../mcp/local/services/action-script-builders.js";
+import { LocalRunWorkflowTypeEnum } from "../mcp/local/services/local-workflow-run-types.js";
 import { WEBSITE_SCAN_GOAL, WEBSITE_SCAN_WORKFLOW_TYPE } from "../mcp/local/services/website-scan-constants.js";
 import { RunEnvironment } from "../mcp/e2e/contracts/run-environment.js";
 import { LlmTierEnum } from "../shared/llm-tier-types.js";
@@ -509,5 +513,68 @@ describe("buildWebsiteScanActionScript", () => {
     expect(script.url).toBe("https://example.com");
     expect(script.goal).toBe(WEBSITE_SCAN_GOAL);
     expect(script.steps).toEqual([]);
+  });
+});
+
+describe("local workflow run requests", () => {
+  it("names a generation's project, test case, use case, run name and workflow type, never its local-only script ids", () => {
+    expect(buildGenerationLocalWorkflowRunRequest(makeTestCase())).toEqual({
+      projectId: PROJECT_ID,
+      testCaseId: "tc-1",
+      useCaseId: "uc-1",
+      name: "Local Generation Login with valid creds",
+      workflowType: LocalRunWorkflowTypeEnum.TestScriptGeneration,
+    });
+  });
+
+  it("names the same run name and workflow type a generation's action script carries", () => {
+    const script = buildGenerationActionScript({
+      testCase: makeTestCase(),
+      localUrl: "http://localhost:3999",
+      runId: "run-1",
+      localTestScriptId: "lts-1",
+      ownerUserId: "user-1",
+    });
+    const createRequest = buildGenerationLocalWorkflowRunRequest(makeTestCase());
+
+    expect(actionParams(script).name).toBe(createRequest.name);
+    expect(actionParams(script).type).toBe(createRequest.workflowType);
+  });
+
+  it("names the cloud test script and action script a replay replays", () => {
+    expect(buildReplayLocalWorkflowRunRequest(makeTestScript())).toEqual({
+      projectId: PROJECT_ID,
+      testCaseId: "tc-1",
+      testScriptId: "ts-1",
+      actionScriptId: "as-1",
+      useCaseId: "uc-1",
+      name: "Login replay",
+      workflowType: LocalRunWorkflowTypeEnum.TestScriptReplay,
+    });
+  });
+});
+
+describe("attachCloudWorkflowRunId", () => {
+  const script = buildReplayActionScript({
+    testScript: makeTestScript(),
+    actionScript: [],
+    testCaseDescription: STORED_DESCRIPTION,
+    localUrl: "http://localhost:3999",
+    runId: "run-1",
+    ownerUserId: "user-1",
+  });
+
+  it("names the cloud run record beside the local run id", () => {
+    const attachedScript = attachCloudWorkflowRunId({ actionScript: script, cloudWorkflowRunId: "cloud-run-1" });
+
+    expect(actionParams(attachedScript)).toEqual({ ...actionParams(script), cloudWorkflowRunId: "cloud-run-1" });
+    expect(actionParams(attachedScript).workflowRunId).toBe("run-1");
+  });
+
+  it("leaves the script unchanged when no record was created", () => {
+    const attachedScript = attachCloudWorkflowRunId({ actionScript: script, cloudWorkflowRunId: undefined });
+
+    expect(attachedScript).toBe(script);
+    expect(actionParams(attachedScript)).not.toHaveProperty("cloudWorkflowRunId");
   });
 });

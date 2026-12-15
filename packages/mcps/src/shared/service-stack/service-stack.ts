@@ -306,6 +306,27 @@ export async function readServiceStackStatus(): Promise<IStackStatusReport> {
 }
 
 /**
+ * The key a stack lease for this directory's checkout is stored under: the checkout root, normalized.
+ *
+ * @param params.cwd - Any directory inside the checkout.
+ * @param params.runGit - Git runner; the real one unless a test injects its own.
+ * @returns The checkout root, e.g. `c:\users\me\github\app\.claude\worktrees\feat-x` on Windows.
+ */
+export async function resolveStackLeaseKey(params: { cwd: string; runGit?: GitCommandRunner }): Promise<string> {
+  return await resolveCheckoutRoot({ cwd: params.cwd, runGit: params.runGit ?? runGitCommand });
+}
+
+/**
+ * Whether a live lease is keyed on this checkout root.
+ *
+ * @param leaseKey - A key from {@link resolveStackLeaseKey}.
+ */
+export async function hasLiveStackLease(leaseKey: string): Promise<boolean> {
+  const status = await readServiceStackStatus();
+  return status.leases.some((lease) => lease.cwd === leaseKey);
+}
+
+/**
  * The port a URL targets.
  *
  * @param url - A run's target URL.

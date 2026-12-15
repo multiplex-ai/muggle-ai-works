@@ -981,3 +981,19 @@ describe("releaseServiceStack", () => {
     expect((await releaseServiceStack({ cwd: "/wt/a", runGit: git })).stoppedServices).toEqual([]);
   });
 });
+
+describe("stack lease key and liveness", () => {
+  it("keys a directory on its checkout root and reads its lease live only until it is released", async () => {
+    const { claimServiceStack, hasLiveStackLease, releaseServiceStack, resolveStackLeaseKey } = await loadStack();
+    const leaseKey = await resolveStackLeaseKey({ cwd: "/wt/a", runGit: git });
+    expect(leaseKey).toBe(normalized("/wt/a"));
+    expect(await hasLiveStackLease(leaseKey)).toBe(false);
+
+    await claimServiceStack({ cwd: "/wt/a", needs: [{ port: 3000, runDir: "/wt/a/web" }], runGit: git });
+    expect(await hasLiveStackLease(leaseKey)).toBe(true);
+    expect(await hasLiveStackLease(normalized("/wt/b"))).toBe(false);
+
+    await releaseServiceStack({ cwd: "/wt/a", runGit: git });
+    expect(await hasLiveStackLease(leaseKey)).toBe(false);
+  });
+});

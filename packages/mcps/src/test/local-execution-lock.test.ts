@@ -1,4 +1,4 @@
-/** Tests for the cross-worktree local-run pool. */
+/** Tests for the cross-worktree local-run lock, held by one work session at a time. */
 
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -17,16 +17,19 @@ vi.mock("../shared/logger.js", () => ({
   }),
 }));
 
-// Waiters poll fast so a test of the line's order takes milliseconds.
+// Waiters poll fast and a session's idle hold is short, so a test of the line's order takes milliseconds.
 vi.mock("../mcp/local/services/local-execution-lock-constants.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../mcp/local/services/local-execution-lock-constants.js")>()),
   POLL_INTERVAL_MS: 20,
   WAITER_ABANDON_MS: 2_000,
+  SESSION_IDLE_HOLD_MS: 150,
 }));
 
 const HOME_ENV_VAR = os.platform() === "win32" ? "USERPROFILE" : "HOME";
 const RUN_TIMEOUT_MS = 60_000;
 const DEAD_PID = 987654321;
+const PLENTY_OF_MEMORY_BYTES = 64 * 1024 * 1024 * 1024;
+const SESSION_IDLE_HOLD_TEST_MS = 150;
 
 let tempHome: string;
 let savedHome: string | undefined;
@@ -82,29 +85,30 @@ function pullRequestOpenedAt(createdAt: number): ICheckoutPullRequest {
   return { number: createdAt, url: "", createdAt: createdAt };
 }
 
-async function acquire(
-  cwd: string,
-  pullRequest: ICheckoutPullRequest | null = null,
-  priority?: StudioJobPriorityEnum,
-  options: { isExclusive?: boolean; concurrencyLimit?: number } = {},
-) {
+interface IAcquireOptions {
+  session?: string;
+  pullRequest?: ICheckoutPullRequest | null;
+  priority?: StudioJobPriorityEnum;
+  isExclusive?: boolean;
+  sessionRunCap?: number;
+  freeMemoryBytes?: number;
+  isLeaseLive?: (sessionKey: string) => Promise<boolean>;
+}
+
+// A run's session defaults to its checkout, as a lease keyed on that checkout's root would name it.
+async function acquire(cwd: string, options: IAcquireOptions = {}) {
   const { acquireLocalExecutionLock } = await loadLockModule();
   return await acquireLocalExecutionLock({
     cwd: cwd,
     runTimeoutMs: RUN_TIMEOUT_MS,
     isExclusive: options.isExclusive ?? false,
-    concurrencyLimit: options.concurrencyLimit ?? 1,
-    lookUpPullRequest: async () => pullRequest,
-    priority: priority,
+    sessionRunCap: options.sessionRunCap,
+    lookUpPullRequest: async () => options.pullRequest ?? null,
+    priority: options.priority,
+    resolveSessionKey: async () => normalized(options.session ?? cwd),
+    isLeaseLive: options.isLeaseLive ?? (async () => true),
+    readFreeMemory: () => options.freeMemoryBytes ?? PLENTY_OF_MEMORY_BYTES,
   });
-}
-
-function acquirePooled(cwd: string, concurrencyLimit: number) {
-  return acquire(cwd, null, undefined, { concurrencyLimit: concurrencyLimit });
-}
-
-function acquireExclusive(cwd: string) {
-  return acquire(cwd, null, undefined, { isExclusive: true, concurrencyLimit: 3 });
 }
 
 async function waitForWaiters(count: number): Promise<void> {
@@ -126,75 +130,127 @@ async function holderCwds(): Promise<string[]> {
   return ((await readLockFile()).holders ?? []).map((holder: { cwd: string }) => holder.cwd);
 }
 
-describe("local-execution pool", () => {
-  it("creates the lock file on first acquire and deletes it on release", async () => {
+async function waitOutIdleHold(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, SESSION_IDLE_HOLD_TEST_MS + 50));
+}
+
+describe("local-execution lock held by one work session", () => {
+  it("creates the lock file on first acquire and deletes it once the session's idle hold lapses", async () => {
     const handle = await acquire("/some/worktree");
     expect(fs.existsSync(lockFilePath())).toBe(true);
 
     await handle.release();
-    expect(fs.existsSync(lockFilePath())).toBe(false);
+    expect((await readLockFile()).sessionHold.sessionKey).toBe(normalized("/some/worktree"));
+
+    await waitOutIdleHold();
+    const nextRun = await acquire("/other/worktree");
+    await nextRun.release();
+    await waitOutIdleHold();
+    await (await acquire("/other/worktree")).release();
+    expect((await readLockFile()).sessionHold.sessionKey).toBe(normalized("/other/worktree"));
   });
 
-  it("runs checkouts side by side up to the limit, refilling a slot as one frees", async () => {
-    const firstRun = await acquirePooled("/worktree/a", 2);
-    const secondRun = await acquirePooled("/worktree/b", 2);
-    const thirdRun = acquirePooled("/worktree/c", 2);
+  it("starts every run of the holding session at once, with no slot limit", async () => {
+    const runs = await Promise.all(
+      ["/wave/a", "/wave/b", "/wave/c", "/wave/d", "/wave/e"].map((cwd) => acquire(cwd, { session: "/wave" })),
+    );
 
-    expect(await isAcquiredWithin(thirdRun, 300)).toBe(false);
-    expect(await holderCwds()).toEqual([normalized("/worktree/a"), normalized("/worktree/b")]);
-
-    await firstRun.release();
-    const thirdHandle = await thirdRun;
-    expect(await holderCwds()).toEqual([normalized("/worktree/b"), normalized("/worktree/c")]);
-
-    await secondRun.release();
-    await thirdHandle.release();
-    expect(fs.existsSync(lockFilePath())).toBe(false);
+    expect(await holderCwds()).toHaveLength(5);
+    for (const run of runs) await run.release();
   });
 
-  it("counts runs of one checkout and process separately, each releasing only its own slot", async () => {
-    const firstRun = await acquirePooled("/same/worktree", 3);
-    const secondRun = await acquirePooled("/same/worktree", 3);
-    expect((await readLockFile()).holders).toHaveLength(2);
+  it("keeps another session out while one session runs, and lets it in once that session's idle hold lapses", async () => {
+    const holdingRun = await acquire("/worktree/a");
+    const otherSessionRun = acquire("/worktree/b");
+    expect(await isAcquiredWithin(otherSessionRun, 300)).toBe(false);
 
-    await firstRun.release();
-    await firstRun.release();
-    expect((await readLockFile()).holders).toHaveLength(1);
+    await holdingRun.release();
+    expect(await isAcquiredWithin(otherSessionRun, 50)).toBe(false);
 
-    await secondRun.release();
-    expect(fs.existsSync(lockFilePath())).toBe(false);
+    const otherHandle = await otherSessionRun;
+    expect(await holderCwds()).toEqual([normalized("/worktree/b")]);
+    await otherHandle.release();
   });
 
-  it("starts an exclusive run only once every slot is free, and keeps every other run out while it holds", async () => {
-    const pooledRun = await acquirePooled("/worktree/a", 3);
-    const exclusiveRun = acquireExclusive("/worktree/old-studio");
-    expect(await isAcquiredWithin(exclusiveRun, 300)).toBe(false);
-
-    await pooledRun.release();
-    const exclusiveHandle = await exclusiveRun;
-    const blockedRun = acquirePooled("/worktree/b", 3);
-    expect(await isAcquiredWithin(blockedRun, 300)).toBe(false);
-
-    await exclusiveHandle.release();
-    await (await blockedRun).release();
-  });
-
-  it("holds later runs back behind an exclusive run waiting ahead, though slots are free", async () => {
-    const pooledRun = await acquirePooled("/worktree/a", 3);
-    const exclusiveRun = acquireExclusive("/worktree/old-studio");
+  it("keeps the lock for the session between its runs, so a dependent run starts ahead of a waiting session", async () => {
+    const producerRun = await acquire("/wave/producer", { session: "/wave" });
+    const otherSessionRun = acquire("/worktree/other");
     await waitForWaiters(1);
 
-    const laterRun = acquirePooled("/worktree/b", 3);
-    expect(await isAcquiredWithin(laterRun, 300)).toBe(false);
+    await producerRun.release();
+    const dependentRun = await acquire("/wave/dependent", { session: "/wave" });
 
-    await pooledRun.release();
-    await (await exclusiveRun).release();
-    await (await laterRun).release();
+    expect(await holderCwds()).toEqual([normalized("/wave/dependent")]);
+    expect(await isAcquiredWithin(otherSessionRun, 100)).toBe(false);
+    await dependentRun.release();
+    await (await otherSessionRun).release();
   });
 
-  it("writes the fields an older server reads so it waits while pooled runs hold", async () => {
-    const firstRun = await acquirePooled("/worktree/a", 2);
-    const secondRun = await acquirePooled("/worktree/b", 2);
+  it("frees the lock before the idle hold lapses once the holding session's lease has ended", async () => {
+    const holdingRun = await acquire("/worktree/a");
+    await holdingRun.release();
+
+    const otherSessionRun = await acquire("/worktree/b", {
+      isLeaseLive: async (sessionKey) => sessionKey !== normalized("/worktree/a"),
+    });
+
+    expect(await holderCwds()).toEqual([normalized("/worktree/b")]);
+    await otherSessionRun.release();
+  });
+
+  it("starts a session's later run only while free memory holds another browser, its first run always", async () => {
+    const lowMemoryBytes = 512 * 1024 * 1024;
+    const firstRun = await acquire("/wave/a", { session: "/wave", freeMemoryBytes: lowMemoryBytes });
+    const secondRun = acquire("/wave/b", { session: "/wave", freeMemoryBytes: lowMemoryBytes });
+    expect(await isAcquiredWithin(secondRun, 300)).toBe(false);
+
+    await firstRun.release();
+    await (await secondRun).release();
+  });
+
+  it("counts a just-started run against free memory before it has taken its share", async () => {
+    const { RUN_MEMORY_RESERVE_BYTES } = await import("../mcp/local/services/local-execution-lock-constants.js");
+    const roomForTwoBrowsersBytes = 2.5 * RUN_MEMORY_RESERVE_BYTES;
+    const firstRun = await acquire("/wave/a", { session: "/wave", freeMemoryBytes: roomForTwoBrowsersBytes });
+    const secondRun = await acquire("/wave/b", { session: "/wave", freeMemoryBytes: roomForTwoBrowsersBytes });
+    const thirdRun = acquire("/wave/c", { session: "/wave", freeMemoryBytes: roomForTwoBrowsersBytes });
+
+    expect(await isAcquiredWithin(thirdRun, 300)).toBe(false);
+    await firstRun.release();
+    await secondRun.release();
+    await (await thirdRun).release();
+  });
+
+  it("caps the session's runs at the configured count when one is set", async () => {
+    const firstRun = await acquire("/wave/a", { session: "/wave", sessionRunCap: 2 });
+    const secondRun = await acquire("/wave/b", { session: "/wave", sessionRunCap: 2 });
+    const thirdRun = acquire("/wave/c", { session: "/wave", sessionRunCap: 2 });
+
+    expect(await isAcquiredWithin(thirdRun, 300)).toBe(false);
+    await firstRun.release();
+    const thirdHandle = await thirdRun;
+    expect(await holderCwds()).toEqual([normalized("/wave/b"), normalized("/wave/c")]);
+    await secondRun.release();
+    await thirdHandle.release();
+  });
+
+  it("runs an exclusive run alone within its session, keeping its siblings out while it executes", async () => {
+    const siblingRun = await acquire("/wave/a", { session: "/wave" });
+    const exclusiveRun = acquire("/wave/old-studio", { session: "/wave", isExclusive: true });
+    expect(await isAcquiredWithin(exclusiveRun, 300)).toBe(false);
+
+    await siblingRun.release();
+    const exclusiveHandle = await exclusiveRun;
+    const laterSibling = acquire("/wave/b", { session: "/wave" });
+    expect(await isAcquiredWithin(laterSibling, 300)).toBe(false);
+
+    await exclusiveHandle.release();
+    await (await laterSibling).release();
+  });
+
+  it("writes the fields an older server reads so it waits while runs execute", async () => {
+    const firstRun = await acquire("/wave/a", { session: "/wave" });
+    const secondRun = await acquire("/wave/b", { session: "/wave" });
 
     const state = await readLockFile();
     expect(state.holderCwd).toBe("");
@@ -205,7 +261,7 @@ describe("local-execution pool", () => {
     await secondRun.release();
   });
 
-  it("reads an older server's holder as exclusive", async () => {
+  it("reads an older server's holder as its own session holding the lock", async () => {
     writeLockFile({
       holderCwd: normalized("/worktree/old-server"),
       holderPids: [process.pid],
@@ -213,11 +269,28 @@ describe("local-execution pool", () => {
       holdDeadlineAt: Date.now() + 60_000,
     });
 
-    const pooledRun = acquirePooled("/worktree/a", 3);
-    expect(await isAcquiredWithin(pooledRun, 300)).toBe(false);
+    const run = acquire("/worktree/a");
+    expect(await isAcquiredWithin(run, 300)).toBe(false);
 
     writeLockFile({ ...(await readLockFile()), holderCwd: "", holderPids: [] });
-    await (await pooledRun).release();
+    await (await run).release();
+  });
+
+  it("waits out another process's half-written lock file instead of failing the run", async () => {
+    const modifyLockFilePath = lockFilePath() + ".modify";
+    await loadLockModule();
+    fs.mkdirSync(path.dirname(lockFilePath()), { recursive: true });
+    fs.writeFileSync(modifyLockFilePath, JSON.stringify({ pid: process.pid, ts: Date.now() }));
+    fs.writeFileSync(lockFilePath(), '{"holders": [');
+
+    const run = acquire("/fresh/worktree");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    writeLockFile({ holders: [], holderCwd: "", holderPids: [], acquiredAt: 0, holdDeadlineAt: 0, waiters: [] });
+    fs.unlinkSync(modifyLockFilePath);
+
+    const handle = await run;
+    expect(await holderCwds()).toEqual([normalized("/fresh/worktree")]);
+    await handle.release();
   });
 
   it("breaks a stale lock when all holder pids are dead", async () => {
@@ -258,8 +331,8 @@ describe("local-execution pool", () => {
   });
 
   it("moves only its own holder's deadline later while its Studio waits for the person", async () => {
-    const waitingRun = await acquirePooled("/worktree/a", 2);
-    const otherRun = await acquirePooled("/worktree/b", 2);
+    const waitingRun = await acquire("/wave/a", { session: "/wave" });
+    const otherRun = await acquire("/wave/b", { session: "/wave" });
     const [waitingDeadlineAt, otherDeadlineAt] = (await readLockFile()).holders.map(
       (holder: { holdDeadlineAt: number }) => holder.holdDeadlineAt,
     );
@@ -273,9 +346,9 @@ describe("local-execution pool", () => {
     await otherRun.release();
   });
 
-  it("moves nothing in the pool state for a run that already released", async () => {
-    const releasedRun = await acquirePooled("/worktree/a", 2);
-    const otherRun = await acquirePooled("/worktree/a", 2);
+  it("moves nothing in the lock state for a run that already released", async () => {
+    const releasedRun = await acquire("/wave/a", { session: "/wave" });
+    const otherRun = await acquire("/wave/a", { session: "/wave" });
     await releasedRun.release();
     const stateBeforeExtend = await readLockFile();
 
@@ -285,11 +358,11 @@ describe("local-execution pool", () => {
     await otherRun.release();
   });
 
-  it("serves the oldest open pull request first, whatever order the waiters asked in", async () => {
+  it("serves the session of the oldest open pull request first, whatever order the waiters asked in", async () => {
     const holder = await acquire("/worktree/holder");
     const served: string[] = [];
     const waitFor = (cwd: string, pullRequest: ICheckoutPullRequest | null) =>
-      acquire(cwd, pullRequest).then((handle) => {
+      acquire(cwd, { pullRequest: pullRequest }).then((handle) => {
         served.push(cwd);
         return handle;
       });
@@ -313,7 +386,7 @@ describe("local-execution pool", () => {
     const holder = await acquire("/worktree/holder");
     const served: string[] = [];
     const waitFor = (cwd: string, pullRequest: ICheckoutPullRequest | null, priority?: StudioJobPriorityEnum) =>
-      acquire(cwd, pullRequest, priority).then((handle) => {
+      acquire(cwd, { pullRequest: pullRequest, priority: priority }).then((handle) => {
         served.push(cwd);
         return handle;
       });
@@ -331,6 +404,18 @@ describe("local-execution pool", () => {
     await (await promotion).release();
 
     expect(served).toEqual(["/worktree/internal", "/worktree/unnamed", "/worktree/promotion"]);
+  });
+
+  it("starts every waiting run of the session it serves, not one at a time", async () => {
+    const holder = await acquire("/worktree/holder");
+    const waveRuns = ["/wave/a", "/wave/b", "/wave/c"].map((cwd) => acquire(cwd, { session: "/wave" }));
+    await waitForWaiters(3);
+
+    await holder.release();
+    const waveHandles = await Promise.all(waveRuns);
+
+    expect(await holderCwds()).toHaveLength(3);
+    for (const handle of waveHandles) await handle.release();
   });
 
   it("keeps the waiting line when the last holder releases", async () => {
@@ -364,51 +449,56 @@ describe("local-execution pool", () => {
   });
 });
 
-describe("resolveLocalRunConcurrencyLimit", () => {
+describe("resolveSessionRunCap", () => {
   it.each([
-    { configuredLimit: undefined, expectedLimit: 3 },
-    { configuredLimit: "5", expectedLimit: 5 },
-    { configuredLimit: "1", expectedLimit: 1 },
-    { configuredLimit: "0", expectedLimit: 3 },
-    { configuredLimit: "many", expectedLimit: 3 },
-  ])("reads $configuredLimit as $expectedLimit", async ({ configuredLimit, expectedLimit }) => {
-    const { resolveLocalRunConcurrencyLimit } = await loadLockModule();
-    const env = configuredLimit === undefined ? {} : { MUGGLE_LOCAL_RUN_CONCURRENCY: configuredLimit };
+    { configuredCap: undefined, expectedCap: undefined },
+    { configuredCap: "5", expectedCap: 5 },
+    { configuredCap: "1", expectedCap: 1 },
+    { configuredCap: "0", expectedCap: undefined },
+    { configuredCap: "many", expectedCap: undefined },
+  ])("reads $configuredCap as $expectedCap", async ({ configuredCap, expectedCap }) => {
+    const { resolveSessionRunCap } = await loadLockModule();
+    const env = configuredCap === undefined ? {} : { MUGGLE_LOCAL_RUN_CONCURRENCY: configuredCap };
 
-    expect(resolveLocalRunConcurrencyLimit(env)).toBe(expectedLimit);
+    expect(resolveSessionRunCap(env)).toBe(expectedCap);
   });
 });
 
-describe("local-execution pool while Studio waits for its session", () => {
-  it("frees the run's slot while it waits, so another run may start", async () => {
-    const waitingRun = await acquire("/worktree/a");
+describe("local-execution lock while Studio waits for its login session", () => {
+  it("frees the run's share of the machine while it waits, so a sibling may start past the cap", async () => {
+    const waitingRun = await acquire("/wave/a", { session: "/wave", sessionRunCap: 1 });
 
     await waitingRun.yieldForSessionWait();
-    const otherRun = await acquire("/worktree/b");
+    const siblingRun = await acquire("/wave/b", { session: "/wave", sessionRunCap: 1 });
 
-    expect(await holderCwds()).toEqual([normalized("/worktree/b")]);
-    await otherRun.release();
+    expect(await holderCwds()).toEqual([normalized("/wave/a"), normalized("/wave/b")]);
+    await siblingRun.release();
     await waitingRun.release();
-    expect(fs.existsSync(lockFilePath())).toBe(false);
   });
 
-  it("counts the run again once Studio holds its session, even past the limit, until the run ends", async () => {
-    const waitingRun = await acquire("/worktree/a");
+  it("keeps its session holding the lock while it waits, so another session stays out", async () => {
+    const waitingRun = await acquire("/wave/a", { session: "/wave" });
     await waitingRun.yieldForSessionWait();
-    const otherRun = await acquire("/worktree/b");
 
-    await waitingRun.reclaimAfterSessionWait();
-
-    expect(await holderCwds()).toEqual([normalized("/worktree/b"), normalized("/worktree/a")]);
-    await otherRun.release();
-    const blockedRun = acquire("/worktree/c");
-    expect(await isAcquiredWithin(blockedRun, 300)).toBe(false);
+    const otherSessionRun = acquire("/worktree/other");
+    expect(await isAcquiredWithin(otherSessionRun, 400)).toBe(false);
 
     await waitingRun.release();
-    const servedRun = await blockedRun;
-    expect(await holderCwds()).toEqual([normalized("/worktree/c")]);
-    await servedRun.release();
-    expect(fs.existsSync(lockFilePath())).toBe(false);
+    await (await otherSessionRun).release();
+  });
+
+  it("counts the run against the machine again once Studio holds its session", async () => {
+    const waitingRun = await acquire("/wave/a", { session: "/wave", sessionRunCap: 1 });
+    await waitingRun.yieldForSessionWait();
+    const siblingRun = await acquire("/wave/b", { session: "/wave", sessionRunCap: 1 });
+
+    await waitingRun.reclaimAfterSessionWait();
+    await siblingRun.release();
+    const blockedSibling = acquire("/wave/c", { session: "/wave", sessionRunCap: 1 });
+    expect(await isAcquiredWithin(blockedSibling, 300)).toBe(false);
+
+    await waitingRun.release();
+    await (await blockedSibling).release();
   });
 
   it("passes over a run an older server resumed whose process exited", async () => {

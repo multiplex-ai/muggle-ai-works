@@ -1,27 +1,24 @@
 /**
- * Cross-process pool for local Electron execution.
+ * Cross-process lock for local Electron execution, held by one work session at a time.
  *
- * Bounds how many muggle-test runs execute at once on this machine, across
- * worktrees and MCP server processes. A run whose Studio browses in a session
- * folder of its own takes one of up to `concurrencyLimit` slots; a run whose
- * Studio cannot do that is exclusive, starting only once every slot is free and
- * keeping every other run out until it ends. A slot freed is refilled from the
- * waiting line.
+ * A work session is the set of runs whose checkout holds one stack lease: the checkout root the lease is
+ * keyed on names it. A session's first run takes the lock when no other session holds it and none waits
+ * ahead; its later runs then start at once, side by side, as long as free memory holds another browser.
+ * Every other session waits for the whole lock. The session keeps the lock while any of its runs
+ * executes and through its idle window after the last one ends, so a dependent run starting right after
+ * its producer never loses it; the hold lapses sooner when the session's lease ends.
  *
- * Waiting callers form a line served by class, then oldest open pull request,
- * then in the order they asked; a waiter that stops polling or exits loses its
- * place, and an exclusive waiter holds back everyone behind it. A holder past
- * its run's timeout and grace is taken as stuck and stops counting, so no live
- * but unresponsive process holds every other run back.
+ * A run whose Studio cannot browse in a session folder of its own is exclusive: it runs alone within its
+ * session. Waiting sessions are served by class, then oldest open pull request, then in the order they
+ * asked; a waiter that stops polling or exits loses its place. A holder past its run's timeout and grace
+ * is taken as stuck and stops counting.
  *
- * A run whose Studio waits for its session stops counting until Studio holds
- * it, so another run may start meanwhile; it then counts again even past the
- * limit, since it is already under way. A run whose Studio waits for the
- * person at the computer keeps counting, its deadline moved later by the wait.
+ * A run whose Studio waits for its login session stays a holder, so its work session keeps the lock, but
+ * stops counting against the machine until Studio holds it, so a sibling run may start meanwhile. A run
+ * whose Studio waits for the person at the computer keeps counting, its deadline moved later by the wait.
  *
- * Older servers read only `holderCwd`, `holderPids` and `holdDeadlineAt`, which
- * are written beside the holders so they wait for pooled runs; their holders
- * read as exclusive here.
+ * Older servers read only `holderCwd`, `holderPids` and `holdDeadlineAt`, which are written beside the
+ * holders so they wait while runs execute; their holders are their own session and read as exclusive.
  */
 
 import { randomUUID } from "node:crypto";
@@ -37,8 +34,8 @@ import type {
   PullRequestLookup,
   StudioJobPriorityEnum,
 } from "../../../shared/queue-priority/queue-priority-types.js";
+import { hasLiveStackLease, resolveStackLeaseKey } from "../../../shared/service-stack/service-stack.js";
 import {
-  DEFAULT_LOCAL_RUN_CONCURRENCY_LIMIT,
   HOLD_OVERRUN_GRACE_MS,
   LEGACY_HOLDER_ID_PREFIX,
   LEGACY_RESUMED_HOLDER_ID_PREFIX,
@@ -49,16 +46,23 @@ import {
   MODIFY_LOCK_SUFFIX,
   POLL_INTERVAL_MS,
   POOLED_LEGACY_HOLDER_CWD,
+  RUN_MEMORY_RAMP_MS,
+  RUN_MEMORY_RESERVE_BYTES,
+  SESSION_IDLE_HOLD_MS,
   WAIT_LOG_INTERVAL_MS,
   WAITER_ABANDON_MS,
 } from "./local-execution-lock-constants.js";
 import {
+  type FreeMemoryReader,
   type ILocalExecutionLockHandle,
   type ILockHolder,
+  type ILockSessionHold,
   type ILockState,
   type ILockWaiter,
   type ITryAcquireOutcome,
   LockHoldStateEnum,
+  type StackLeaseLivenessReader,
+  type WorkSessionKeyResolver,
 } from "./local-execution-lock-types.js";
 
 export type { ILocalExecutionLockHandle, ILockState } from "./local-execution-lock-types.js";
@@ -98,6 +102,16 @@ async function readState(): Promise<ILockState | null> {
     return JSON.parse(raw) as ILockState;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+// Writers truncate before they write, so a read that skips the modify-lock can land mid-write; the next poll reads again.
+async function readStateOutsideModifyLock(): Promise<ILockState | null> {
+  try {
+    return await readState();
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
     throw error;
   }
 }
@@ -157,18 +171,25 @@ async function withModifyLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * How many runs may execute at once, from {@link LOCAL_RUN_CONCURRENCY_ENV_VAR} when it holds a
- * positive integer, else {@link DEFAULT_LOCAL_RUN_CONCURRENCY_LIMIT}.
+ * The most runs the holding work session executes at once, from {@link LOCAL_RUN_CONCURRENCY_ENV_VAR} when
+ * it holds a positive integer.
  *
  * @param env - The environment to read; the process's own unless a test passes another.
+ * @returns The cap, or undefined when free memory alone decides.
  */
-export function resolveLocalRunConcurrencyLimit(env: NodeJS.ProcessEnv = process.env): number {
-  const configuredLimit = Number.parseInt(env[LOCAL_RUN_CONCURRENCY_ENV_VAR]?.trim() ?? "", 10);
-  return Number.isInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : DEFAULT_LOCAL_RUN_CONCURRENCY_LIMIT;
+export function resolveSessionRunCap(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const configuredCap = Number.parseInt(env[LOCAL_RUN_CONCURRENCY_ENV_VAR]?.trim() ?? "", 10);
+  return Number.isInteger(configuredCap) && configuredCap > 0 ? configuredCap : undefined;
 }
 
 function isLegacyHolder(holder: ILockHolder): boolean {
   return holder.holderId.startsWith(LEGACY_HOLDER_ID_PREFIX) || holder.holderId.startsWith(LEGACY_RESUMED_HOLDER_ID_PREFIX);
+}
+
+// A record an older server wrote carries no session; its checkout is its session, which is also the key
+// this server's runs from that checkout use.
+function sessionKeyOf(entry: { sessionKey?: string; cwd: string }): string {
+  return entry.sessionKey ?? entry.cwd;
 }
 
 // An older server records its holders only as pids beside ours, and its resumed runs apart; both need the
@@ -218,6 +239,24 @@ function findResponsiveHolders(params: { state: ILockState; now: number }): ILoc
   });
 }
 
+/**
+ * The session hold still in force: its session has a run executing, or its idle window is open and its
+ * lease, unless already found ended, is live.
+ */
+function findLiveSessionHold(params: {
+  sessionHold: ILockSessionHold | undefined;
+  holders: ILockHolder[];
+  endedLeaseKey: string | undefined;
+  now: number;
+}): ILockSessionHold | undefined {
+  const sessionHold = params.sessionHold;
+  if (sessionHold === undefined) return undefined;
+  if (params.holders.some((holder) => sessionKeyOf(holder) === sessionHold.sessionKey)) return sessionHold;
+  if (params.now > sessionHold.heldUntil) return undefined;
+  if (params.endedLeaseKey === sessionHold.sessionKey) return undefined;
+  return sessionHold;
+}
+
 function isSameWaiter(left: ILockWaiter, right: ILockWaiter): boolean {
   if (left.waiterId !== undefined || right.waiterId !== undefined) return left.waiterId === right.waiterId;
   return left.cwd === right.cwd && left.pid === right.pid;
@@ -229,12 +268,17 @@ function isExclusiveWaiter(waiter: ILockWaiter): boolean {
 }
 
 // Written so an older server reads it as it wrote it: its holders keep their cwd, which it must match to release.
-function buildState(params: { holders: ILockHolder[]; waiters: ILockWaiter[] }): ILockState {
+function buildState(params: {
+  holders: ILockHolder[];
+  waiters: ILockWaiter[];
+  sessionHold: ILockSessionHold | undefined;
+}): ILockState {
   const pidHolders = params.holders.filter((holder) => !holder.holderId.startsWith(LEGACY_RESUMED_HOLDER_ID_PREFIX));
   const legacyPidHolder = pidHolders.find((holder) => holder.holderId.startsWith(LEGACY_HOLDER_ID_PREFIX));
   const legacyResumedHolders = params.holders.filter((holder) => holder.holderId.startsWith(LEGACY_RESUMED_HOLDER_ID_PREFIX));
   return {
     holders: params.holders.filter((holder) => !isLegacyHolder(holder)),
+    ...(params.sessionHold === undefined ? {} : { sessionHold: params.sessionHold }),
     holderCwd: legacyPidHolder?.cwd ?? POOLED_LEGACY_HOLDER_CWD,
     holderPids: pidHolders.map((holder) => holder.pid),
     acquiredAt: pidHolders.length === 0 ? 0 : Math.min(...pidHolders.map((holder) => holder.acquiredAt)),
@@ -252,8 +296,12 @@ function buildState(params: { holders: ILockHolder[]; waiters: ILockWaiter[] }):
   };
 }
 
-async function commitState(params: { holders: ILockHolder[]; waiters: ILockWaiter[] }): Promise<void> {
-  if (params.holders.length === 0 && params.waiters.length === 0) {
+async function commitState(params: {
+  holders: ILockHolder[];
+  waiters: ILockWaiter[];
+  sessionHold: ILockSessionHold | undefined;
+}): Promise<void> {
+  if (params.holders.length === 0 && params.waiters.length === 0 && params.sessionHold === undefined) {
     await deleteStateFile();
     return;
   }
@@ -261,31 +309,67 @@ async function commitState(params: { holders: ILockHolder[]; waiters: ILockWaite
 }
 
 /**
- * Whether a caller may take a slot now. An exclusive holder keeps everyone out; an exclusive caller
- * needs every slot free and no one ahead of it. Otherwise the caller takes a slot when more are free
- * than callers waiting ahead of it, and no exclusive caller waits ahead.
+ * Whether free memory holds one more browser beside the session's runs. A run started within
+ * {@link RUN_MEMORY_RAMP_MS} has not yet taken its memory, so it counts against what is free.
  */
-function isSlotFreeForCaller(params: {
-  caller: ILockWaiter;
-  holders: ILockHolder[];
-  waitersAhead: ILockWaiter[];
-  concurrencyLimit: number;
+function hasRoomForAnotherRun(params: {
+  sessionHolders: ILockHolder[];
+  sessionRunCap: number | undefined;
+  freeMemoryBytes: number;
+  now: number;
 }): boolean {
-  if (params.holders.some((holder) => holder.isExclusive)) return false;
-  if (isExclusiveWaiter(params.caller)) return params.holders.length === 0 && params.waitersAhead.length === 0;
-  if (params.waitersAhead.some(isExclusiveWaiter)) return false;
-  return params.holders.length + params.waitersAhead.length < params.concurrencyLimit;
+  if (params.sessionRunCap !== undefined) return params.sessionHolders.length < params.sessionRunCap;
+  if (params.sessionHolders.length === 0) return true;
+  const rampingRunCount = params.sessionHolders.filter((holder) => params.now - holder.acquiredAt < RUN_MEMORY_RAMP_MS).length;
+  return params.freeMemoryBytes >= RUN_MEMORY_RESERVE_BYTES * (1 + rampingRunCount);
 }
 
 /**
- * One attempt, under the modify-lock. The caller takes a slot when one is free for it; otherwise it
- * records its place in line and is told who blocks it.
+ * Whether a run may start now. Another session's run executing, or another session holding the lock,
+ * keeps it out. With the lock free, a run of another session waiting ahead keeps it out too. Within its
+ * own session, an exclusive run executes alone, and memory bounds the rest.
+ */
+function isRunAdmittedNow(params: {
+  caller: ILockWaiter;
+  holders: ILockHolder[];
+  waitersAhead: ILockWaiter[];
+  liveSessionHold: ILockSessionHold | undefined;
+  sessionRunCap: number | undefined;
+  freeMemoryBytes: number;
+  now: number;
+}): boolean {
+  const callerSessionKey = sessionKeyOf(params.caller);
+  if (params.holders.some((holder) => sessionKeyOf(holder) !== callerSessionKey)) return false;
+  const isCallerSessionHolding = params.holders.length > 0 || params.liveSessionHold?.sessionKey === callerSessionKey;
+  if (!isCallerSessionHolding) {
+    if (params.liveSessionHold !== undefined) return false;
+    if (params.waitersAhead.some((waiter) => sessionKeyOf(waiter) !== callerSessionKey)) return false;
+  }
+
+  const siblingWaitersAhead = params.waitersAhead.filter((waiter) => sessionKeyOf(waiter) === callerSessionKey);
+  const executingHolders = params.holders.filter((holder) => holder.isAwaitingLogin !== true);
+  if (executingHolders.some((holder) => holder.isExclusive)) return false;
+  if (isExclusiveWaiter(params.caller)) return executingHolders.length === 0 && siblingWaitersAhead.length === 0;
+  if (siblingWaitersAhead.some(isExclusiveWaiter)) return false;
+  return hasRoomForAnotherRun({
+    sessionHolders: executingHolders,
+    sessionRunCap: params.sessionRunCap,
+    freeMemoryBytes: params.freeMemoryBytes,
+    now: params.now,
+  });
+}
+
+/**
+ * One attempt, under the modify-lock. The caller starts when its run is admitted; otherwise it records
+ * its place in line and is told who blocks it.
  */
 async function tryAcquireOnce(params: {
   caller: ILockWaiter;
   holderId: string;
   holdLimitMs: number;
-  concurrencyLimit: number;
+  sessionRunCap: number | undefined;
+  endedLeaseKey: string | undefined;
+  readFreeMemory: FreeMemoryReader;
 }): Promise<ITryAcquireOutcome> {
   return await withModifyLock(async (): Promise<ITryAcquireOutcome> => {
     const now = Date.now();
@@ -300,30 +384,47 @@ async function tryAcquireOnce(params: {
       (waiter) => !isSameWaiter(waiter, caller) && pidIsAlive(waiter.pid) && now - waiter.lastPolledAt <= WAITER_ABANDON_MS,
     );
     const holders = existing === null ? [] : findResponsiveHolders({ state: existing, now: now });
+    const liveSessionHold = findLiveSessionHold({
+      sessionHold: existing?.sessionHold,
+      holders: holders,
+      endedLeaseKey: params.endedLeaseKey,
+      now: now,
+    });
     const waitersAhead = otherWaiters.filter((waiter) => compareQueuePlaces(waiter, caller) < 0);
 
     if (
-      isSlotFreeForCaller({
+      isRunAdmittedNow({
         caller: caller,
         holders: holders,
         waitersAhead: waitersAhead,
-        concurrencyLimit: params.concurrencyLimit,
+        liveSessionHold: liveSessionHold,
+        sessionRunCap: params.sessionRunCap,
+        freeMemoryBytes: params.readFreeMemory(),
+        now: now,
       })
     ) {
       const acquiredHolder: ILockHolder = {
         holderId: params.holderId,
         cwd: caller.cwd,
+        sessionKey: sessionKeyOf(caller),
         pid: caller.pid,
         acquiredAt: now,
         holdDeadlineAt: now + params.holdLimitMs,
         isExclusive: isExclusiveWaiter(caller),
       };
-      await commitState({ holders: [...holders, acquiredHolder], waiters: otherWaiters });
+      await commitState({
+        holders: [...holders, acquiredHolder],
+        waiters: otherWaiters,
+        sessionHold: {
+          sessionKey: sessionKeyOf(caller),
+          heldUntil: Math.max(liveSessionHold?.heldUntil ?? 0, now + SESSION_IDLE_HOLD_MS),
+        },
+      });
       return { acquired: true };
     }
 
     const line = [...otherWaiters, caller].sort(compareQueuePlaces);
-    const blockingState = buildState({ holders: holders, waiters: line });
+    const blockingState = buildState({ holders: holders, waiters: line, sessionHold: liveSessionHold });
     await writeState(blockingState);
     return {
       acquired: false,
@@ -333,37 +434,78 @@ async function tryAcquireOnce(params: {
   });
 }
 
+/**
+ * The ended lease, if the lock is held between runs by a session whose lease is gone. Read before the
+ * modify-lock is taken: the lease ledger may wait on the services it tracks, too long to hold that lock.
+ */
+async function findEndedSessionLease(params: {
+  callerSessionKey: string;
+  isLeaseLive: StackLeaseLivenessReader;
+}): Promise<string | undefined> {
+  const state = await readStateOutsideModifyLock();
+  const sessionHold = state?.sessionHold;
+  if (sessionHold === undefined || sessionHold.sessionKey === params.callerSessionKey) return undefined;
+  if ((state?.holders ?? []).some((holder) => sessionKeyOf(holder) === sessionHold.sessionKey)) return undefined;
+  if (Date.now() > sessionHold.heldUntil) return undefined;
+  return (await params.isLeaseLive(sessionHold.sessionKey)) ? undefined : sessionHold.sessionKey;
+}
+
 // A holder an older server rewrote keeps its pid but loses its id, so it is then known by its pid.
 function isOwnHolder(holder: ILockHolder, params: { holderId: string; normalizedCwd: string; pid: number }): boolean {
   return holder.holderId === params.holderId || (holder.holderId.startsWith(LEGACY_HOLDER_ID_PREFIX) && holder.pid === params.pid);
 }
 
-async function removeHolder(params: { holderId: string; normalizedCwd: string; pid: number }): Promise<void> {
+/**
+ * Take the run out of the holders. When it was its session's last run, the session keeps the lock
+ * through its idle window, so its next run starts without losing it.
+ */
+async function removeHolder(params: { holderId: string; normalizedCwd: string; sessionKey: string; pid: number }): Promise<void> {
   await withModifyLock(async () => {
     const existing = await readState();
     if (existing === null) return;
-    const holders = findResponsiveHolders({ state: existing, now: Date.now() });
+    const now = Date.now();
+    const holders = findResponsiveHolders({ state: existing, now: now });
     const removalIndex = holders.findIndex((holder) => isOwnHolder(holder, params));
     if (removalIndex < 0) {
-      getLogger().warn("Release skipped — no longer a holder; its slot passed on", { ourCwd: params.normalizedCwd });
+      getLogger().warn("Release skipped — no longer a holder", { ourCwd: params.normalizedCwd });
     }
+    const remainingHolders = removalIndex < 0 ? holders : [...holders.slice(0, removalIndex), ...holders.slice(removalIndex + 1)];
+    const isSessionStillRunning = remainingHolders.some((holder) => sessionKeyOf(holder) === params.sessionKey);
+    const isOwnSessionHolding = existing.sessionHold === undefined || existing.sessionHold.sessionKey === params.sessionKey;
     await commitState({
-      holders: removalIndex < 0 ? holders : [...holders.slice(0, removalIndex), ...holders.slice(removalIndex + 1)],
+      holders: remainingHolders,
       waiters: existing.waiters ?? [],
+      sessionHold:
+        isOwnSessionHolding && !isSessionStillRunning
+          ? { sessionKey: params.sessionKey, heldUntil: now + SESSION_IDLE_HOLD_MS }
+          : existing.sessionHold,
     });
   });
 }
 
-/** Count a run again after its Studio session wait: it is already under way, so it counts even past the limit. */
-async function reclaimHolder(params: { holder: ILockHolder }): Promise<void> {
+/** Mark the run as waiting for a login, or as executing again; a run no longer counted has nothing to mark. */
+async function markHolderAwaitingLogin(params: {
+  holderId: string;
+  normalizedCwd: string;
+  pid: number;
+  isAwaitingLogin: boolean;
+}): Promise<void> {
   await withModifyLock(async () => {
     const existing = await readState();
-    const holders = existing === null ? [] : findResponsiveHolders({ state: existing, now: Date.now() });
-    await commitState({ holders: [...holders, params.holder], waiters: existing?.waiters ?? [] });
+    if (existing === null) return;
+    const holders = findResponsiveHolders({ state: existing, now: Date.now() });
+    if (!holders.some((holder) => isOwnHolder(holder, params))) return;
+    await commitState({
+      holders: holders.map((holder) =>
+        isOwnHolder(holder, params) ? { ...holder, isAwaitingLogin: params.isAwaitingLogin } : holder,
+      ),
+      waiters: existing.waiters ?? [],
+      sessionHold: existing.sessionHold,
+    });
   });
 }
 
-/** Move a counted run's deadline later in the pool state; a run no longer counted has nothing to move. */
+/** Move a counted run's deadline later in the lock state; a run no longer counted has nothing to move. */
 async function extendHolderDeadline(params: {
   holderId: string;
   normalizedCwd: string;
@@ -382,12 +524,13 @@ async function extendHolderDeadline(params: {
           : holder,
       ),
       waiters: existing.waiters ?? [],
+      sessionHold: existing.sessionHold,
     });
   });
 }
 
 // Session-wait states arrive from a stream handler and release from the run's end, so each change waits for the one before.
-function createLockHandle(params: { holder: ILockHolder }): ILocalExecutionLockHandle {
+function createLockHandle(params: { holder: ILockHolder; sessionKey: string }): ILocalExecutionLockHandle {
   let holdState = LockHoldStateEnum.Holding;
   let holdDeadlineAt = params.holder.holdDeadlineAt;
   let pendingTransition: Promise<void> = Promise.resolve();
@@ -398,6 +541,7 @@ function createLockHandle(params: { holder: ILockHolder }): ILocalExecutionLockH
   const holderIdentity = {
     holderId: params.holder.holderId,
     normalizedCwd: params.holder.cwd,
+    sessionKey: params.sessionKey,
     pid: params.holder.pid,
   };
 
@@ -406,63 +550,72 @@ function createLockHandle(params: { holder: ILockHolder }): ILocalExecutionLockH
       enqueueTransition(async () => {
         const leavingState = holdState;
         holdState = LockHoldStateEnum.Released;
-        if (leavingState !== LockHoldStateEnum.Holding) return;
+        if (leavingState === LockHoldStateEnum.Released) return;
         await removeHolder(holderIdentity);
       }),
     yieldForSessionWait: () =>
       enqueueTransition(async () => {
         if (holdState !== LockHoldStateEnum.Holding) return;
-        await removeHolder(holderIdentity);
+        await markHolderAwaitingLogin({ ...holderIdentity, isAwaitingLogin: true });
         holdState = LockHoldStateEnum.YieldedForSessionWait;
       }),
     reclaimAfterSessionWait: () =>
       enqueueTransition(async () => {
         if (holdState !== LockHoldStateEnum.YieldedForSessionWait) return;
-        await reclaimHolder({ holder: { ...params.holder, acquiredAt: Date.now(), holdDeadlineAt: holdDeadlineAt } });
+        await markHolderAwaitingLogin({ ...holderIdentity, isAwaitingLogin: false });
         holdState = LockHoldStateEnum.Holding;
       }),
     extendHoldDeadline: (extensionMs: number) =>
       enqueueTransition(async () => {
         holdDeadlineAt += extensionMs;
-        if (holdState !== LockHoldStateEnum.Holding) return;
+        if (holdState === LockHoldStateEnum.Released) return;
         await extendHolderDeadline({ ...holderIdentity, holdDeadlineAt: holdDeadlineAt });
       }),
   };
 }
 
 /**
- * Take a slot in the local-run pool. Resolves when the caller may proceed.
+ * Wait until the run may start under its work session's hold of the lock. Resolves when it may proceed.
  *
- * A non-exclusive caller takes one of `concurrencyLimit` slots, waiting in line
- * while all are taken or callers ranked ahead fill the free ones. An exclusive
- * caller waits until no run holds a slot. Dead holder pids, or live ones past
- * their deadline, stop counting.
+ * The run's session takes the lock when no other session holds it and none waits ahead; a run of the
+ * session already holding it starts at once, while free memory holds another browser. An exclusive run
+ * starts only when no sibling executes. Dead holder pids, or live ones past their deadline, stop counting.
  *
  * Logs a "waiting for ..." line every {@link WAIT_LOG_INTERVAL_MS}ms while blocked.
  *
  * @param params.cwd - The caller's checkout.
  * @param params.runTimeoutMs - The run's own timeout; past it and {@link HOLD_OVERRUN_GRACE_MS}, the caller is taken as stuck.
  * @param params.isExclusive - The run's Studio cannot browse in a session folder of its own, so it must run alone.
- * @param params.concurrencyLimit - Slots for runs that are not exclusive; {@link resolveLocalRunConcurrencyLimit} when absent.
+ * @param params.sessionRunCap - The most runs the session executes at once; {@link resolveSessionRunCap} when absent, then free memory.
  * @param params.lookUpPullRequest - Finds the checkout's open pull request, which ranks its place; `gh` unless a test injects its own.
  * @param params.priority - The run's class, which ranks its place ahead of its pull request; absent reads as Internal.
+ * @param params.resolveSessionKey - Names the run's work session; the checkout root its stack lease is keyed on unless a test injects its own.
+ * @param params.isLeaseLive - Whether a session's stack lease is still live; the lease ledger unless a test injects its own.
+ * @param params.readFreeMemory - The machine's free memory; the OS reading unless a test injects its own.
  */
 export async function acquireLocalExecutionLock(params: {
   cwd: string;
   runTimeoutMs: number;
   isExclusive: boolean;
-  concurrencyLimit?: number;
+  sessionRunCap?: number;
   lookUpPullRequest?: PullRequestLookup;
   priority?: StudioJobPriorityEnum;
+  resolveSessionKey?: WorkSessionKeyResolver;
+  isLeaseLive?: StackLeaseLivenessReader;
+  readFreeMemory?: FreeMemoryReader;
 }): Promise<ILocalExecutionLockHandle> {
   const normalizedCwd = normalizeCwd(params.cwd);
+  const sessionKey = await (params.resolveSessionKey ?? ((cwd: string) => resolveStackLeaseKey({ cwd: cwd })))(params.cwd);
+  const isLeaseLive = params.isLeaseLive ?? hasLiveStackLease;
+  const readFreeMemory = params.readFreeMemory ?? os.freemem;
   const pid = process.pid;
   const startWaitAt = Date.now();
   const holderId = randomUUID();
-  const concurrencyLimit = params.concurrencyLimit ?? resolveLocalRunConcurrencyLimit();
+  const sessionRunCap = params.sessionRunCap ?? resolveSessionRunCap();
   const caller: ILockWaiter = {
     waiterId: holderId,
     cwd: normalizedCwd,
+    sessionKey: sessionKey,
     pid: pid,
     priority: params.priority,
     pullRequest: await (params.lookUpPullRequest ?? lookUpCheckoutPullRequest)(normalizedCwd),
@@ -478,7 +631,9 @@ export async function acquireLocalExecutionLock(params: {
       caller: caller,
       holderId: holderId,
       holdLimitMs: holdLimitMs,
-      concurrencyLimit: concurrencyLimit,
+      sessionRunCap: sessionRunCap,
+      endedLeaseKey: await findEndedSessionLease({ callerSessionKey: sessionKey, isLeaseLive: isLeaseLive }),
+      readFreeMemory: readFreeMemory,
     });
     if (outcome.acquired) {
       const acquiredAt = Date.now();
@@ -486,22 +641,24 @@ export async function acquireLocalExecutionLock(params: {
         holder: {
           holderId: holderId,
           cwd: normalizedCwd,
+          sessionKey: sessionKey,
           pid: pid,
           acquiredAt: acquiredAt,
           holdDeadlineAt: acquiredAt + holdLimitMs,
           isExclusive: params.isExclusive,
         },
+        sessionKey: sessionKey,
       });
     }
 
     const now = Date.now();
     if (now - lastWaitLogAt >= WAIT_LOG_INTERVAL_MS) {
       const waitedSec = Math.round((now - startWaitAt) / 1000);
-      getLogger().info("Waiting for a local-execution slot", {
-        ourCwd: normalizedCwd,
+      getLogger().info("Waiting for the local-execution lock", {
+        ourSession: sessionKey,
         isExclusive: params.isExclusive,
-        concurrencyLimit: concurrencyLimit,
-        heldBy: outcome.blockingState?.holders?.map((holder) => holder.cwd),
+        heldBySession: outcome.blockingState?.sessionHold?.sessionKey,
+        runningCwds: outcome.blockingState?.holders?.map((holder) => holder.cwd),
         position: outcome.position,
         lineLength: outcome.blockingState?.waiters?.length,
         waitedSec: waitedSec,
@@ -513,7 +670,7 @@ export async function acquireLocalExecutionLock(params: {
   }
 }
 
-/** Read the current pool state without modifying it. Returns null if nothing holds or waits. */
+/** Read the current lock state without modifying it. Returns null if nothing holds or waits. */
 export async function readLocalExecutionLockState(): Promise<ILockState | null> {
   return readState();
 }

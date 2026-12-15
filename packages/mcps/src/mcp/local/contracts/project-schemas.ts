@@ -146,7 +146,7 @@ export const ExecuteTestGenerationInputSchema = z.object({
   /** Local URL to test against. */
   localUrl: z.string().url().describe("Local URL to test against (e.g., http://localhost:3000)"),
   /** Absolute path identifying the caller's worktree: names the run's work session for the machine's local-run lock, which one session holds at a time while the rest wait by class and pull request age. */
-  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; names the run's work session for the local-run lock. Loopback runs need its base's latest commit."),
+  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; names its local-run lock session. Loopback runs need its base's latest commit."),
   /** Base of a stacked change; the run is refused unless `cwd` contains its latest commit. */
   baseBranch: z.string().min(1).optional().describe("Base branch if not origin's default (e.g. a stacked parent)."),
   /** Optional timeout. */
@@ -193,7 +193,7 @@ export const ExecuteReplayInputSchema = z.object({
   /** Local URL to test against. */
   localUrl: z.string().url().describe("Local URL to test against (e.g., http://localhost:3000)"),
   /** Absolute path identifying the caller's worktree: names the run's work session for the machine's local-run lock, which one session holds at a time while the rest wait by class and pull request age. */
-  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; names the run's work session for the local-run lock. Loopback runs need its base's latest commit."),
+  cwd: z.string().min(1).describe("Absolute path of the caller's worktree; names its local-run lock session. Loopback runs need its base's latest commit."),
   /** Base of a stacked change; the run is refused unless `cwd` contains its latest commit. */
   baseBranch: z.string().min(1).optional().describe("Base branch if not origin's default (e.g. a stacked parent)."),
   /** Optional timeout. */

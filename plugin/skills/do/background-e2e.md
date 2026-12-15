@@ -20,9 +20,9 @@ Decide the lane when the change reaches Stage 6, not at pre-flight; a change tha
 
 ## Local runs side by side
 
-Each local run browses in a studio session of its own, and the MCP runs up to the machine's local-run limit at once (3 by default, `MUGGLE_LOCAL_RUN_CONCURRENCY`), refilling a slot as one frees. The stack's ports still serve one checkout's code at a time, and the stack lease (`muggle stack claim` / `check`) decides whose. So:
+Each local run browses in a studio session of its own. The machine's local-run lock belongs to one work session at a time — the checkout holding the stack lease (`muggle stack claim` / `check`), which also decides whose code the ports serve. The holding session runs every ready case at once, as free memory allows. So:
 
-- Acceptance-testers whose changes run against the same granted lease, such as a wave's combined stack, are in flight together. A change that needs another lease queues behind it in the order it reached Stage 6, and its wait shows on its PR as `queued, position N`.
+- A change's cases run together under its own lease; a wave's cases run together under the wave's one lease. A change that needs another lease queues behind it in the order it reached Stage 6, and its wait shows on its PR as `queued, position N`.
 - The main session neither starts nor stops services while a local run is in flight — the agents own the local stack for their runs.
 - An installed studio that predates per-run sessions runs one case at a time; the MCP enforces it, so nothing here changes.
 - A run against a preview or staging URL drives the cloud rather than the local studio and needs no queue.

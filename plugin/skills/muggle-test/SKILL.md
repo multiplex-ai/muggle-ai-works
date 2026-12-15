@@ -341,7 +341,7 @@ Each rule below is covered in-step above; these are the ones this skill most oft
 - **Confirm intent before acting** — local vs remote; never guess the localhost/preview URL.
 - **PR URLs run in a dedicated worktree** — never switch the user's main checkout; pass that worktree as `cwd`.
 - **Every selection uses `AskUserQuestion`** — never ask the user to type a number; the user picks the project (never auto-select).
-- **Parallelize independent jobs**; local Electron execution runs concurrently up to the machine's local-run limit, which the execute tools enforce.
+- **Parallelize independent jobs**; the work session holding the machine's local-run lock runs every ready case at once, and the execute tools hold other sessions back.
 - **Read cloud refs off the run result** (the studio published during execution) and delegate PR posting to `muggle-pr-visual-walkthrough` — never inline the walkthrough or call `gh pr comment` here.
 - **Results reach the PR, pass or fail** — Step 7C's debug path never terminates the run; Step 9 posts every run. A Stop gate holds the turn open while an acceptance run has no walkthrough on its PR, so a result that genuinely shouldn't be posted needs `echo "MUGGLE_WALKTHROUGH_SKIP: <reason>"` rather than silence.
 

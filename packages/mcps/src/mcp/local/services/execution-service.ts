@@ -23,10 +23,14 @@ import type { PinnedAccount, TestCaseDetails, TestScriptDetails } from "../contr
 import type { DisplayResolution } from "../types/enums.js";
 import { getAuthService, getRunResultStorageService, getStorageService } from "./index.js";
 import {
+  attachCloudWorkflowRunId,
   buildGenerationActionScript,
+  buildGenerationLocalWorkflowRunRequest,
   buildReplayActionScript,
+  buildReplayLocalWorkflowRunRequest,
   buildWebsiteScanActionScript,
 } from "./action-script-builders.js";
+import { runStudioUnderLocalWorkflowRunAsync, startLocalWorkflowRunAsync } from "./local-workflow-run.js";
 import {
   describeStoppedRun,
   removeStopRequestFileAsync,
@@ -979,11 +983,15 @@ async function runTestGenerationLocked(params: {
       userHandoverTimeoutSeconds: params.userHandoverTimeoutSeconds,
       runInteractionParams: runInteraction.actionParams,
     });
+    const cloudWorkflowRunId = await startLocalWorkflowRunAsync({
+      createRequest: buildGenerationLocalWorkflowRunRequest(testCase),
+      correlationId: runId,
+    });
 
     // Write temp files
     const inputFilePath = await writeTempFile({
       filename: `${runId}_input.json`,
-      data: actionScript,
+      data: attachCloudWorkflowRunId({ actionScript: actionScript, cloudWorkflowRunId: cloudWorkflowRunId }),
     });
     const authFilePath = await writeTempFile({
       filename: `${runId}_auth.json`,
@@ -998,25 +1006,30 @@ async function runTestGenerationLocked(params: {
         : undefined;
 
     try {
-      const executionResult = await executeElectronAppAsync({
-        runId: runId,
-        runType: "generation",
-        electronAppPath: electronAppPath,
-        isRunSessionDirSupported: params.studioLaunch.isRunSessionDirSupported,
-        scriptFilePath: inputFilePath,
-        mutationsFilePath: mutationsFilePath,
-        authFilePath: authFilePath,
-        timeoutMs: timeoutMs,
-        showUi: params.showUi,
-        freshSession: effectiveFreshSession,
-        onStudioSessionScopeState: params.onStudioSessionScopeState,
-        onStudioUserHandover: createUserHandoverRunListener({
-          runId: runId,
-          keepLockThroughHandover: params.onStudioUserHandover,
-          onUserHandover: params.onUserHandover,
-        }),
-        safeRefs: params.safeRefs,
-        runInteractionEnv: runInteraction.studioEnv,
+      const executionResult = await runStudioUnderLocalWorkflowRunAsync({
+        cloudWorkflowRunId: cloudWorkflowRunId,
+        correlationId: runId,
+        runStudioAsync: () =>
+          executeElectronAppAsync({
+            runId: runId,
+            runType: "generation",
+            electronAppPath: electronAppPath,
+            isRunSessionDirSupported: params.studioLaunch.isRunSessionDirSupported,
+            scriptFilePath: inputFilePath,
+            mutationsFilePath: mutationsFilePath,
+            authFilePath: authFilePath,
+            timeoutMs: timeoutMs,
+            showUi: params.showUi,
+            freshSession: effectiveFreshSession,
+            onStudioSessionScopeState: params.onStudioSessionScopeState,
+            onStudioUserHandover: createUserHandoverRunListener({
+              runId: runId,
+              keepLockThroughHandover: params.onStudioUserHandover,
+              onUserHandover: params.onUserHandover,
+            }),
+            safeRefs: params.safeRefs,
+            runInteractionEnv: runInteraction.studioEnv,
+          }),
       });
 
       const completedAt = Date.now();
@@ -1302,11 +1315,15 @@ async function runReplayLocked(params: {
       userHandoverTimeoutSeconds: params.userHandoverTimeoutSeconds,
       runInteractionParams: runInteraction.actionParams,
     });
+    const cloudWorkflowRunId = await startLocalWorkflowRunAsync({
+      createRequest: buildReplayLocalWorkflowRunRequest(testScript),
+      correlationId: runId,
+    });
 
     // Write temp files
     const inputFilePath = await writeTempFile({
       filename: `${runId}_input.json`,
-      data: builtActionScript,
+      data: attachCloudWorkflowRunId({ actionScript: builtActionScript, cloudWorkflowRunId: cloudWorkflowRunId }),
     });
     const authFilePath = await writeTempFile({
       filename: `${runId}_auth.json`,
@@ -1321,25 +1338,30 @@ async function runReplayLocked(params: {
         : undefined;
 
     try {
-      const executionResult = await executeElectronAppAsync({
-        runId: runId,
-        runType: "replay",
-        electronAppPath: electronAppPath,
-        isRunSessionDirSupported: params.studioLaunch.isRunSessionDirSupported,
-        scriptFilePath: inputFilePath,
-        mutationsFilePath: mutationsFilePath,
-        authFilePath: authFilePath,
-        timeoutMs: timeoutMs,
-        showUi: params.showUi,
-        freshSession: params.freshSession,
-        onStudioSessionScopeState: params.onStudioSessionScopeState,
-        onStudioUserHandover: createUserHandoverRunListener({
-          runId: runId,
-          keepLockThroughHandover: params.onStudioUserHandover,
-          onUserHandover: params.onUserHandover,
-        }),
-        safeRefs: params.safeRefs,
-        runInteractionEnv: runInteraction.studioEnv,
+      const executionResult = await runStudioUnderLocalWorkflowRunAsync({
+        cloudWorkflowRunId: cloudWorkflowRunId,
+        correlationId: runId,
+        runStudioAsync: () =>
+          executeElectronAppAsync({
+            runId: runId,
+            runType: "replay",
+            electronAppPath: electronAppPath,
+            isRunSessionDirSupported: params.studioLaunch.isRunSessionDirSupported,
+            scriptFilePath: inputFilePath,
+            mutationsFilePath: mutationsFilePath,
+            authFilePath: authFilePath,
+            timeoutMs: timeoutMs,
+            showUi: params.showUi,
+            freshSession: params.freshSession,
+            onStudioSessionScopeState: params.onStudioSessionScopeState,
+            onStudioUserHandover: createUserHandoverRunListener({
+              runId: runId,
+              keepLockThroughHandover: params.onStudioUserHandover,
+              onUserHandover: params.onUserHandover,
+            }),
+            safeRefs: params.safeRefs,
+            runInteractionEnv: runInteraction.studioEnv,
+          }),
       });
 
       const completedAt = Date.now();

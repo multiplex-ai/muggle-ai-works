@@ -7,10 +7,12 @@ export {
   checkServiceStack,
   claimServiceStack,
   finishStackRun,
+  hasLiveStackLease,
   portOfUrl,
   readServiceStackStatus,
   reapServiceStack,
   releaseServiceStack,
+  resolveStackLeaseKey,
   startStackRun,
 } from "./service-stack.js";
 export {

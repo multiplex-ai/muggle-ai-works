@@ -342,31 +342,37 @@ function renderPageScript(completedMessage: string): string {
     showBoxProblem(box);
   }
 
-  // A runner, autofill or a click that never moves real focus fires no blur, so a field also counts as left once
-  // another field or the page is clicked or focused after it was edited.
+  // Autofill, automation and windows without focus change fields without firing blur, so a field also counts as
+  // left once it was entered and another field or the page is clicked or focused, or Tab is pressed in it.
   function leaveOtherBoxes(activeBox) {
     fieldBoxes().forEach(function (box) {
-      if (box !== activeBox && box.dataset.dirty === "true") { markLeft(box); }
+      if (box !== activeBox && box.dataset.entered === "true") { markLeft(box); }
     });
   }
 
   function enterField(target) {
     var activeBox = target && target.closest ? target.closest("[data-field-name]") : null;
     leaveOtherBoxes(activeBox);
-    if (target && target.tagName === "INPUT" && activeBox) { sealCue(target); }
+    if (target && target.tagName === "INPUT" && activeBox) {
+      activeBox.dataset.entered = "true";
+      sealCue(target);
+    }
   }
 
   fieldBoxes().forEach(function (box) {
     box.querySelectorAll("input").forEach(function (input) {
       input.addEventListener("input", function (event) {
         var isDeleting = typeof event.inputType === "string" && event.inputType.indexOf("delete") === 0;
-        box.dataset.dirty = "true";
+        box.dataset.entered = "true";
         if (input.dataset.role === "value" && !isDeleting) { reshapeValue(input); }
         if (box.dataset.touched === "true") { showBoxProblem(box); }
         sealCue(input);
         refreshSubmit();
       });
       input.addEventListener("change", function () { markLeft(box); });
+      input.addEventListener("keydown", function (event) {
+        if (event.key === "Tab") { markLeft(box); }
+      });
       input.addEventListener("blur", function () {
         if (lastSealedInput === input) { lastSealedInput = null; }
         markLeft(box);

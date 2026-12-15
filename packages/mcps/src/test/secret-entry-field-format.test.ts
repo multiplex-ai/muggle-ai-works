@@ -236,6 +236,8 @@ describe("the secret entry page", () => {
   it("checks an edited field and seals the cue without relying on blur", () => {
     const pageHtml = renderSecretEntryHtml(buildPageModel({ fields: cardFields }), CSP_NONCE);
     expect(pageHtml).toContain('input.addEventListener("change", function () { markLeft(box); });');
+    expect(pageHtml).toMatch(/input\.addEventListener\("keydown", function \(event\) \{\s*if \(event\.key === "Tab"\) \{ markLeft\(box\); \}/);
+    expect(pageHtml).toMatch(/activeBox\.dataset\.entered = "true";\s*sealCue\(target\);/);
     expect(pageHtml).toContain('document.addEventListener("focusin", function (event) { enterField(event.target); });');
     expect(pageHtml).toContain('document.addEventListener("click", function (event) { enterField(event.target); });');
     expect(pageHtml).toMatch(/input\.addEventListener\("input", function \(event\) \{[\s\S]*?sealCue\(input\);[\s\S]*?\}\);/);

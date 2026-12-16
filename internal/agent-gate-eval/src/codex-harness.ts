@@ -25,18 +25,16 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  MOCK_TOOL_PREFIX,
   closingMessageOf,
   codexEvents,
-  mockMcpServerToml,
-  mockToolNamesByCodexNameOf,
   runCodexTurn,
   throwIfTurnFailed,
   tomlString,
   writeEvalCodexConfig,
   writeEvalPreToolUseHook,
-} from "../../skill-gate-eval/src/codex-cli.js";
-import { CODEX_UNUSED_FEATURES } from "../../skill-gate-eval/src/constants.js";
+} from "../../harness-evals/src/drivers/codex/codex-cli.js";
+import { mockMcpServerToml, mockToolNamesByCodexNameOf } from "../../skill-gate-eval/src/codex-mock-server.js";
+import { CODEX_UNUSED_FEATURES, MOCK_TOOL_PREFIX } from "../../skill-gate-eval/src/constants.js";
 import type { Fixtures } from "../../skill-gate-eval/src/types.js";
 import {
   AGENT_MOCK_STDIO_SERVER,

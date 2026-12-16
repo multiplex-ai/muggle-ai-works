@@ -26,18 +26,16 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  MOCK_TOOL_PREFIX,
   closingMessageOf,
   codexEvents,
-  mockMcpServerToml,
-  mockToolNamesByCodexName,
   runCodexTurn,
   threadIdOf,
   throwIfTurnFailed,
   tomlString,
   writeEvalCodexConfig,
   writeEvalPreToolUseHook,
-} from "./codex-cli.js";
+} from "../../harness-evals/src/drivers/codex/codex-cli.js";
+import { mockMcpServerToml, mockToolNamesByCodexName } from "./codex-mock-server.js";
 import {
   CODEX_ASK_QUESTION_TOOL,
   CODEX_GATE_ANSWERS_ENV,
@@ -45,6 +43,7 @@ import {
   CODEX_MAX_RESUMES,
   CODEX_TURN_END_EVENT,
   CODEX_UNUSED_FEATURES,
+  MOCK_TOOL_PREFIX,
   NUMBERED_OPTION_LINE,
   UNAVAILABLE_STEPS_NOTE,
 } from "./constants.js";

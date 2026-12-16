@@ -1,15 +1,8 @@
-import { USAGE_LIMIT_SIGNATURE } from "./codex-login-pool/constants.js";
-import { NoUsableCodexLoginError } from "./codex-login-pool/login-retirement.js";
+import {
+  isUsageLimitError,
+  NoUsableCodexLoginError,
+} from "../../harness-evals/src/drivers/codex/codex-login-pool/login-retirement.js";
 import type { RunVerdict } from "./types.js";
-
-/**
- * Whether an SDK error is the account's usage allowance running out. Such a rep says nothing about the
- * target, so it is counted as no result; it is not retried, because the allowance resets hours later.
- */
-export function isUsageLimitError(error: unknown): boolean {
-  const text = error instanceof Error ? error.message : String(error);
-  return USAGE_LIMIT_SIGNATURE.test(text);
-}
 
 /**
  * Whether a rep stopped for want of a usable login: a usage limit, or a Codex login pool whose every

@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { mockToolNamesByCodexName } from "../../skill-gate-eval/src/codex-cli.js";
-import { CODEX_EVAL_HOME_MARKER } from "../../skill-gate-eval/src/constants.js";
+import { mockToolNamesByCodexName } from "../../skill-gate-eval/src/codex-mock-server.js";
+import { CODEX_EVAL_HOME_MARKER } from "../../harness-evals/src/drivers/codex/session-constants.js";
 import {
   buildCodexAgentInstructions,
   codexInvocationPrompt,

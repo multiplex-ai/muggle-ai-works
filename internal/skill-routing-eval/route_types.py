@@ -5,9 +5,9 @@ from enum import Enum
 
 
 class Host(Enum):
-    """The agent CLI a routing session runs in — each reports its tool calls its own way."""
+    """The agent CLI a routing session runs in; each value is the host's catalog id, which harness-run takes."""
 
-    CLAUDE = "claude"
+    CLAUDE_CODE = "claude-code"
     CODEX = "codex"
 
 

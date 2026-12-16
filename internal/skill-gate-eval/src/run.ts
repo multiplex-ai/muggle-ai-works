@@ -22,13 +22,11 @@
  */
 
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 
+import { withLoginRotation } from "../../harness-evals/src/drivers/codex/codex-login-pool/codex-login-pool.js";
+import { describeLoginRotation } from "../../harness-evals/src/drivers/codex/codex-login-pool/login-retirement.js";
 import { resolveBrainDir } from "./brain-dir.js";
-import { prepareCodexGateHome, runScenarioOnceInCodex } from "./codex-harness.js";
-import { CodexLoginPool, withLoginRotation } from "./codex-login-pool/codex-login-pool.js";
-import { describeLoginRotation } from "./codex-login-pool/login-retirement.js";
 import {
   runWithConcurrencyLimit,
   ThrottleGate,
@@ -41,14 +39,12 @@ import {
   MODEL_ALIASES,
   NO_USABLE_LOGIN_NOTE,
   PASS_THRESHOLD,
-  RESULTS_FILENAME_BY_HOST,
 } from "./constants.js";
-import { runScenarioOnce } from "./harness.js";
-import { loadFixtures, loadScenarioFile } from "./scenario.js";
+import { resolveSkillGateHostId, skillGateHostRunnerFor } from "./hosts/registry.js";
+import { loadScenarioFile } from "./scenario.js";
 import { formatNoResultNote, summarizeJudgedReps } from "./scenario-report.js";
 import { openRepTranscript, transcriptPathFor } from "./transcript.js";
-import { EvalHost } from "./types.js";
-import type { CliArgs, Fixtures, RunOptions, RunVerdict, ScenarioReport } from "./types.js";
+import type { CliArgs, RunVerdict, ScenarioReport } from "./types.js";
 import { noUsableLoginVerdict } from "./usage-limit.js";
 
 interface RunCliArgs extends CliArgs {
@@ -98,17 +94,14 @@ function parseArgs(argv: string[]): RunCliArgs {
     throw new Error("Required: --gate <key> --skill <name>");
   }
   const skillsDir = out["skills-dir"] ?? "plugin/skills";
-  const host = (out.host ?? EvalHost.Claude) as EvalHost;
-  if (!Object.values(EvalHost).includes(host)) {
-    throw new Error(`--host must be one of ${Object.values(EvalHost).join(", ")}, got "${out.host}"`);
-  }
+  const host = resolveSkillGateHostId(out.host);
   // Precedence: explicit --model > the skill's declared `model:` > DEFAULT_MODEL.
   // Honoring the frontmatter means the eval exercises the skill on the same
   // model it runs on in production (e.g. a haiku-tier skill is tested on haiku).
-  // Codex ignores `model:` and runs every skill on the session's model, so
+  // A harness that ignores `model:` runs every skill on the session's model, so
   // there only an explicit --model applies.
   const model =
-    host === EvalHost.Codex
+    !skillGateHostRunnerFor(host).isSkillModelPinHonored
       ? (out.model ?? "")
       : out.model
         ? resolveModel(out.model, DEFAULT_MODEL)
@@ -169,31 +162,14 @@ async function main(): Promise<void> {
     );
   }
 
-  // Every Codex rep of this scenario file shares one Codex home, holding its fixtures.
-  const codexHome =
-    args.host === EvalHost.Codex
-      ? (args.codexHome ?? fs.mkdtempSync(path.join(os.tmpdir(), "muggle-gate-eval-codex-")))
-      : "";
-  const loginPool = args.host === EvalHost.Codex ? CodexLoginPool.fromEnv(path.resolve(codexHome)) : null;
-  if (args.host === EvalHost.Codex) {
-    prepareCodexGateHome(
-      path.resolve(codexHome),
-      loadFixtures(scenarioFilePath, scenarioFile.fixturesPath) as Fixtures,
-    );
-    loginPool?.installActiveLogin();
-  }
-  const runRep = (runOptions: RunOptions, onEvent?: (event: unknown) => void): Promise<RunVerdict> =>
-    args.host === EvalHost.Codex
-      ? runScenarioOnceInCodex(
-          {
-            ...runOptions,
-            codexHome: path.resolve(codexHome),
-            model: args.model || undefined,
-            configOverrides: args.codexConfig,
-          },
-          onEvent,
-        )
-      : runScenarioOnce(runOptions, onEvent);
+  const hostRunner = skillGateHostRunnerFor(args.host);
+  const { loginPool, runRep } = hostRunner.startSession({
+    scenarioFilePath: scenarioFilePath,
+    fixturesPath: scenarioFile.fixturesPath,
+    harnessHome: args.codexHome,
+    model: args.model,
+    configOverrides: args.codexConfig,
+  });
 
   // Each rep is an isolated agent session, so reps run through a bounded pool.
   // One shared gate: a rate-limited rep pauses new starts for every worker.
@@ -274,7 +250,7 @@ async function main(): Promise<void> {
 
   const resultsPath = path.resolve(
     path.dirname(scenarioFilePath),
-    RESULTS_FILENAME_BY_HOST[args.host],
+    hostRunner.resultsFileName,
   );
   fs.writeFileSync(
     resultsPath,

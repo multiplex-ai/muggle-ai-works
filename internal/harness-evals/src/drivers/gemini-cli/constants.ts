@@ -1,7 +1,12 @@
 import { HostId } from "../../../../../packages/mcps/src/shared/hosts/types.js";
 import { STANDALONE_SERVER_NAME_PATTERN } from "../../constants.js";
 import type { IHarnessDriver } from "../types.js";
-import { buildGeminiHeadlessCommandLine, extractGeminiFinalMessage, renderGeminiTrustedFolders } from "./gemini-cli-session.js";
+import {
+  buildGeminiHeadlessCommandLine,
+  geminiSkillOpenedBy,
+  readGeminiSession,
+  renderGeminiTrustedFolders,
+} from "./gemini-cli-session.js";
 import {
   GEMINI_API_KEY_ENV_VAR,
   GEMINI_CLI_EXECUTABLE,
@@ -25,10 +30,11 @@ export const GEMINI_CLI_DRIVER: IHarnessDriver = {
     args: GEMINI_MCP_LIST_ARGS,
     connectedServerPattern: `${STANDALONE_SERVER_NAME_PATTERN}.*\\s-\\s*Connected\\s*$`,
   },
-  use: {
+  headlessSession: {
     buildCommandLine: buildGeminiHeadlessCommandLine,
-    credentialEnvVar: GEMINI_API_KEY_ENV_VAR,
-    extractFinalMessage: extractGeminiFinalMessage,
+    readSession: readGeminiSession,
+    skillOpenedBy: geminiSkillOpenedBy,
   },
+  use: { credentialEnvVar: GEMINI_API_KEY_ENV_VAR },
   workspaceTrust: { homeRelativeSegments: GEMINI_TRUSTED_FOLDERS_SEGMENTS, renderFileText: renderGeminiTrustedFolders },
 };

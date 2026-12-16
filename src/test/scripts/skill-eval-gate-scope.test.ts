@@ -47,6 +47,15 @@ describe.runIf(hasBash)("skill-eval gate scope", () => {
     expect(decide(["internal/skill-gate-eval/src/harness.ts"])).toBe("full");
   });
 
+  it("runs everything when a harness driver the gates run through changes", () => {
+    expect(decide(["internal/harness-evals/src/drivers/codex/codex-cli.ts"])).toBe("full");
+    expect(decide(["internal/harness-evals/src/drivers/registry.ts"])).toBe("full");
+  });
+
+  it("skips for a driver the gates never run", () => {
+    expect(decide(["internal/harness-evals/src/drivers/gemini-cli/constants.ts"])).toBe("skip");
+  });
+
   // A gate contract is inlined into every gate's prompt, so it is the one
   // support-shaped file that must still force the full suite.
   it("runs everything when a preference gate contract changes", () => {

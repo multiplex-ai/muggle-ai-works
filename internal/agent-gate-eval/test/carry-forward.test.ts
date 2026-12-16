@@ -4,7 +4,7 @@ import * as path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { EvalHost } from "../../skill-gate-eval/src/types.js";
+import { HostId } from "../../../packages/mcps/src/shared/hosts/types.js";
 import { loadCarriedReports } from "../src/carry-forward.js";
 import { parseEvalCliArgs } from "../src/cli-args.js";
 import { planSuites } from "../src/plan-suites.js";
@@ -66,13 +66,13 @@ afterEach(() => {
 describe("loadCarriedReports", () => {
   it("carries only the scenarios the earlier attempt passed, marked as carried", () => {
     writeEarlierResults([scenarioReport("passed-before", true), scenarioReport("failed-before", false)]);
-    const carried = loadCarriedReports(carryForwardDir, SUITE_STEM, EvalHost.Claude);
+    const carried = loadCarriedReports(carryForwardDir, SUITE_STEM, HostId.ClaudeCode);
     expect([...carried.keys()]).toEqual(["passed-before"]);
     expect(carried.get("passed-before")).toMatchObject({ passed: true, isCarriedForward: true, confirmationRuns: 0 });
   });
 
   it("carries nothing for a suite the earlier attempt left no results for", () => {
-    expect(loadCarriedReports(carryForwardDir, SUITE_STEM, EvalHost.Claude).size).toBe(0);
+    expect(loadCarriedReports(carryForwardDir, SUITE_STEM, HostId.ClaudeCode).size).toBe(0);
   });
 });
 

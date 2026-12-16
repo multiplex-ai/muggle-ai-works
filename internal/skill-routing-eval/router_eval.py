@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Real-router triggering eval (Windows-safe).
 
-Runs a turn-capped `claude -p "<query>"` inside the muggle-ai-works repo (where
-the muggle plugin is active) and detects which muggle skill, if any, Claude
-invokes. The cap leaves room to orient before routing, and ends the session
-once the route is made, so the routed skill never runs anything. `--host codex`
-runs the same session in `codex exec` instead (see codex_session.py): Codex
-opens a skill by reading its SKILL.md, and the session is ended at that read.
+Runs each query as one session of the host's CLI, through harness-run (see
+harness_session.py), inside a repo where the muggle plugin is active, and
+detects which muggle skill, if any, the session opens. A Claude Code session is
+turn-capped: the cap leaves room to orient before routing, and ends the session
+once the route is made, so the routed skill never runs anything. A Codex
+session (`--host codex`, its home prepared by codex_session.py) is ended at its
+first skill open or its tool-call cap.
 
 Each query is labeled with the skill we expect to fire (or "none"). Every query
 runs N times; we report, per query, the distribution of skills that fired plus a
@@ -17,9 +18,7 @@ as nothing.
 
 import argparse
 import json
-import os
 import re
-import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -27,8 +26,10 @@ from pathlib import Path
 from threading import Lock
 
 import codex_login_pool
-import codex_session
+import harness_session
 import throttle
+from harness_session_constants import SESSION_OK
+from harness_session_types import SessionRequest, SessionTranscript
 from pool_constants import ARM_FIELD, CLAUDE_CONFIG_DIR_FIELD, DEFAULT_ROUTING_WORKERS
 from route_constants import (
     COMMAND_VERB_EDGE_CHARS,
@@ -51,11 +52,6 @@ THROTTLE_GATE = throttle.ThrottleGate()
 CODEX_LOGIN_POOL = codex_login_pool.CodexLoginPool.from_env()
 
 PROGRESS_QUERY_CHARS = 140
-
-# Two turns, because a realistic query spends the first one orienting (`git
-# status`, `ls`) and only routes on the second; a one-turn cap ends the session
-# before the route ever reaches the stream.
-SESSION_MAX_TURNS = 2
 
 # The plugin tree sits beside `internal/` in the checkout, so the map is anchored
 # to this file: `--repo-root` points at a throwaway clean cwd in CI, not here.
@@ -143,51 +139,6 @@ def normalize_skill(raw: str) -> str:
     return raw.split(":")[-1].strip()
 
 
-def _route_from_path(path: str) -> str:
-    if not path:
-        return ""
-    norm = path.replace("\\", "/")
-    m = re.search(r"/skills/([^/]+)/SKILL\.md", norm)
-    return normalize_skill(m.group(1)) if m else ""
-
-
-def _iter_tool_calls(out: str):
-    """Yields `(tool_name, tool_input)` for every tool_use block, in stream order."""
-    for line in out.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("type") != "assistant":
-            continue
-        for content_block in event.get("message", {}).get("content", []):
-            if content_block.get("type") != "tool_use":
-                continue
-            yield content_block.get("name", ""), content_block.get("input") or {}
-
-
-def _session_tool_calls(out: str, host: Host):
-    """Yields `(tool_name, tool_input)` for every tool call, read the way `host` reports them."""
-    if host is Host.CODEX:
-        return codex_session.iter_tool_calls(out)
-    return _iter_tool_calls(out)
-
-
-def _route_from_tool_call(tool_name: str, tool_input: dict, host: Host = Host.CLAUDE) -> str:
-    """Skill named by an invocation or by a SKILL.md read, or "" when the call is not a route."""
-    if host is Host.CODEX:
-        # Codex has no skill tool: reading a skill's SKILL.md is how it invokes one.
-        return normalize_skill(codex_session.skill_opened_by(tool_input))
-    if tool_name == "Skill":
-        return normalize_skill(tool_input.get("skill", ""))
-    if tool_name == "Read":
-        return _route_from_path(tool_input.get("file_path", ""))
-    return ""
-
-
 def _muggle_tool_signal(tool_name: str, tool_input: dict) -> str:
     """`"muggle-mcp-tool"` or `"muggle-tools"` when the call reaches for muggle tooling, else ""."""
     if tool_name.startswith("mcp__") and "muggle" in tool_name:
@@ -197,11 +148,11 @@ def _muggle_tool_signal(tool_name: str, tool_input: dict) -> str:
     return ""
 
 
-def parse_route_from_session(out: str, host: Host = Host.CLAUDE) -> str:
-    """First route reached anywhere in the session, or NONE if it never routed.
+def parse_route_from_session(transcript: SessionTranscript) -> str:
+    """First skill the session opened, or NONE if it never routed.
 
     A realistic query makes the model orient (`git status`, `ls`) before it
-    routes, so a scan that stops at the first tool_use scores a healthy session
+    routes, so a scan that stops at the first tool call scores a healthy session
     as a miss. Muggle ships its MCP tools deferred, so a healthy session often
     loads them via ToolSearch before invoking anything else; that proves the
     plugin is loaded but not which skill won, so it only stands in when the whole
@@ -212,14 +163,15 @@ def parse_route_from_session(out: str, host: Host = Host.CLAUDE) -> str:
 
     Output shape: `"muggle-test"`
     """
-    muggle_tool_signal = ""
-    for tool_name, tool_input in _session_tool_calls(out, host):
-        route = _route_from_tool_call(tool_name, tool_input, host)
+    for opened_skill in transcript.opened_skills:
+        route = normalize_skill(opened_skill)
         if route:
             return resolve_alias_route(route)
-        if not muggle_tool_signal:
-            muggle_tool_signal = _muggle_tool_signal(tool_name, tool_input)
-    return muggle_tool_signal or NONE
+    for tool_call in transcript.tool_calls:
+        muggle_tool_signal = _muggle_tool_signal(tool_call.tool_name, tool_call.tool_input)
+        if muggle_tool_signal:
+            return muggle_tool_signal
+    return NONE
 
 
 def _is_inspection_command(command: str) -> bool:
@@ -244,129 +196,33 @@ def _is_inspection_call(tool_name: str, tool_input: dict) -> bool:
     return tool_name in INSPECTION_TOOL_NAMES
 
 
-def classify_none_reason(out: str, host: Host = Host.CLAUDE) -> NoneReason:
+def classify_none_reason(transcript: SessionTranscript) -> NoneReason:
     """Why a session that reached no skill never routed, read off its tool calls.
 
     A bare `none` reads the same whether the model answered the query outright,
     oriented and stopped, or reached for a tool that could act — and those want
     different fixes (a mislabelled query, a description that never won, a
     description the model never looked for), so the route carries the reason
-    alongside it. The acting bucket is decided by what the stream can prove: a
+    alongside it. The acting bucket is decided by what the events can prove: a
     call is `ACTED_WITHOUT_ROUTING` when it is not provably read-only — an
     unrecognized command verb, a real output redirect, or a writing tool.
 
     Output shape: `NoneReason.ORIENTED_ONLY`
     """
-    called_a_tool = False
-    for tool_name, tool_input in _session_tool_calls(out, host):
-        called_a_tool = True
-        if not _is_inspection_call(tool_name, tool_input):
+    for tool_call in transcript.tool_calls:
+        if not _is_inspection_call(tool_call.tool_name, tool_call.tool_input):
             return NoneReason.ACTED_WITHOUT_ROUTING
-    return NoneReason.ORIENTED_ONLY if called_a_tool else NoneReason.NO_TOOL_CALL
+    return NoneReason.ORIENTED_ONLY if transcript.tool_calls else NoneReason.NO_TOOL_CALL
 
 
-def stream_error_text(out: str) -> str:
-    """Text of an `is_error` result event, or "" — a normal result is not an error."""
-    for line in out.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("type") == "result" and event.get("is_error"):
-            return line
-    return ""
-
-
-def run_claude_once(
-    query: str, repo_root: str, timeout: int, model: str | None, claude_config_dir: str | None = None
-) -> tuple[str, str]:
-    """One isolated `claude -p` session. Returns (status, stdout) where status is
-    OK | TIMEOUT | THROTTLED | ERROR.
-
-    `claude_config_dir` runs the session against the plugin installed in that
-    config dir instead of the one the runner's own config dir holds.
-    """
-    cmd = [
-        "claude", "-p", query,
-        "--output-format", "stream-json",
-        "--verbose",
-        "--max-turns", str(SESSION_MAX_TURNS),
-    ]
-    if model:
-        cmd.extend(["--model", model])
-
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-    if claude_config_dir:
-        env["CLAUDE_CONFIG_DIR"] = claude_config_dir
-
-    try:
-        proc = subprocess.run(
-            cmd, cwd=repo_root, env=env,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired:
-        return ("TIMEOUT", "")
-
-    out = proc.stdout.decode("utf-8", errors="replace")
-    err = proc.stderr.decode("utf-8", errors="replace")
-    error_text = stream_error_text(out)
-    if proc.returncode != 0 or error_text:
-        # Classify before parsing: a throttled run's stream often still carries a
-        # result event, and silently scoring it as `none` is what used to pollute
-        # negatives and crater positive chunks into the disconnect guard.
-        if throttle.is_throttle_text("\n".join([error_text, err])):
-            return (THROTTLED, "")
-        # A session that routes on its last allowed turn leaves the CLI exiting
-        # non-zero with an `error_max_turns` result. The route intent is already
-        # in the stream (the tool_use), so this is a completed session, not a
-        # broken one, and parsing it as normal is what keeps a successful route
-        # from scoring as ERROR.
-        if "error_max_turns" in out:
-            return ("OK", out)
-        if proc.returncode != 0:
-            # Surface why the session failed — an ERROR the caller only sees as
-            # the bare string is undiagnosable; the stderr/stream text names the
-            # cause (plugin load failure, auth rejection, crash).
-            sys.stderr.write(
-                f"  [route ERROR] rc={proc.returncode}"
-                f" stderr={err.strip()[:1500]!r}"
-                f" stream={error_text.strip()[:500]!r}"
-                f" stdout_tail={out.strip()[-500:]!r}\n"
-            )
-            sys.stderr.flush()
-            return ("ERROR", "")
-    return ("OK", out)
-
-
-def last_assistant_text(out: str, host: Host = Host.CLAUDE) -> str:
-    """The session's final prose, for a `none` that needs explaining.
+def last_assistant_text(transcript: SessionTranscript) -> str:
+    """The session's final prose, whitespace-collapsed, for a `none` that needs explaining.
 
     `no_tool_call` covers two very different sessions — one that could not reach a tool, and one
     that simply answered the query itself — and the preflight's own error names three causes it
     cannot tell apart. The answer text separates them at a glance.
     """
-    if host is Host.CODEX:
-        return codex_session.last_agent_message(out)
-    text = ""
-    for line in out.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        # Only an assistant event carries a message object; on the others `message` is a plain
-        # string, which is what the tool-call iterator above filters on type before touching.
-        if event.get("type") != "assistant":
-            continue
-        for block in event.get("message", {}).get("content", []):
-            if block.get("type") == "text":
-                text = block.get("text", "") or text
+    text = next((message for message in reversed(transcript.messages) if message), "")
     return " ".join(text.split())
 
 
@@ -375,7 +231,7 @@ def detect_route(
     repo_root: str,
     timeout: int,
     model: str | None,
-    host: Host = Host.CLAUDE,
+    host: Host = Host.CLAUDE_CODE,
     claude_config_dir: str | None = None,
 ) -> RouteOutcome:
     """One query's route, carrying why it never routed when the route is `none`.
@@ -388,13 +244,20 @@ def detect_route(
 
     Output shape: `RouteOutcome(route="none", none_reason=NoneReason.ORIENTED_ONLY)`
     """
+    request = SessionRequest(
+        host=host,
+        prompt=query,
+        repo_root=repo_root,
+        timeout_seconds=timeout,
+        model=model,
+        claude_config_dir=claude_config_dir,
+    )
+    login_pool = CODEX_LOGIN_POOL if host is Host.CODEX else None
     attempt = 1
     while True:
         THROTTLE_GATE.wait_until_clear()
-        if host is Host.CODEX:
-            status, out = codex_session.run_codex_on_pooled_login(query, repo_root, timeout, model, CODEX_LOGIN_POOL)
-        else:
-            status, out = run_claude_once(query, repo_root, timeout, model, claude_config_dir)
+        session_run = harness_session.run_session_on_pooled_login(request, login_pool)
+        status = session_run.status
         if status == THROTTLED and attempt <= throttle.MAX_THROTTLE_RETRIES:
             backoff = throttle.backoff_seconds(attempt)
             THROTTLE_GATE.report_throttle(backoff)
@@ -404,10 +267,10 @@ def detect_route(
             )
             attempt += 1
             continue
-        if status == "OK":
-            route = parse_route_from_session(out, host)
-            reason = classify_none_reason(out, host) if route == NONE else None
-            answer = last_assistant_text(out, host) if reason else ""
+        if status == SESSION_OK:
+            route = parse_route_from_session(session_run.transcript)
+            reason = classify_none_reason(session_run.transcript) if route == NONE else None
+            answer = last_assistant_text(session_run.transcript) if reason else ""
             return RouteOutcome(route, reason, answer)
         # TIMEOUT / ERROR score like a silent `none`; THROTTLED-with-retries-exhausted
         # is no result and casts no vote (scoring.majority_route). All stay
@@ -429,7 +292,7 @@ def main():
     ap.add_argument(
         "--host",
         choices=[host.value for host in Host],
-        default=Host.CLAUDE.value,
+        default=Host.CLAUDE_CODE.value,
         help="the agent CLI the sessions run in; codex needs a CODEX_HOME prepared by codex_session.py",
     )
     args = ap.parse_args()

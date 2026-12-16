@@ -1,7 +1,7 @@
 import { findHostEntry } from "../../../../packages/mcps/src/shared/hosts/host-catalog.js";
 import type { IHostCatalogEntry } from "../../../../packages/mcps/src/shared/hosts/types.js";
 import { describeMissingHarnessCli, findHarnessDriver } from "../drivers/registry.js";
-import type { IHarnessDriver, IHarnessHeadlessUse } from "../drivers/types.js";
+import type { IHarnessDriver, IHarnessHeadlessSession } from "../drivers/types.js";
 import { prepareHarnessSession, readSessionTrace } from "../session/harness-session.js";
 import type { IHarnessEvalRuntime } from "../session/types.js";
 import { EvalOutcome } from "../types.js";
@@ -14,7 +14,7 @@ import { judgeUseRep, judgeUseScenario, requiredPassingReps } from "./verdict.js
 interface IUseHarness {
   catalogEntry: IHostCatalogEntry;
   driver: IHarnessDriver;
-  headlessUse: IHarnessHeadlessUse;
+  headlessSession: IHarnessHeadlessSession;
 }
 
 function skippedResult (hostId: string, detail: string): IUseEvalResult {
@@ -30,7 +30,7 @@ function runUseRep (
 ): IUseRepResult {
   const session = prepareHarnessSession(useHarness.catalogEntry, useHarness.driver, options, runtime);
   try {
-    const commandLine = useHarness.headlessUse.buildCommandLine(scenario.prompt);
+    const commandLine = useHarness.headlessSession.buildCommandLine({ prompt: scenario.prompt }, session.childEnvironment);
     const sessionRun = runtime.runCommand({
       executable: commandLine.executable,
       args: commandLine.args,
@@ -39,7 +39,7 @@ function runUseRep (
       cwd: session.workspaceDirectory,
     });
     const tracedRequests = readSessionTrace(session, runtime);
-    const finalMessage = useHarness.headlessUse.extractFinalMessage(sessionRun.stdout);
+    const finalMessage = useHarness.headlessSession.readSession({ stdout: sessionRun.stdout, toolCallTrace: "" }).finalMessage;
     return {
       ...judgeUseRep(scenario, tracedRequests, finalMessage),
       rep: rep,
@@ -81,16 +81,16 @@ export function runUseEval (
   const catalogEntry = findHostEntry(target.hostId);
   const driver = findHarnessDriver(target.hostId);
   if (!catalogEntry || !driver) return skippedResult(target.hostId, "no harness driver for this host");
-  const headlessUse = driver.use;
-  if (!headlessUse || !catalogEntry.configFile) return skippedResult(target.hostId, "the driver declares no Use support");
-  if (!runtime.baseEnvironment[headlessUse.credentialEnvVar]) {
-    return skippedResult(target.hostId, `set the ${headlessUse.credentialEnvVar} secret to run this harness`);
+  const headlessSession = driver.headlessSession;
+  if (!driver.use || !headlessSession || !catalogEntry.configFile) return skippedResult(target.hostId, "the driver declares no Use support");
+  if (!runtime.baseEnvironment[driver.use.credentialEnvVar]) {
+    return skippedResult(target.hostId, `set the ${driver.use.credentialEnvVar} secret to run this harness`);
   }
   const selectedScenarios = selectUseScenarios(scenarios, target.targetSkills);
   if (selectedScenarios.length === 0) {
     return skippedResult(target.hostId, `no scenario targets ${target.targetSkills?.join(", ") ?? "any skill"}`);
   }
-  const harnessExecutable = headlessUse.buildCommandLine("").executable;
+  const harnessExecutable = headlessSession.buildCommandLine({ prompt: "" }, runtime.baseEnvironment).executable;
   if (!runtime.isExecutableOnPath(harnessExecutable, runtime.baseEnvironment)) {
     const missingCliDetail = describeMissingHarnessCli(driver, harnessExecutable);
     return options.isHarnessCliRequired
@@ -98,7 +98,7 @@ export function runUseEval (
       : skippedResult(target.hostId, missingCliDetail);
   }
 
-  const useHarness: IUseHarness = { catalogEntry: catalogEntry, driver: driver, headlessUse: headlessUse };
+  const useHarness: IUseHarness = { catalogEntry: catalogEntry, driver: driver, headlessSession: headlessSession };
   const scenarioResults = selectedScenarios.map((scenario) => runUseScenario(useHarness, scenario, options, runtime));
   const isEveryScenarioPassed = scenarioResults.every((scenarioResult) => scenarioResult.outcome === EvalOutcome.Passed);
   return { hostId: target.hostId, outcome: isEveryScenarioPassed ? EvalOutcome.Passed : EvalOutcome.Failed, scenarioResults: scenarioResults };

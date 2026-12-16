@@ -288,6 +288,9 @@ export const RESULTS_FILE_SUFFIX = ".results.json";
 /** Sits before RESULTS_FILE_SUFFIX in a Codex run's results file, so neither host overwrites the other. */
 export const CODEX_RESULTS_INFIX = ".codex";
 
+/** Where a Codex run keeps its Codex home when `--codex-home` names none. */
+export const CODEX_AGENT_HOME_PREFIX = "muggle-agent-eval-codex-";
+
 /** The most tool attempts a failed run's printed trace lists — its latest ones, where the miss usually is. */
 export const FAILED_RUN_TRACE_MAX_ATTEMPTS = 60;
 

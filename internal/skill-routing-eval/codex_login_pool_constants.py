@@ -7,7 +7,13 @@ from pathlib import Path
 from codex_login_pool_types import LoginRetirementReason
 
 CODEX_LOGIN_POOL_CONTRACT_PATH = (
-    Path(__file__).resolve().parents[1] / "skill-gate-eval" / "src" / "codex-login-pool" / "contract.json"
+    Path(__file__).resolve().parents[1]
+    / "harness-evals"
+    / "src"
+    / "drivers"
+    / "codex"
+    / "codex-login-pool"
+    / "contract.json"
 )
 
 _CONTRACT = json.loads(CODEX_LOGIN_POOL_CONTRACT_PATH.read_text(encoding="utf-8"))

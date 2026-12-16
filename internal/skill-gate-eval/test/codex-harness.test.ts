@@ -4,9 +4,11 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { fileURLToPath } from "url";
-import { closingMessageOf, mockToolNamesByCodexName, threadIdOf, turnFailureOf } from "../src/codex-cli.js";
+import { closingMessageOf, threadIdOf, turnFailureOf } from "../../harness-evals/src/drivers/codex/codex-cli.js";
+import { CODEX_EVAL_HOME_MARKER } from "../../harness-evals/src/drivers/codex/session-constants.js";
+import { mockToolNamesByCodexName } from "../src/codex-mock-server.js";
 import { answerClosingMessage, codexQuestionGuidance, prepareCodexGateHome, readCodexGateTrace } from "../src/codex-harness.js";
-import { CODEX_EVAL_HOME_MARKER, CODEX_GATE_ANSWERS_ENV, CODEX_GATE_TRACE_ENV } from "../src/constants.js";
+import { CODEX_GATE_ANSWERS_ENV, CODEX_GATE_TRACE_ENV } from "../src/constants.js";
 import type { CodexGateTraceEntry, Scenario } from "../src/types.js";
 import { extractFirstQuestionText, matchAskQuestionAnswer } from "../src/verdict.js";
 

@@ -325,6 +325,7 @@ jobs:
           base="origin/${{ github.base_ref }}"
           if git diff --name-only "$base...HEAD" -- \
                plugin/agents/ internal/agent-gate-eval/ \
+               internal/harness-evals/src/drivers/codex/ internal/harness-evals/src/drivers/registry.ts \
                plugin/skills/muggle-test-prepare/ plugin/skills/muggle-pr-visual-walkthrough/ \
              | grep -q .; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
@@ -587,7 +588,7 @@ jobs:
       # harness runs every suite, the watcher's tick suite has its own prefixes
       # on top of the watcher's, and every other suite runs on any muggle-do or
       # watcher prefix. Read by both scoping steps below.
-      HARNESS_PATH_PREFIXES: internal/agent-gate-eval/
+      HARNESS_PATH_PREFIXES: internal/agent-gate-eval/ internal/harness-evals/src/drivers/codex/ internal/harness-evals/src/drivers/registry.ts
       MUGGLE_DO_PATH_PREFIXES: plugin/skills/muggle-do/ plugin/skills/do/
       WATCHER_PATH_PREFIXES: plugin/skills/muggle-pr-followup/ plugin/skills/_shared/pr-followup-helpers/ plugin/skills/_shared/vcs/
       WATCHER_TICK_PATH_PREFIXES: plugin/scripts/pr-watch-
@@ -901,7 +902,7 @@ jobs:
           # having skipped the eval, which reads identically to a clean pass.
           # Tests and Markdown cannot reach scoring and a sweep costs ~25 minutes
           # of LLM calls, so they stay out.
-          if git diff --name-only "$base...HEAD" -- internal/skill-routing-eval/ | grep -vE '(^|/)test_[^/]*[.]py$|[.]md$' | grep -q .; then
+          if git diff --name-only "$base...HEAD" -- internal/skill-routing-eval/ internal/harness-evals/src/harness-run/ internal/harness-evals/src/drivers/claude-code/ | grep -vE '(^|/)test_[^/]*[.]py$|[.]md$|[.]test[.]ts$' | grep -q .; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             echo "full=true" >> "$GITHUB_OUTPUT"
             echo "skills=" >> "$GITHUB_OUTPUT"
@@ -1021,6 +1022,18 @@ jobs:
           claude plugin install muggleai@muggle-works
           claude plugin list | grep -Fq "muggleai@muggle-works" \
             || { echo "control-arm muggle plugin failed to install/enable" >&2; exit 1; }
+
+      # Every routing session launches through harness-run, which tsx runs from
+      # this checkout's node_modules. Installed after both plugin installs, so
+      # neither plugin copy can pick up node_modules. No install scripts: they
+      # write under $HOME, which every routing session reads.
+      - name: Setup pnpm
+        if: steps.scope.outputs.should_run == 'true'
+        uses: pnpm/action-setup@v6
+
+      - name: Install dependencies
+        if: steps.scope.outputs.should_run == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Mark Muggle onboarding done so the probe is not diverted
         if: steps.scope.outputs.should_run == 'true'

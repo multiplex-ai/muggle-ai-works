@@ -1,6 +1,6 @@
 """Mid-run rotation through resolve-codex-auth's pool of ChatGPT-subscription logins.
 
-The routing eval's counterpart of the gate evals' codex-login-pool.ts, on the
+The routing eval's counterpart of the harness evals' Codex codex-login-pool.ts, on the
 same pool directory and contract: a login that hits its usage limit or fails
 authentication gets a retirement marker there, which every eval process of the
 job reads, so it is tried once; the Codex home's auth.json is swapped to the

@@ -6,7 +6,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import type { EvalHost } from "../../skill-gate-eval/src/types.js";
+import type { HostId } from "../../../packages/mcps/src/shared/hosts/types.js";
 import { suiteResultsFileName } from "./suite-report.js";
 import type { AgentScenarioReport, SuiteResults } from "./types.js";
 
@@ -22,7 +22,7 @@ import type { AgentScenarioReport, SuiteResults } from "./types.js";
 export function loadCarriedReports(
   carryForwardDir: string,
   suiteStem: string,
-  host: EvalHost,
+  host: HostId,
 ): Map<string, AgentScenarioReport> {
   const resultsPath = path.join(carryForwardDir, suiteResultsFileName(suiteStem, host));
   const carriedReports = new Map<string, AgentScenarioReport>();

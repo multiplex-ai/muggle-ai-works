@@ -1,8 +1,9 @@
 import { RecordedRequestKind } from "../../../../src/server/eval-recording/types.js";
 import type { IRecordedRequest } from "../../../../src/server/eval-recording/types.js";
 import { SKILL_GET_TOOL_NAME, SKILL_RESOURCE_URI_PREFIX } from "../../../../src/server/skill-resources/constants.js";
+import { SKILL_GET_NAME_ARGUMENT_KEY } from "../constants.js";
 import { EvalOutcome } from "../types.js";
-import { SKILL_GET_NAME_ARGUMENT_KEY, USE_PASSING_REPS, USE_REPS_PER_SCENARIO } from "./constants.js";
+import { USE_PASSING_REPS, USE_REPS_PER_SCENARIO } from "./constants.js";
 import { isNegativeUseScenario } from "./scenarios.js";
 import { UseRepFailure } from "./types.js";
 import type { IPositiveUseScenario, IUseRepVerdict, UseScenario } from "./types.js";

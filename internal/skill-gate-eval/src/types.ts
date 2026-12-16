@@ -6,6 +6,8 @@
 import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import type { ZodRawShape } from "zod";
 
+import type { HostId } from "../../../packages/mcps/src/shared/hosts/types.js";
+
 /** Canonical preference values a gate can resolve to. */
 export enum PreferenceValue {
   Always = "always",
@@ -214,12 +216,6 @@ export interface RunOptions {
   maxTurns?: number;
 }
 
-/** The agent host a gate runs in. */
-export enum EvalHost {
-  Claude = "claude",
-  Codex = "codex",
-}
-
 /** One scenario run under Codex (codex-harness.ts). */
 export interface CodexRunOptions extends Omit<RunOptions, "model" | "maxTurns"> {
   /** The Codex home prepareCodexGateHome set up for this scenario file. */
@@ -238,13 +234,6 @@ export interface CodexGateTraceEntry {
   answer?: string | null;
 }
 
-/** How one `codex exec` turn exited, and what it printed. */
-export interface CodexTurnOutput {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-}
-
 /** One rep's transcript file, open for appending. */
 export interface RepTranscript {
   appendEvent: (event: unknown) => void;
@@ -257,8 +246,8 @@ export interface CliArgs {
   runs: number;
   brainDir: string;
   skillsDir: string;
-  /** The host the reps run in. */
-  host: EvalHost;
+  /** The catalog id of the harness the reps run in. */
+  host: HostId;
   /** Under Codex, "" runs Codex's default model, since Codex ignores a skill's `model:`. */
   model: string;
   /** Under Codex: a Codex home the eval may own; unset, each run gets a fresh one. */

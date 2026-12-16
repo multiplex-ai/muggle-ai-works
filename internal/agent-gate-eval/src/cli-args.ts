@@ -1,9 +1,9 @@
 /** Parses the agent-gate eval runner's command line (run.ts documents the flags). */
 
 import { DEFAULT_GATE_EVAL_CONCURRENCY } from "../../skill-gate-eval/src/constants.js";
-import { EvalHost } from "../../skill-gate-eval/src/types.js";
 import { brainScenariosDir } from "./brain-scenarios.js";
 import { DEFAULT_AGENT_RUNS } from "./constants.js";
+import { resolveAgentGateHostId } from "./hosts/registry.js";
 import { ScenarioCadence, type EvalCliArgs } from "./types.js";
 
 function parsePositiveInteger(raw: string, flag: string): number {
@@ -44,10 +44,7 @@ export function parseEvalCliArgs(argv: string[]): EvalCliArgs {
   if (values.suite && values.agent) {
     throw new Error("Pass --suite or --agent, not both");
   }
-  const host = (values.host ?? EvalHost.Claude) as EvalHost;
-  if (!Object.values(EvalHost).includes(host)) {
-    throw new Error(`--host must be one of ${Object.values(EvalHost).join(", ")}, got "${values.host}"`);
-  }
+  const host = resolveAgentGateHostId(values.host);
   const cadence = values.cadence as ScenarioCadence | undefined;
   if (cadence !== undefined && !Object.values(ScenarioCadence).includes(cadence)) {
     throw new Error(`--cadence must be one of ${Object.values(ScenarioCadence).join(", ")}, got "${values.cadence}"`);

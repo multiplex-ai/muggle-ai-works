@@ -105,7 +105,7 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then full "event: ${{ github.event_name }}"; fi
           git fetch --no-tags origin "${{ github.base_ref }}"
           base="origin/${{ github.base_ref }}"
-          if git diff --name-only "$base...HEAD" -- internal/skill-routing-eval/ | grep -vE '(^|/)test_[^/]*[.]py$|[.]md$' | grep -q .; then
+          if git diff --name-only "$base...HEAD" -- internal/skill-routing-eval/ internal/harness-evals/src/harness-run/ internal/harness-evals/src/drivers/codex/ | grep -vE '(^|/)test_[^/]*[.]py$|[.]md$|[.]test[.]ts$' | grep -q .; then
             full "routing harness changed"
           fi
           if git diff --name-only "$base...HEAD" -- \
@@ -200,6 +200,18 @@ jobs:
           codex plugin list
           codex plugin list | grep -Eq 'muggle@muggle-works +installed, enabled' \
             || { echo "muggle plugin failed to install/enable" >&2; exit 1; }
+
+      # Every routing session launches through harness-run, which tsx runs from
+      # this checkout's node_modules. Installed after the plugin install, so the
+      # plugin copy cannot pick up node_modules. No install scripts: they
+      # write under $HOME, which every routing session reads.
+      - name: Setup pnpm
+        if: steps.brain.outputs.ready == 'true'
+        uses: pnpm/action-setup@v6
+
+      - name: Install dependencies
+        if: steps.brain.outputs.ready == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Same reason as skill-routing-eval: with no preferences file the
       # SessionStart hook has the session offer onboarding instead of routing.
@@ -523,6 +535,7 @@ jobs:
           base="origin/${{ github.base_ref }}"
           if git diff --name-only "$base...HEAD" -- \
                plugin/agents/ internal/agent-gate-eval/ internal/skill-gate-eval/src/ \
+               internal/harness-evals/src/drivers/codex/ internal/harness-evals/src/drivers/registry.ts \
                plugin/skills/muggle-test-prepare/ plugin/skills/muggle-pr-visual-walkthrough/ \
              | grep -q .; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"

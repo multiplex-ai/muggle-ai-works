@@ -38,7 +38,7 @@ Fold each batch into the draft before reading the next, carrying only the draft 
 
 - A new signal that states a taste the draft already holds adds 1 to that preference's `signalCount`, joins its evidence (keep the newest 3) and moves its `lastSeenAt`. When the signal is corrective — a `ReviewComment`, `E2eFeedback`, or a `ChatChoice` with `polarity: Rejected` — and its `recordedAt` is after the preference's `firstSeenAt`, it is a **repeat correction**: add 1 to `repeatCorrectionsByDay` under the signal's UTC day (`YYYY-MM-DD`). An approval that restates the preference is not a correction.
 - A new signal that states a taste the draft does not hold becomes a new preference with no `id`; the profile assigns one.
-- `ChatChoice` signals are signals like any other. Their `text` is the user's words and becomes evidence; their `decided` and `rejectedSample` give context and are never quoted as the user's words. A preference with any chat signal behind it carries that signal in `signalRefs`: the row then records that chat backs it, which keeps chat-derived taste on this machine.
+- `ChatChoice` signals are signals like any other. Their `text` is the user's words and becomes evidence; their `decided` and `rejectedSample` give context and are never quoted as the user's words. A preference with any chat signal behind it carries that signal in `signalRefs`: the row then records that chat backs it, which keeps chat-derived taste on this machine unless the user set `tasteChatUpload` to `always`.
 
 Count a signal listed twice once. Rank and converge after the last batch, and write only then, so an unfinished build leaves the stored profile as it was. Group signals by `projectId`; a signal with none goes to the user-wide section. A taste seen in two or more projects also goes user-wide.
 
@@ -149,7 +149,7 @@ built: <n> sections, <m> preferences, <new> new, <retired> retired, <merged> mer
 converged <section name>: <survivorId> absorbed <absorbed ids>: "<statementBefore>" → "<statementAfter>"
 overflow <section name> (<allowance>): <characters> of 8000, <over> over; could not merge: <the rows that could not merge>
 view: <viewPath>
-upload: <the tool's message, redactionCount when > 0, keptLocalPreferenceCount when > 0, heldBackDisciplines when not empty | held-shrink | skipped (ask) | skipped (never) | skipped (overflow)>
+upload: <the tool's message, redactionCount when > 0, keptLocalPreferenceCount when > 0, keptLocalChatPreferenceCount when > 0, heldBackDisciplines when not empty | held-shrink | skipped (ask) | skipped (never) | skipped (overflow)>
 ```
 
 One `converged` line per entry of `convergences`; none when the build merged nothing. `overflow` lines only when the write stopped on `OVER_BUDGET`, from its `overBudgetSections`; nothing was written then.

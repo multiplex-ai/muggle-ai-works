@@ -11,6 +11,7 @@ import {
   findOverBudgetSections,
   findShrunkTasteSections,
   findNamedSectionContext,
+  isTasteChatUploadAllowed,
   isTasteProfileEmpty,
   listNamedTasteSections,
   readLocalJoinedTasteProfile,
@@ -228,12 +229,13 @@ function describeUploadMessage(heldBackDisciplines: readonly TasteDiscipline[]):
 
 /**
  * Read the local profile, apply the `tasteProfileUpload` gate, screen it with each row's examples and evidence resolved
- * from its context entry, and PUT every section it holds. Way-of-working and chat-derived preferences stay on the
- * machine. An upload that would drop more than a quarter of a section's preferences or supporting signals against the
- * server copy is held, unless the user confirmed it; a server preference a sent row absorbed counts as carried on. A
- * backend that still counts evidence and examples against the allowance gets one excerpt per row, then no examples.
- * A successful upload records each section's upload state and re-renders `profile.md`. A backend that does
- * not accept a later discipline (Code, Email) gets everything else, and `heldBackDisciplines` names what stayed.
+ * from its context entry, and PUT every section it holds. Way-of-working preferences stay on the machine, and
+ * chat-derived ones too unless `tasteChatUpload` is `always`. An upload that would drop more than a quarter of a
+ * section's preferences or supporting signals against the server copy is held, unless the user confirmed it; a server
+ * preference a sent row absorbed counts as carried on. A backend that still counts evidence and examples against the
+ * allowance gets one excerpt per row, then no examples. A successful upload records each section's upload state and
+ * re-renders `profile.md`. A backend that does not accept a later discipline (Code, Email) gets everything else, and
+ * `heldBackDisciplines` names what stayed.
  * @param uploadRequest - Consent for this upload, the correlation id, and an optional data dir.
  * @returns The outcome; only `uploaded` means anything left the machine.
  * @throws GatewayError when the backend call fails.
@@ -249,8 +251,11 @@ export async function uploadTasteProfileAsync(
     };
   }
 
-  const uploadPreference = resolvePreferences(uploadRequest.dataDirOverride)[PreferenceKey.TasteProfileUpload];
-  const uploadDecision = resolveTasteProfileUploadDecision(uploadPreference, uploadRequest.hasUserApprovedThisUpload);
+  const resolvedPreferences = resolvePreferences(uploadRequest.dataDirOverride);
+  const uploadDecision = resolveTasteProfileUploadDecision(
+    resolvedPreferences[PreferenceKey.TasteProfileUpload],
+    uploadRequest.hasUserApprovedThisUpload,
+  );
   if (uploadDecision === TasteProfileUploadDecision.Refuse) {
     return {
       outcome: TasteProfileUploadOutcome.Refused,
@@ -258,13 +263,17 @@ export async function uploadTasteProfileAsync(
     };
   }
 
-  const screenResult = screenTasteProfile(localProfile);
+  const screenResult = screenTasteProfile(
+    localProfile,
+    isTasteChatUploadAllowed(resolvedPreferences[PreferenceKey.TasteChatUpload]),
+  );
   if (uploadDecision === TasteProfileUploadDecision.NeedsConsent) {
     return {
       outcome: TasteProfileUploadOutcome.NeedsConsent,
       message: "tasteProfileUpload is set to ask. Run its picker, then call again with hasUserApprovedThisUpload: true if the user agreed.",
       redactionCount: screenResult.redactionCount,
       keptLocalPreferenceCount: screenResult.keptLocalPreferenceCount,
+      keptLocalChatPreferenceCount: screenResult.keptLocalChatPreferenceCount,
       screenedProfile: screenResult.screenedProfile,
     };
   }
@@ -292,6 +301,7 @@ export async function uploadTasteProfileAsync(
         message: `Held on this machine: the upload would drop more than ${TASTE_UPLOAD_SHRINK_THRESHOLD * 100}% of what the server holds (${describeShrunkTasteSections(shrunkSections)}). Show the user the dropped statements; upload again with hasUserConfirmedShrink: true only if they agree.`,
         redactionCount: screenResult.redactionCount,
         keptLocalPreferenceCount: screenResult.keptLocalPreferenceCount,
+        keptLocalChatPreferenceCount: screenResult.keptLocalChatPreferenceCount,
         shrunkSections: shrunkSections,
       };
     }
@@ -310,6 +320,7 @@ export async function uploadTasteProfileAsync(
     message: describeUploadMessage(putOutcome.heldBackDisciplines),
     redactionCount: screenResult.redactionCount,
     keptLocalPreferenceCount: screenResult.keptLocalPreferenceCount,
+    keptLocalChatPreferenceCount: screenResult.keptLocalChatPreferenceCount,
     heldBackDisciplines: putOutcome.heldBackDisciplines,
     hasUploadedUserSection: putOutcome.sentSections.userSection !== undefined,
     uploadedProjectIds: Object.keys(putOutcome.sentSections.projectSections ?? {}),

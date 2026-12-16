@@ -440,20 +440,24 @@ export interface ITasteSectionBudgetViolation {
 export interface ITasteSectionScreenResult {
   screenedSection: ITasteSection<ITasteUploadedPreference>;
   redactionCount: number;
-  /** Preferences left out because they stay on the machine: way-of-working and chat-derived ones. */
+  /** Preferences left out: way-of-working ones, chat-derived ones unless chat upload is allowed, and any without evidence. */
   keptLocalPreferenceCount: number;
+  /** Chat-derived preferences left out only because chat upload is not allowed; zero when it is. */
+  keptLocalChatPreferenceCount: number;
 }
 
 /**
  * Result of screening a profile before upload.
  *
- * Output shape: `{ screenedProfile: { userSection, projectSections }, redactionCount: 2, keptLocalPreferenceCount: 3 }`
+ * Output shape: `{ screenedProfile: { userSection, projectSections }, redactionCount: 2, keptLocalPreferenceCount: 3, keptLocalChatPreferenceCount: 1 }`
  */
 export interface ITasteProfileScreenResult {
   screenedProfile: ITasteProfile<ITasteUploadedPreference>;
   redactionCount: number;
-  /** Preferences left out because they stay on the machine: way-of-working and chat-derived ones. */
+  /** Preferences left out: way-of-working ones, chat-derived ones unless chat upload is allowed, and any without evidence. */
   keptLocalPreferenceCount: number;
+  /** Chat-derived preferences left out only because chat upload is not allowed; zero when it is. */
+  keptLocalChatPreferenceCount: number;
 }
 
 /**

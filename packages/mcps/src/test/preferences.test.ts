@@ -36,7 +36,7 @@ import {
 describe("PreferenceKey enum", () => {
   it("has exactly 32 keys", () => {
     const keys = Object.values(PreferenceKey);
-    expect(keys).toHaveLength(32);
+    expect(keys).toHaveLength(33);
   });
 
   it("contains all expected keys", () => {
@@ -66,6 +66,7 @@ describe("PreferenceKey enum", () => {
     expect(PreferenceKey.FrontloadQuestions).toBe("frontloadQuestions");
     expect(PreferenceKey.TasteProfileUpload).toBe("tasteProfileUpload");
     expect(PreferenceKey.TasteChatCapture).toBe("tasteChatCapture");
+    expect(PreferenceKey.TasteChatUpload).toBe("tasteChatUpload");
     expect(PreferenceKey.TasteReviewCollection).toBe("tasteReviewCollection");
     expect(PreferenceKey.AutoRunInBackground).toBe("autoRunInBackground");
     expect(PreferenceKey.WatcherLifetime).toBe("watcherLifetime");
@@ -143,6 +144,7 @@ describe("DEFAULT_PREFERENCES", () => {
       [PreferenceKey.ChatQuestions]: PreferenceValue.Ask,
       [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
       [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
+      [PreferenceKey.TasteChatUpload]: PreferenceValue.Ask,
       [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
       [PreferenceKey.AutoRunInBackground]: PreferenceValue.Ask,
       [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
@@ -532,6 +534,23 @@ describe("tasteProfileUpload", () => {
   it("is settable through validatePreference", () => {
     expect(validatePreference("tasteProfileUpload", "never")).toBe(true);
     expect(validatePreference("tasteProfileUpload", "local")).toBe(false);
+  });
+});
+
+describe("tasteChatUpload", () => {
+  // It sends taste distilled from what the user types to their coding agent off the machine; a default is not consent.
+  it("defaults to ask and accepts always, ask and never", () => {
+    expect(DEFAULT_PREFERENCES[PreferenceKey.TasteChatUpload]).toBe(PreferenceValue.Ask);
+    expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.TasteChatUpload]).toEqual([
+      PreferenceValue.Always,
+      PreferenceValue.Ask,
+      PreferenceValue.Never,
+    ]);
+  });
+
+  it("is settable through validatePreference", () => {
+    expect(validatePreference("tasteChatUpload", "always")).toBe(true);
+    expect(validatePreference("tasteChatUpload", "local")).toBe(false);
   });
 });
 

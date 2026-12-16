@@ -91,7 +91,7 @@ describe("taste profile service", () => {
   it("records an upload, re-renders as matching, then flags a later change", () => {
     setLocalTasteProfileSections({ userSection: buildSection("Roomy forms") }, dataDir);
 
-    recordTasteProfileUploadAndRender(screenTasteProfile(readLocalJoinedTasteProfile(dataDir)).screenedProfile, UPLOADED_AT, dataDir);
+    recordTasteProfileUploadAndRender(screenTasteProfile(readLocalJoinedTasteProfile(dataDir), false).screenedProfile, UPLOADED_AT, dataDir);
     expect(readTasteUploadState(dataDir).user.uploadedAt).toBe(UPLOADED_AT);
     expect(readView()).toContain(`Last uploaded: ${UPLOADED_AT} — matches uploaded copy`);
     expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user).toEqual({
@@ -114,7 +114,7 @@ describe("taste profile service", () => {
 
   it("removes profile.json, context.json, profile.md and upload-state.json on a full clear", () => {
     setLocalTasteProfileSections({ userSection: buildSection("u") }, dataDir);
-    recordTasteProfileUploadAndRender(screenTasteProfile(readLocalJoinedTasteProfile(dataDir)).screenedProfile, UPLOADED_AT, dataDir);
+    recordTasteProfileUploadAndRender(screenTasteProfile(readLocalJoinedTasteProfile(dataDir), false).screenedProfile, UPLOADED_AT, dataDir);
 
     clearLocalTasteProfile(undefined, dataDir);
 

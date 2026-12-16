@@ -87,49 +87,55 @@ function runProbe(tokens: {
 }
 
 describe.runIf(hasBash)("resolve-claude-token probe", () => {
-  it("falls back past a spent limit and reports it as out of quota, not as needing regeneration", () => {
-    const probe = runProbe({ primary: "weekly", fallback: "working" });
+  it("runs on the fifth token when every token works, leaving the primary account untouched", () => {
+    const probe = runProbe({ primary: "working", fallback: "working", third: "working", fourth: "working", fifth: "working" });
     expect(probe.exitCode).toBe(0);
-    expect(probe.exportedEnv).toContain("CLAUDE_CODE_OAUTH_TOKEN=working");
-    expect(probe.stdout).toContain("Out of usage quota: CLAUDE_CODE_OAUTH_TOKEN (hit your weekly limit · resets Oct 27, 12am (UTC))");
+    expect(probe.stdout).toContain("auth ok on CLAUDE_CODE_OAUTH_TOKEN_5");
+  });
+
+  it("falls back past a spent limit and reports it as out of quota, not as needing regeneration", () => {
+    const probe = runProbe({ primary: "working", fallback: "weekly" });
+    expect(probe.exitCode).toBe(0);
+    expect(probe.stdout).toContain("auth ok on CLAUDE_CODE_OAUTH_TOKEN\n");
+    expect(probe.stdout).toContain("Out of usage quota: CLAUDE_CODE_OAUTH_TOKEN_2 (hit your weekly limit · resets Oct 27, 12am (UTC))");
     expect(probe.stdout).not.toContain("rejected; fell back");
   });
 
   it("tells a run with every token throttled to wait for the reset, not to regenerate", () => {
-    const probe = runProbe({ primary: "weekly", fallback: "session" });
+    const probe = runProbe({ primary: "session", fallback: "weekly" });
     expect(probe.exitCode).toBe(1);
     expect(probe.stderr).toContain("Every configured Claude token is out of usage quota");
-    expect(probe.stderr).toContain("CLAUDE_CODE_OAUTH_TOKEN_2 (hit your session limit · resets 9:10pm (UTC))");
+    expect(probe.stderr).toContain("CLAUDE_CODE_OAUTH_TOKEN (hit your session limit · resets 9:10pm (UTC))");
     expect(probe.stderr).toContain("Nothing needs regenerating");
   });
 
   it("still tells a genuinely rejected token to be regenerated", () => {
-    const probe = runProbe({ primary: "invalid", fallback: "working" });
+    const probe = runProbe({ primary: "working", fallback: "invalid" });
     expect(probe.exitCode).toBe(0);
-    expect(probe.stdout).toContain("CLAUDE_CODE_OAUTH_TOKEN rejected; fell back to CLAUDE_CODE_OAUTH_TOKEN_2");
+    expect(probe.stdout).toContain("CLAUDE_CODE_OAUTH_TOKEN_2 rejected; fell back to CLAUDE_CODE_OAUTH_TOKEN");
     expect(probe.stdout).not.toContain("Out of usage quota");
   });
 
   it("names both kinds when a rejected token and a throttled one leave nothing to run on", () => {
-    const probe = runProbe({ primary: "invalid", fallback: "weekly" });
+    const probe = runProbe({ primary: "weekly", fallback: "invalid" });
     expect(probe.exitCode).toBe(1);
-    expect(probe.stderr).toContain("Rejected: CLAUDE_CODE_OAUTH_TOKEN — regenerate");
-    expect(probe.stderr).toContain("Out of quota, back at their reset: CLAUDE_CODE_OAUTH_TOKEN_2 (hit your weekly limit");
+    expect(probe.stderr).toContain("Rejected: CLAUDE_CODE_OAUTH_TOKEN_2 — regenerate");
+    expect(probe.stderr).toContain("Out of quota, back at their reset: CLAUDE_CODE_OAUTH_TOKEN (hit your weekly limit");
   });
 
-  it("reaches the fourth token once the first three are spent", () => {
-    const probe = runProbe({ primary: "weekly", fallback: "weekly", third: "session", fourth: "working" });
+  it("reaches the second-tried token once the fifth is spent", () => {
+    const probe = runProbe({ primary: "working", fourth: "working", fifth: "session" });
     expect(probe.exitCode).toBe(0);
     expect(probe.stdout).toContain("auth ok on CLAUDE_CODE_OAUTH_TOKEN_4");
     expect(probe.exportedEnv).toContain("CLAUDE_CODE_OAUTH_TOKEN=working");
   });
 
-  it("reaches the fifth token past a rejected one, an org spend limit and spent limits", () => {
-    const probe = runProbe({ primary: "invalid", fallback: "spend", third: "weekly", fourth: "session", fifth: "working" });
+  it("reaches the primary last, past a rejected spare, an org spend limit and spent limits", () => {
+    const probe = runProbe({ primary: "working", fallback: "session", third: "weekly", fourth: "spend", fifth: "invalid" });
     expect(probe.exitCode).toBe(0);
-    expect(probe.stdout).toContain("auth ok on CLAUDE_CODE_OAUTH_TOKEN_5");
-    expect(probe.stdout).toContain("CLAUDE_CODE_OAUTH_TOKEN_2 (hit your org's monthly spend limit");
-    expect(probe.stdout).toContain("CLAUDE_CODE_OAUTH_TOKEN rejected; fell back to CLAUDE_CODE_OAUTH_TOKEN_5");
+    expect(probe.stdout).toContain("auth ok on CLAUDE_CODE_OAUTH_TOKEN\n");
+    expect(probe.stdout).toContain("CLAUDE_CODE_OAUTH_TOKEN_4 (hit your org's monthly spend limit");
+    expect(probe.stdout).toContain("CLAUDE_CODE_OAUTH_TOKEN_5 rejected; fell back to CLAUDE_CODE_OAUTH_TOKEN");
     expect(probe.exportedEnv).toContain("CLAUDE_CODE_OAUTH_TOKEN=working");
   });
 });

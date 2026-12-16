@@ -203,7 +203,7 @@ jobs:
       # runs, via the same `claude -p` path skill-routing-eval relies on. A
       # rejected token and an SDK/harness fault otherwise both surface only as
       # the SDK's opaque "process exited with code 1"; resolving here separates
-      # them, and hands off to the spare token when the primary is unusable.
+      # them, and tries the spare tokens before the primary.
       - name: Resolve subscription auth
         if: steps.scope.outputs.should_run == 'true'
         uses: ./.github/actions/resolve-claude-token

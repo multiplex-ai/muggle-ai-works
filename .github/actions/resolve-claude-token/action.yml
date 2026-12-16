@@ -1,36 +1,38 @@
 name: Resolve Claude subscription token
 description: >-
-  Probe the subscription tokens in order — primary, fallback, third, fourth, fifth — and
+  Probe the subscription tokens in order — fifth, fourth, third, fallback, primary — and
   export the first one that authenticates as CLAUDE_CODE_OAUTH_TOKEN for every
-  later step in the job.
+  later step in the job. The primary is tried last because its account is kept
+  for day-to-day work, so evals spend the spare accounts first.
 
 inputs:
   primary-token:
-    description: Preferred subscription token, from the CLAUDE_CODE_OAUTH_TOKEN secret.
+    description: >-
+      Subscription token from the CLAUDE_CODE_OAUTH_TOKEN secret, tried last,
+      once every spare is rejected or throttled.
     required: true
   fallback-token:
     description: >-
-      Token tried when the primary is rejected, from the CLAUDE_CODE_OAUTH_TOKEN_2
-      secret. Leave unset to run single-token — resolution then behaves exactly
-      like the primary-only preflight it replaces.
+      Token tried fourth, before the primary, from the CLAUDE_CODE_OAUTH_TOKEN_2
+      secret. Optional; leave every spare unset to run on the primary alone.
     required: false
     default: ""
   third-token:
     description: >-
-      Token tried when the primary and fallback are both rejected, from the
-      CLAUDE_CODE_OAUTH_TOKEN_3 secret. Optional; unset tokens are skipped.
+      Token tried third, from the CLAUDE_CODE_OAUTH_TOKEN_3 secret. Optional;
+      unset tokens are skipped.
     required: false
     default: ""
   fourth-token:
     description: >-
-      Token tried when the first three are all rejected, from the
-      CLAUDE_CODE_OAUTH_TOKEN_4 secret. Optional; unset tokens are skipped.
+      Token tried second, from the CLAUDE_CODE_OAUTH_TOKEN_4 secret. Optional;
+      unset tokens are skipped.
     required: false
     default: ""
   fifth-token:
     description: >-
-      Token tried when the first four are all rejected, from the
-      CLAUDE_CODE_OAUTH_TOKEN_5 secret. Optional; unset tokens are skipped.
+      Token tried first, from the CLAUDE_CODE_OAUTH_TOKEN_5 secret. Optional;
+      unset tokens are skipped.
     required: false
     default: ""
 
@@ -80,9 +82,9 @@ runs:
           exit 1
         fi
 
-        slots=(primary fallback third fourth fifth)
-        secret_names=(CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN_2 CLAUDE_CODE_OAUTH_TOKEN_3 CLAUDE_CODE_OAUTH_TOKEN_4 CLAUDE_CODE_OAUTH_TOKEN_5)
-        tokens=("$PRIMARY_TOKEN" "$FALLBACK_TOKEN" "$THIRD_TOKEN" "$FOURTH_TOKEN" "$FIFTH_TOKEN")
+        slots=(fifth fourth third fallback primary)
+        secret_names=(CLAUDE_CODE_OAUTH_TOKEN_5 CLAUDE_CODE_OAUTH_TOKEN_4 CLAUDE_CODE_OAUTH_TOKEN_3 CLAUDE_CODE_OAUTH_TOKEN_2 CLAUDE_CODE_OAUTH_TOKEN)
+        tokens=("$FIFTH_TOKEN" "$FOURTH_TOKEN" "$THIRD_TOKEN" "$FALLBACK_TOKEN" "$PRIMARY_TOKEN")
         rejected=()
         exhausted=""
         probe_report=""

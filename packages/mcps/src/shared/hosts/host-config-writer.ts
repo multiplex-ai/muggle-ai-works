@@ -3,7 +3,7 @@ import path from "path";
 
 import { MUGGLE_SERVER_NAME, UNPARSEABLE_JSON_CONFIG_DETAIL } from "./constants.js";
 import { buildMuggleServerCommand, resolveHostConfigPath } from "./host-catalog.js";
-import { planTomlServerInstall, planTomlServerUninstall } from "./host-config-toml.js";
+import { planTomlServerInstall, planTomlServerUninstall, resolveTomlServersLayout } from "./host-config-toml.js";
 import { ConfigFormat, HostConfigChange, ServerEntryShape, ToolsDelivery } from "./types.js";
 import type {
   IHostCatalogEntry,
@@ -81,7 +81,8 @@ function readConfigText (configPath: string): string | undefined {
 
 function planTomlHostConfigInstall (entry: IHostCatalogEntry, configFile: IHostConfigFile, configPath: string): IHostConfigInstallPlan {
   const desiredTable = buildServerEntry(configFile.entryShape, buildMuggleServerCommand(entry.id));
-  const tomlEdit = planTomlServerInstall(readConfigText(configPath), configFile.serversKey, desiredTable);
+  const layout = resolveTomlServersLayout(configFile.entryShape);
+  const tomlEdit = planTomlServerInstall(readConfigText(configPath), configFile.serversKey, layout, desiredTable);
   return {
     outcome: { hostId: entry.id, configPath: configPath, change: tomlEdit.change, detail: tomlEdit.detail },
     nextConfigText: tomlEdit.nextConfigText,
@@ -151,7 +152,8 @@ export function uninstallHostConfig (entry: IHostCatalogEntry, pathEnvironment: 
     return { hostId: entry.id, change: HostConfigChange.SkippedPluginDelivered, detail: entry.pluginInstallHint };
   }
   if (entry.configFile.format === ConfigFormat.Toml) {
-    return applyTomlConfigEdit(entry, configPath, planTomlServerUninstall(readConfigText(configPath), entry.configFile.serversKey));
+    const layout = resolveTomlServersLayout(entry.configFile.entryShape);
+    return applyTomlConfigEdit(entry, configPath, planTomlServerUninstall(readConfigText(configPath), entry.configFile.serversKey, layout));
   }
 
   const readConfig = readHostConfig(configPath);

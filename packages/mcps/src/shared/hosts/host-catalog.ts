@@ -3,6 +3,8 @@ import { homedir } from "os";
 import path from "path";
 
 import {
+  GROK_HOME_DEFAULT_SEGMENTS,
+  GROK_HOME_ENV_VAR,
   HOST_CATALOG,
   MCP_HOST_ENV_VAR,
   MUGGLE_SERVER_ARGS,
@@ -60,6 +62,8 @@ export function resolveHostConfigBase (base: HostConfigBase, pathEnvironment: IH
       return path.join(resolveHostConfigBase(HostConfigBase.AppData, pathEnvironment), "Code", "User");
     case HostConfigBase.VibeHome:
       return env[VIBE_HOME_ENV_VAR] || path.join(homeDirectory, ...VIBE_HOME_DEFAULT_SEGMENTS);
+    case HostConfigBase.GrokHome:
+      return env[GROK_HOME_ENV_VAR] || path.join(homeDirectory, ...GROK_HOME_DEFAULT_SEGMENTS);
   }
 }
 

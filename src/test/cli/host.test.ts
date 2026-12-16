@@ -87,6 +87,15 @@ describe("renderHostConfigSnippet", () => {
       "env = { MUGGLE_MCP_HOST = \"mistral-vibe\" }",
     ].join("\n"));
   });
+
+  it("prints a keyed TOML harness's server table", () => {
+    expect(renderHostConfigSnippet("grok-build")).toBe([
+      "[mcp_servers.muggle]",
+      "command = \"muggle\"",
+      "args = [\"serve\"]",
+      "env = { MUGGLE_MCP_HOST = \"grok-build\" }",
+    ].join("\n"));
+  });
 });
 
 describe("AGENTS_MD_WORKS_BLOCK", () => {

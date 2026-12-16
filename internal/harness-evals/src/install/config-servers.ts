@@ -1,8 +1,8 @@
 import { parse as parseToml } from "smol-toml";
 
-import { renderTomlServerTable } from "../../../../packages/mcps/src/shared/hosts/host-config-toml.js";
+import { renderTomlServerTable, resolveTomlServersLayout } from "../../../../packages/mcps/src/shared/hosts/host-config-toml.js";
 import { buildServerEntry } from "../../../../packages/mcps/src/shared/hosts/host-config-writer.js";
-import { ConfigFormat } from "../../../../packages/mcps/src/shared/hosts/types.js";
+import { ConfigFormat, TomlServersLayout } from "../../../../packages/mcps/src/shared/hosts/types.js";
 import type { IHostConfigFile, IMuggleServerCommand } from "../../../../packages/mcps/src/shared/hosts/types.js";
 import { LISTED_SERVER_PLACEHOLDER } from "../constants.js";
 import { FOREIGN_SERVER_COMMAND, FOREIGN_SERVER_NAME, SEEDED_TOML_COMMENT } from "./constants.js";
@@ -16,7 +16,9 @@ function isPlainObject (candidate: unknown): candidate is Record<string, unknown
 /** A config declaring one server, in the harness's own format and entry shape. */
 export function renderSingleServerConfig (configFile: IHostConfigFile, serverName: string, serverCommand: IMuggleServerCommand): string {
   const serverEntry = buildServerEntry(configFile.entryShape, serverCommand);
-  if (configFile.format === ConfigFormat.Toml) return renderTomlServerTable(configFile.serversKey, { ...serverEntry, name: serverName });
+  if (configFile.format === ConfigFormat.Toml) {
+    return renderTomlServerTable(configFile.serversKey, resolveTomlServersLayout(configFile.entryShape), serverName, serverEntry);
+  }
   return `${JSON.stringify({ [configFile.serversKey]: { [serverName]: serverEntry } }, null, 2)}\n`;
 }
 
@@ -35,14 +37,14 @@ export function renderSeedConfig (configFile: IHostConfigFile): string {
  */
 export function readConfiguredServers (configText: string, configFile: IHostConfigFile): ServerEntriesByName | undefined {
   try {
-    if (configFile.format === ConfigFormat.Toml) {
-      // A JSON round trip gives the parser's null-prototype tables plain prototypes, so they compare to literals.
-      const parsedConfig = JSON.parse(JSON.stringify(parseToml(configText))) as Record<string, unknown>;
-      const serverTables = parsedConfig[configFile.serversKey] ?? [];
+    const isToml = configFile.format === ConfigFormat.Toml;
+    // A JSON round trip gives the parser's null-prototype tables plain prototypes, so they compare to literals.
+    const parsedConfig: unknown = isToml ? JSON.parse(JSON.stringify(parseToml(configText))) : JSON.parse(configText);
+    if (isToml && resolveTomlServersLayout(configFile.entryShape) === TomlServersLayout.ArrayOfTables) {
+      const serverTables = isPlainObject(parsedConfig) ? (parsedConfig[configFile.serversKey] ?? []) : undefined;
       if (!Array.isArray(serverTables) || !serverTables.every(isPlainObject)) return undefined;
       return new Map(serverTables.map((serverTable) => [String(serverTable.name), serverTable]));
     }
-    const parsedConfig: unknown = JSON.parse(configText);
     const serversObject = isPlainObject(parsedConfig) ? (parsedConfig[configFile.serversKey] ?? {}) : undefined;
     return isPlainObject(serversObject) ? new Map(Object.entries(serversObject)) : undefined;
   } catch {

@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { MUGGLE_SERVER_NAME, VIBE_HOME_ENV_VAR } from "../../../../packages/mcps/src/shared/hosts/constants.js";
+import { GROK_HOME_ENV_VAR, MUGGLE_SERVER_NAME, VIBE_HOME_ENV_VAR } from "../../../../packages/mcps/src/shared/hosts/constants.js";
 import { buildMuggleServerCommand, findHostEntry, resolveHostConfigPath } from "../../../../packages/mcps/src/shared/hosts/host-catalog.js";
 import { buildServerEntry } from "../../../../packages/mcps/src/shared/hosts/host-config-writer.js";
 import { HostConfigChange } from "../../../../packages/mcps/src/shared/hosts/types.js";
@@ -24,7 +24,7 @@ import { checkBytesUnchanged, checkEntryShape, checkHostCommandChange, checkServ
 
 /**
  * The child environment that points every harness and Works at a throwaway home: HOME and USERPROFILE for the
- * home directory, XDG and APPDATA for the bases below it, and no VIBE_HOME so Mistral Vibe stays under it too.
+ * home directory, XDG and APPDATA for the bases below it, and no VIBE_HOME or GROK_HOME so Mistral Vibe and Grok Build stay under it too.
  */
 export function buildIsolatedEnvironment (baseEnvironment: NodeJS.ProcessEnv, isolatedHome: string): NodeJS.ProcessEnv {
   const isolatedEnvironment: NodeJS.ProcessEnv = {
@@ -35,6 +35,7 @@ export function buildIsolatedEnvironment (baseEnvironment: NodeJS.ProcessEnv, is
     APPDATA: path.join(isolatedHome, "AppData", "Roaming"),
   };
   delete isolatedEnvironment[VIBE_HOME_ENV_VAR];
+  delete isolatedEnvironment[GROK_HOME_ENV_VAR];
   return isolatedEnvironment;
 }
 

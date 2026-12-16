@@ -45,6 +45,7 @@ const NOT_FORWARDED: Record<string, string> = {
   XDG_CONFIG_HOME: "read only by `muggle host` to find harness configs; the server never locates them",
   APPDATA: "read only by `muggle host` to find harness configs; the server never locates them",
   VIBE_HOME: "read only by `muggle host` to find Mistral Vibe's config; the server never locates it",
+  GROK_HOME: "read only by `muggle host` to find Grok Build's config; the server never locates it",
 };
 
 // The code that runs inside the process `muggle serve` starts.

@@ -72,6 +72,12 @@ describe("resolveHostConfigBase", () => {
     expect(resolveHostConfigPath(vibeEntry, { ...linuxEnvironment, env: { VIBE_HOME: "/vibe" } })).toBe(path.join("/vibe", "config.toml"));
   });
 
+  it("puts Grok Build's config under GROK_HOME, else ~/.grok", () => {
+    const grokEntry = findHostEntry(HostId.GrokBuild)!;
+    expect(resolveHostConfigPath(grokEntry, linuxEnvironment)).toBe(path.join("/home/u", ".grok", "config.toml"));
+    expect(resolveHostConfigPath(grokEntry, { ...linuxEnvironment, env: { GROK_HOME: "/grok" } })).toBe(path.join("/grok", "config.toml"));
+  });
+
   it("has no config path for plugin-delivered hosts", () => {
     expect(resolveHostConfigPath(findHostEntry(HostId.Codex)!, linuxEnvironment)).toBeUndefined();
   });
@@ -88,6 +94,12 @@ describe("detectInstalledHosts", () => {
     const vibeHomeEnvironment = { ...linuxEnvironment, env: { VIBE_HOME: "/vibe" } };
     const detectedIds = detectInstalledHosts(vibeHomeEnvironment, (candidate) => candidate === path.join("/vibe")).map((entry) => entry.id);
     expect(detectedIds).toEqual([HostId.MistralVibe]);
+  });
+
+  it("detects Grok Build at GROK_HOME", () => {
+    const grokHomeEnvironment = { ...linuxEnvironment, env: { GROK_HOME: "/grok" } };
+    const detectedIds = detectInstalledHosts(grokHomeEnvironment, (candidate) => candidate === path.join("/grok")).map((entry) => entry.id);
+    expect(detectedIds).toEqual([HostId.GrokBuild]);
   });
 
   it("leaves a legacy-only DeepSeek-TUI home undetected so Works never shadows its ~/.deepseek servers", () => {

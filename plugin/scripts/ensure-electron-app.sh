@@ -166,14 +166,19 @@ session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ON
     const emailTasteNotes = () => {
       try {
         let profile = null;
+        let tasteContext = null;
         try { profile = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.muggle-ai', 'taste', 'profile.json'), 'utf-8')); } catch {}
+        // A row's examples sit in its context entry; a profile not yet split still holds them inline.
+        try { tasteContext = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.muggle-ai', 'taste', 'context.json'), 'utf-8')); } catch {}
+        const userContextEntries = (tasteContext && tasteContext.userSection) || {};
         // Emails are not tied to a Muggle Test project, so only the user-wide section applies.
         const userPreferences = (profile && profile.userSection && profile.userSection.preferences) || [];
         const emailLines = userPreferences
           .filter((preference) => preference && preference.discipline === 'Email' && typeof preference.statement === 'string')
           .map((preference) => {
             const preferenceLine = '- ' + preference.statement + (preference.appliesWhen ? ' (' + preference.appliesWhen + ')' : '') + (typeof preference.id === 'string' ? ' [' + preference.id + ']' : '');
-            const examples = preference.examples;
+            const contextEntry = typeof preference.id === 'string' ? userContextEntries[preference.id] : undefined;
+            const examples = (contextEntry && contextEntry.examples) || preference.examples;
             if (!examples || typeof examples.follows !== 'string' || typeof examples.breaks !== 'string') {
               return preferenceLine;
             }

@@ -4,7 +4,7 @@
 
 import { listNamedTasteSections } from "../taste-named-sections.js";
 import { sumRepeatCorrections, toTasteCorrectionDay } from "../taste-repeat-corrections.js";
-import type { ITastePreference, ITasteProfile } from "../types.js";
+import type { ITastePreferenceRow, ITasteProfile } from "../types.js";
 import { TASTE_EFFECT_DAY_MS, TASTE_EFFECT_WINDOW_DAYS } from "./constants.js";
 import {
   appendTasteApplications,
@@ -30,7 +30,7 @@ interface IEffectWindowDays {
   todayDay: string;
 }
 
-function listProfilePreferences(tasteProfile: ITasteProfile): ITastePreference[] {
+function listProfilePreferences(tasteProfile: ITasteProfile): ITastePreferenceRow[] {
   return listNamedTasteSections(tasteProfile).flatMap(([, tasteSection]) => tasteSection.preferences);
 }
 
@@ -95,7 +95,7 @@ function summarizeLatestComparisonRun(
 
 function summarizePreferenceEffect(
   preferenceId: string,
-  preference: ITastePreference,
+  preference: ITastePreferenceRow,
   preferenceApplications: readonly ITasteApplication[],
   latestComparison: ITasteComparisonResult | undefined,
   windowDays: IEffectWindowDays,

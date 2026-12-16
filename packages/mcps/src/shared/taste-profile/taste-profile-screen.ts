@@ -1,10 +1,11 @@
 /**
- * Screens a taste profile before it leaves the machine: drops the preferences that stay local, redacts secrets,
- * emails and credentials, masks profanity, and sends only the fields the backend stores.
+ * Screens a taste profile before it leaves the machine: drops the preferences that stay local, resolves each uploaded
+ * row's examples and evidence from its context entry, redacts secrets, emails and credentials, masks profanity, and
+ * sends only the fields the backend stores.
  */
 
 import {
-  TASTE_LOCAL_ONLY_EVIDENCE_KINDS,
+  TASTE_EVIDENCE_MAX_PER_PREFERENCE,
   TASTE_LOCAL_ONLY_SUBJECTS,
   TASTE_PROFANITY_MASK_CHARACTER,
   TASTE_PROFANITY_PATTERN,
@@ -12,12 +13,14 @@ import {
   TASTE_REDACTION_PATTERNS,
 } from "./constants.js";
 import type {
-  ITastePreference,
+  ITasteJoinedPreference,
+  ITastePreferenceRow,
   ITasteProfile,
   ITasteProfileScreenResult,
   ITasteSection,
   ITasteSectionScreenResult,
   ITasteTextRedaction,
+  ITasteUploadedPreference,
 } from "./types.js";
 
 /**
@@ -49,26 +52,25 @@ function maskProfanity(unmaskedText: string): ITasteTextRedaction {
 }
 
 /**
- * Whether a preference stays on the machine: its subject is way of working, or it rests on chat, whose upload the
- * user has not agreed to.
- * @param preference - The preference to inspect.
+ * Whether a preference stays on the machine, decided from its row alone: its subject is way of working, or chat backs
+ * it, whose upload the user has not agreed to.
+ * @param row - The row to inspect.
  * @returns True when the preference is never uploaded.
  */
-export function isLocalOnlyTastePreference(preference: ITastePreference): boolean {
-  return (
-    (preference.subject !== undefined && TASTE_LOCAL_ONLY_SUBJECTS.includes(preference.subject)) ||
-    preference.evidence.some((evidence) => TASTE_LOCAL_ONLY_EVIDENCE_KINDS.includes(evidence.kind))
-  );
+export function isLocalOnlyTastePreference(row: Pick<ITastePreferenceRow, "subject" | "isChatBacked">): boolean {
+  return (row.subject !== undefined && TASTE_LOCAL_ONLY_SUBJECTS.includes(row.subject)) || row.isChatBacked === true;
 }
 
 /**
- * Screen one section for upload: leave out the preferences that stay on the machine, redact statements, contexts,
- * evidence excerpts, evidence sources and examples, mask profanity in all but the sources, and keep only the fields
- * the backend stores (first-seen time and repeat corrections stay local). The input is not modified.
- * @param tasteSection - The section to screen.
+ * Screen one section for upload: leave out the preferences that stay on the machine and any with no evidence to send,
+ * resolve each row's examples and newest evidence from its context fields, redact statements, scopes, evidence
+ * excerpts, evidence sources and examples, mask profanity in all but the sources, and keep only the fields the backend
+ * stores. The prose context, signal references, first-seen time and repeat corrections stay local. The input is not
+ * modified.
+ * @param tasteSection - The section to screen, each row joined with its context entry.
  * @returns The screened copy, how many spans were redacted or masked, and how many preferences stayed local.
  */
-export function screenTasteSection(tasteSection: ITasteSection): ITasteSectionScreenResult {
+export function screenTasteSection(tasteSection: ITasteSection<ITasteJoinedPreference>): ITasteSectionScreenResult {
   let sectionRedactionCount = 0;
   const redactText = (uploadedText: string): string => {
     const textRedaction = redactTasteText(uploadedText);
@@ -81,14 +83,16 @@ export function screenTasteSection(tasteSection: ITasteSection): ITasteSectionSc
     return masking.redactedText;
   };
 
-  const uploadedPreferences = tasteSection.preferences.filter((preference) => !isLocalOnlyTastePreference(preference));
+  const uploadedPreferences = tasteSection.preferences.filter(
+    (preference) => !isLocalOnlyTastePreference(preference) && preference.evidence.length > 0,
+  );
   const screenedPreferences = uploadedPreferences.map(
-    (preference): ITastePreference => ({
+    (preference): ITasteUploadedPreference => ({
       ...(preference.id === undefined ? {} : { id: preference.id }),
       ...(preference.subject === undefined ? {} : { subject: preference.subject }),
       statement: screenWords(preference.statement),
       appliesWhen: screenWords(preference.appliesWhen),
-      evidence: preference.evidence.map((evidence) => ({
+      evidence: preference.evidence.slice(0, TASTE_EVIDENCE_MAX_PER_PREFERENCE).map((evidence) => ({
         ...evidence,
         excerpt: screenWords(evidence.excerpt),
         // A source is a link or an id, which masking would break.
@@ -116,17 +120,18 @@ export function screenTasteSection(tasteSection: ITasteSection): ITasteSectionSc
 }
 
 /**
- * Screen every section for upload: leave out way-of-working and chat-derived preferences, redact API keys, tokens,
- * JWTs, private keys, emails and password-like `key=value` pairs, and mask profanity, in every statement, context,
- * evidence excerpt, evidence source and example (sources are not masked). The input is not modified.
- * @param tasteProfile - The profile to screen.
+ * Screen every section for upload: leave out way-of-working and chat-derived preferences, resolve each uploaded row's
+ * examples and evidence from its context fields, redact API keys, tokens, JWTs, private keys, emails and password-like
+ * `key=value` pairs, and mask profanity, in every statement, scope, evidence excerpt, evidence source and example
+ * (sources are not masked). The input is not modified.
+ * @param tasteProfile - The profile to screen, each row joined with its context entry.
  * @returns The screened copy, how many spans were redacted, and how many preferences stayed local.
  */
-export function screenTasteProfile(tasteProfile: ITasteProfile): ITasteProfileScreenResult {
+export function screenTasteProfile(tasteProfile: ITasteProfile<ITasteJoinedPreference>): ITasteProfileScreenResult {
   let redactionCount = 0;
   let keptLocalPreferenceCount = 0;
 
-  let screenedUserSection: ITasteSection | null = null;
+  let screenedUserSection: ITasteSection<ITasteUploadedPreference> | null = null;
   if (tasteProfile.userSection) {
     const userSectionScreen = screenTasteSection(tasteProfile.userSection);
     screenedUserSection = userSectionScreen.screenedSection;
@@ -134,7 +139,7 @@ export function screenTasteProfile(tasteProfile: ITasteProfile): ITasteProfileSc
     keptLocalPreferenceCount += userSectionScreen.keptLocalPreferenceCount;
   }
 
-  const screenedProjectSections: Record<string, ITasteSection> = {};
+  const screenedProjectSections: Record<string, ITasteSection<ITasteUploadedPreference>> = {};
   for (const [projectId, projectSection] of Object.entries(tasteProfile.projectSections)) {
     const projectSectionScreen = screenTasteSection(projectSection);
     screenedProjectSections[projectId] = projectSectionScreen.screenedSection;

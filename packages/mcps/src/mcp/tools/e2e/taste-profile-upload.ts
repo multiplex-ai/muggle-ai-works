@@ -10,26 +10,36 @@ import {
   describeShrunkTasteSections,
   findOverBudgetSections,
   findShrunkTasteSections,
+  findNamedSectionContext,
   isTasteProfileEmpty,
-  readLocalTasteProfile,
+  listNamedTasteSections,
+  readLocalJoinedTasteProfile,
+  readStoredTaste,
   recordTasteProfileUploadAndRender,
   removeProfileDisciplinePreferences,
   resolveTasteProfileUploadDecision,
   screenTasteProfile,
   TASTE_DISCIPLINE_LABELS,
   TASTE_LATER_DISCIPLINES,
+  TASTE_LEGACY_SIZE_FALLBACK_STEPS,
   TASTE_SECTION_CHARACTER_BUDGET,
   TASTE_UPLOAD_SHRINK_THRESHOLD,
   TasteProfileUploadDecision,
-  type ITastePreference,
+  type ITasteAbsorbedPreference,
+  type ITasteLegacySizeFallbackStep,
   type ITasteProfile,
   type ITasteProfileSectionUpdate,
   type ITasteSection,
+  type ITasteUploadedPreference,
   type TasteDiscipline,
 } from "../../../shared/taste-profile/index.js";
 import { GatewayError } from "../../e2e/types.js";
 import { getPromptServiceClient } from "../../e2e/upstream-client.js";
-import { TASTE_PROFILE_INVALID_STATUS_CODE, TASTE_REJECTED_DISCIPLINE_PATTERN } from "./taste-profile-upload-constants.js";
+import {
+  TASTE_PROFILE_INVALID_STATUS_CODE,
+  TASTE_REJECTED_DISCIPLINE_PATTERN,
+  TASTE_REJECTED_SIZE_PATTERN,
+} from "./taste-profile-upload-constants.js";
 import {
   TasteProfileUploadOutcome,
   type ITasteProfilePutOutcome,
@@ -38,14 +48,14 @@ import {
 } from "./taste-profile-upload-types.js";
 import { TASTE_PROFILE_PATH } from "./upstream-route-constants.js";
 
-function toSectionUpdate(tasteProfile: ITasteProfile): ITasteProfileSectionUpdate {
+function toSectionUpdate<TPreference>(tasteProfile: ITasteProfile<TPreference>): ITasteProfileSectionUpdate<TPreference> {
   return {
     ...(tasteProfile.userSection ? { userSection: tasteProfile.userSection } : {}),
     ...(Object.keys(tasteProfile.projectSections).length > 0 ? { projectSections: tasteProfile.projectSections } : {}),
   };
 }
 
-function parseServerTasteSection(serverSection: unknown): ITasteSection | null {
+function parseServerTasteSection(serverSection: unknown): ITasteSection<ITasteUploadedPreference> | null {
   if (typeof serverSection !== "object" || serverSection === null) {
     return null;
   }
@@ -54,17 +64,20 @@ function parseServerTasteSection(serverSection: unknown): ITasteSection | null {
     return null;
   }
   const comparablePreferences = serverPreferences.filter(
-    (serverPreference): serverPreference is ITastePreference =>
+    (serverPreference): serverPreference is ITasteUploadedPreference =>
       typeof serverPreference === "object" &&
       serverPreference !== null &&
-      typeof (serverPreference as ITastePreference).statement === "string" &&
-      typeof (serverPreference as ITastePreference).signalCount === "number",
+      typeof (serverPreference as ITasteUploadedPreference).statement === "string" &&
+      typeof (serverPreference as ITasteUploadedPreference).signalCount === "number",
   );
-  return { preferences: comparablePreferences, distilledAt: String((serverSection as ITasteSection).distilledAt ?? "") };
+  return {
+    preferences: comparablePreferences,
+    distilledAt: String((serverSection as ITasteSection<ITasteUploadedPreference>).distilledAt ?? ""),
+  };
 }
 
 // Only the counts, ids and statements are compared, so a server shape this client does not know still compares.
-function parseServerTasteProfile(serverData: unknown): ITasteProfile {
+function parseServerTasteProfile(serverData: unknown): ITasteProfile<ITasteUploadedPreference> {
   const serverRecord = typeof serverData === "object" && serverData !== null ? (serverData as Record<string, unknown>) : {};
   const serverProjectSections =
     typeof serverRecord.projectSections === "object" && serverRecord.projectSections !== null
@@ -81,7 +94,7 @@ function parseServerTasteProfile(serverData: unknown): ITasteProfile {
   };
 }
 
-async function getServerTasteProfileAsync(correlationId: string): Promise<ITasteProfile> {
+async function getServerTasteProfileAsync(correlationId: string): Promise<ITasteProfile<ITasteUploadedPreference>> {
   const credentials = await getCallerCredentialsAsync();
   const upstreamResponse = await getPromptServiceClient().execute(
     { method: "GET", path: TASTE_PROFILE_PATH },
@@ -92,7 +105,10 @@ async function getServerTasteProfileAsync(correlationId: string): Promise<ITaste
 }
 
 // The backend names only the first invalid field, so the refused discipline is read off the preference it points at.
-function findRefusedLaterDiscipline(error: unknown, sentProfile: ITasteProfile): TasteDiscipline | undefined {
+function findRefusedLaterDiscipline(
+  error: unknown,
+  sentProfile: ITasteProfile<ITasteUploadedPreference>,
+): TasteDiscipline | undefined {
   if (!(error instanceof GatewayError) || error.statusCode !== TASTE_PROFILE_INVALID_STATUS_CODE) {
     return undefined;
   }
@@ -109,15 +125,55 @@ function findRefusedLaterDiscipline(error: unknown, sentProfile: ITasteProfile):
     : undefined;
 }
 
+function isRefusedForSize(error: unknown): boolean {
+  return (
+    error instanceof GatewayError &&
+    error.statusCode === TASTE_PROFILE_INVALID_STATUS_CODE &&
+    TASTE_REJECTED_SIZE_PATTERN.test(error.message)
+  );
+}
+
+function reduceUploadedSection(
+  screenedSection: ITasteSection<ITasteUploadedPreference>,
+  fallbackStep: ITasteLegacySizeFallbackStep,
+): ITasteSection<ITasteUploadedPreference> {
+  return {
+    ...screenedSection,
+    preferences: screenedSection.preferences.map(({ examples: examples, ...preferenceFields }) => ({
+      ...preferenceFields,
+      ...(fallbackStep.isExamplesKept && examples !== undefined ? { examples: examples } : {}),
+      evidence: preferenceFields.evidence.slice(0, fallbackStep.evidencePerPreference),
+    })),
+  };
+}
+
+// A backend that still counts evidence and examples against the allowance refuses a full section for size; the next
+// step sends less of them. The local profile is untouched.
+function reduceUploadedProfile(
+  screenedProfile: ITasteProfile<ITasteUploadedPreference>,
+  fallbackStep: ITasteLegacySizeFallbackStep,
+): ITasteProfile<ITasteUploadedPreference> {
+  return {
+    userSection: screenedProfile.userSection ? reduceUploadedSection(screenedProfile.userSection, fallbackStep) : null,
+    projectSections: Object.fromEntries(
+      Object.entries(screenedProfile.projectSections).map(([projectId, projectSection]) => [
+        projectId,
+        reduceUploadedSection(projectSection, fallbackStep),
+      ]),
+    ),
+  };
+}
+
 // A backend older than a later discipline refuses the whole body, so it is sent again without that discipline,
-// once per discipline it refuses.
+// once per discipline it refuses; one that refuses for size gets each smaller fallback in turn.
 async function putTasteProfileAsync(
-  screenedProfile: ITasteProfile,
+  screenedProfile: ITasteProfile<ITasteUploadedPreference>,
   correlationId: string,
 ): Promise<ITasteProfilePutOutcome> {
   const credentials = await getCallerCredentialsAsync();
   const heldBackDisciplines: TasteDiscipline[] = [];
   let sentProfile = screenedProfile;
+  let sizeFallbackIndex = 0;
   for (;;) {
     const sectionUpdate = toSectionUpdate(sentProfile);
     try {
@@ -128,6 +184,11 @@ async function putTasteProfileAsync(
       );
       return { sentSections: sectionUpdate, heldBackDisciplines: heldBackDisciplines, remoteProfile: upstreamResponse.data };
     } catch (error) {
+      if (isRefusedForSize(error) && sizeFallbackIndex < TASTE_LEGACY_SIZE_FALLBACK_STEPS.length) {
+        sentProfile = reduceUploadedProfile(sentProfile, TASTE_LEGACY_SIZE_FALLBACK_STEPS[sizeFallbackIndex]);
+        sizeFallbackIndex += 1;
+        continue;
+      }
       const refusedDiscipline = findRefusedLaterDiscipline(error, sentProfile);
       if (refusedDiscipline === undefined) {
         throw error;
@@ -136,6 +197,25 @@ async function putTasteProfileAsync(
       sentProfile = removeProfileDisciplinePreferences(sentProfile, [refusedDiscipline]);
     }
   }
+}
+
+// The rows the upload sends carry on whatever they absorbed, so the shrink guard reads each sent row's entry.
+function listAbsorbedBySection(
+  screenedProfile: ITasteProfile<ITasteUploadedPreference>,
+  dataDirOverride: string | undefined,
+): Map<string, ITasteAbsorbedPreference[]> {
+  const tasteContext = readStoredTaste(dataDirOverride).tasteContext;
+  return new Map(
+    listNamedTasteSections(screenedProfile).map(([sectionName, screenedSection]) => {
+      const sectionContext = findNamedSectionContext(tasteContext, sectionName);
+      return [
+        sectionName,
+        screenedSection.preferences.flatMap((preference) =>
+          preference.id === undefined ? [] : (sectionContext[preference.id]?.absorbed ?? []),
+        ),
+      ];
+    }),
+  );
 }
 
 function describeUploadMessage(heldBackDisciplines: readonly TasteDiscipline[]): string {
@@ -147,9 +227,11 @@ function describeUploadMessage(heldBackDisciplines: readonly TasteDiscipline[]):
 }
 
 /**
- * Read the local profile, apply the `tasteProfileUpload` gate, screen it and PUT every section it holds.
- * Way-of-working and chat-derived preferences stay on the machine. An upload that would drop more than a quarter
- * of a section's preferences or supporting signals against the server copy is held, unless the user confirmed it.
+ * Read the local profile, apply the `tasteProfileUpload` gate, screen it with each row's examples and evidence resolved
+ * from its context entry, and PUT every section it holds. Way-of-working and chat-derived preferences stay on the
+ * machine. An upload that would drop more than a quarter of a section's preferences or supporting signals against the
+ * server copy is held, unless the user confirmed it; a server preference a sent row absorbed counts as carried on. A
+ * backend that still counts evidence and examples against the allowance gets one excerpt per row, then no examples.
  * A successful upload records each section's upload state and re-renders `profile.md`. A backend that does
  * not accept a later discipline (Code, Email) gets everything else, and `heldBackDisciplines` names what stayed.
  * @param uploadRequest - Consent for this upload, the correlation id, and an optional data dir.
@@ -159,7 +241,7 @@ function describeUploadMessage(heldBackDisciplines: readonly TasteDiscipline[]):
 export async function uploadTasteProfileAsync(
   uploadRequest: ITasteProfileUploadRequest,
 ): Promise<ITasteProfileUploadResult> {
-  const localProfile = readLocalTasteProfile(uploadRequest.dataDirOverride);
+  const localProfile = readLocalJoinedTasteProfile(uploadRequest.dataDirOverride);
   if (isTasteProfileEmpty(localProfile)) {
     return {
       outcome: TasteProfileUploadOutcome.NothingToUpload,
@@ -199,7 +281,11 @@ export async function uploadTasteProfileAsync(
 
   if (uploadRequest.hasUserConfirmedShrink !== true) {
     const serverProfile = await getServerTasteProfileAsync(uploadRequest.correlationId);
-    const shrunkSections = findShrunkTasteSections(screenResult.screenedProfile, serverProfile);
+    const shrunkSections = findShrunkTasteSections(
+      screenResult.screenedProfile,
+      serverProfile,
+      listAbsorbedBySection(screenResult.screenedProfile, uploadRequest.dataDirOverride),
+    );
     if (shrunkSections.length > 0) {
       return {
         outcome: TasteProfileUploadOutcome.HeldShrink,

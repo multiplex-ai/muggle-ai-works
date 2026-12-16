@@ -70,6 +70,8 @@ export enum TasteDiscipline {
 
 /** One piece of evidence of taste, as written to the local journal. Never uploaded. */
 export interface ITasteSignal {
+  /** The journal's identity for the signal; absent on signals journaled before signals had one. */
+  id?: string;
   kind: TasteSignalKind;
   /** Discipline of the work the signal came from; a signal without one counts as WebUi. */
   discipline?: TasteDiscipline;
@@ -95,8 +97,8 @@ export interface ITasteSignal {
   recordedAt: string;
 }
 
-/** Fields a caller provides when appending a signal; the journal stamps `recordedAt` when it is left out. */
-export type TasteSignalInput = Omit<ITasteSignal, "recordedAt"> & { recordedAt?: string };
+/** Fields a caller provides when appending a signal; the journal stamps `id` and `recordedAt` when they are left out. */
+export type TasteSignalInput = Omit<ITasteSignal, "id" | "recordedAt"> & { id?: string; recordedAt?: string };
 
 /**
  * A text after redaction.
@@ -144,20 +146,16 @@ export interface ITastePreferenceExamples {
  */
 export type TasteRepeatCorrectionsByDay = Record<string, number>;
 
-/** One distilled entry of the profile: the conclusion, where it holds, and what it rests on. */
-export interface ITastePreference {
+/** One row of the profile: what every consumer reads. Its context, examples and evidence live in its context entry. */
+export interface ITastePreferenceRow {
   /** Stable identity, `tp_` plus 12 lowercase hex characters; kept across builds, rewording and merges. Absent only on a legacy stored file. */
   id?: string;
   /** What the preference is about; absent on profiles built before subjects existed, which runs then withhold. */
   subject?: TasteSubject;
-  /** The taste, phrased as guidance. */
+  /** The rule, in keyword form. */
   statement: string;
-  /** The situation the conclusion was drawn from and where it holds; runs apply it only there. */
+  /** Where the rule holds, in keyword form; runs apply it only there. */
   appliesWhen: string;
-  /** The newest supporting signals, newest first; one to three entries. */
-  evidence: ITasteEvidence[];
-  /** One instance that follows the preference and one that breaks it; screened before upload. Absent on profiles built before examples existed. */
-  examples?: ITastePreferenceExamples;
   category: TasteCategory;
   /** Discipline the preference belongs to; a stored preference without one reads as WebUi. */
   discipline: TasteDiscipline;
@@ -171,25 +169,248 @@ export interface ITastePreference {
   repeatCorrectionCount?: number;
   /** Repeat corrections per day, for the two-week trend. Local only. */
   repeatCorrectionsByDay?: TasteRepeatCorrectionsByDay;
+  /** Whether any chat signal backs the preference, which keeps it on the machine. Local only. */
+  isChatBacked?: boolean;
 }
 
-/** A user-wide or per-project block of preferences. */
-export interface ITasteSection {
-  preferences: ITastePreference[];
+/**
+ * One supporting signal a context entry names: by the journal's id, or by kind and recorded time for a signal journaled
+ * before signals had ids.
+ *
+ * Output shape: `{ kind: "ReviewComment", recordedAt: "2026-12-10T09:00:00.000Z", signalId: "ts_3f9a1c2b7d4e" }`
+ */
+export interface ITasteSignalRef {
+  kind: TasteSignalKind;
+  /** ISO-8601 time the signal was recorded. */
+  recordedAt: string;
+  signalId?: string;
+}
+
+/** A preference a convergence merged into another: its identity and the rule it stated. */
+export interface ITasteAbsorbedPreference {
+  id: string;
+  statement: string;
+}
+
+/** The part of a preference read on demand, by row id: where it came from, its examples, its evidence, its signals. */
+export interface ITasteContextEntry {
+  preferenceId: string;
+  /** The situation the rule was drawn from, in prose. */
+  context: string;
+  /** One instance that follows the rule and one that breaks it; screened before upload. */
+  examples?: ITastePreferenceExamples;
+  /** The newest supporting signals' excerpts, newest first; at most three. */
+  evidence: ITasteEvidence[];
+  /** Every supporting signal the builds folded in. */
+  signalRefs: ITasteSignalRef[];
+  /** Preferences merged into this one. */
+  absorbed?: ITasteAbsorbedPreference[];
+}
+
+/** A row with its context entry's fields beside it, as a build writes a preference and the fold merges it. */
+export interface ITasteJoinedPreference extends ITastePreferenceRow {
+  /** The situation the rule was drawn from, in prose; a stored preference keeps its own when omitted. */
+  context?: string;
+  examples?: ITastePreferenceExamples;
+  /** The newest supporting signals, newest first; at most three. */
+  evidence: ITasteEvidence[];
+  signalRefs?: ITasteSignalRef[];
+  absorbed?: ITasteAbsorbedPreference[];
+}
+
+/** One preference as uploaded and as the backend stores it: the row's shared fields with its examples and evidence inline. */
+export interface ITasteUploadedPreference {
+  id?: string;
+  subject?: TasteSubject;
+  statement: string;
+  appliesWhen: string;
+  /** One to three screened excerpts. */
+  evidence: ITasteEvidence[];
+  examples?: ITastePreferenceExamples;
+  category: TasteCategory;
+  discipline: TasteDiscipline;
+  signalCount: number;
+  lastSeenAt: string;
+}
+
+/** A user-wide or per-project block of preferences: rows locally, joined or uploaded preferences where named. */
+export interface ITasteSection<TPreference = ITastePreferenceRow> {
+  preferences: TPreference[];
   /** ISO-8601 time the section was distilled. */
   distilledAt: string;
 }
 
 /** The whole profile: one user-wide section plus a section per Muggle Test project id. */
-export interface ITasteProfile {
-  userSection: ITasteSection | null;
-  projectSections: Record<string, ITasteSection>;
+export interface ITasteProfile<TPreference = ITastePreferenceRow> {
+  userSection: ITasteSection<TPreference> | null;
+  projectSections: Record<string, ITasteSection<TPreference>>;
 }
 
 /** Sections to replace in a profile; sections left out are kept. */
-export interface ITasteProfileSectionUpdate {
-  userSection?: ITasteSection;
-  projectSections?: Record<string, ITasteSection>;
+export interface ITasteProfileSectionUpdate<TPreference = ITastePreferenceRow> {
+  userSection?: ITasteSection<TPreference>;
+  projectSections?: Record<string, ITasteSection<TPreference>>;
+}
+
+/** One section's context entries, keyed by preference id. */
+export type TasteSectionContext = Record<string, ITasteContextEntry>;
+
+/** The context file: one section context per profile section, keyed the same way. */
+export interface ITasteProfileContext {
+  userSection: TasteSectionContext | null;
+  projectSections: Record<string, TasteSectionContext>;
+}
+
+/**
+ * The stored profile with its context file.
+ *
+ * Output shape: `{ tasteProfile: { userSection, projectSections }, tasteContext: { userSection: { tp_…: entry }, projectSections: {} } }`
+ */
+export interface ITasteStoredProfile {
+  tasteProfile: ITasteProfile;
+  tasteContext: ITasteProfileContext;
+}
+
+/** A stored preference a build folds into another under the other's id. */
+export interface ITastePreferenceMerge {
+  /** The id that is absorbed and retired. */
+  preferenceId: string;
+  /** The surviving id, which keeps its identity. */
+  intoPreferenceId: string;
+}
+
+/** What a build removes on purpose: ids it retires outright and ids it merges into others. */
+export interface ITastePreferenceRetirement {
+  /** Deleted by the user or overturned by newer signals. */
+  retiredPreferenceIds: readonly string[];
+  mergedPreferences: readonly ITastePreferenceMerge[];
+}
+
+/**
+ * One convergence a fold made, for the build report.
+ *
+ * Output shape: `{ sectionName: "user", survivorId: "tp_…", absorbed: [{ id: "tp_…", statement: "…" }], statementBefore: "…", statementAfter: "…" }`
+ */
+export interface ITasteConvergence {
+  sectionName: string;
+  survivorId: string;
+  absorbed: ITasteAbsorbedPreference[];
+  statementBefore: string;
+  statementAfter: string;
+}
+
+/** Why a requested merge or row was refused; nothing is written when any is. */
+export enum TasteFoldRefusalReason {
+  /** The merged id is not a stored preference of the section. */
+  UnknownMergedPreference = "unknown-merged-preference",
+  /** The surviving id is in neither the stored section nor the write. */
+  UnknownSurvivingPreference = "unknown-surviving-preference",
+  /** The write repeats an id it also merges away. */
+  MergedPreferenceStillWritten = "merged-preference-still-written",
+  /** The two differ in discipline or subject. */
+  MergeAcrossClassification = "merge-across-classification",
+  /** One is chat-backed and the other is not, so the merge would change what leaves the machine. */
+  MergeAcrossChatBacking = "merge-across-chat-backing",
+  /** A new preference arrived without evidence, so it would have no context entry. */
+  MissingContext = "missing-context",
+}
+
+/**
+ * One refusal from a fold.
+ *
+ * Output shape: `{ sectionName: "user", reason: "merge-across-chat-backing", preferenceRef: "tp_… into tp_…" }`
+ */
+export interface ITasteFoldRefusal {
+  sectionName: string;
+  reason: TasteFoldRefusalReason;
+  /** The ids of a refused merge, or the statement of a refused row. */
+  preferenceRef: string;
+}
+
+/** A section folded with what the build sent, and the convergences and refusals that came of it. */
+export interface ITasteSectionFoldResult {
+  foldedSection: ITasteSection<ITasteJoinedPreference>;
+  convergences: ITasteConvergence[];
+  refusals: ITasteFoldRefusal[];
+}
+
+/** Sections folded for a write, with every convergence and refusal across them. */
+export interface ITasteProfileFoldResult {
+  foldedSections: ITasteProfileSectionUpdate<ITasteJoinedPreference>;
+  convergences: ITasteConvergence[];
+  refusals: ITasteFoldRefusal[];
+}
+
+/**
+ * A written row that misses the wording bar: over a word limit or using a vague term.
+ *
+ * Output shape: `{ sectionName: "user", statement: "Make sure buttons look clean", problems: ["vague term \"clean\""] }`
+ */
+export interface ITasteRowWordingFault {
+  sectionName: string;
+  statement: string;
+  problems: string[];
+}
+
+/**
+ * What a write would store, before it is stored: the folded sections and everything that refuses them.
+ *
+ * Output shape: `{ foldResult: { foldedSections, convergences, refusals }, wordingFaults: [], overBudgetSections: [] }`
+ */
+export interface ITasteProfileWritePlan {
+  foldResult: ITasteProfileFoldResult;
+  wordingFaults: ITasteRowWordingFault[];
+  overBudgetSections: ITasteSectionBudgetViolation[];
+}
+
+/** Why the profile set tool wrote nothing. */
+export enum TasteProfileWriteError {
+  /** A merge or a new row was refused; see the refusals. */
+  FoldRefused = "FOLD_REFUSED",
+  /** A written row misses the wording bar. */
+  Wording = "WORDING",
+  /** An allowance is still over the budget once folded. */
+  OverBudget = "OVER_BUDGET",
+}
+
+/**
+ * The set tool's answer when it writes nothing.
+ *
+ * Output shape: `{ error: "WORDING", message: "…", wordingFaults: [{ sectionName, statement, problems }] }`
+ */
+export interface ITasteProfileWriteRefusal {
+  error: TasteProfileWriteError;
+  message: string;
+  refusals?: ITasteFoldRefusal[];
+  wordingFaults?: ITasteRowWordingFault[];
+  overBudgetSections?: ITasteSectionBudgetViolation[];
+}
+
+/**
+ * The last build that could not fit an allowance after every merge: it wrote nothing.
+ *
+ * Output shape: `{ recordedAt: "2026-12-16T02:00:00.000Z", overBudgetSections: [{ sectionName: "user", allowance: "OtherDisciplines", characterCount: 8450 }] }`
+ */
+export interface ITasteBuildOverflow {
+  recordedAt: string;
+  overBudgetSections: ITasteSectionBudgetViolation[];
+}
+
+/** One signal reference with the journaled signal it names, or `signal: null` when it is no longer journaled. */
+export interface ITasteResolvedSignal {
+  signalRef: ITasteSignalRef;
+  signal: ITasteSignal | null;
+}
+
+/**
+ * One context entry resolved for a reader, with the journaled signals it names when asked for.
+ *
+ * Output shape: `{ entry: { preferenceId, context, examples, evidence, signalRefs, absorbed }, signals: [{ signalRef, signal }] }`
+ */
+export interface ITasteResolvedContext {
+  entry: ITasteContextEntry;
+  /** Each referenced signal; present when signals were asked for. */
+  signals?: ITasteResolvedSignal[];
 }
 
 /** Size allowance a preference counts against; each section has one of each, equally large. */
@@ -207,7 +428,7 @@ export enum TasteAllowance {
  */
 export type TasteAllowanceCharacterCounts = Record<TasteAllowance, number>;
 
-/** One allowance of a section whose statements, contexts, evidence excerpts and examples exceed the character budget. */
+/** One allowance of a section whose rules and scopes exceed the character budget. */
 export interface ITasteSectionBudgetViolation {
   /** `user` for the user-wide section, otherwise the project id. */
   sectionName: string;
@@ -217,7 +438,7 @@ export interface ITasteSectionBudgetViolation {
 
 /** Result of screening one section before upload. */
 export interface ITasteSectionScreenResult {
-  screenedSection: ITasteSection;
+  screenedSection: ITasteSection<ITasteUploadedPreference>;
   redactionCount: number;
   /** Preferences left out because they stay on the machine: way-of-working and chat-derived ones. */
   keptLocalPreferenceCount: number;
@@ -229,7 +450,7 @@ export interface ITasteSectionScreenResult {
  * Output shape: `{ screenedProfile: { userSection, projectSections }, redactionCount: 2, keptLocalPreferenceCount: 3 }`
  */
 export interface ITasteProfileScreenResult {
-  screenedProfile: ITasteProfile;
+  screenedProfile: ITasteProfile<ITasteUploadedPreference>;
   redactionCount: number;
   /** Preferences left out because they stay on the machine: way-of-working and chat-derived ones. */
   keptLocalPreferenceCount: number;
@@ -249,7 +470,7 @@ export interface ITasteSectionShrink {
   serverSignalCount: number;
   /** Summed `signalCount` of the preferences that would be sent. */
   sentSignalCount: number;
-  /** Statements of server preferences that no sent preference carries on by id or statement. */
+  /** Statements of server preferences that no sent preference carries on by id or statement, nor absorbed. */
   droppedStatements: string[];
 }
 
@@ -296,10 +517,20 @@ export interface ITasteSectionUploadReport {
  */
 export interface ITasteProfileOverview {
   tasteProfile: ITasteProfile;
+  tasteContext: ITasteProfileContext;
   sectionUploadReports: Record<string, ITasteSectionUploadReport>;
   /** Applications, repeat corrections and the last comparison, per preference and overall. */
   effectSummary: ITasteEffectSummary;
+  /** The last build that could not fit an allowance; absent once a build fits. */
+  buildOverflow?: ITasteBuildOverflow;
   viewPath: string;
+}
+
+/** One smaller resend for a backend that still counts evidence and examples against the allowance. */
+export interface ITasteLegacySizeFallbackStep {
+  /** Newest evidence entries kept per preference. */
+  evidencePerPreference: number;
+  isExamplesKept: boolean;
 }
 
 /** What the upload gate decided for one upload attempt. */

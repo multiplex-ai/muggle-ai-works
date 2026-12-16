@@ -5,14 +5,14 @@
 import { createHash } from "crypto";
 
 import { TASTE_PREFERENCE_ID_HEX_LENGTH, TASTE_PREFERENCE_ID_PATTERN, TASTE_PREFERENCE_ID_PREFIX } from "./constants.js";
-import type { ITastePreference, ITasteSection } from "./types.js";
+import type { ITastePreferenceRow, ITasteSection } from "./types.js";
 
 /**
  * Key two preferences share when they state the same taste in the same discipline, whatever their ids.
  * @param preference - The preference to key.
  * @returns The discipline and the statement, lowercased with whitespace collapsed.
  */
-export function buildTastePreferenceStatementKey(preference: Pick<ITastePreference, "discipline" | "statement">): string {
+export function buildTastePreferenceStatementKey(preference: Pick<ITastePreferenceRow, "discipline" | "statement">): string {
   return `${preference.discipline}|${preference.statement.replace(/\s+/g, " ").trim().toLowerCase()}`;
 }
 
@@ -23,7 +23,7 @@ export function buildTastePreferenceStatementKey(preference: Pick<ITastePreferen
  * @returns `tp_` plus 12 lowercase hex characters, distinct from every used id.
  */
 export function createTastePreferenceId(
-  preference: Pick<ITastePreference, "discipline" | "statement" | "appliesWhen">,
+  preference: Pick<ITastePreferenceRow, "discipline" | "statement" | "appliesWhen">,
   usedPreferenceIds: ReadonlySet<string>,
 ): string {
   for (let collisionIndex = 0; ; collisionIndex += 1) {
@@ -36,7 +36,7 @@ export function createTastePreferenceId(
   }
 }
 
-function hasResolvedIdentity(preference: ITastePreference): boolean {
+function hasResolvedIdentity(preference: ITastePreferenceRow): boolean {
   return (
     preference.id !== undefined && TASTE_PREFERENCE_ID_PATTERN.test(preference.id) && preference.firstSeenAt !== undefined
   );
@@ -47,7 +47,9 @@ function hasResolvedIdentity(preference: ITastePreference): boolean {
  * @param tasteSection - The section to inspect.
  * @returns True when nothing needs assigning.
  */
-export function isSectionIdentityResolved(tasteSection: ITasteSection): boolean {
+export function isSectionIdentityResolved<TPreference extends ITastePreferenceRow>(
+  tasteSection: ITasteSection<TPreference>,
+): boolean {
   const sectionIds = new Set(tasteSection.preferences.map((preference) => preference.id));
   return sectionIds.size === tasteSection.preferences.length && tasteSection.preferences.every(hasResolvedIdentity);
 }
@@ -65,7 +67,9 @@ function resolveFallbackFirstSeenAt(lastSeenAt: string, distilledAt: string): st
  * @returns The section with every preference identified; a missing `firstSeenAt` becomes the preference's
  *   `lastSeenAt` or the section's `distilledAt`, whichever is earlier.
  */
-export function resolveSectionPreferenceIdentity(tasteSection: ITasteSection): ITasteSection {
+export function resolveSectionPreferenceIdentity<TPreference extends ITastePreferenceRow>(
+  tasteSection: ITasteSection<TPreference>,
+): ITasteSection<TPreference> {
   const usedPreferenceIds = new Set<string>();
   const identifiedPreferences = tasteSection.preferences.map((preference) => {
     const isKeptId =

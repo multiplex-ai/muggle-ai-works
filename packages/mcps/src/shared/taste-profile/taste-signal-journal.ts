@@ -3,13 +3,21 @@
  * The journal never leaves the machine; only the distilled, screened profile is uploaded.
  */
 
+import { randomBytes } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 
-import { TASTE_DEFAULT_DISCIPLINE } from "./constants.js";
+import { TASTE_DEFAULT_DISCIPLINE, TASTE_SIGNAL_ID_HEX_LENGTH, TASTE_SIGNAL_ID_PREFIX } from "./constants.js";
 import { getTasteSignalJournalPath } from "./taste-paths.js";
 import { reviewCommentKeyOf } from "./taste-review-comment-key.js";
-import { TasteSignalKind, type ITasteSignal, type ITasteSignalListFilter, type TasteSignalInput } from "./types.js";
+import {
+  TasteSignalKind,
+  type ITasteResolvedSignal,
+  type ITasteSignal,
+  type ITasteSignalListFilter,
+  type ITasteSignalRef,
+  type TasteSignalInput,
+} from "./types.js";
 
 const knownSignalKinds = new Set<string>(Object.values(TasteSignalKind));
 
@@ -40,10 +48,14 @@ export function listJournaledReviewCommentKeys(dataDirOverride?: string): Set<st
   return new Set(signals.flatMap((signal) => commentKeyOfSignal(signal) ?? []));
 }
 
+function createTasteSignalId(): string {
+  return TASTE_SIGNAL_ID_PREFIX + randomBytes(TASTE_SIGNAL_ID_HEX_LENGTH / 2).toString("hex");
+}
+
 /**
  * Append one signal to the journal, creating the journal on first use. A review comment already journaled
  * under the same comment URL is not appended again.
- * @param signalInput - The signal; `recordedAt` is stamped now when absent.
+ * @param signalInput - The signal; `id` is stamped when absent, and `recordedAt` now when absent.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The signal as written, or as it would have been.
  */
@@ -51,7 +63,11 @@ export function appendTasteSignal(signalInput: TasteSignalInput, dataDirOverride
   const journalPath = getTasteSignalJournalPath(dataDirOverride);
   fs.mkdirSync(path.dirname(journalPath), { recursive: true });
 
-  const signal: ITasteSignal = { ...signalInput, recordedAt: signalInput.recordedAt ?? new Date().toISOString() };
+  const signal: ITasteSignal = {
+    id: signalInput.id ?? createTasteSignalId(),
+    ...signalInput,
+    recordedAt: signalInput.recordedAt ?? new Date().toISOString(),
+  };
   const commentKey = commentKeyOfSignal(signal);
   if (commentKey !== undefined && listJournaledReviewCommentKeys(dataDirOverride).has(commentKey)) {
     return signal;
@@ -136,4 +152,29 @@ export function listTasteSignals(listFilter: ITasteSignalListFilter = {}, dataDi
   const endIndex = Math.max(0, matchingSignals.length - (listFilter.offset ?? 0));
   const startIndex = listFilter.limit === undefined ? 0 : Math.max(0, endIndex - listFilter.limit);
   return matchingSignals.slice(startIndex, endIndex);
+}
+
+function isReferencedSignal(signal: ITasteSignal, signalRef: ITasteSignalRef): boolean {
+  if (signalRef.signalId !== undefined && signal.id !== undefined) {
+    return signal.id === signalRef.signalId;
+  }
+  return signal.kind === signalRef.kind && Date.parse(signal.recordedAt) === Date.parse(signalRef.recordedAt);
+}
+
+/**
+ * Look up the journaled signal behind each reference: by the journal's id when both carry one, otherwise by kind and
+ * recorded time.
+ * @param signalRefs - The references, as a context entry holds them.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns One pair per reference, `signal: null` when the signal is no longer journaled.
+ */
+export function resolveTasteSignalRefs(
+  signalRefs: readonly ITasteSignalRef[],
+  dataDirOverride?: string,
+): ITasteResolvedSignal[] {
+  const journaledSignals = listTasteSignals({}, dataDirOverride);
+  return signalRefs.map((signalRef) => ({
+    signalRef: signalRef,
+    signal: journaledSignals.find((journaledSignal) => isReferencedSignal(journaledSignal, signalRef)) ?? null,
+  }));
 }

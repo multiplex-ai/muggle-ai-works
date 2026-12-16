@@ -2,19 +2,19 @@
  * Narrows a taste profile to some disciplines' preferences. Sections are kept even when left empty.
  */
 
-import { TasteDiscipline, type ITastePreference, type ITasteProfile, type ITasteSection } from "./types.js";
+import { TasteDiscipline, type ITastePreferenceRow, type ITasteProfile, type ITasteSection } from "./types.js";
 
-function filterSectionPreferences(
-  tasteSection: ITasteSection,
-  isKept: (preference: ITastePreference) => boolean,
-): ITasteSection {
+function filterSectionPreferences<TPreference extends Pick<ITastePreferenceRow, "discipline">>(
+  tasteSection: ITasteSection<TPreference>,
+  isKept: (preference: TPreference) => boolean,
+): ITasteSection<TPreference> {
   return { ...tasteSection, preferences: tasteSection.preferences.filter(isKept) };
 }
 
-function filterProfilePreferences(
-  tasteProfile: ITasteProfile,
-  isKept: (preference: ITastePreference) => boolean,
-): ITasteProfile {
+function filterProfilePreferences<TPreference extends Pick<ITastePreferenceRow, "discipline">>(
+  tasteProfile: ITasteProfile<TPreference>,
+  isKept: (preference: TPreference) => boolean,
+): ITasteProfile<TPreference> {
   return {
     userSection: tasteProfile.userSection ? filterSectionPreferences(tasteProfile.userSection, isKept) : null,
     projectSections: Object.fromEntries(
@@ -32,10 +32,10 @@ function filterProfilePreferences(
  * @param disciplines - The consumer's disciplines.
  * @returns The narrowed copy.
  */
-export function filterTasteProfileByDisciplines(
-  tasteProfile: ITasteProfile,
+export function filterTasteProfileByDisciplines<TPreference extends Pick<ITastePreferenceRow, "discipline">>(
+  tasteProfile: ITasteProfile<TPreference>,
   disciplines: readonly TasteDiscipline[],
-): ITasteProfile {
+): ITasteProfile<TPreference> {
   const servedDisciplines = new Set([...disciplines, TasteDiscipline.General]);
   return filterProfilePreferences(tasteProfile, (preference) => servedDisciplines.has(preference.discipline));
 }
@@ -46,8 +46,8 @@ export function filterTasteProfileByDisciplines(
  * @param disciplines - The disciplines to look for.
  * @returns Those of `disciplines` with at least one preference in the section, in the given order.
  */
-export function listSectionDisciplinesPresent(
-  tasteSection: ITasteSection,
+export function listSectionDisciplinesPresent<TPreference extends Pick<ITastePreferenceRow, "discipline">>(
+  tasteSection: ITasteSection<TPreference>,
   disciplines: readonly TasteDiscipline[],
 ): TasteDiscipline[] {
   return disciplines.filter((discipline) =>
@@ -61,10 +61,10 @@ export function listSectionDisciplinesPresent(
  * @param disciplines - The disciplines to drop.
  * @returns The narrowed copy.
  */
-export function removeSectionDisciplinePreferences(
-  tasteSection: ITasteSection,
+export function removeSectionDisciplinePreferences<TPreference extends Pick<ITastePreferenceRow, "discipline">>(
+  tasteSection: ITasteSection<TPreference>,
   disciplines: readonly TasteDiscipline[],
-): ITasteSection {
+): ITasteSection<TPreference> {
   return filterSectionPreferences(tasteSection, (preference) => !disciplines.includes(preference.discipline));
 }
 
@@ -74,9 +74,9 @@ export function removeSectionDisciplinePreferences(
  * @param disciplines - The disciplines to drop.
  * @returns The narrowed copy.
  */
-export function removeProfileDisciplinePreferences(
-  tasteProfile: ITasteProfile,
+export function removeProfileDisciplinePreferences<TPreference extends Pick<ITastePreferenceRow, "discipline">>(
+  tasteProfile: ITasteProfile<TPreference>,
   disciplines: readonly TasteDiscipline[],
-): ITasteProfile {
+): ITasteProfile<TPreference> {
   return filterProfilePreferences(tasteProfile, (preference) => !disciplines.includes(preference.discipline));
 }

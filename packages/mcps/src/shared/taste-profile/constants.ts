@@ -4,6 +4,8 @@
 
 import {
   TasteAllowance,
+  type ITasteLegacySizeFallbackStep,
+  type ITastePreferenceRetirement,
   TasteDiscipline,
   TasteSectionUploadStatus,
   TasteSignalKind,
@@ -67,14 +69,35 @@ export const TASTE_REVIEW_COMMENT_URL_PATTERNS: readonly { commentType: string; 
   { commentType: "note", urlPattern: /(?:#note_|\/notes\/)(\d+)/ },
 ];
 
-/** Distilled profile file name. */
+/** Distilled profile file name: the rows. */
 export const TASTE_PROFILE_FILE_NAME = "profile.json";
+
+/** Context file name: each row's context entry, beside the profile. */
+export const TASTE_CONTEXT_FILE_NAME = "context.json";
+
+/** Start of the backup's file name kept when a profile in the old shape is split into rows and context. */
+export const TASTE_PROFILE_SPLIT_BACKUP_FILE_PREFIX = "profile.before-split-";
+
+/** Extension of the split backup's file name. */
+export const TASTE_PROFILE_SPLIT_BACKUP_FILE_EXTENSION = ".json";
+
+/** Record of the last build that could not fit an allowance, shown in the readable profile until a build fits. */
+export const TASTE_BUILD_OVERFLOW_FILE_NAME = "build-overflow.json";
+
+/** Prefix of every signal id the journal stamps. */
+export const TASTE_SIGNAL_ID_PREFIX = "ts_";
+
+/** Random hex characters after the prefix of a signal id. */
+export const TASTE_SIGNAL_ID_HEX_LENGTH = 12;
 
 /** Human-readable rendering of the profile, written beside it and never read back. */
 export const TASTE_PROFILE_VIEW_FILE_NAME = "profile.md";
 
 /** Per-section record of what was last uploaded. */
 export const TASTE_UPLOAD_STATE_FILE_NAME = "upload-state.json";
+
+/** A write that retires and merges nothing. */
+export const TASTE_NO_PREFERENCE_RETIREMENT: ITastePreferenceRetirement = { retiredPreferenceIds: [], mergedPreferences: [] };
 
 /** Discipline of a stored preference or a signal that names none. */
 export const TASTE_DEFAULT_DISCIPLINE = TasteDiscipline.WebUi;
@@ -103,10 +126,19 @@ export const TASTE_SECTION_UPLOAD_STATUS_LABELS: Readonly<Record<TasteSectionUpl
 };
 
 /**
- * Most characters of statements, contexts, evidence excerpts and examples each of a section's allowances may total;
- * the backend enforces the same budget.
+ * Most characters of rules and scopes (`statement` + `appliesWhen`) each of a section's allowances may total; context
+ * entries sit outside it. The backend enforces the same budget.
  */
 export const TASTE_SECTION_CHARACTER_BUDGET = 8000;
+
+/** Most words a row's rule may hold; a word is a token with a letter or digit, so `:`, `+` and `>` are free. */
+export const TASTE_ROW_STATEMENT_MAX_WORDS = 12;
+
+/** Most words a row's scope may hold. */
+export const TASTE_ROW_SCOPE_MAX_WORDS = 8;
+
+/** Adjectives a row may not use: each names no behavior a reviewer can point at. */
+export const TASTE_ROW_VAGUE_TERMS: readonly string[] = ["clean", "nice", "proper", "simple", "appropriate", "airy"];
 
 /** Wording for each allowance in budget refusals. */
 export const TASTE_ALLOWANCE_LABELS: Readonly<Record<TasteAllowance, string>> = {
@@ -119,6 +151,18 @@ export const TASTE_EVIDENCE_MAX_PER_PREFERENCE = 3;
 
 /** Most characters one evidence excerpt may hold; the backend enforces the same limit. */
 export const TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS = 300;
+
+/** Most characters one example may hold; the backend enforces the same limit. */
+export const TASTE_EXAMPLE_MAX_CHARACTERS = 300;
+
+/**
+ * Evidence entries per preference, then whether examples are kept, for each resend to a backend that still counts them
+ * against the allowance and refuses the upload for size.
+ */
+export const TASTE_LEGACY_SIZE_FALLBACK_STEPS: readonly ITasteLegacySizeFallbackStep[] = [
+  { evidencePerPreference: 1, isExamplesKept: true },
+  { evidencePerPreference: 1, isExamplesKept: false },
+];
 
 /** Section name used for the user-wide section in budget reports. */
 export const TASTE_USER_SECTION_NAME = "user";

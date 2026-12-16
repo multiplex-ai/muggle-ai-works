@@ -17,7 +17,7 @@ import {
   TasteDiscipline,
   TasteSignalKind,
   TasteSubject,
-  type ITastePreference,
+  type ITasteJoinedPreference,
 } from "../../../packages/mcps/src/shared/taste-profile/types.js";
 import { sectionBody } from "./helpers/markdown-sections";
 
@@ -72,14 +72,47 @@ describe("the taste profile builder", () => {
     expect(BUILDER).toContain("A stored preference without one is sent again with one");
   });
 
-  it("leaves evidence trimming to the tool and cuts a lesson only when still over", () => {
-    expect(BUILDER).toContain("the tool then trims evidence down to one entry per preference");
-    expect(BUILDER).toContain("Cut preferences from the bottom of the ranking only when the allowance is still over");
+  it("converges at the cap instead of cutting, and stops and reports when nothing more fits", () => {
+    expect(BUILDER).toContain("A lesson is never cut to fit an allowance");
+    expect(BUILDER).toContain("converge only when a section's draft exceeds an allowance");
+    expect(BUILDER).toMatch(/1\. \*\*Duplicates\.\*\*[\s\S]*2\. \*\*Overlaps\.\*\*[\s\S]*3\. \*\*Tightening\.\*\*/);
+    expect(BUILDER).toContain("Merge the lowest-ranked rows first");
+    expect(BUILDER).toContain("The scope widens to the union of their scopes and no further");
+    expect(BUILDER).toContain("**When convergence cannot fit.**");
+    expect(BUILDER).toContain("Never cut a lesson to fit");
+    expect(BUILDER).not.toMatch(/trims evidence|Cut preferences from the bottom/);
   });
 
-  it("keeps ids, and a merge keeps the older one", () => {
+  it("never merges across discipline, subject or chat backing, nor conflicting or user-edited rows", () => {
+    expect(BUILDER).toContain("across disciplines or subjects, or `Code` with `General`");
+    expect(BUILDER).toContain("two rows that conflict");
+    expect(BUILDER).toContain("a chat-backed row with one that is not");
+    expect(BUILDER).toContain("a row the user edited or added into another");
+  });
+
+  it("writes rows to the wording bar and keeps context, examples and evidence in the context entry", () => {
+    expect(BUILDER).toContain("### Row wording");
+    expect(BUILDER).toContain("`statement` at most 12 words; `appliesWhen` at most 8");
+    for (const vagueTerm of ["clean", "nice", "proper", "simple", "appropriate", "airy"]) {
+      expect(BUILDER).toContain(`\`${vagueTerm}\``);
+    }
+    expect(BUILDER).toContain("**One term per concept.**");
+    expect(BUILDER).toContain("Its context entry, sent beside the row's fields");
+    expect(BUILDER).toContain("`signalRefs`");
+    expect(BUILDER).toContain("contextPreferenceIds");
+  });
+
+  it("reports every convergence and any overflow", () => {
+    expect(BUILDER).toContain("converged <section name>: <survivorId> absorbed <absorbed ids>");
+    expect(BUILDER).toContain("overflow <section name> (<allowance>)");
+    expect(BUILDER).toContain("could not merge");
+  });
+
+  it("keeps ids, and a merge keeps the older one through mergedPreferences", () => {
     expect(BUILDER).toMatch(/keep the stored one on every preference/);
     expect(BUILDER).toContain("the merged preference keeps the **older** `id`");
+    expect(BUILDER).toContain("`mergedPreferences`");
+    expect(BUILDER).toContain("Send the survivor with its own `signalCount`");
   });
 
   it("reads chat choices instead of ignoring them", () => {
@@ -109,7 +142,7 @@ describe("the taste profile builder", () => {
 });
 
 describe("the fold the builder writes through", () => {
-  const learnedPreference: ITastePreference = {
+  const learnedPreference: ITasteJoinedPreference = {
     id: "tp_0123456789ab",
     subject: TasteSubject.Product,
     statement: "Keep exported types in their own types file",
@@ -131,9 +164,10 @@ describe("the fold the builder writes through", () => {
     };
 
     const foldedSection = foldTasteSection(
+      "user",
       { distilledAt: "2026-12-10T00:00:00.000Z", preferences: [learnedPreference] },
       rebuiltFromPartialJournal,
-    );
+    ).foldedSection;
 
     expect(foldedSection.preferences).toHaveLength(1);
     expect(foldedSection.preferences[0].signalCount).toBe(12);

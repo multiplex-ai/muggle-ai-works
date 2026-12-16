@@ -21,7 +21,7 @@ At most 3 situations per preference and 60 in all. Past 60, keep the preferences
 
 ## Read
 
-`muggle-local-taste-profile-get` with no `disciplines`: the profile, each preference's `id`, and `effectSummary`. Then `muggle-local-taste-signal-list` in batches of 40, newest first, until every chosen preference has its signals or the journal ends.
+`muggle-local-taste-profile-get` with no `disciplines`: the profile's rows, each preference's `id`, and `effectSummary`; then again with `contextPreferenceIds` naming the chosen preferences, for their `examples` and evidence. Then `muggle-local-taste-signal-list` in batches of 40, newest first, until every chosen preference has its signals or the journal ends.
 
 ## Situations
 
@@ -52,7 +52,7 @@ Each situation runs twice, through the preference's consumer, as two subagents (
 
 ## Blind judge
 
-Per situation, one more subagent (Agent tool, `general-purpose`, model `sonnet`) gets the preference's `statement`, `appliesWhen` and `examples`, and the two outputs labelled `A` and `B`. Decide by a coin flip, per situation, which arm is `A`; keep the mapping to yourself and never pass it, nor the words "profile", "taste" or "arm", to the judge. The judge returns, for each label, `follows`, `breaks` or `not applicable`, with one sentence of reason.
+Per situation, one more subagent (Agent tool, `general-purpose`, model `sonnet`) gets the preference's `statement`, `appliesWhen` and its context entry's `examples`, and the two outputs labelled `A` and `B`. Decide by a coin flip, per situation, which arm is `A`; keep the mapping to yourself and never pass it, nor the words "profile", "taste" or "arm", to the judge. The judge returns, for each label, `follows`, `breaks` or `not applicable`, with one sentence of reason.
 
 A situation counts toward the preference's result only when the judge found it applicable to both outputs.
 

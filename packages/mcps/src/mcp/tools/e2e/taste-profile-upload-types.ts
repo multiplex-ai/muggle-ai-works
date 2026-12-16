@@ -7,6 +7,7 @@ import type {
   ITasteProfileSectionUpdate,
   ITasteSectionBudgetViolation,
   ITasteSectionShrink,
+  ITasteUploadedPreference,
   TasteDiscipline,
 } from "../../../shared/taste-profile/types.js";
 
@@ -28,7 +29,7 @@ export enum TasteProfileUploadOutcome {
 
 /** What the backend accepted from one upload. */
 export interface ITasteProfilePutOutcome {
-  sentSections: ITasteProfileSectionUpdate;
+  sentSections: ITasteProfileSectionUpdate<ITasteUploadedPreference>;
   /** Disciplines the backend refused; the rest was sent without their preferences. */
   heldBackDisciplines: TasteDiscipline[];
   remoteProfile: unknown;
@@ -66,5 +67,5 @@ export interface ITasteProfileUploadResult {
   /** The profile the backend holds after the upload. */
   remoteProfile?: unknown;
   /** The screened profile that was, or would be, sent. */
-  screenedProfile?: ITasteProfile;
+  screenedProfile?: ITasteProfile<ITasteUploadedPreference>;
 }

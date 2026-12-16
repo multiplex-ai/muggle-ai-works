@@ -3,12 +3,19 @@
  */
 
 import type { ITasteEffectSummary, ITastePreferenceEffect } from "./effect/types.js";
-import { TASTE_DISCIPLINE_LABELS, TASTE_SECTION_UPLOAD_STATUS_LABELS, TASTE_USER_SECTION_NAME } from "./constants.js";
+import {
+  TASTE_ALLOWANCE_LABELS,
+  TASTE_DISCIPLINE_LABELS,
+  TASTE_SECTION_CHARACTER_BUDGET,
+  TASTE_SECTION_UPLOAD_STATUS_LABELS,
+  TASTE_USER_SECTION_NAME,
+} from "./constants.js";
 import { listNamedTasteSections } from "./taste-named-sections.js";
 import {
   TasteSectionUploadStatus,
+  type ITasteBuildOverflow,
   type ITasteEvidence,
-  type ITastePreference,
+  type ITasteJoinedPreference,
   type ITasteProfile,
   type ITasteSection,
   type ITasteSectionUploadReport,
@@ -30,7 +37,7 @@ function renderEvidenceLine(evidence: ITasteEvidence): string {
   return `  - "${toSingleLine(evidence.excerpt)}" (${evidence.kind}, ${evidence.recordedAt}${sourceSuffix})`;
 }
 
-function renderExampleLines(preference: ITastePreference): string[] {
+function renderExampleLines(preference: ITasteJoinedPreference): string[] {
   if (preference.examples === undefined) {
     return [];
   }
@@ -65,21 +72,46 @@ function renderPreferenceEffectLines(preferenceEffect: ITastePreferenceEffect | 
   ];
 }
 
-function renderPreference(preference: ITastePreference, effectSummary: ITasteEffectSummary | undefined): string[] {
+function renderAbsorbedLines(preference: ITasteJoinedPreference): string[] {
+  if (preference.absorbed === undefined || preference.absorbed.length === 0) {
+    return [];
+  }
+  return [
+    "- Absorbed:",
+    ...preference.absorbed.map((absorbedPreference) => `  - ${absorbedPreference.id}: ${toSingleLine(absorbedPreference.statement)}`),
+  ];
+}
+
+function renderPreference(preference: ITasteJoinedPreference, effectSummary: ITasteEffectSummary | undefined): string[] {
   const preferenceEffect = preference.id === undefined ? undefined : effectSummary?.preferenceEffects[preference.id];
   return [
     `#### ${toSingleLine(preference.statement)}`,
     "",
     ...(preference.id === undefined ? [] : [`- Id: ${preference.id}`]),
     `- Applies when: ${toSingleLine(preference.appliesWhen)}`,
-    ...renderExampleLines(preference),
     ...(preference.subject === undefined ? [] : [`- Subject: ${preference.subject}`]),
     `- Category: ${preference.category}`,
     `- Signals: ${preference.signalCount}`,
     `- Last seen: ${preference.lastSeenAt}`,
     ...renderPreferenceEffectLines(preferenceEffect),
+    ...(preference.context === undefined ? [] : [`- Context: ${toSingleLine(preference.context)}`]),
+    ...renderExampleLines(preference),
     "- Evidence:",
     ...preference.evidence.map((evidence) => renderEvidenceLine(evidence)),
+    ...renderAbsorbedLines(preference),
+    "",
+  ];
+}
+
+function renderBuildOverflow(buildOverflow: ITasteBuildOverflow): string[] {
+  return [
+    "## Last build did not fit",
+    "",
+    `${buildOverflow.recordedAt}: a build could not fit an allowance after every merge, so it wrote nothing. The profile below stands, and its new signals stay pending.`,
+    ...buildOverflow.overBudgetSections.map(
+      (violation) =>
+        `- ${violation.sectionName} (${TASTE_ALLOWANCE_LABELS[violation.allowance]}): ${violation.characterCount} of ${TASTE_SECTION_CHARACTER_BUDGET} characters, ${violation.characterCount - TASTE_SECTION_CHARACTER_BUDGET} over`,
+    ),
     "",
   ];
 }
@@ -102,7 +134,7 @@ function renderEffectSummary(effectSummary: ITasteEffectSummary): string[] {
 
 function renderSection(
   sectionName: string,
-  tasteSection: ITasteSection,
+  tasteSection: ITasteSection<ITasteJoinedPreference>,
   uploadReport: ITasteSectionUploadReport | undefined,
   effectSummary: ITasteEffectSummary | undefined,
 ): string[] {
@@ -126,25 +158,29 @@ function renderSection(
 }
 
 /**
- * Markdown view of the profile: the effect summary when one is given, then the user-wide section, then each project
- * section; inside each, preferences grouped by discipline with their id, context, examples, subject, category,
- * support, effect and evidence, under a line saying when the section was last uploaded and whether the local copy
- * still matches it.
- * @param tasteProfile - The local profile, with every preference's discipline resolved.
+ * Markdown view of the profile: a note on the last build that did not fit when one is given, the effect summary when
+ * one is given, then the user-wide section, then each project section; inside each, rows grouped by discipline with
+ * their id, scope, subject, category, support and effect, then their context entry beneath: context, examples,
+ * evidence and the rules merged into them, under a line saying when the section was last uploaded and whether the
+ * local copy still matches it.
+ * @param tasteProfile - The local profile, each row joined with its context entry.
  * @param uploadReports - Upload status keyed by `user` or project id.
  * @param effectSummary - Applications, repeat corrections and the last comparison; omitted, the view shows no effect.
+ * @param buildOverflow - The last build that could not fit; omitted when the last build fit.
  * @returns The markdown document.
  */
 export function renderTasteProfileView(
-  tasteProfile: ITasteProfile,
+  tasteProfile: ITasteProfile<ITasteJoinedPreference>,
   uploadReports: Record<string, ITasteSectionUploadReport>,
   effectSummary?: ITasteEffectSummary,
+  buildOverflow?: ITasteBuildOverflow,
 ): string {
   const viewLines = [
     "# Muggle taste profile",
     "",
-    "Readable copy of `profile.json`, rewritten on every change. Edit the profile with /muggle-taste-profile; changes made here are not read back.",
+    "Readable copy of `profile.json` and `context.json`, rewritten on every change. Edit the profile with /muggle-taste-profile; changes made here are not read back.",
     "",
+    ...(buildOverflow === undefined ? [] : renderBuildOverflow(buildOverflow)),
   ];
   const namedSections = listNamedTasteSections(tasteProfile);
   if (namedSections.length === 0) {

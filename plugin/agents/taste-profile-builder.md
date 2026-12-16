@@ -20,14 +20,13 @@ The dispatch prompt carries:
 
 A build starts from the stored profile and folds new signals into it; it never rebuilds from the journal alone, because the journal no longer holds every signal a preference rests on.
 
-1. `muggle-local-taste-profile-get` with no `disciplines`. Each section's preferences, with their `id`, `signalCount`, `evidence`, `firstSeenAt` and `repeatCorrectionsByDay`, are the draft. Each section's `distilledAt` is its **fold point**. No stored section → its fold point is the beginning, so every signal is new.
+1. `muggle-local-taste-profile-get` with no `disciplines`. Each section's rows, with their `id`, `signalCount`, `firstSeenAt` and `repeatCorrectionsByDay`, are the draft. Each section's `distilledAt` is its **fold point**. No stored section → its fold point is the beginning, so every signal is new. A row is terse; its context, examples and evidence sit in its context entry. When rewording or merging a row needs them, call the tool again with `contextPreferenceIds` naming those rows.
    With a `seed`, its preferences join the draft too. The tool keeps every stored preference you leave out, so decide each one: a stored preference that restates a seed preference is the same lesson counted from the same journal — send it once under the stored `id` with the larger `signalCount`, not the sum; a stored preference the seed does not hold stays unless a reason below removes it. A seed preference has no `id` until written; one without a `firstSeenAt` takes its seed `lastSeenAt` as `firstSeenAt` before any new signal moves it. Fold points differ: a stored or merged preference folds signals after the stored section's `distilledAt`, which the stored build already counted up to; a seed-only preference folds signals after the seed section's `distilledAt`.
-2. Keep every preference of the draft, with its `id`, its `signalCount` and its evidence, unless one of these removes it, and list each removed `id` in `retiredPreferenceIds` when you write:
-   - the user deleted it (a `corrections` entry says so);
-   - newer signals overturn it: the user now asks for the opposite;
-   - it merged into another preference: the merged preference keeps the **older** `id` (the earlier `firstSeenAt`) and the summed `signalCount`; retire the other `id`;
-   - it was trimmed to fit an allowance (see Fields).
-   A preference whose signals are no longer in the journal is not removed: its support stands as stored.
+2. Keep every preference of the draft, with its `id` and its `signalCount`, unless one of these removes it:
+   - the user deleted it (a `corrections` entry says so) → its `id` in `retiredPreferenceIds`;
+   - newer signals overturn it: the user now asks for the opposite → its `id` in `retiredPreferenceIds`;
+   - it merged into another preference (see Convergence): the merged preference keeps the **older** `id` (the earlier `firstSeenAt`) → `{ preferenceId: <the other id>, intoPreferenceId: <the older id> }` in `mergedPreferences`. Send the survivor with its own `signalCount`: the tool adds the absorbed one's, unites their signals and lists the absorbed rule in the survivor's context entry. Never send the absorbed `id` as a row too.
+   A preference whose signals are no longer in the journal is not removed: its support stands as stored. A lesson is never cut to fit an allowance.
 
 ## Read
 
@@ -39,13 +38,13 @@ Fold each batch into the draft before reading the next, carrying only the draft 
 
 - A new signal that states a taste the draft already holds adds 1 to that preference's `signalCount`, joins its evidence (keep the newest 3) and moves its `lastSeenAt`. When the signal is corrective — a `ReviewComment`, `E2eFeedback`, or a `ChatChoice` with `polarity: Rejected` — and its `recordedAt` is after the preference's `firstSeenAt`, it is a **repeat correction**: add 1 to `repeatCorrectionsByDay` under the signal's UTC day (`YYYY-MM-DD`). An approval that restates the preference is not a correction.
 - A new signal that states a taste the draft does not hold becomes a new preference with no `id`; the profile assigns one.
-- `ChatChoice` signals are signals like any other. Their `text` is the user's words and becomes evidence; their `decided` and `rejectedSample` give context and are never quoted as the user's words. A preference with any chat signal behind it keeps at least one `ChatChoice` entry in its evidence: that is what keeps chat-derived taste on this machine.
+- `ChatChoice` signals are signals like any other. Their `text` is the user's words and becomes evidence; their `decided` and `rejectedSample` give context and are never quoted as the user's words. A preference with any chat signal behind it carries that signal in `signalRefs`: the row then records that chat backs it, which keeps chat-derived taste on this machine.
 
-Count a signal listed twice once. Rank and trim after the last batch, and write only then, so an unfinished build leaves the stored profile as it was. Group signals by `projectId`; a signal with none goes to the user-wide section. A taste seen in two or more projects also goes user-wide.
+Count a signal listed twice once. Rank and converge after the last batch, and write only then, so an unfinished build leaves the stored profile as it was. Group signals by `projectId`; a signal with none goes to the user-wide section. A taste seen in two or more projects also goes user-wide.
 
 ### Quality bar
 
-Write every preference to this bar; rewrite one that misses it before writing the profile:
+Decide every preference to this bar, then write its row to the wording bar below; rewrite one that misses either before writing the profile:
 
 - **General** — it holds in every situation its `appliesWhen` names. A value taken from one campaign, template or screen (a pixel size, a version name) is not a rule: state what the value was for, or scope `appliesWhen` to the one place it came from.
 - **Measurable** — a reviewer can look at one draft, screen or change and say whether it follows. An adjective with no observable check ("airy", "plain", "like a person") fails; the observable behavior behind it passes.
@@ -59,44 +58,98 @@ Write every preference to this bar; rewrite one that misses it before writing th
 
 For the last row, `examples` is `{ follows: "Your checkout now passes every test we ran.", breaks: "I hope this email finds you well. Last week our team…" }`.
 
+### Row wording
+
+A row is the rule in as few precise words as carry it; it need not be a sentence. The tool refuses a written row that misses the limits or uses a vague term (`WORDING`), and writes nothing.
+
+- **Keywords.** No articles, filler or hedging ("make sure", "should", "try to"). A colon separates the thing from the rule; `no X` states a ban; `X > Y` states a preference over an alternative.
+- **Limits.** `statement` at most 12 words; `appliesWhen` at most 8. A word is a token with a letter or digit, so `:`, `+`, `>` and `;` are free.
+- **Unambiguous.** Every word names something a reviewer can point at. Never `clean`, `nice`, `proper`, `simple`, `appropriate`, `airy`: write the observable behavior behind them. No pronouns, and no abbreviation the user did not use.
+- **One term per concept.** A section uses one word for one thing across its rows; reuse the term an earlier row chose.
+- Terseness never drops the scope that makes a rule hold.
+
+| Sentence | `statement` | `appliesWhen` |
+| :-- | :-- | :-- |
+| Put a heading and blank space before each email section; never run two sections together | heading + blank line before each section; no adjacent sections | outreach email body |
+| Open each email with what the reader gains, in its first sentence | first sentence: reader gain | outreach email |
+| Keep types in their own file | exported types: own file; never in logic file | TypeScript modules |
+| Copy sales on every customer email | customer email: CC sales | email to a customer |
+
+The first build after the profile was split into rows and context rewrites every stored row to this bar under its own `id`; rewording under the same `id` drops nothing.
+
 ### Fields
 
 For each section:
 
 - `id`: keep the stored one on every preference that has one, through rewording, re-filing and merges; omit it only on a new preference.
 - `subject`, on every preference: `Product` (how the product looks and behaves), `Writing` (wording and tone of what the product or the company says), or `WayOfWorking` (how work is planned, checked and delivered: PRs, reviews, process). A chat signal's own `subject` is a strong hint. A stored preference without one is sent again with one. Way-of-working preferences never leave the machine.
-- Merge signals that express the same taste into one preference: a short imperative `statement` phrased as guidance for its consumer — a test run ("Primary actions sit bottom-right"), for `Code` a coding agent ("Keep types in their own file"), or for `Email` an agent drafting email ("Copy sales on every customer email") — never a quote of the raw comment, never a name, address, URL or credential.
-- `appliesWhen`: the situation the signals came from and where the conclusion holds — the screen, component, flow or kind of change ("Toolbar and navigation buttons in the dashboard", not "Everywhere"). State it no wider than the signals show; when signals from different situations disagree, keep them as separate preferences with their own contexts.
+The row:
+
+- Merge signals that express the same taste into one preference: a `statement` in row wording, for its consumer — a test run (`save: bottom-right`), for `Code` a coding agent (`exported types: own file; never in logic file`), or for `Email` an agent drafting email (`customer email: CC sales`) — never a quote of the raw comment, never a name, address, URL or credential.
+- `appliesWhen`: the scope in row wording — the screen, component, flow or kind of change where the rule holds (`dashboard toolbar buttons`, not `everywhere`). State it no wider than the signals show; when signals from different situations disagree, keep them as separate preferences with their own scopes.
+
+Its context entry, sent beside the row's fields — the tool stores it in the context file, outside the allowances. On a stored row you only reword, omit `context`, `examples` and `evidence` to keep the stored ones; a new preference needs `evidence`:
+
+- `context`: the situation the rule was drawn from, in prose ("Reviewer asked twice for icons on the dashboard toolbar buttons").
 - `evidence`: the newest 1–3 supporting signals, newest first, each `{ kind, excerpt, sourceRef, recordedAt }` copied from the journal. `excerpt` is the part of the signal's `text` that shows the taste, in the user's words, at most 300 characters; drop names, addresses and credentials from it.
-- `examples`: required on every preference, `{ follows, breaks }` — one short concrete instance in its consumer's medium that follows it (a sentence of an email, a button on a screen, a line of code) and one that breaks it. Write them yourself from the evidence, under the same rule as an excerpt: never a name, address, URL or credential. They are screened and uploaded with the preference.
-- A signal's `decided` says what it answered and may shape `appliesWhen` in your own words; never copy it into any field, and never use it as the user's words.
+- `signalRefs`: one `{ kind, recordedAt, signalId }` per signal you folded into the preference this build, `signalId` being the signal's `id` when the journal gave it one. The tool keeps every reference already stored.
+- `examples`: required on every new preference, `{ follows, breaks }` — one short concrete instance in its consumer's medium that follows it (a sentence of an email, a button on a screen, a line of code) and one that breaks it, each at most 300 characters. Write them yourself from the evidence, under the same rule as an excerpt: never a name, address, URL or credential. They are screened and uploaded with the row.
+- A signal's `decided` says what it answered and may shape `context` and `appliesWhen` in your own words; never copy it into any field, and never use it as the user's words.
+
+And for every preference:
 - `category`: one of `Naming`, `VisualDesign`, `Interaction`, `Copy`, `Workflow`, `QualityBar`.
 - `discipline`: the `discipline` of its supporting signals (a signal with none counts as `WebUi`). A signal may have been recorded before `Code` or `Email` existed, and the journal is never rewritten: on every build, take the discipline of each `ReviewComment`, and of each signal about an email, from what its text is about, per [`taste-signal-discipline.md`](../skills/_shared/taste-signal-discipline.md).
 - Tag a preference `General` only when its signals span two or more disciplines other than `Code`, never from how general the wording sounds; otherwise keep signals from different disciplines in separate preferences. `Code` is never `General`: a lesson about both code and a product is kept once in each. `Email` merges like a product discipline: a word the user bans on their site and in their emails is `General`.
 - **Re-file** every stored `General` preference whose evidence is about how code is written, structured or reviewed: set its `discipline` to `Code` and keep its `id` and support. When its evidence is also about a product, keep a second, product-discipline preference for that part.
 - `signalCount`: the stored count plus the new signals that support it. `lastSeenAt`: the newest supporting signal's `recordedAt`. `firstSeenAt` and `repeatCorrectionsByDay`: carry them as stored; the profile sets `firstSeenAt` on a new preference.
 - Drop one-off fixes that state no reusable taste (a typo, a single bug).
-- Each section has two allowances of 8,000 characters of statements, contexts, evidence excerpts and examples: one for `Code`, one for all other disciplines together. Rank and trim each on its own, so neither crowds out the other.
+- Each section has two allowances of 8,000 characters of rules and scopes (`statement` + `appliesWhen`): one for `Code`, one for all other disciplines together. Context entries do not count. Rank and converge each on its own, so neither crowds out the other.
 - Rank by `signalCount`, then `lastSeenAt`, newest first. Where two preferences conflict, keep the one with more and newer support.
-- Over an allowance, shorten statements, contexts and examples first; the tool then trims evidence down to one entry per preference, oldest first, before it refuses a write. Cut preferences from the bottom of the ranking only when the allowance is still over, retiring each cut `id`.
 - `distilledAt`: now, ISO-8601.
+
+### Convergence
+
+Exact duplicates merge on every build. Beyond them, converge only when a section's draft exceeds an allowance; under it, rows stay as specific as their signals show. Over an allowance, take these steps in order, stopping as soon as it fits:
+
+1. **Duplicates.** Rows stating the same rule for overlapping scopes become one.
+2. **Overlaps.** Rows of one discipline, subject and category whose rules are instances of one broader rule become that rule. The scope widens to the union of their scopes and no further. Merge the lowest-ranked rows first, so the best-supported keep their specificity longest.
+3. **Tightening.** Reword rows over the word limits, or naming one concept two ways.
+
+Each merge keeps the older `id` and goes in `mergedPreferences`. Never merge:
+
+- across disciplines or subjects, or `Code` with `General`;
+- two rows that conflict, one asking for what the other refuses;
+- a chat-backed row with one that is not, so a merge never changes what leaves the machine;
+- a row the user edited or added into another. Such a row may absorb others; its own wording stands.
+
+The tool refuses a merge across discipline, subject or chat backing (`FOLD_REFUSED`) and writes nothing.
+
+**When convergence cannot fit.** With every allowed merge made and the allowance still over, the tool answers `OVER_BUDGET`: stop there. Never cut a lesson to fit. Nothing is written, the stored profile stands, the new signals stay pending, and the tool records the overflow, which the readable view shows until a build fits. Report it.
 
 ## Write
 
-`muggle-local-taste-profile-set` with `userSection`, `projectSections` and `retiredPreferenceIds`. The tool folds what you send into the stored sections: a stored preference you leave out is kept, and one you repeat never loses support, so a slip cannot drop a lesson; removing one takes its `id` in `retiredPreferenceIds`. Never clear a section during a build. `OVER_BUDGET` → trim as Fields says and write again.
+`muggle-local-taste-profile-set` with `sections` — one entry per section, a project's naming its `projectId`, the user-wide one without — plus `retiredPreferenceIds` and `mergedPreferences`. The tool folds what you send into the stored sections: a stored preference you leave out is kept, and one you repeat never loses support, so a slip cannot drop a lesson; removing one takes its `id` in `retiredPreferenceIds` or `mergedPreferences`. Never clear a section during a build. Keep the answer's `convergences` for the report.
+
+- `WORDING` → reword each named row to the wording bar and write again.
+- `FOLD_REFUSED` → fix each named merge or row and write again.
+- `OVER_BUDGET` → converge as Convergence says and write again; once every allowed merge is made and it still answers `OVER_BUDGET`, stop and report the overflow.
 
 ## Upload
 
 - `never` or `ask` → skip; the dispatcher asks for `ask` in the user's session.
-- `always` → `muggle-remote-taste-profile-upload`. `over-budget` → shorten the named allowance of each named section, write again, retry once. `held-shrink` → never confirm it yourself: return `needs-input: shrink` after the report, with each `shrunkSections` entry and its `droppedStatements`. `UNAUTHORIZED` → return `needs-input: login` after the report.
+- `always` → `muggle-remote-taste-profile-upload`. `over-budget` → converge the named allowance of each named section, write again, retry once. Skip the upload when the write stopped on `OVER_BUDGET`. `held-shrink` → never confirm it yourself: return `needs-input: shrink` after the report, with each `shrunkSections` entry and its `droppedStatements`. `UNAUTHORIZED` → return `needs-input: login` after the report.
 
 ## Report
 
 `muggle-local-taste-profile-get`, then return, and nothing longer:
 
 ```
-built: <n> sections, <m> preferences, <new> new, <retired> retired, <refiled> re-filed to Code
+built: <n> sections, <m> preferences, <new> new, <retired> retired, <merged> merged, <refiled> re-filed to Code
 <section name>: <preferences> preferences, Code <chars>/8000, other <chars>/8000, upload <sectionUploadStatus>
+converged <section name>: <survivorId> absorbed <absorbed ids>: "<statementBefore>" → "<statementAfter>"
+overflow <section name> (<allowance>): <characters> of 8000, <over> over; could not merge: <the rows that could not merge>
 view: <viewPath>
-upload: <the tool's message, redactionCount when > 0, keptLocalPreferenceCount when > 0, heldBackDisciplines when not empty | held-shrink | skipped (ask) | skipped (never)>
+upload: <the tool's message, redactionCount when > 0, keptLocalPreferenceCount when > 0, heldBackDisciplines when not empty | held-shrink | skipped (ask) | skipped (never) | skipped (overflow)>
 ```
+
+One `converged` line per entry of `convergences`; none when the build merged nothing. `overflow` lines only when the write stopped on `OVER_BUDGET`, from its `overBudgetSections`; nothing was written then.

@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS,
   TASTE_EVIDENCE_MAX_PER_PREFERENCE,
+  TASTE_EXAMPLE_MAX_CHARACTERS,
   TASTE_PREFERENCE_ID_PATTERN,
   TASTE_APPENDABLE_SIGNAL_KINDS,
 } from "../../../shared/taste-profile/constants.js";
@@ -15,9 +16,8 @@ import { TasteCategory, TasteDiscipline, TasteSignalKind, TasteSubject } from ".
 
 const isoDateTimeSchema = z.string().datetime({ offset: true });
 
-// The section schema is inlined twice in the set tool's JSON schema (user and project sections), and Codex
-// strips every argument description past 5,000 bytes, so field descriptions stay minimal; the set tool's
-// description carries the rest.
+// Codex strips every argument description past 5,000 bytes of a tool's input schema, so field descriptions stay
+// minimal; the set tool's description carries the rest.
 
 /** One signal a preference rests on. */
 export const TasteEvidenceSchema = z.object({
@@ -34,20 +34,29 @@ export const TasteEvidenceSchema = z.object({
 
 /** One instance that follows a preference and one that breaks it. */
 export const TastePreferenceExamplesSchema = z.object({
-  follows: z.string().trim().min(1).describe("Instance that follows it."),
-  breaks: z.string().trim().min(1).describe("Instance that breaks it."),
+  follows: z.string().trim().min(1).max(TASTE_EXAMPLE_MAX_CHARACTERS),
+  breaks: z.string().trim().min(1).max(TASTE_EXAMPLE_MAX_CHARACTERS),
+});
+
+/** One supporting signal a context entry names. */
+export const TasteSignalRefSchema = z.object({
+  kind: z.nativeEnum(TasteSignalKind),
+  recordedAt: isoDateTimeSchema,
+  signalId: z.string().min(1).optional(),
 });
 
 const preferenceIdSchema = z.string().regex(TASTE_PREFERENCE_ID_PATTERN);
 
-/** One distilled preference: the conclusion, where it holds, and what it rests on. */
+/** One preference a build writes: its row, with its context entry's fields beside it. */
 export const TastePreferenceSchema = z.object({
   id: preferenceIdSchema.optional().describe("Keep the stored id; omit for a new one."),
   subject: z.nativeEnum(TasteSubject),
-  statement: z.string().trim().min(1).describe("The conclusion."),
-  appliesWhen: z.string().trim().min(1).describe("Where it holds; runs apply it only there."),
-  evidence: z.array(TasteEvidenceSchema).min(1).max(TASTE_EVIDENCE_MAX_PER_PREFERENCE),
-  examples: TastePreferenceExamplesSchema.optional().describe("Screened before upload."),
+  statement: z.string().trim().min(1).describe("Rule, keyword form."),
+  appliesWhen: z.string().trim().min(1).describe("Scope, keyword form."),
+  context: z.string().trim().min(1).optional().describe("Situation drawn from, prose."),
+  evidence: z.array(TasteEvidenceSchema).max(TASTE_EVIDENCE_MAX_PER_PREFERENCE).default([]),
+  signalRefs: z.array(TasteSignalRefSchema).optional(),
+  examples: TastePreferenceExamplesSchema.optional(),
   category: z.nativeEnum(TasteCategory),
   discipline: z.nativeEnum(TasteDiscipline),
   signalCount: z.number().int().min(1),
@@ -57,9 +66,10 @@ export const TastePreferenceSchema = z.object({
   repeatCorrectionsByDay: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.number().int().min(0)).optional(),
 });
 
-/** A user-wide or per-project section; no id repeats within it. */
+/** A user-wide section, or a project's when it names projectId; no id repeats within it. */
 export const TasteSectionSchema = z
   .object({
+    projectId: z.string().min(1).optional().describe("Muggle Test project id; omit for the user-wide section."),
     preferences: z.array(TastePreferenceSchema),
     distilledAt: isoDateTimeSchema,
   })
@@ -112,6 +122,15 @@ export const TasteProfileGetInputSchema = z.object({
     .min(1)
     .optional()
     .describe("Return only these disciplines' preferences plus General; omit for all. Never write a filtered profile back."),
+  contextPreferenceIds: z
+    .array(preferenceIdSchema)
+    .min(1)
+    .optional()
+    .describe("Also return these rows' context entries: context, examples, evidence, signal references, absorbed rules."),
+  isSignalsIncluded: z
+    .boolean()
+    .optional()
+    .describe("With contextPreferenceIds, also the journaled signals each entry references."),
 });
 
 export type TasteProfileGetInput = z.infer<typeof TasteProfileGetInputSchema>;
@@ -119,19 +138,26 @@ export type TasteProfileGetInput = z.infer<typeof TasteProfileGetInputSchema>;
 /** Input for muggle-local-taste-profile-set. */
 export const TasteProfileSetInputSchema = z
   .object({
-    userSection: TasteSectionSchema.optional().describe("Replaces the user-wide section."),
-    projectSections: z
-      .record(z.string().min(1), TasteSectionSchema)
-      .optional()
-      .describe("Replaces each named project's section, keyed by Muggle Test project id; other projects are kept."),
+    sections: z
+      .array(TasteSectionSchema)
+      .min(1)
+      .describe("Each replaces the user-wide or a project's section; sections not named are kept."),
     retiredPreferenceIds: z
       .array(preferenceIdSchema)
       .optional()
-      .describe("Stored preferences removed on purpose; every other stored one is kept."),
+      .describe("Stored preferences deleted or overturned; every other stored one is kept."),
+    mergedPreferences: z
+      .array(z.object({ preferenceId: preferenceIdSchema, intoPreferenceId: preferenceIdSchema }))
+      .optional()
+      .describe("Stored preferences converged into another, which keeps its id and sums their support."),
   })
-  .refine((sectionUpdate) => sectionUpdate.userSection !== undefined || sectionUpdate.projectSections !== undefined, {
-    message: "Name userSection, projectSections, or both.",
-  });
+  .refine(
+    (sectionUpdate) => {
+      const sectionKeys = sectionUpdate.sections.map((tasteSection) => tasteSection.projectId ?? "");
+      return new Set(sectionKeys).size === sectionKeys.length;
+    },
+    { message: "Name each section once: one without projectId, at most one per projectId." },
+  );
 
 export type TasteProfileSetInput = z.infer<typeof TasteProfileSetInputSchema>;
 

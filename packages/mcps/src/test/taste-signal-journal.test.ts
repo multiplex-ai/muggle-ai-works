@@ -7,9 +7,16 @@ import * as path from "node:path";
 
 import { getTasteSignalJournalPath } from "../shared/taste-profile/taste-paths.js";
 import { reviewCommentKeyOf } from "../shared/taste-profile/taste-review-comment-key.js";
-import { appendTasteSignal, deleteTasteSignalsOfKind, listTasteSignals } from "../shared/taste-profile/taste-signal-journal.js";
+import {
+  appendTasteSignal,
+  deleteTasteSignalsOfKind,
+  listTasteSignals,
+  resolveTasteSignalRefs,
+} from "../shared/taste-profile/taste-signal-journal.js";
 import { TasteDiscipline, TastePolarity, TasteSignalKind, TasteSubject } from "../shared/taste-profile/types.js";
 import { TASTE_APPENDABLE_SIGNAL_KINDS } from "../shared/taste-profile/constants.js";
+
+const TASTE_SIGNAL_ID_PATTERN = /^ts_[0-9a-f]{12}$/;
 import {
   TasteEvidenceSchema,
   TasteSignalAppendInputSchema,
@@ -116,7 +123,9 @@ describe("chat choice signals", () => {
   it("keeps the polarity, subject, decision, rejected sample and the given time", () => {
     appendTasteSignal(chatChoiceInput, dataDir);
 
-    expect(listTasteSignals({ kind: TasteSignalKind.ChatChoice }, dataDir)).toEqual([chatChoiceInput]);
+    expect(listTasteSignals({ kind: TasteSignalKind.ChatChoice }, dataDir)).toEqual([
+      { ...chatChoiceInput, id: expect.stringMatching(TASTE_SIGNAL_ID_PATTERN) },
+    ]);
   });
 
   it("deletes every signal of one kind and keeps the others", () => {
@@ -204,5 +213,49 @@ describe("paging through the journal", () => {
     expect(batch(0)).toEqual(["03", "04", "05", "06"]);
     expect(batch(4)).toEqual(["01", "02"]);
     expect(batch(8)).toEqual([]);
+  });
+});
+
+describe("signal ids and references", () => {
+  let referenceDataDir: string;
+
+  beforeEach(() => {
+    referenceDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "taste-signal-refs-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(referenceDataDir, { recursive: true, force: true });
+  });
+
+  it("stamps a distinct id on each new signal and keeps one the caller gives", () => {
+    const firstSignal = appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "one" }, referenceDataDir);
+    const secondSignal = appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "two" }, referenceDataDir);
+    const givenSignal = appendTasteSignal({ id: "ts_000000000001", kind: TasteSignalKind.E2eFeedback, text: "three" }, referenceDataDir);
+
+    expect(firstSignal.id).toMatch(TASTE_SIGNAL_ID_PATTERN);
+    expect(secondSignal.id).not.toBe(firstSignal.id);
+    expect(givenSignal.id).toBe("ts_000000000001");
+  });
+
+  it("resolves a reference by id, an older signal by kind and time, and marks one no longer journaled", () => {
+    const stampedSignal = appendTasteSignal(
+      { kind: TasteSignalKind.ReviewComment, text: "stamped", recordedAt: "2026-12-01T10:00:00.000Z" },
+      referenceDataDir,
+    );
+    fs.appendFileSync(
+      getTasteSignalJournalPath(referenceDataDir),
+      `${JSON.stringify({ kind: TasteSignalKind.E2eFeedback, text: "older", recordedAt: "2026-11-01T10:00:00.000Z" })}\n`,
+    );
+
+    const resolvedSignals = resolveTasteSignalRefs(
+      [
+        { kind: TasteSignalKind.ReviewComment, recordedAt: "2026-12-01T10:00:00.000Z", signalId: stampedSignal.id },
+        { kind: TasteSignalKind.E2eFeedback, recordedAt: "2026-11-01T10:00:00Z" },
+        { kind: TasteSignalKind.ReviewComment, recordedAt: "2026-10-01T10:00:00.000Z" },
+      ],
+      referenceDataDir,
+    );
+
+    expect(resolvedSignals.map((resolvedSignal) => resolvedSignal.signal?.text ?? null)).toEqual(["stamped", "older", null]);
   });
 });

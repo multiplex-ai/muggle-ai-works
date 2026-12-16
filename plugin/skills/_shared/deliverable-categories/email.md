@@ -36,7 +36,7 @@ A changed template is also rendered beside its base-branch version; every differ
 
 Runs after the review, on the same rendered message. Read the user's Email taste on this machine: `muggle-local-taste-profile-get` with `disciplines: ["Email"]`, its `userSection` only, since an email belongs to no Muggle Test project.
 
-- Each preference whose `appliesWhen` matches the message becomes one `review` entry in `checks`, named `taste: <statement>`: the statement as `expected`, what the message shows as `observed`, and whether it held as `passed`. Findings are agent judgment.
+- Each preference whose `appliesWhen` matches the message becomes one `review` entry in `checks`, named `taste: <statement>`: the statement as `expected`, what the message shows as `observed`, and whether it held as `passed`. Findings are agent judgment. A terse row that does not settle the judgment alone is read with its context entry: the same tool with `contextPreferenceIds` naming its `id`, for its context, examples and evidence.
 - A preference the message cannot show, such as one about when it is sent, is `not observable`, with `passed` unset; it never fails the check.
 - A violated preference makes the verdict `FAIL`, and the entry names it.
 - No profile, no matching preference, or a failed read: record one `review` entry named `taste: none applied`, with `passed` true.

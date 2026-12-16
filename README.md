@@ -292,6 +292,31 @@ env_vars = ["MUGGLE_MCP_PROMPT_SERVICE_TARGET"]
 
 `muggle doctor` checks whichever of the two you set up.
 
+### xAI Grok Build
+
+`npm install -g @muggleai/works` registers Works in Grok Build when it finds `~/.grok` (or `$GROK_HOME`); `muggle host install --host grok-build` adds it later. The entry is one table in `~/.grok/config.toml`, and every other server and setting in the file stays as it was:
+
+```toml
+[mcp_servers.muggle]
+command = "muggle"
+args = ["serve"]
+env = { MUGGLE_MCP_HOST = "grok-build" }
+```
+
+Paste it by hand if `muggle host list` does not list Grok Build yet. Confirm Grok Build loads it:
+
+```bash
+grok mcp list            # muggle: muggle serve
+grok mcp doctor muggle   # handshake OK, every Works tool discovered
+```
+
+- **Skills.** Grok Build loads no Works skill files; the agent opens each skill through the `muggle-local-skill-get` tool. Ask for it by name: "Use muggle-test to test my changes".
+- **Guardrails.** Grok Build runs no Works hooks. The pull-request walkthrough check still gates every PR in CI.
+- **Long local runs.** Grok Build allows 6,000 seconds per MCP call by default, so local browser runs finish without a timeout override.
+- **PR watching.** Run `muggle-pr-followup` to handle what is outstanding on a PR; it does not wake Grok Build in the background.
+
+`muggle host uninstall --host grok-build` removes the table and nothing else.
+
 ---
 
 ## Configuration

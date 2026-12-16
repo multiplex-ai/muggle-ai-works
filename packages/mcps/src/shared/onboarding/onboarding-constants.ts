@@ -148,11 +148,21 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
   {
     header: "Chat capture",
     key: PreferenceKey.TasteChatCapture,
-    prompt: "Capture your choices from coding-agent chat? Needs Muggle Watch, reads only what you type from now on, uses a small model on your own agent allowance, and uploads nothing from chat.",
+    prompt: "Capture your choices from coding-agent chat? Needs Muggle Watch, reads only what you type from now on, uses a small model on your own agent allowance, and uploads nothing from chat unless you allow it below.",
     optionLabels: [
       { value: PreferenceValue.Always, label: "Always — capture my choices" },
       { value: PreferenceValue.Ask, label: "Not now" },
       { value: PreferenceValue.Never, label: "Never — leave my chat unread" },
+    ],
+  },
+  {
+    header: "Chat upload",
+    key: PreferenceKey.TasteChatUpload,
+    prompt: "Upload the taste preferences learned from your chat with the rest of your taste profile? They go through the same screen: secrets and emails redacted, profanity masked. Way-of-working preferences never leave this machine.",
+    optionLabels: [
+      { value: PreferenceValue.Always, label: "Always — upload them with my profile" },
+      { value: PreferenceValue.Ask, label: "Not now — keep them on this machine" },
+      { value: PreferenceValue.Never, label: "Never — keep them on this machine" },
     ],
   },
   {

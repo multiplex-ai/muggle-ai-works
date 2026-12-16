@@ -48,7 +48,7 @@ export interface ITasteProfileUploadRequest {
 /**
  * Result of one upload attempt.
  *
- * Output shape: `{ outcome: "uploaded", message: "...", redactionCount: 1, keptLocalPreferenceCount: 2, heldBackDisciplines: ["Email"], uploadedProjectIds: ["p1"], hasUploadedUserSection: true, remoteProfile: {...} }`
+ * Output shape: `{ outcome: "uploaded", message: "...", redactionCount: 1, keptLocalPreferenceCount: 2, keptLocalChatPreferenceCount: 1, heldBackDisciplines: ["Email"], uploadedProjectIds: ["p1"], hasUploadedUserSection: true, remoteProfile: {...} }`
  */
 export interface ITasteProfileUploadResult {
   outcome: TasteProfileUploadOutcome;
@@ -62,8 +62,10 @@ export interface ITasteProfileUploadResult {
   overBudgetSections?: ITasteSectionBudgetViolation[];
   /** Sections the upload would shrink against the server copy, with the statements it would drop. */
   shrunkSections?: ITasteSectionShrink[];
-  /** Way-of-working and chat-derived preferences, which stay on this machine. */
+  /** Preferences that stayed on this machine: way-of-working ones, and chat-derived ones unless `tasteChatUpload` is `always`. */
   keptLocalPreferenceCount?: number;
+  /** Chat-derived preferences that stayed on this machine only because `tasteChatUpload` is not `always`. */
+  keptLocalChatPreferenceCount?: number;
   /** The profile the backend holds after the upload. */
   remoteProfile?: unknown;
   /** The screened profile that was, or would be, sent. */

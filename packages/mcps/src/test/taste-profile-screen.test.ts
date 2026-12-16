@@ -40,7 +40,7 @@ function buildProfile(userStatements: string[], projectStatements: string[] = []
 }
 
 function screenOne(statement: string): { statement: string; redactionCount: number } {
-  const screenResult = screenTasteProfile(buildProfile([statement]));
+  const screenResult = screenTasteProfile(buildProfile([statement]), false);
   return {
     statement: screenResult.screenedProfile.userSection!.preferences[0].statement,
     redactionCount: screenResult.redactionCount,
@@ -49,19 +49,93 @@ function screenOne(statement: string): { statement: string; redactionCount: numb
 
 describe("isLocalOnlyTastePreference", () => {
   it("decides from the row alone: way-of-working or chat-backed rows stay on the machine", () => {
-    expect(isLocalOnlyTastePreference({ subject: TasteSubject.WayOfWorking })).toBe(true);
-    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Writing, isChatBacked: true })).toBe(true);
-    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Product })).toBe(false);
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.WayOfWorking }, false)).toBe(true);
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Writing, isChatBacked: true }, false)).toBe(true);
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Product }, false)).toBe(false);
   });
 
   it("keeps a chat-backed row local even when its uploaded evidence holds no chat excerpt", () => {
     const chatBackedProfile = buildProfile(["Never say free"]);
     chatBackedProfile.userSection!.preferences[0].isChatBacked = true;
 
-    const screenResult = screenTasteProfile(chatBackedProfile);
+    const screenResult = screenTasteProfile(chatBackedProfile, false);
 
     expect(screenResult.screenedProfile.userSection?.preferences).toEqual([]);
     expect(screenResult.keptLocalPreferenceCount).toBe(1);
+    expect(screenResult.keptLocalChatPreferenceCount).toBe(1);
+  });
+
+  it("lets a chat-backed row leave once chat upload is allowed, but never a way-of-working one", () => {
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Writing, isChatBacked: true }, true)).toBe(false);
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.WayOfWorking }, true)).toBe(true);
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.WayOfWorking, isChatBacked: true }, true)).toBe(true);
+  });
+});
+
+describe("screenTasteProfile with chat upload", () => {
+  function buildChatProfile(): ITasteProfile<ITasteJoinedPreference> {
+    const chatProfile = buildProfile(["Product row", "Chat row", "Way-of-working row", "Chat way-of-working row"]);
+    const [productRow, chatRow, wayOfWorkingRow, chatWayOfWorkingRow] = chatProfile.userSection!.preferences;
+    productRow.subject = TasteSubject.Product;
+    Object.assign(chatRow, {
+      subject: TasteSubject.Writing,
+      isChatBacked: true,
+      statement: "Never say free, mail jane.doe@example.com",
+      appliesWhen: "Damn pricing copy",
+      evidence: [
+        {
+          kind: TasteSignalKind.ChatChoice,
+          excerpt: "don't fucking say free, key sk-abcdefghijklmnop1234",
+          recordedAt: "2026-12-11T00:00:00.000Z",
+        },
+      ],
+      examples: { follows: "Available for all plans", breaks: "Free shit for everyone" },
+    });
+    wayOfWorkingRow.subject = TasteSubject.WayOfWorking;
+    Object.assign(chatWayOfWorkingRow, { subject: TasteSubject.WayOfWorking, isChatBacked: true });
+    return chatProfile;
+  }
+
+  it("keeps chat-derived rows local when chat upload is not allowed", () => {
+    const screenResult = screenTasteProfile(buildChatProfile(), false);
+
+    expect(screenResult.screenedProfile.userSection?.preferences.map((preference) => preference.statement)).toEqual(["Product row"]);
+    expect(screenResult.keptLocalPreferenceCount).toBe(3);
+    expect(screenResult.keptLocalChatPreferenceCount).toBe(1);
+  });
+
+  it("uploads a chat-derived row through the same redaction and masking once allowed", () => {
+    const screenResult = screenTasteProfile(buildChatProfile(), true);
+
+    const sentPreferences = screenResult.screenedProfile.userSection!.preferences;
+    expect(sentPreferences.map((preference) => preference.statement)).toEqual([
+      "Product row",
+      `Never say free, mail ${TASTE_REDACTION_MARKER}`,
+    ]);
+    expect(sentPreferences[1].appliesWhen).toBe("D*** pricing copy");
+    expect(sentPreferences[1].evidence[0].excerpt).toBe(`don't f****** say free, key ${TASTE_REDACTION_MARKER}`);
+    expect(sentPreferences[1].examples).toEqual({ follows: "Available for all plans", breaks: "Free s*** for everyone" });
+    expect(screenResult.redactionCount).toBe(5);
+    expect(screenResult.keptLocalPreferenceCount).toBe(2);
+    expect(screenResult.keptLocalChatPreferenceCount).toBe(0);
+  });
+
+  it("strips every way-of-working row, chat-backed or not, when chat upload is allowed", () => {
+    const screenResult = screenTasteProfile(buildChatProfile(), true);
+
+    const sentSubjects = screenResult.screenedProfile.userSection!.preferences.map((preference) => preference.subject);
+    expect(sentSubjects).not.toContain(TasteSubject.WayOfWorking);
+    expect(screenResult.keptLocalPreferenceCount).toBe(2);
+  });
+
+  it("counts a chat-derived row without evidence as kept local but not as held back by chat consent", () => {
+    const chatProfile = buildChatProfile();
+    chatProfile.userSection!.preferences[1].evidence = [];
+
+    const screenResult = screenTasteProfile(chatProfile, false);
+
+    expect(screenResult.keptLocalPreferenceCount).toBe(3);
+    expect(screenResult.keptLocalChatPreferenceCount).toBe(0);
   });
 });
 
@@ -107,7 +181,7 @@ describe("screenTasteProfile", () => {
 
   it("screens every section, sums the count and does not modify the input", () => {
     const profile = buildProfile(["mail a@b.co"], ["mail c@d.io", "and e@f.org"]);
-    const screenResult = screenTasteProfile(profile);
+    const screenResult = screenTasteProfile(profile, false);
 
     expect(screenResult.redactionCount).toBe(3);
     expect(screenResult.screenedProfile.projectSections.p1.preferences.map((preference) => preference.statement)).toEqual([
@@ -125,7 +199,7 @@ describe("screenTasteProfile", () => {
       { ...preference.evidence[0], excerpt: "ask ops@example.com, errors go inline", sourceRef: "token=abcdefgh12345678" },
     ];
 
-    const screenResult = screenTasteProfile(profile);
+    const screenResult = screenTasteProfile(profile, false);
     const screenedPreference = screenResult.screenedProfile.userSection!.preferences[0];
 
     expect(screenedPreference.appliesWhen).toBe(`Signup form at ${TASTE_REDACTION_MARKER}`);
@@ -140,7 +214,7 @@ describe("screenTasteProfile", () => {
     const preference = profile.userSection!.preferences[0];
     preference.examples = { follows: "Email is required, shown under the field", breaks: "Shit, mail ops@example.com" };
 
-    const screenResult = screenTasteProfile(profile);
+    const screenResult = screenTasteProfile(profile, false);
     const screenedPreference = screenResult.screenedProfile.userSection!.preferences[0];
 
     expect(screenedPreference.examples).toEqual({
@@ -152,7 +226,7 @@ describe("screenTasteProfile", () => {
   });
 
   it("leaves a preference without examples without them", () => {
-    const screenResult = screenTasteProfile(buildProfile(["Errors appear inline"]));
+    const screenResult = screenTasteProfile(buildProfile(["Errors appear inline"]), false);
     expect(screenResult.screenedProfile.userSection!.preferences[0]).not.toHaveProperty("examples");
   });
 
@@ -162,7 +236,7 @@ describe("screenTasteProfile", () => {
     preference.appliesWhen = "Whenever the bullshit PR is opened";
     preference.evidence = [{ ...preference.evidence[0], excerpt: "WTF, this is Shit", sourceRef: "octo/damn#4" }];
 
-    const screenResult = screenTasteProfile(profile);
+    const screenResult = screenTasteProfile(profile, false);
     const screenedPreference = screenResult.screenedProfile.userSection!.preferences[0];
 
     expect(screenedPreference.statement).toBe("No f****** drafts");
@@ -182,11 +256,12 @@ describe("screenTasteProfile", () => {
   });
 
   it("keeps a null user section null", () => {
-    const screenResult = screenTasteProfile({ userSection: null, projectSections: {} });
+    const screenResult = screenTasteProfile({ userSection: null, projectSections: {} }, false);
     expect(screenResult).toEqual({
       screenedProfile: { userSection: null, projectSections: {} },
       redactionCount: 0,
       keptLocalPreferenceCount: 0,
+      keptLocalChatPreferenceCount: 0,
     });
   });
 });

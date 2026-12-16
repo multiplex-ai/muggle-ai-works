@@ -31,7 +31,7 @@ export const TASTE_PREFERENCE_ID_PATTERN = /^tp_[0-9a-f]{12}$/;
 /** Subjects whose preferences never leave the machine; their only consumers read the local profile. */
 export const TASTE_LOCAL_ONLY_SUBJECTS: readonly TasteSubject[] = [TasteSubject.WayOfWorking];
 
-/** Evidence kinds that keep their preference on the machine: chat-derived taste is not uploaded without its own consent. */
+/** Evidence kinds that keep their preference on the machine unless `tasteChatUpload` is `always`: chat-derived taste needs its own consent. */
 export const TASTE_LOCAL_ONLY_EVIDENCE_KINDS: readonly TasteSignalKind[] = [TasteSignalKind.ChatChoice];
 
 /** Signal kinds that correct the agent whatever their polarity; a ChatChoice corrects only when it is a rejection. */

@@ -29,8 +29,9 @@ export const PREFERENCES_VERSION = 1;
  * `tasteProfileUpload` asks because it sends a summary of the user's taste, with
  * short excerpts of their own feedback as evidence, off the machine, which needs
  * the user's own opt-in. `tasteChatCapture` asks because it reads what the user
- * types to their coding agent, and `tasteReviewCollection` because it reads
- * pull requests through the user's own code host sign-in.
+ * types to their coding agent, `tasteChatUpload` because it sends taste
+ * distilled from that chat off the machine, and `tasteReviewCollection` because
+ * it reads pull requests through the user's own code host sign-in.
  * `defaultExecutionMode` resolves to `local` rather than re-prompting.
  * `autoRunInBackground` asks: a background agent frees the session but sees only
  * its brief, not the conversation, so each run offers the trade instead of
@@ -67,6 +68,7 @@ export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.ChatQuestions]: PreferenceValue.Ask,
   [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
   [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
+  [PreferenceKey.TasteChatUpload]: PreferenceValue.Ask,
   [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
   [PreferenceKey.AutoRunInBackground]: PreferenceValue.Ask,
   [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
@@ -149,6 +151,7 @@ export const PREFERENCE_ALLOWED_VALUES: Record<PreferenceKey, readonly Preferenc
   [PreferenceKey.ChatQuestions]: ASK_NEVER,
   [PreferenceKey.TasteProfileUpload]: ALWAYS_ASK_NEVER,
   [PreferenceKey.TasteChatCapture]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.TasteChatUpload]: ALWAYS_ASK_NEVER,
   [PreferenceKey.TasteReviewCollection]: ALWAYS_ASK_NEVER,
   [PreferenceKey.AutoRunInBackground]: ALWAYS_ASK_NEVER,
   [PreferenceKey.WatcherLifetime]: WATCHER_LIFETIMES,
@@ -239,7 +242,10 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
     description: "After the taste profile is distilled from this machine's review comments, E2E feedback and approved requests, upload it (screened for secrets and emails) so Muggle Test runs use it as guidance and your code taste is stored with it — each preference carries its context and short excerpts of the feedback behind it; the rest of the signal journal never leaves the machine",
   },
   [PreferenceKey.TasteChatCapture]: {
-    description: "Let Muggle Watch capture your product, writing and way-of-working choices from your coding-agent chat into the local taste journal — it reads only what you type or pick, from the moment you opt in, screens it for secrets and personal data, and uploads none of it",
+    description: "Let Muggle Watch capture your product, writing and way-of-working choices from your coding-agent chat into the local taste journal — it reads only what you type or pick, from the moment you opt in, screens it for secrets and personal data, and uploads none of it unless tasteChatUpload is always",
+  },
+  [PreferenceKey.TasteChatUpload]: {
+    description: "Upload the taste profile's chat-derived preferences with the rest of it, through the same screen: secrets, tokens and emails redacted and profanity masked in every statement, scope, example and evidence excerpt. Only always sends them; ask and never keep them on this machine. Way-of-working preferences never leave the machine",
   },
   [PreferenceKey.TasteReviewCollection]: {
     description: "Let Muggle Watch collect the review comments you write yourself on pull and merge requests, the last 12 months and then new ones, into the local taste journal — read-only through your own gh or glab sign-in, only in repositories you used a coding agent in on this machine; short screened excerpts of them are uploaded only if you upload your taste profile",

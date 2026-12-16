@@ -72,19 +72,21 @@ export function buildTasteSectionUploadStates(
 }
 
 /**
- * How one local section compares with what was last uploaded for it.
+ * How one local section compares with what was last uploaded for it, screened as an upload now would screen it.
  * @param tasteSection - The local, unscreened section, each row joined with its context entry.
  * @param sectionUploadState - What was last uploaded for it, if anything.
+ * @param isChatUploadAllowed - Whether `tasteChatUpload` lets chat-derived preferences leave the machine.
  * @returns The status and, once uploaded, when.
  */
 export function resolveTasteSectionUploadReport(
   tasteSection: ITasteSection<ITasteJoinedPreference>,
   sectionUploadState: ITasteSectionUploadState | undefined,
+  isChatUploadAllowed: boolean,
 ): ITasteSectionUploadReport {
   if (sectionUploadState === undefined) {
     return { status: TasteSectionUploadStatus.NeverUploaded };
   }
-  const screenedSection = screenTasteSection(tasteSection).screenedSection;
+  const screenedSection = screenTasteSection(tasteSection, isChatUploadAllowed).screenedSection;
   const stillHeldBackDisciplines = listSectionDisciplinesPresent(
     screenedSection,
     sectionUploadState.heldBackDisciplines ?? [],
@@ -106,6 +108,7 @@ export function resolveTasteSectionUploadReport(
  * Upload status of every section in the local profile.
  * @param tasteProfile - The local profile, each row joined with its context entry.
  * @param uploadState - Recorded upload state.
+ * @param isChatUploadAllowed - Whether `tasteChatUpload` lets chat-derived preferences leave the machine.
  * @returns Report keyed by `user` or project id.
  *
  * Output shape: `{ user: { status: "matches-uploaded-copy", uploadedAt: "..." }, p1: { status: "never-uploaded" } }`
@@ -113,11 +116,12 @@ export function resolveTasteSectionUploadReport(
 export function resolveTasteProfileUploadReports(
   tasteProfile: ITasteProfile<ITasteJoinedPreference>,
   uploadState: TasteUploadState,
+  isChatUploadAllowed: boolean,
 ): Record<string, ITasteSectionUploadReport> {
   return Object.fromEntries(
     listNamedTasteSections(tasteProfile).map(([sectionName, tasteSection]) => [
       sectionName,
-      resolveTasteSectionUploadReport(tasteSection, uploadState[sectionName]),
+      resolveTasteSectionUploadReport(tasteSection, uploadState[sectionName], isChatUploadAllowed),
     ]),
   );
 }

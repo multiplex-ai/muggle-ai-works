@@ -6,6 +6,8 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import { resolvePreferences } from "../preferences-service.js";
+import { PreferenceKey } from "../preferences-types.js";
 import { clearTasteEffectJournals, rekeyTasteEffectRecords } from "./effect/taste-effect-store.js";
 import {
   recordTasteApplicationReport,
@@ -25,6 +27,7 @@ import { getTasteProfileViewPath } from "./taste-paths.js";
 import { foldTasteProfileSections } from "./taste-preference-fold.js";
 import { describeBudgetViolations, findOverBudgetSections } from "./taste-profile-budget.js";
 import { clearTasteProfile, readStoredTaste, writeTasteProfileSections } from "./taste-profile-store.js";
+import { isTasteChatUploadAllowed } from "./taste-profile-upload-gate.js";
 import { renderTasteProfileView } from "./taste-profile-view-renderer.js";
 import { findSectionWordingFaults } from "./taste-row-wording.js";
 import { resolveTasteSignalRefs } from "./taste-signal-journal.js";
@@ -46,9 +49,17 @@ import {
   type TasteDiscipline,
 } from "./types.js";
 
+function isLocalTasteChatUploadAllowed(dataDirOverride?: string): boolean {
+  return isTasteChatUploadAllowed(resolvePreferences(dataDirOverride)[PreferenceKey.TasteChatUpload]);
+}
+
 function renderTasteProfileViewFile(storedTaste: ITasteStoredProfile, dataDirOverride?: string): void {
   const joinedProfile = joinTasteProfile(storedTaste.tasteProfile, storedTaste.tasteContext);
-  const sectionUploadReports = resolveTasteProfileUploadReports(joinedProfile, readTasteUploadState(dataDirOverride));
+  const sectionUploadReports = resolveTasteProfileUploadReports(
+    joinedProfile,
+    readTasteUploadState(dataDirOverride),
+    isLocalTasteChatUploadAllowed(dataDirOverride),
+  );
   const effectSummary = summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride);
   const viewPath = getTasteProfileViewPath(dataDirOverride);
   fs.mkdirSync(path.dirname(viewPath), { recursive: true });
@@ -93,6 +104,7 @@ export function getLocalTasteProfileOverview(dataDirOverride?: string): ITastePr
     sectionUploadReports: resolveTasteProfileUploadReports(
       joinTasteProfile(storedTaste.tasteProfile, storedTaste.tasteContext),
       readTasteUploadState(dataDirOverride),
+      isLocalTasteChatUploadAllowed(dataDirOverride),
     ),
     effectSummary: summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride),
     ...(buildOverflow === undefined ? {} : { buildOverflow: buildOverflow }),

@@ -66,6 +66,8 @@ export enum PreferenceKey {
   TasteProfileUpload = "tasteProfileUpload",
   /** Capture the user's choices from coding-agent chat into the local taste journal. */
   TasteChatCapture = "tasteChatCapture",
+  /** Upload the taste profile's chat-derived preferences with the rest of it. */
+  TasteChatUpload = "tasteChatUpload",
   /** Collect the user's own pull and merge request review comments into the local taste journal. */
   TasteReviewCollection = "tasteReviewCollection",
   /** Run long-running work the user starts in a background agent instead of the session. */

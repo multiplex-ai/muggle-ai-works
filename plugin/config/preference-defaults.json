@@ -27,6 +27,7 @@
   "chatQuestions": "ask",
   "tasteProfileUpload": "ask",
   "tasteChatCapture": "ask",
+  "tasteChatUpload": "ask",
   "tasteReviewCollection": "ask",
   "autoRunInBackground": "ask",
   "watcherLifetime": "7d",

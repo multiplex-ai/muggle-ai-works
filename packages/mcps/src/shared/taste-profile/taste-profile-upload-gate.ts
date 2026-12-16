@@ -1,5 +1,5 @@
 /**
- * Consent gate for uploading the taste profile, driven by the `tasteProfileUpload` preference.
+ * Consent gates for uploading the taste profile, driven by the `tasteProfileUpload` and `tasteChatUpload` preferences.
  */
 
 import { PreferenceValue } from "../preferences-types.js";
@@ -22,4 +22,13 @@ export function resolveTasteProfileUploadDecision(
     return TasteProfileUploadDecision.Upload;
   }
   return TasteProfileUploadDecision.NeedsConsent;
+}
+
+/**
+ * Whether chat-derived preferences may leave the machine with the rest of the profile.
+ * @param tasteChatUploadPreference - Resolved value of `tasteChatUpload`.
+ * @returns True only under `always`; `ask` and `never` keep them local.
+ */
+export function isTasteChatUploadAllowed(tasteChatUploadPreference: PreferenceValue): boolean {
+  return tasteChatUploadPreference === PreferenceValue.Always;
 }

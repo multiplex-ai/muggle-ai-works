@@ -82,7 +82,7 @@ describe("taste upload state store", () => {
 describe("taste section upload status", () => {
   it("reports never uploaded, matches uploaded copy, and changed since upload", () => {
     const uploadedProfile: ITasteProfile = { userSection: buildSection("Roomy forms"), projectSections: {} };
-    const uploadState = buildTasteSectionUploadStates(screenTasteProfile(uploadedProfile).screenedProfile, UPLOADED_AT);
+    const uploadState = buildTasteSectionUploadStates(screenTasteProfile(uploadedProfile, false).screenedProfile, UPLOADED_AT);
 
     const currentProfile: ITasteProfile = {
       userSection: buildSection("Roomy forms"),
@@ -90,7 +90,7 @@ describe("taste section upload status", () => {
     };
     uploadState.p2 = { uploadedAt: UPLOADED_AT, screenedSectionHash: hashScreenedTasteSection(buildSection("Original")) };
 
-    expect(resolveTasteProfileUploadReports(currentProfile, uploadState)).toEqual({
+    expect(resolveTasteProfileUploadReports(currentProfile, uploadState, false)).toEqual({
       user: { status: TasteSectionUploadStatus.MatchesUploadedCopy, uploadedAt: UPLOADED_AT },
       p1: { status: TasteSectionUploadStatus.NeverUploaded },
       p2: { status: TasteSectionUploadStatus.ChangedSinceUpload, uploadedAt: UPLOADED_AT },
@@ -100,14 +100,14 @@ describe("taste section upload status", () => {
   it("compares the screened section, so a redacted secret still matches its upload", () => {
     const sectionWithEmail = buildSection("Ping ops@example.com on failures");
     const uploadState = buildTasteSectionUploadStates(
-      screenTasteProfile({ userSection: sectionWithEmail, projectSections: {} }).screenedProfile,
+      screenTasteProfile({ userSection: sectionWithEmail, projectSections: {} }, false).screenedProfile,
       UPLOADED_AT,
     );
 
-    expect(screenTasteProfile({ userSection: sectionWithEmail, projectSections: {} }).screenedProfile.userSection?.preferences[0].statement).toContain(
+    expect(screenTasteProfile({ userSection: sectionWithEmail, projectSections: {} }, false).screenedProfile.userSection?.preferences[0].statement).toContain(
       TASTE_REDACTION_MARKER,
     );
-    expect(resolveTasteProfileUploadReports({ userSection: sectionWithEmail, projectSections: {} }, uploadState).user.status).toBe(
+    expect(resolveTasteProfileUploadReports({ userSection: sectionWithEmail, projectSections: {} }, uploadState, false).user.status).toBe(
       TasteSectionUploadStatus.MatchesUploadedCopy,
     );
   });

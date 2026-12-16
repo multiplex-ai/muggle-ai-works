@@ -679,8 +679,85 @@ describe("preferences that stay on the machine", () => {
     expect(sentPreferences[0]).not.toHaveProperty("repeatCorrectionCount");
     expect(sentPreferences[0]).not.toHaveProperty("repeatCorrectionsByDay");
     expect(uploadResult.keptLocalPreferenceCount).toBe(2);
+    expect(uploadResult.keptLocalChatPreferenceCount).toBe(1);
     expect(readLocalTasteProfile(dataDir).userSection?.preferences).toHaveLength(3);
     expect(readLocalTasteProfile(dataDir).userSection?.preferences.find((row) => row.statement === "Never say free")?.isChatBacked).toBe(true);
     expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("matches-uploaded-copy");
+  });
+
+  describe("tasteChatUpload", () => {
+    function writeChatSection(): void {
+      setLocalTasteProfileSections(
+        {
+          userSection: {
+            distilledAt: "2026-12-14T00:00:00.000Z",
+            preferences: [
+              buildPreferenceWith("Use kebab-case routes", { subject: TasteSubject.Product }),
+              buildPreferenceWith("Open a draft PR only when asked", { subject: TasteSubject.WayOfWorking }),
+              buildPreferenceWith("Review chat in one pass", {
+                subject: TasteSubject.WayOfWorking,
+                evidence: [{ kind: TasteSignalKind.ChatChoice, excerpt: "one pass please", recordedAt: "2026-12-10T00:00:00.000Z" }],
+              }),
+              buildPreferenceWith("Never say free to jane.doe@example.com", {
+                subject: TasteSubject.Writing,
+                evidence: [{ kind: TasteSignalKind.ChatChoice, excerpt: "don't fucking say free", recordedAt: "2026-12-11T00:00:00.000Z" }],
+                examples: { follows: "Available for all plans", breaks: "Free shit for everyone" },
+              }),
+            ],
+          },
+        },
+        dataDir,
+      );
+      setUploadPreference(PreferenceValue.Always);
+    }
+
+    function sentStatements(): string[] {
+      return upstreamPut.mock.calls[0][0].body.userSection.preferences.map(
+        (preference: ITasteUploadedPreference) => preference.statement,
+      );
+    }
+
+    it.each([undefined, PreferenceValue.Ask, PreferenceValue.Never])(
+      "keeps chat-derived preferences on the machine under %s, as without the preference",
+      async (chatUploadPreference) => {
+        writeChatSection();
+        if (chatUploadPreference !== undefined) {
+          writePreferences({ [PreferenceKey.TasteChatUpload]: chatUploadPreference }, dataDir);
+        }
+
+        const uploadResult = await upload(false);
+
+        expect(sentStatements()).toEqual(["Use kebab-case routes"]);
+        expect(uploadResult.keptLocalPreferenceCount).toBe(3);
+        expect(uploadResult.keptLocalChatPreferenceCount).toBe(1);
+        expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("matches-uploaded-copy");
+      },
+    );
+
+    it("uploads chat-derived preferences redacted and masked under always, and never a way-of-working one", async () => {
+      writeChatSection();
+      writePreferences({ [PreferenceKey.TasteChatUpload]: PreferenceValue.Always }, dataDir);
+
+      const uploadResult = await upload(false);
+
+      const sentPreferences = upstreamPut.mock.calls[0][0].body.userSection.preferences;
+      expect(sentStatements()).toEqual(["Use kebab-case routes", `Never say free to ${TASTE_REDACTION_MARKER}`]);
+      expect(sentPreferences[1].evidence[0].excerpt).toBe("don't f****** say free");
+      expect(sentPreferences[1].examples.breaks).toBe("Free s*** for everyone");
+      expect(sentPreferences.map((preference: ITasteUploadedPreference) => preference.subject)).not.toContain(TasteSubject.WayOfWorking);
+      expect(uploadResult.keptLocalPreferenceCount).toBe(2);
+      expect(uploadResult.keptLocalChatPreferenceCount).toBe(0);
+      expect(readLocalTasteProfile(dataDir).userSection?.preferences[3].statement).toBe("Never say free to jane.doe@example.com");
+      expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("matches-uploaded-copy");
+    });
+
+    it("reads a section uploaded without chat rows as changed once chat upload is turned on", async () => {
+      writeChatSection();
+      await upload(false);
+
+      writePreferences({ [PreferenceKey.TasteChatUpload]: PreferenceValue.Always }, dataDir);
+
+      expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("changed-since-upload");
+    });
   });
 });

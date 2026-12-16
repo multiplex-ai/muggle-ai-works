@@ -117,3 +117,19 @@ export const OLLAMA_DEFAULT_PORT = "11434";
 
 /** HTTP statuses that mean the endpoint wants an API key. */
 export const LOCAL_MODEL_AUTH_REQUIRED_STATUSES: readonly number[] = [401, 403];
+
+/** Path of the OpenAI-compatible chat endpoint, relative to the endpoint URL. */
+export const LOCAL_MODEL_CHAT_COMPLETIONS_PATH = "/chat/completions";
+
+/** Upper bound for the image probe; generous, since the first request may load the model into memory. */
+export const LOCAL_MODEL_IMAGE_PROBE_TIMEOUT_MS = 300000;
+
+/** Reply length cap for the image probe: the probe needs an answer, not a description. */
+export const LOCAL_MODEL_IMAGE_PROBE_MAX_TOKENS = 64;
+
+/** Question sent with the probe image. */
+export const LOCAL_MODEL_IMAGE_PROBE_PROMPT = "What color is this image? Answer in one word.";
+
+/** A 32x32 solid red PNG: large enough for vision encoders that refuse a 1x1 image. */
+export const LOCAL_MODEL_IMAGE_PROBE_PNG_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mO4IyJCU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAJ3LED19/LmKAAAAAElFTkSuQmCC";

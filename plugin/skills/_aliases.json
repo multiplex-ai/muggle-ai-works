@@ -27,6 +27,7 @@
         "mgmail",
         "mproject",
         "mprd",
-        "mmodel"
+        "mmodel",
+        "mlocalsetup"
     ]
 }

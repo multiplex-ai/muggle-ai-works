@@ -43,8 +43,33 @@ export interface ILocalModelCheckTarget {
 /** Request options the endpoint check sends: its headers and timeout signal. */
 export type LocalModelListRequest = NonNullable<Parameters<typeof fetch>[1]>;
 
+/** Sends one request to the endpoint; `fetch` in production, a stub in tests. */
+export type LocalModelEndpointFetcher = (url: string, init: LocalModelListRequest) => Promise<Response>;
+
 /** Requests the endpoint's model list; `fetch` in production, a stub in tests. */
-export type LocalModelListFetcher = (url: string, init: LocalModelListRequest) => Promise<Response>;
+export type LocalModelListFetcher = LocalModelEndpointFetcher;
+
+/**
+ * Outcome of sending the model one small image.
+ *
+ * Output shape: `{ isImageAccepted: false, httpStatus: 400, endpointMessage: "model does not support images" }`
+ */
+export interface ILocalModelImageProbeReport {
+  /** True when the endpoint answered the image request with a completion. */
+  isImageAccepted: boolean;
+  /** Status the endpoint answered with; absent when nothing answered. */
+  httpStatus?: number;
+  /** The endpoint's own error text, when it gave one. */
+  endpointMessage?: string;
+}
+
+/** The fields read from an OpenAI-compatible chat completion or error body. */
+export interface IOpenAiChatCompletionBody {
+  /** One entry per completion; present on success. */
+  choices?: unknown[];
+  /** Present on failure. */
+  error?: { message?: unknown } | string;
+}
 
 /** The fields read from an OpenAI-compatible `GET /models` body. */
 export interface IOpenAiModelListBody {

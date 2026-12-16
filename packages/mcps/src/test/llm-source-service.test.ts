@@ -129,6 +129,60 @@ describe("llm source service", () => {
     });
   });
 
+  it("writes a local endpoint's request timeout and reads it back", () => {
+    const status = applyLlmSourceSelection(
+      {
+        source: LlmSource.LocalModel,
+        localBaseUrl: "http://localhost:11434/v1",
+        localModel: "muggle-qwen3.8-27b",
+        localRequestTimeoutMs: 300000,
+      },
+      dataDir,
+    );
+
+    expect(readPreferencesFile().llmEnv).toEqual({
+      MUGGLE_LLM_PROVIDER: "local",
+      MUGGLE_LLM_BASE_URL: "http://localhost:11434/v1",
+      MUGGLE_LLM_MODEL: "muggle-qwen3.8-27b",
+      MUGGLE_LLM_TIMEOUT_MS: "300000",
+    });
+    expect(status.localRequestTimeoutMs).toBe(300000);
+  });
+
+  it("keeps a saved request timeout when a local model is chosen again without one", () => {
+    applyLlmSourceSelection(
+      { source: LlmSource.LocalModel, localBaseUrl: "http://localhost:11434/v1", localModel: "a", localRequestTimeoutMs: 300000 },
+      dataDir,
+    );
+
+    const status = applyLlmSourceSelection(
+      { source: LlmSource.LocalModel, localBaseUrl: "http://localhost:11434/v1", localModel: "b" },
+      dataDir,
+    );
+
+    expect((readPreferencesFile().llmEnv as Record<string, string>).MUGGLE_LLM_TIMEOUT_MS).toBe("300000");
+    expect(status).toMatchObject({ localModel: "b", localRequestTimeoutMs: 300000 });
+  });
+
+  it("forwards the request timeout to Studio", () => {
+    applyLlmSourceSelection(
+      { source: LlmSource.LocalModel, localBaseUrl: "http://localhost:11434/v1", localModel: "a", localRequestTimeoutMs: 300000 },
+      dataDir,
+    );
+
+    expect(resolveLlmEnvOverrides(dataDir).MUGGLE_LLM_TIMEOUT_MS).toBe("300000");
+  });
+
+  it("ignores a saved request timeout that is not a positive whole number", () => {
+    writePreferencesFile({
+      version: 1,
+      preferences: {},
+      llmEnv: { MUGGLE_LLM_PROVIDER: "local", MUGGLE_LLM_MODEL: "a", MUGGLE_LLM_TIMEOUT_MS: "soon" },
+    });
+
+    expect(resolveLlmSourceStatus(dataDir).localRequestTimeoutMs).toBeUndefined();
+  });
+
   it("stores a local endpoint's key in the credentials file", () => {
     applyLlmSourceSelection(
       {

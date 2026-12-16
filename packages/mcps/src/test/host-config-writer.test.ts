@@ -4,7 +4,7 @@ import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { findHostEntry, resolveHostConfigPath } from "../shared/hosts/host-catalog.js";
-import { buildServerEntry, installHostConfig, uninstallHostConfig } from "../shared/hosts/host-config-writer.js";
+import { buildServerEntry, installHostConfig, previewHostConfigInstall, uninstallHostConfig } from "../shared/hosts/host-config-writer.js";
 import { HostConfigChange, HostId, ServerEntryShape } from "../shared/hosts/types.js";
 import type { IHostCatalogEntry, IHostPathEnvironment } from "../shared/hosts/types.js";
 
@@ -115,6 +115,34 @@ describe("installHostConfig", () => {
       args: ["serve"],
       env: { MUGGLE_MCP_HOST: hostId },
     });
+  });
+});
+
+describe("previewHostConfigInstall", () => {
+  it("reports what an install would add without writing the config", () => {
+    expect(previewHostConfigInstall(cursorEntry(), pathEnvironment).change).toBe(HostConfigChange.Added);
+    expect(existsSync(cursorConfigPath())).toBe(false);
+  });
+
+  it("reports an outdated entry as an update and leaves the file as it was", () => {
+    mkdirSync(path.dirname(cursorConfigPath()), { recursive: true });
+    const outdatedConfig = JSON.stringify({ mcpServers: { muggle: { command: "npx" } } });
+    writeFileSync(cursorConfigPath(), outdatedConfig);
+    expect(previewHostConfigInstall(cursorEntry(), pathEnvironment).change).toBe(HostConfigChange.Updated);
+    expect(readFileSync(cursorConfigPath(), "utf-8")).toBe(outdatedConfig);
+  });
+
+  it("reports an installed harness as unchanged", () => {
+    installHostConfig(cursorEntry(), pathEnvironment);
+    expect(previewHostConfigInstall(cursorEntry(), pathEnvironment).change).toBe(HostConfigChange.Unchanged);
+  });
+
+  it("previews a TOML harness without writing it", () => {
+    const vibeEntry = findHostEntry(HostId.MistralVibe)!;
+    expect(previewHostConfigInstall(vibeEntry, pathEnvironment).change).toBe(HostConfigChange.Added);
+    expect(existsSync(resolveHostConfigPath(vibeEntry, pathEnvironment)!)).toBe(false);
+    installHostConfig(vibeEntry, pathEnvironment);
+    expect(previewHostConfigInstall(vibeEntry, pathEnvironment).change).toBe(HostConfigChange.Unchanged);
   });
 });
 

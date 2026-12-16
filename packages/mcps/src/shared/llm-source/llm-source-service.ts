@@ -37,6 +37,11 @@ function readLlmEnvBlock(dataDirOverride?: string): Record<string, string> {
   return llmEnv;
 }
 
+function parseRequestTimeoutMs(savedTimeout: string | undefined): number | undefined {
+  const timeoutMs = Number(savedTimeout);
+  return savedTimeout && Number.isInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined;
+}
+
 /**
  * Mask a key down to its last few characters.
  * @param apiKey - The key to mask.
@@ -89,6 +94,7 @@ export function resolveLlmSourceStatus(dataDirOverride?: string): ILlmSourceStat
       maskedApiKey: maskedApiKey,
       localBaseUrl: llmEnv[LlmEnvName.BaseUrl],
       localModel: llmEnv[LlmEnvName.Model],
+      localRequestTimeoutMs: parseRequestTimeoutMs(llmEnv[LlmEnvName.TimeoutMs]),
     };
   }
 
@@ -167,8 +173,9 @@ function assertValidSelection(selection: ILlmSourceSelection): void {
 /**
  * Apply a source: write the provider selection Studio's spawn forwards and store or delete the key.
  *
- * A local selection keeps the user's own tuning entries in `llmEnv` (token limits, per-task models);
- * every other source replaces the block, since that tuning applies to local endpoints only.
+ * A local selection keeps the user's own tuning entries in `llmEnv` (token limits, per-task models,
+ * the request timeout) and sets the timeout only when the selection names one; every other source
+ * replaces the block, since that tuning applies to local endpoints only.
  *
  * @param selection - What the user picked.
  * @param dataDirOverride - Override data dir for testing.
@@ -208,9 +215,13 @@ export function applyLlmSourceSelection(
   } else {
     deleteStoredLlmApiKey(dataDirOverride);
   }
+  const requestTimeout: Record<string, string> = selection.localRequestTimeoutMs
+    ? { [LlmEnvName.TimeoutMs]: String(selection.localRequestTimeoutMs) }
+    : {};
   writeLlmEnvBlock(
     {
       ...userTuning,
+      ...requestTimeout,
       [LlmEnvName.Provider]: LlmProviderValue.Local,
       [LlmEnvName.BaseUrl]: selection.localBaseUrl as string,
       [LlmEnvName.Model]: (selection.localModel as string).trim(),

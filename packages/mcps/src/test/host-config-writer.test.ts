@@ -274,3 +274,120 @@ describe("Mistral Vibe TOML config", () => {
     expect(existsSync(path.join(pathEnvironment.homeDirectory, ".vibe"))).toBe(false);
   });
 });
+
+describe("Grok Build TOML config", () => {
+  const grokEntry = (): IHostCatalogEntry => findHostEntry(HostId.GrokBuild)!;
+  const grokConfigPath = (): string => resolveHostConfigPath(grokEntry(), pathEnvironment)!;
+  const writeGrokConfig = (configText: string): void => {
+    mkdirSync(path.dirname(grokConfigPath()), { recursive: true });
+    writeFileSync(grokConfigPath(), configText);
+  };
+  const readGrokConfig = (): string => readFileSync(grokConfigPath(), "utf-8");
+  const worksTable = [
+    "[mcp_servers.muggle]",
+    "command = \"muggle\"",
+    "args = [\"serve\"]",
+    "env = { MUGGLE_MCP_HOST = \"grok-build\" }",
+    "",
+  ].join("\n");
+  const foreignConfig = [
+    "# My Grok settings",
+    "model = \"grok-code\"  # keep this",
+    "",
+    "[mcp_servers.foreign-server]",
+    "command = \"foreign\"",
+    "args = [\"--flag\"]",
+    "",
+    "[mcp_servers.foreign-server.headers]",
+    "X-Team = \"a\"",
+    "",
+    "[permission]",
+    "mode = \"ask\"",
+    "",
+  ].join("\n");
+
+  it("creates the config holding only Works' keyed table", () => {
+    expect(installHostConfig(grokEntry(), pathEnvironment).change).toBe(HostConfigChange.Added);
+    expect(readGrokConfig()).toBe(worksTable);
+  });
+
+  it("appends Works' table and keeps every other byte, comments and other servers included", () => {
+    writeGrokConfig(foreignConfig);
+    expect(installHostConfig(grokEntry(), pathEnvironment).change).toBe(HostConfigChange.Added);
+    expect(readGrokConfig()).toBe(`${foreignConfig}\n${worksTable}`);
+  });
+
+  it("appends Works' table below an explicit [mcp_servers] table holding inline servers", () => {
+    const inlineServersConfig = "[mcp_servers]\nforeign-server = { command = \"foreign\" }\n";
+    writeGrokConfig(inlineServersConfig);
+    expect(installHostConfig(grokEntry(), pathEnvironment).change).toBe(HostConfigChange.Added);
+    expect(readGrokConfig()).toBe(`${inlineServersConfig}\n${worksTable}`);
+  });
+
+  it("changes nothing on a second run", () => {
+    writeGrokConfig(foreignConfig);
+    installHostConfig(grokEntry(), pathEnvironment);
+    const firstWrite = readGrokConfig();
+    expect(installHostConfig(grokEntry(), pathEnvironment).change).toBe(HostConfigChange.Unchanged);
+    expect(readGrokConfig()).toBe(firstWrite);
+  });
+
+  it("replaces a stale Works table in place and removes its sub-table kept elsewhere in the file", () => {
+    const staleConfig = [
+      "[mcp_servers.muggle]",
+      "command = \"old-muggle\"",
+      "",
+      "# the foreign server",
+      "[mcp_servers.foreign-server]",
+      "command = \"foreign\"",
+      "",
+      "[mcp_servers.muggle.env]",
+      "STALE = \"1\"",
+      "",
+    ].join("\n");
+    writeGrokConfig(staleConfig);
+    expect(installHostConfig(grokEntry(), pathEnvironment).change).toBe(HostConfigChange.Updated);
+    expect(readGrokConfig()).toBe(`${worksTable}\n# the foreign server\n[mcp_servers.foreign-server]\ncommand = "foreign"\n`);
+  });
+
+  it("keeps CRLF line endings", () => {
+    writeGrokConfig(foreignConfig.replace(/\n/g, "\r\n"));
+    installHostConfig(grokEntry(), pathEnvironment);
+    expect(readGrokConfig()).toBe(`${foreignConfig}\n${worksTable}`.replace(/\n/g, "\r\n"));
+  });
+
+  it("uninstall removes only Works' table, restoring the original text", () => {
+    writeGrokConfig(foreignConfig);
+    installHostConfig(grokEntry(), pathEnvironment);
+    expect(uninstallHostConfig(grokEntry(), pathEnvironment).change).toBe(HostConfigChange.Removed);
+    expect(readGrokConfig()).toBe(foreignConfig);
+    expect(uninstallHostConfig(grokEntry(), pathEnvironment).change).toBe(HostConfigChange.Absent);
+  });
+
+  it.each([
+    ["a syntax error", "model = = \"x\"\n"],
+    ["Works' server in an inline servers table", "mcp_servers = { muggle = { command = \"muggle\" } }\n"],
+    ["Works' server written as dotted keys", "[mcp_servers]\nmuggle.command = \"muggle\"\n"],
+    ["a non-table servers key", "mcp_servers = \"nope\"\n"],
+  ])("leaves a config with %s untouched", (_label, configText) => {
+    writeGrokConfig(configText);
+    expect(installHostConfig(grokEntry(), pathEnvironment).change).toBe(HostConfigChange.SkippedInvalidConfig);
+    expect(uninstallHostConfig(grokEntry(), pathEnvironment).change).toBe(HostConfigChange.SkippedInvalidConfig);
+    expect(readGrokConfig()).toBe(configText);
+  });
+
+  it("leaves an inline servers table it cannot extend untouched", () => {
+    const inlineServersConfig = "mcp_servers = { foreign-server = { command = \"foreign\" } }\n";
+    writeGrokConfig(inlineServersConfig);
+    expect(installHostConfig(grokEntry(), pathEnvironment).change).toBe(HostConfigChange.SkippedInvalidConfig);
+    expect(readGrokConfig()).toBe(inlineServersConfig);
+  });
+
+  it("honors GROK_HOME", () => {
+    const grokHome = path.join(pathEnvironment.homeDirectory, "elsewhere");
+    pathEnvironment = { ...pathEnvironment, env: { GROK_HOME: grokHome } };
+    installHostConfig(grokEntry(), pathEnvironment);
+    expect(readFileSync(path.join(grokHome, "config.toml"), "utf-8")).toBe(worksTable);
+    expect(existsSync(path.join(pathEnvironment.homeDirectory, ".grok"))).toBe(false);
+  });
+});

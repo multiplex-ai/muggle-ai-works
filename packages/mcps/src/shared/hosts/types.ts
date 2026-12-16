@@ -18,6 +18,7 @@ export enum HostId {
   KimiCode = "kimi-code",
   Codewhale = "codewhale",
   MistralVibe = "mistral-vibe",
+  GrokBuild = "grok-build",
   Unknown = "unknown",
 }
 
@@ -68,6 +69,8 @@ export enum HostConfigBase {
   AppData = "app-data",
   /** `$VIBE_HOME`, else `~/.vibe`: Mistral Vibe's home, which the variable moves. */
   VibeHome = "vibe-home",
+  /** `$GROK_HOME`, else `~/.grok`: xAI Grok Build's home, which the variable moves. */
+  GrokHome = "grok-home",
 }
 
 /** The file format of a harness config. */
@@ -90,13 +93,21 @@ export enum ServerEntryShape {
   NamedStdioTable = "named-stdio-table",
 }
 
+/** How a TOML config holds its servers. */
+export enum TomlServersLayout {
+  /** One `[[serversKey]]` element per server, named by its `name` key. */
+  ArrayOfTables = "array-of-tables",
+  /** One `[serversKey.<name>]` table per server, keyed by its name. */
+  KeyedTables = "keyed-tables",
+}
+
 /** Where and how Works writes its server entry into a harness's config. */
 export interface IHostConfigFile {
   base: HostConfigBase;
   /** Path segments below `base`. */
   relativeSegments: readonly string[];
   format: ConfigFormat;
-  /** Key holding the servers: an object keyed by server name (JSON), or an array of tables (TOML). */
+  /** Key holding the servers: a table keyed by server name, or an array of tables for `NamedStdioTable`. */
   serversKey: string;
   entryShape: ServerEntryShape;
 }

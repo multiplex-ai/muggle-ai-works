@@ -5,10 +5,11 @@ import { parse } from "smol-toml";
 import {
   MUGGLE_SERVER_NAME,
   TOML_MULTILINE_STRING_DELIMITERS,
+  UNEDITABLE_KEYED_TOML_SERVERS_DETAIL,
   UNEDITABLE_TOML_SERVERS_DETAIL,
   UNPARSEABLE_TOML_CONFIG_DETAIL,
 } from "./constants.js";
-import { HostConfigChange } from "./types.js";
+import { HostConfigChange, ServerEntryShape, TomlServersLayout } from "./types.js";
 import type { ITomlConfigEdit } from "./types.js";
 
 type TomlTable = Record<string, unknown>;
@@ -26,16 +27,16 @@ interface ITomlLine {
   isArrayTableHeader: boolean;
 }
 
-/** Lines of one array-table element, header through its last content line. */
+/** Lines of one server's tables, header through its last content line. */
 interface ITomlTableSpan {
   startLineIndex: number;
   lastContentLineIndex: number;
 }
 
-/** What a TOML config holds under the servers key, once parsed and matched to its text. */
+/** Works' servers in a TOML config, once parsed and matched to their text. */
 type ReadTomlServers =
   | { isEditable: false; detail: string; }
-  | { isEditable: true; parsedConfig: TomlTable; servers: TomlTable[]; spans: ITomlTableSpan[]; lines: ITomlLine[]; };
+  | { isEditable: true; parsedConfig: TomlTable; muggleServers: TomlTable[]; muggleSpans: ITomlTableSpan[]; lines: ITomlLine[]; };
 
 function isTomlTable (candidate: unknown): candidate is TomlTable {
   return typeof candidate === "object" && candidate !== null && !Array.isArray(candidate) && !(candidate instanceof Date);
@@ -70,14 +71,29 @@ function formatTomlValue (tomlValue: unknown): string {
   return typeof tomlValue === "string" ? JSON.stringify(tomlValue) : String(tomlValue);
 }
 
+/** How a TOML config holds servers of this entry shape: only a shape that carries its own name sits in an array. */
+export function resolveTomlServersLayout (entryShape: ServerEntryShape): TomlServersLayout {
+  return entryShape === ServerEntryShape.NamedStdioTable ? TomlServersLayout.ArrayOfTables : TomlServersLayout.KeyedTables;
+}
+
 /**
- * One `[[serversKey]]` array-table element as TOML text, nested tables written inline.
+ * One server as TOML text, nested tables written inline: a `[[serversKey]]` element carrying `name`, or a
+ * `[serversKey.<name>]` table.
  *
- * Output shape: `[[mcp_servers]]\nname = "muggle"\nargs = ["serve"]\nenv = { MUGGLE_MCP_HOST = "mistral-vibe" }\n`
+ * Output shape: `KeyedTables` → `[mcp_servers.muggle]\ncommand = "muggle"\nargs = ["serve"]\nenv = { MUGGLE_MCP_HOST = "grok-build" }\n`
  */
-export function renderTomlServerTable (serversKey: string, serverTable: TomlTable, lineEnding = "\n"): string {
-  const bodyLines = Object.entries(serverTable).map(([key, tableValue]) => `${formatTomlKey(key)} = ${formatTomlValue(tableValue)}`);
-  return [`[[${formatTomlKey(serversKey)}]]`, ...bodyLines].map((line) => `${line}${lineEnding}`).join("");
+export function renderTomlServerTable (
+  serversKey: string,
+  layout: TomlServersLayout,
+  serverName: string,
+  serverTable: TomlTable,
+  lineEnding = "\n",
+): string {
+  const isArrayTable = layout === TomlServersLayout.ArrayOfTables;
+  const header = isArrayTable ? `[[${formatTomlKey(serversKey)}]]` : `[${formatTomlKey(serversKey)}.${formatTomlKey(serverName)}]`;
+  const bodyTable = isArrayTable ? { ...serverTable, name: serverName } : serverTable;
+  const bodyLines = Object.entries(bodyTable).map(([key, tableValue]) => `${formatTomlKey(key)} = ${formatTomlValue(tableValue)}`);
+  return [header, ...bodyLines].map((line) => `${line}${lineEnding}`).join("");
 }
 
 function parseHeaderKeyPath (headerKeyText: string): string[] {
@@ -210,31 +226,94 @@ function locateServerTableSpans (lines: ITomlLine[], serversKey: string): ITomlT
   return spans;
 }
 
-function readTomlServers (configText: string, serversKey: string): ReadTomlServers {
-  const parsedConfig = tryParseToml(configText);
-  if (!parsedConfig) return { isEditable: false, detail: UNPARSEABLE_TOML_CONFIG_DETAIL };
+/**
+ * One span per run of `[serversKey.serverName]` and `[serversKey.serverName.x]` headers; TOML lets a server's
+ * sub-tables sit apart from its main table, so one server can have several spans.
+ */
+function locateKeyedServerTableSpans (lines: ITomlLine[], serversKey: string, serverName: string): ITomlTableSpan[] {
+  const spans: ITomlTableSpan[] = [];
+  let openSpan: ITomlTableSpan | undefined;
+  lines.forEach((line, lineIndex) => {
+    if (line.headerKeyPath) {
+      const [headerServersKey, headerServerName] = line.headerKeyPath;
+      const isServerHeader = line.headerKeyPath.length > 1 && headerServersKey === serversKey && headerServerName === serverName;
+      if (!isServerHeader) {
+        openSpan = undefined;
+        return;
+      }
+      if (!openSpan) {
+        openSpan = { startLineIndex: lineIndex, lastContentLineIndex: lineIndex };
+        spans.push(openSpan);
+      }
+    }
+    if (openSpan && !line.isTrivia) openSpan.lastContentLineIndex = lineIndex;
+  });
+  return spans;
+}
+
+function isMuggleServer (serverTable: unknown): boolean {
+  return isTomlTable(serverTable) && serverTable.name === MUGGLE_SERVER_NAME;
+}
+
+function readArrayTableServers (parsedConfig: TomlTable, lines: ITomlLine[], serversKey: string): ReadTomlServers {
   const serversValue = parsedConfig[serversKey] ?? [];
   if (!Array.isArray(serversValue) || !serversValue.every(isTomlTable)) {
     return { isEditable: false, detail: UNEDITABLE_TOML_SERVERS_DETAIL };
   }
-  const lines = scanTomlLines(configText);
   const spans = locateServerTableSpans(lines, serversKey);
   // Fewer headers than parsed elements means some servers sit in an inline array, which a new table cannot extend.
   if (spans.length !== serversValue.length) return { isEditable: false, detail: UNEDITABLE_TOML_SERVERS_DETAIL };
-  return { isEditable: true, parsedConfig: parsedConfig, servers: serversValue, spans: spans, lines: lines };
+  return {
+    isEditable: true,
+    parsedConfig: parsedConfig,
+    muggleServers: serversValue.filter(isMuggleServer),
+    muggleSpans: spans.filter((_span, serverIndex) => isMuggleServer(serversValue[serverIndex])),
+    lines: lines,
+  };
 }
 
-function isMuggleServer (serverTable: TomlTable): boolean {
-  return serverTable.name === MUGGLE_SERVER_NAME;
+function readKeyedTableServers (parsedConfig: TomlTable, lines: ITomlLine[], serversKey: string): ReadTomlServers {
+  const serversValue = parsedConfig[serversKey] ?? {};
+  if (!isTomlTable(serversValue)) return { isEditable: false, detail: UNEDITABLE_KEYED_TOML_SERVERS_DETAIL };
+  const muggleServer = serversValue[MUGGLE_SERVER_NAME];
+  const muggleSpans = locateKeyedServerTableSpans(lines, serversKey, MUGGLE_SERVER_NAME);
+  if (muggleServer === undefined) {
+    return { isEditable: true, parsedConfig: parsedConfig, muggleServers: [], muggleSpans: [], lines: lines };
+  }
+  // A server defined inline or by dotted keys has no header of its own, so no span to replace or remove.
+  if (!isTomlTable(muggleServer) || muggleSpans.length === 0) {
+    return { isEditable: false, detail: UNEDITABLE_KEYED_TOML_SERVERS_DETAIL };
+  }
+  return { isEditable: true, parsedConfig: parsedConfig, muggleServers: [muggleServer], muggleSpans: muggleSpans, lines: lines };
 }
 
-/** The config without Works' servers, an emptied servers array dropped, for comparing everything Works must not touch. */
-function withoutMuggleServers (parsedConfig: TomlTable, serversKey: string): TomlTable {
-  const servers = parsedConfig[serversKey];
-  if (!Array.isArray(servers)) return parsedConfig;
-  const { [serversKey]: _servers, ...otherKeys } = parsedConfig;
-  const foreignServers = servers.filter((serverTable) => !isMuggleServer(serverTable as TomlTable));
-  return foreignServers.length === 0 ? otherKeys : { ...otherKeys, [serversKey]: foreignServers };
+function readTomlServers (configText: string, serversKey: string, layout: TomlServersLayout): ReadTomlServers {
+  const parsedConfig = tryParseToml(configText);
+  if (!parsedConfig) return { isEditable: false, detail: UNPARSEABLE_TOML_CONFIG_DETAIL };
+  const lines = scanTomlLines(configText);
+  return layout === TomlServersLayout.ArrayOfTables
+    ? readArrayTableServers(parsedConfig, lines, serversKey)
+    : readKeyedTableServers(parsedConfig, lines, serversKey);
+}
+
+/** Works' servers in a parsed config, for checking an edit left exactly the expected ones. */
+function listMuggleServers (parsedConfig: TomlTable, serversKey: string, layout: TomlServersLayout): unknown[] {
+  const serversValue = parsedConfig[serversKey];
+  if (layout === TomlServersLayout.ArrayOfTables) return Array.isArray(serversValue) ? serversValue.filter(isMuggleServer) : [];
+  return isTomlTable(serversValue) && serversValue[MUGGLE_SERVER_NAME] !== undefined ? [serversValue[MUGGLE_SERVER_NAME]] : [];
+}
+
+/** The config without Works' servers, an emptied servers value dropped, for comparing everything Works must not touch. */
+function withoutMuggleServers (parsedConfig: TomlTable, serversKey: string, layout: TomlServersLayout): TomlTable {
+  const { [serversKey]: servers, ...otherKeys } = parsedConfig;
+  if (layout === TomlServersLayout.ArrayOfTables) {
+    if (!Array.isArray(servers)) return parsedConfig;
+    const foreignServers = servers.filter((serverTable) => !isMuggleServer(serverTable));
+    return foreignServers.length === 0 ? otherKeys : { ...otherKeys, [serversKey]: foreignServers };
+  }
+  if (!isTomlTable(servers)) return parsedConfig;
+  const { [MUGGLE_SERVER_NAME]: _muggleServer, ...foreignServers } = servers;
+  return Object.keys(foreignServers).length === 0 ? otherKeys : { ...otherKeys, [serversKey]: foreignServers };
 }
 
 function detectLineEnding (configText: string): string {
@@ -258,35 +337,47 @@ function spliceText (configText: string, edits: Array<{ start: number; end: numb
     .reduce((editedText, edit) => `${editedText.slice(0, edit.start)}${edit.replacement}${editedText.slice(edit.end)}`, configText);
 }
 
+function uneditableServersDetail (layout: TomlServersLayout): string {
+  return layout === TomlServersLayout.ArrayOfTables ? UNEDITABLE_TOML_SERVERS_DETAIL : UNEDITABLE_KEYED_TOML_SERVERS_DETAIL;
+}
+
 /** True when the edited text parses, carries exactly the expected Works servers, and leaves everything else equal. */
-function isSafeEdit (originalConfig: TomlTable, nextConfigText: string, serversKey: string, desiredTable?: TomlTable): boolean {
+function isSafeEdit (
+  originalConfig: TomlTable,
+  nextConfigText: string,
+  serversKey: string,
+  layout: TomlServersLayout,
+  desiredTable?: TomlTable,
+): boolean {
   const nextConfig = tryParseToml(nextConfigText);
   if (!nextConfig) return false;
-  const nextServers = nextConfig[serversKey];
-  const nextMuggleServers = Array.isArray(nextServers) ? nextServers.filter((serverTable) => isMuggleServer(serverTable as TomlTable)) : [];
   const expectedMuggleServers = desiredTable ? [desiredTable] : [];
-  return isDeepStrictEqual(nextMuggleServers, expectedMuggleServers)
-    && isDeepStrictEqual(withoutMuggleServers(nextConfig, serversKey), withoutMuggleServers(originalConfig, serversKey));
+  return isDeepStrictEqual(listMuggleServers(nextConfig, serversKey, layout), expectedMuggleServers)
+    && isDeepStrictEqual(withoutMuggleServers(nextConfig, serversKey, layout), withoutMuggleServers(originalConfig, serversKey, layout));
 }
 
 /**
- * The edit that registers Works' server table in a TOML config: replace Works' own `[[serversKey]]` table text, or
- * append one at the end, leaving every other byte as it was.
+ * The edit that registers Works' server table in a TOML config: replace Works' own table text, or append one at the
+ * end, leaving every other byte as it was.
  * @param configText - The file's text, or undefined when it does not exist.
  */
-export function planTomlServerInstall (configText: string | undefined, serversKey: string, desiredTable: TomlTable): ITomlConfigEdit {
+export function planTomlServerInstall (
+  configText: string | undefined,
+  serversKey: string,
+  layout: TomlServersLayout,
+  desiredTable: TomlTable,
+): ITomlConfigEdit {
   const existingText = configText ?? "";
-  const readServers = readTomlServers(existingText, serversKey);
+  const readServers = readTomlServers(existingText, serversKey, layout);
   if (!readServers.isEditable) return { change: HostConfigChange.SkippedInvalidConfig, detail: readServers.detail };
 
-  const muggleSpans = readServers.spans.filter((_span, serverIndex) => isMuggleServer(readServers.servers[serverIndex]));
-  const muggleServers = readServers.servers.filter(isMuggleServer);
+  const { muggleServers, muggleSpans } = readServers;
   if (muggleServers.length === 1 && isDeepStrictEqual(muggleServers[0], desiredTable)) {
     return { change: HostConfigChange.Unchanged };
   }
 
   const lineEnding = detectLineEnding(existingText);
-  const renderedTable = renderTomlServerTable(serversKey, desiredTable, lineEnding);
+  const renderedTable = renderTomlServerTable(serversKey, layout, MUGGLE_SERVER_NAME, desiredTable, lineEnding);
   let nextConfigText: string;
   if (muggleSpans.length === 0) {
     const terminatedText = existingText === "" || existingText.endsWith("\n") ? existingText : `${existingText}${lineEnding}`;
@@ -299,8 +390,8 @@ export function planTomlServerInstall (configText: string | undefined, serversKe
     ]);
   }
 
-  if (!isSafeEdit(readServers.parsedConfig, nextConfigText, serversKey, desiredTable)) {
-    return { change: HostConfigChange.SkippedInvalidConfig, detail: UNEDITABLE_TOML_SERVERS_DETAIL };
+  if (!isSafeEdit(readServers.parsedConfig, nextConfigText, serversKey, layout, desiredTable)) {
+    return { change: HostConfigChange.SkippedInvalidConfig, detail: uneditableServersDetail(layout) };
   }
   return {
     change: muggleSpans.length === 0 ? HostConfigChange.Added : HostConfigChange.Updated,
@@ -312,20 +403,18 @@ export function planTomlServerInstall (configText: string | undefined, serversKe
  * The edit that removes Works' server tables from a TOML config, and nothing else.
  * @param configText - The file's text, or undefined when it does not exist.
  */
-export function planTomlServerUninstall (configText: string | undefined, serversKey: string): ITomlConfigEdit {
+export function planTomlServerUninstall (configText: string | undefined, serversKey: string, layout: TomlServersLayout): ITomlConfigEdit {
   if (configText === undefined) return { change: HostConfigChange.Absent };
-  const readServers = readTomlServers(configText, serversKey);
+  const readServers = readTomlServers(configText, serversKey, layout);
   if (!readServers.isEditable) return { change: HostConfigChange.SkippedInvalidConfig, detail: readServers.detail };
-
-  const muggleSpans = readServers.spans.filter((_span, serverIndex) => isMuggleServer(readServers.servers[serverIndex]));
-  if (muggleSpans.length === 0) return { change: HostConfigChange.Absent };
+  if (readServers.muggleSpans.length === 0) return { change: HostConfigChange.Absent };
 
   const nextConfigText = spliceText(
     configText,
-    muggleSpans.map((muggleSpan) => ({ ...spanRange(readServers.lines, muggleSpan, true), replacement: "" })),
+    readServers.muggleSpans.map((muggleSpan) => ({ ...spanRange(readServers.lines, muggleSpan, true), replacement: "" })),
   );
-  if (!isSafeEdit(readServers.parsedConfig, nextConfigText, serversKey)) {
-    return { change: HostConfigChange.SkippedInvalidConfig, detail: UNEDITABLE_TOML_SERVERS_DETAIL };
+  if (!isSafeEdit(readServers.parsedConfig, nextConfigText, serversKey, layout)) {
+    return { change: HostConfigChange.SkippedInvalidConfig, detail: uneditableServersDetail(layout) };
   }
   return { change: HostConfigChange.Removed, nextConfigText: nextConfigText };
 }

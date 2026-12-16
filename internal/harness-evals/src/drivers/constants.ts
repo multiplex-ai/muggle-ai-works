@@ -6,6 +6,7 @@ import { COPILOT_CLI_DRIVER } from "./copilot-cli/constants.js";
 import { CURSOR_DRIVER } from "./cursor/constants.js";
 import { FACTORY_DRIVER } from "./factory/constants.js";
 import { GEMINI_CLI_DRIVER } from "./gemini-cli/constants.js";
+import { GROK_BUILD_DRIVER } from "./grok-build/constants.js";
 import { JUNIE_DRIVER } from "./junie/constants.js";
 import { KIMI_CODE_DRIVER } from "./kimi-code/constants.js";
 import { KIRO_DRIVER } from "./kiro/constants.js";
@@ -37,4 +38,5 @@ export const HARNESS_DRIVERS: readonly IHarnessDriver[] = [
   KIMI_CODE_DRIVER,
   CODEWHALE_DRIVER,
   MISTRAL_VIBE_DRIVER,
+  GROK_BUILD_DRIVER,
 ];

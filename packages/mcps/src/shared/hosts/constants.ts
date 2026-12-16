@@ -28,6 +28,12 @@ export const VIBE_HOME_ENV_VAR = "VIBE_HOME";
 /** Mistral Vibe's home below the user's home directory when `VIBE_HOME` is unset. */
 export const VIBE_HOME_DEFAULT_SEGMENTS: readonly string[] = [".vibe"];
 
+/** Environment variable that moves xAI Grok Build's home directory. */
+export const GROK_HOME_ENV_VAR = "GROK_HOME";
+
+/** Grok Build's home below the user's home directory when `GROK_HOME` is unset. */
+export const GROK_HOME_DEFAULT_SEGMENTS: readonly string[] = [".grok"];
+
 /** Delimiters that open and close a TOML multi-line string: basic, then literal. */
 export const TOML_MULTILINE_STRING_DELIMITERS: readonly string[] = ["\"\"\"", "'''"];
 
@@ -39,6 +45,9 @@ export const UNPARSEABLE_TOML_CONFIG_DETAIL = "not valid TOML; left untouched �
 
 /** Why Works left a TOML config untouched whose servers are not separate `[[tables]]` it can edit one by one. */
 export const UNEDITABLE_TOML_SERVERS_DETAIL = "servers are not separate [[tables]] (an inline array or a non-table value); left untouched — add the table from `muggle host print`";
+
+/** Why Works left a TOML config untouched whose `muggle` server is not its own `[servers.muggle]` table. */
+export const UNEDITABLE_KEYED_TOML_SERVERS_DETAIL = "servers are not separate [servers.<name>] tables (an inline table, dotted keys or a non-table value); left untouched — add the table from `muggle host print`";
 
 /**
  * Every harness Works installs into, once. The installer, host detection, the guardrail runtime and
@@ -334,6 +343,23 @@ export const HOST_CATALOG: readonly IHostCatalogEntry[] = [
       format: ConfigFormat.Toml,
       serversKey: "mcp_servers",
       entryShape: ServerEntryShape.NamedStdioTable,
+    },
+    knowledgeDelivery: KnowledgeDelivery.ServedSkills,
+    guardrailDelivery: GuardrailDelivery.HostIndependent,
+    followUpDispatch: FollowUpDispatch.NotifyToResume,
+  },
+  {
+    id: HostId.GrokBuild,
+    displayName: "xAI Grok Build",
+    detectionBase: HostConfigBase.GrokHome,
+    detectionSegments: [],
+    toolsDelivery: ToolsDelivery.ConfigFile,
+    configFile: {
+      base: HostConfigBase.GrokHome,
+      relativeSegments: ["config.toml"],
+      format: ConfigFormat.Toml,
+      serversKey: "mcp_servers",
+      entryShape: ServerEntryShape.CommandArgs,
     },
     knowledgeDelivery: KnowledgeDelivery.ServedSkills,
     guardrailDelivery: GuardrailDelivery.HostIndependent,

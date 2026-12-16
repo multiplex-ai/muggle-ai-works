@@ -13,7 +13,7 @@ import {
   resolveHostConfigPath,
   resolveHostTier,
 } from "../../packages/mcps/src/shared/hosts/host-catalog.js";
-import { renderTomlServerTable } from "../../packages/mcps/src/shared/hosts/host-config-toml.js";
+import { renderTomlServerTable, resolveTomlServersLayout } from "../../packages/mcps/src/shared/hosts/host-config-toml.js";
 import { ConfigFormat, ServerEntryShape } from "../../packages/mcps/src/shared/hosts/types.js";
 import type { IHostCatalogEntry, IHostConfigResult, IHostPathEnvironment } from "../../packages/mcps/src/shared/hosts/types.js";
 import { AGENTS_MD_WORKS_BLOCK, HOST_CONFIG_CHANGE_LABELS, NO_HOST_DETECTED_MESSAGE } from "./host-constants.js";
@@ -84,7 +84,9 @@ export function renderHostConfigSnippet (requestedHostId: string | undefined): s
   const serversKey = entry?.configFile?.serversKey ?? "mcpServers";
   const entryShape = entry?.configFile?.entryShape ?? ServerEntryShape.CommandArgs;
   const serverEntry = buildServerEntry(entryShape, serverCommand);
-  if (entry?.configFile?.format === ConfigFormat.Toml) return renderTomlServerTable(serversKey, serverEntry).trimEnd();
+  if (entry?.configFile?.format === ConfigFormat.Toml) {
+    return renderTomlServerTable(serversKey, resolveTomlServersLayout(entryShape), MUGGLE_SERVER_NAME, serverEntry).trimEnd();
+  }
   return JSON.stringify({ [serversKey]: { [MUGGLE_SERVER_NAME]: serverEntry } }, null, 2);
 }
 

@@ -49,7 +49,7 @@ interface IFakeRuntimeOverrides {
 
 function createFakeRuntime (hostId: HostId, overrides: IFakeRuntimeOverrides = {}): IInstallEvalRuntime {
   return {
-    baseEnvironment: { PATH: "/usr/bin", VIBE_HOME: "/somewhere/else" },
+    baseEnvironment: { PATH: "/usr/bin", VIBE_HOME: "/somewhere/else", GROK_HOME: "/somewhere/else" },
     platform: process.platform,
     runCommand: (commandRequest) => commandRequest.executable === process.execPath
       ? (overrides.muggleHostCommand ?? runFakeMuggleHostCommand)(commandRequest)
@@ -70,7 +70,7 @@ function createFakeRuntime (hostId: HostId, overrides: IFakeRuntimeOverrides = {
 }
 
 describe("runInstallEval", () => {
-  it.each([HostId.MistralVibe, HostId.Cursor, HostId.OpenCode, HostId.CopilotCli])(
+  it.each([HostId.MistralVibe, HostId.GrokBuild, HostId.Cursor, HostId.OpenCode, HostId.CopilotCli])(
     "passes %s by parsing the config when it has no harness CLI here",
     (hostId) => {
       const result = runInstallEval(hostId, options, createFakeRuntime(hostId));
@@ -150,8 +150,8 @@ describe("runInstallEval", () => {
 });
 
 describe("buildIsolatedEnvironment", () => {
-  it("points every home and config base at the isolated home and drops VIBE_HOME", () => {
-    const isolatedEnvironment = buildIsolatedEnvironment({ PATH: "/bin", VIBE_HOME: "/v" }, "/iso");
+  it("points every home and config base at the isolated home and drops VIBE_HOME and GROK_HOME", () => {
+    const isolatedEnvironment = buildIsolatedEnvironment({ PATH: "/bin", VIBE_HOME: "/v", GROK_HOME: "/g" }, "/iso");
     expect(isolatedEnvironment).toEqual({
       PATH: "/bin",
       HOME: "/iso",

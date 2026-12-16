@@ -29,31 +29,26 @@
  */
 
 import * as fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
 
+import { withLoginRotation } from "../../harness-evals/src/drivers/codex/codex-login-pool/codex-login-pool.js";
+import { describeLoginRotation } from "../../harness-evals/src/drivers/codex/codex-login-pool/login-retirement.js";
 import {
   runWithConcurrencyLimit,
   ThrottleGate,
   withThrottleRetry,
 } from "../../skill-gate-eval/src/concurrency.js";
-import { CodexLoginPool, withLoginRotation } from "../../skill-gate-eval/src/codex-login-pool/codex-login-pool.js";
-import { describeLoginRotation } from "../../skill-gate-eval/src/codex-login-pool/login-retirement.js";
 import { NO_USABLE_LOGIN_NOTE } from "../../skill-gate-eval/src/constants.js";
 import { formatNoResultNote } from "../../skill-gate-eval/src/scenario-report.js";
-import { EvalHost } from "../../skill-gate-eval/src/types.js";
 import { isNoUsableLoginError } from "../../skill-gate-eval/src/usage-limit.js";
 import { parseEvalCliArgs } from "./cli-args.js";
-import { prepareCodexAgentHome, runAgentScenarioOnceInCodex } from "./codex-harness.js";
 import { formatFailedRunTrace } from "./failed-run-trace.js";
 import { confirmationRepCount, describeGatePolicy } from "./gate-policy.js";
-import { runAgentScenarioOnce } from "./harness.js";
+import { agentGateHostRunnerFor } from "./hosts/registry.js";
 import { planSuites } from "./plan-suites.js";
 import { suiteResultsPath, summarizeScenarioVerdicts } from "./suite-report.js";
 import {
   EvalTargetKind,
   type AgentRunVerdict,
-  type AgentScenario,
   type AgentScenarioReport,
   type EvalCliArgs,
   type RepRequest,
@@ -77,7 +72,7 @@ function formatRoundNote(report: AgentScenarioReport): string {
 }
 
 function modelLabelOf(definition: TargetDefinition, args: EvalCliArgs): string {
-  return args.host === EvalHost.Codex ? (args.model ?? "codex default") : definition.model;
+  return agentGateHostRunnerFor(args.host).describeModel(definition, args.model);
 }
 
 async function main(): Promise<void> {
@@ -89,35 +84,11 @@ async function main(): Promise<void> {
     );
   }
 
-  const codexHome =
-    args.host === EvalHost.Codex
-      ? path.resolve(args.codexHome ?? fs.mkdtempSync(path.join(os.tmpdir(), "muggle-agent-eval-codex-")))
-      : "";
-  const loginPool = args.host === EvalHost.Codex ? CodexLoginPool.fromEnv(codexHome) : null;
-  if (args.host === EvalHost.Codex) {
-    prepareCodexAgentHome(codexHome);
-    loginPool?.installActiveLogin();
-  }
-  const runRep = (
-    definition: TargetDefinition,
-    scenario: AgentScenario,
-    onEvent?: (event: unknown) => void,
-  ): Promise<AgentRunVerdict> => {
-    if (args.host === EvalHost.Codex && definition.kind === EvalTargetKind.Agent) {
-      return runAgentScenarioOnceInCodex(
-        {
-          definition: definition,
-          scenario: scenario,
-          codexHome: codexHome,
-          codexModel: args.model,
-          sandbox: process.env.MUGGLE_CODEX_SANDBOX,
-          configOverrides: args.codexConfig,
-        },
-        onEvent,
-      );
-    }
-    return runAgentScenarioOnce({ definition: definition, scenario: scenario }, onEvent);
-  };
+  const { loginPool, runRep } = agentGateHostRunnerFor(args.host).startSession({
+    harnessHome: args.codexHome,
+    model: args.model,
+    configOverrides: args.codexConfig,
+  });
 
   const throttleGate = new ThrottleGate();
   const runRepRequests = async (requests: RepRequest[]): Promise<AgentRunVerdict[][][]> => {

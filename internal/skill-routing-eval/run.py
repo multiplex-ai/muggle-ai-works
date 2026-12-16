@@ -26,7 +26,7 @@ whatever is installed; with a description edit in the working tree but not the
 cache, `claude -p` sees BOTH (the bare-name local skill and the cached
 `muggle:` one) and results are unreliable — sync first when validating an edit.
 Under `--host codex` it reinstalls the plugin from this checkout into
-$CODEX_HOME instead, the tracer the Codex sessions need included.
+$CODEX_HOME instead, the tool-call tracer the Codex sessions need included.
 """
 
 import argparse
@@ -71,9 +71,9 @@ from scoring import NONE, scored_pass
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]  # internal/skill-routing-eval -> repo root
 # Each host routes on its own model, so each is gated against its own recorded recall.
-BASELINE_FILENAME_BY_HOST = {Host.CLAUDE: BASELINE_FILENAME, Host.CODEX: CODEX_BASELINE_FILENAME}
+BASELINE_FILENAME_BY_HOST = {Host.CLAUDE_CODE: BASELINE_FILENAME, Host.CODEX: CODEX_BASELINE_FILENAME}
 # Kept apart so a Codex run never overwrites the Claude report checked in under reports/run.
-OUT_DIR_BY_HOST = {Host.CLAUDE: HERE / "reports" / "run", Host.CODEX: HERE / "reports" / "run-codex"}
+OUT_DIR_BY_HOST = {Host.CLAUDE_CODE: HERE / "reports" / "run", Host.CODEX: HERE / "reports" / "run-codex"}
 ROUTER = HERE / "router_eval.py"
 ANALYZE = HERE / "analyze.py"
 
@@ -145,7 +145,7 @@ def main():
     # Off by default, so dev runs stay informational and never fail the process.
     ap.add_argument("--gate", action="store_true", help="CI gate: exit 1 if a skill regressed against the recorded baseline or collapsed")
     ap.add_argument("--baseline", help=f"recorded per-skill baseline the gate compares against; defaults to the brain checkout's {BASELINE_FILENAME}, or its {CODEX_BASELINE_FILENAME} under --host codex")
-    ap.add_argument("--host", choices=[host.value for host in Host], default=Host.CLAUDE.value, help="the agent CLI the sessions run in")
+    ap.add_argument("--host", choices=[host.value for host in Host], default=Host.CLAUDE_CODE.value, help="the agent CLI the sessions run in")
     ap.add_argument("--record-baseline", help="write this run's per-skill tallies to PATH as a baseline candidate (full sweeps only)")
     ap.add_argument("--control-config-dir", help="a Claude config dir with the base ref's plugin installed; before the gate fails, it re-measures the failing skills against that plugin side by side and fails only if the drop survives")
     args = ap.parse_args()

@@ -3,11 +3,18 @@ export enum GeminiStreamEventType {
   Message = "message",
   ToolUse = "tool_use",
   ToolResult = "tool_result",
+  Error = "error",
+  Result = "result",
 }
 
 /** Author of a `message` event. */
 export enum GeminiMessageRole {
   Assistant = "assistant",
+}
+
+/** How a `result` event says the session ended. */
+export enum GeminiResultStatus {
+  Error = "error",
 }
 
 /** A folder's trust decision in Gemini CLI's `trustedFolders.json`. */
@@ -20,4 +27,8 @@ export interface IGeminiStreamEvent {
   type?: string;
   role?: string;
   content?: string;
+  tool_name?: string;
+  parameters?: unknown;
+  status?: string;
+  message?: string;
 }

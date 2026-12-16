@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CODEX_LOGIN_SECRET_NAME_SUFFIX } from "../../../internal/skill-gate-eval/src/codex-login-pool/constants.js";
+import { CODEX_LOGIN_SECRET_NAME_SUFFIX } from "../../../internal/harness-evals/src/drivers/codex/codex-login-pool/constants.js";
 
 const actionDir = fileURLToPath(new URL("../../../.github/actions/resolve-codex-auth/", import.meta.url));
 const actionPath = join(actionDir, "action.yml");

@@ -37,6 +37,17 @@ export function describeMissingHarnessCli (driver: IHarnessDriver, executable: s
   return `${executable} is not installed${driver.cliInstall ? ` (install: ${driver.cliInstall.command})` : ""}`;
 }
 
+/**
+ * The catalog host id a `--host` argument names, among the harnesses an eval family runs.
+ * @throws When the argument names a harness the family does not run.
+ */
+export function resolveEvalHostId (hostArgument: string | undefined, supportedHostIds: readonly HostId[], defaultHostId: HostId): HostId {
+  if (hostArgument === undefined) return defaultHostId;
+  const namedHostId = supportedHostIds.find((supportedHostId) => supportedHostId === hostArgument);
+  if (!namedHostId) throw new Error(`--host must be one of ${supportedHostIds.join(", ")}, got "${hostArgument}"`);
+  return namedHostId;
+}
+
 /** Every harness that runs a level, in driver order. */
 export function hostsRunningLevel (level: EvalLevel): HostId[] {
   return resolveHarnessMatrix().filter((matrixRow) => matrixRow.levels.includes(level)).map((matrixRow) => matrixRow.hostId);

@@ -8,7 +8,8 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import type { ZodRawShape } from "zod";
 
-import type { EvalHost, Fixtures, MockToolSpec, ScenarioReport } from "../../skill-gate-eval/src/types.js";
+import type { HostId } from "../../../packages/mcps/src/shared/hosts/types.js";
+import type { Fixtures, MockToolSpec, ScenarioReport } from "../../skill-gate-eval/src/types.js";
 
 /** What a scenario file evaluates: a plugin agent definition or a skill. */
 export enum EvalTargetKind {
@@ -564,7 +565,7 @@ export interface SuiteResults {
   target: EvalTarget;
   /** The agent's name, for agent targets — the field CI's agent report reads. */
   agent?: string;
-  host: EvalHost;
+  host: HostId;
   model: string;
   /** The target's frontmatter pin, or null when a skill pins none. */
   modelAlias: string | null;
@@ -591,7 +592,8 @@ export interface EvalCliArgs {
   /** Set to `pr`, nightly-only scenarios are dropped. */
   cadence?: ScenarioCadence;
   verbose: boolean;
-  host: EvalHost;
+  /** The catalog id of the harness the reps run in. */
+  host: HostId;
   /** Under Codex: the model to run. Under the agent SDK: the model for skill targets. */
   model?: string;
   codexHome?: string;

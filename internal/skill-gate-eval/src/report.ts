@@ -11,9 +11,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { resolveBrainDir } from "./brain-dir.js";
-import { GATE_SCENARIOS_BRAIN_SUBPATH, RESULTS_FILENAME_BY_HOST } from "./constants.js";
+import { GATE_SCENARIOS_BRAIN_SUBPATH } from "./constants.js";
+import { resolveSkillGateHostId, skillGateHostRunnerFor } from "./hosts/registry.js";
 import { formatNoResultNote } from "./scenario-report.js";
-import { EvalHost } from "./types.js";
 import type { ScenarioReport } from "./types.js";
 
 interface GateResult {
@@ -26,13 +26,12 @@ interface GateResult {
 
 const cliArgs = process.argv.slice(2);
 const hostFlag = cliArgs.indexOf("--host");
-const host = (hostFlag >= 0 ? cliArgs[hostFlag + 1] : EvalHost.Claude) as EvalHost;
-const resultsFilename = RESULTS_FILENAME_BY_HOST[host];
-if (!resultsFilename) throw new Error(`--host must be one of ${Object.values(EvalHost).join(", ")}`);
+const hostRunner = skillGateHostRunnerFor(resolveSkillGateHostId(hostFlag >= 0 ? cliArgs[hostFlag + 1] : undefined));
+const resultsFilename = hostRunner.resultsFileName;
 const hostValueIndex = hostFlag >= 0 ? hostFlag + 1 : -1;
 const brainDirArg = cliArgs.find((arg, index) => !arg.startsWith("--") && index !== hostValueIndex);
 const gateDir = path.resolve(resolveBrainDir(brainDirArg), ...GATE_SCENARIOS_BRAIN_SUBPATH);
-const title = host === EvalHost.Codex ? "### 🚪 Skill gate eval — Codex" : "### 🚪 Skill gate eval";
+const title = hostRunner.reportTitle;
 
 const files = fs.existsSync(gateDir)
   ? fs

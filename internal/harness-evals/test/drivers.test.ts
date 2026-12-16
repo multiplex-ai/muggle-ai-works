@@ -58,6 +58,18 @@ describe("resolveHarnessMatrix", () => {
     expect(cliDrivenDrivers.filter((driver) => !driver.cliInstall).map((driver) => driver.hostId)).toEqual([]);
   });
 
+  it("drives Claude Code and Codex headless for the gate and routing evals, at no matrix level", () => {
+    const matrixByHost = new Map(resolveHarnessMatrix().map((matrixRow) => [matrixRow.hostId, matrixRow.levels]));
+    for (const hostId of [HostId.ClaudeCode, HostId.Codex]) {
+      expect(matrixByHost.get(hostId), hostId).toEqual([]);
+      expect(findHarnessDriver(hostId)?.headlessSession, hostId).toBeDefined();
+    }
+  });
+
+  it("gives every driver with Use support the headless session the Use eval runs", () => {
+    expect(HARNESS_DRIVERS.filter((driver) => driver.use && !driver.headlessSession).map((driver) => driver.hostId)).toEqual([]);
+  });
+
   it("never runs Install for a plugin-delivered harness", () => {
     const installHostIds = hostsRunningLevel(EvalLevel.Install);
     expect(installHostIds).not.toContain(HostId.ClaudeCode);

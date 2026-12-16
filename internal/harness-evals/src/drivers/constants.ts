@@ -1,7 +1,9 @@
 import { AUGMENT_DRIVER } from "./augment/constants.js";
+import { CLAUDE_CODE_DRIVER } from "./claude-code/constants.js";
 import { CLAUDE_DESKTOP_DRIVER } from "./claude-desktop/constants.js";
 import { CLINE_DRIVER } from "./cline/constants.js";
 import { CODEWHALE_DRIVER } from "./codewhale/constants.js";
+import { CODEX_DRIVER } from "./codex/constants.js";
 import { COPILOT_CLI_DRIVER } from "./copilot-cli/constants.js";
 import { CURSOR_DRIVER } from "./cursor/constants.js";
 import { FACTORY_DRIVER } from "./factory/constants.js";
@@ -39,4 +41,6 @@ export const HARNESS_DRIVERS: readonly IHarnessDriver[] = [
   CODEWHALE_DRIVER,
   MISTRAL_VIBE_DRIVER,
   GROK_BUILD_DRIVER,
+  CLAUDE_CODE_DRIVER,
+  CODEX_DRIVER,
 ];

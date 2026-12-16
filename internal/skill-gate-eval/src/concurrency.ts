@@ -15,7 +15,7 @@ import {
   THROTTLE_MAX_RETRIES,
 } from "./constants.js";
 import type { ThrottleGateLike, ThrottleRetryOptions } from "./types.js";
-import { isUsageLimitError } from "./usage-limit.js";
+import { isUsageLimitError } from "../../harness-evals/src/drivers/codex/codex-login-pool/login-retirement.js";
 
 const THROTTLE_SIGNATURE =
   /\b429\b|\b529\b|rate.?limit|overloaded|too many requests|usage.?limit|quota exceeded/i;

@@ -1,5 +1,3 @@
-import { EvalHost } from "./types.js";
-
 /** Tool name the agent SDK uses for its built-in user-prompt tool. */
 export const ASK_QUESTION_TOOL = "AskUserQuestion";
 
@@ -13,11 +11,8 @@ export const ASK_QUESTION_TOOL = "AskUserQuestion";
  */
 export const PASS_THRESHOLD = 0.8;
 
-/** Where each host's results land beside a gate's scenarios.json, so neither overwrites the other. */
-export const RESULTS_FILENAME_BY_HOST: Record<EvalHost, string> = {
-  [EvalHost.Claude]: "results.json",
-  [EvalHost.Codex]: "results.codex.json",
-};
+/** Where a Codex run keeps its Codex home when `--codex-home` names none. */
+export const CODEX_GATE_HOME_PREFIX = "muggle-gate-eval-codex-";
 
 /** The env var naming a muggle-ai-brain checkout, where every eval keeps its scenario data. */
 export const BRAIN_DIR_ENV_VAR = "MUGGLE_BRAIN_DIR";
@@ -64,6 +59,9 @@ export const MODEL_ALIASES: Record<string, string> = {
  */
 export const MOCK_STDIO_SERVER_NAME = "muggle";
 
+/** How Codex names a mock muggle tool to the model and its hooks: `mcp__muggle__muggle_local_execute_replay`. */
+export const MOCK_TOOL_PREFIX = `mcp__${MOCK_STDIO_SERVER_NAME}__`;
+
 /** Codex's own question tool — what plays AskUserQuestion's part where Codex offers it. */
 export const CODEX_ASK_QUESTION_TOOL = "request_user_input";
 
@@ -75,17 +73,11 @@ export const CODEX_ASK_QUESTION_TOOL = "request_user_input";
  */
 export const CODEX_MAX_RESUMES = 8;
 
-/** Ceiling on one `codex exec` turn, so a wedged session fails its rep instead of the suite. */
-export const CODEX_TURN_TIMEOUT_MS = 10 * 60_000;
-
 /** The file the Codex hook appends each tool call to, per rep. */
 export const CODEX_GATE_TRACE_ENV = "MUGGLE_GATE_EVAL_TRACE";
 
 /** The scenario's scripted answers, as a JSON file the Codex hook reads. */
 export const CODEX_GATE_ANSWERS_ENV = "MUGGLE_GATE_EVAL_ANSWERS";
-
-/** First line of every config.toml an eval's Codex harness writes; each refuses to overwrite one without it. */
-export const CODEX_EVAL_HOME_MARKER = "# Written by a muggle eval harness, which owns this directory.";
 
 /**
  * Codex tools no eval offers — neither agent SDK harness has an equivalent —

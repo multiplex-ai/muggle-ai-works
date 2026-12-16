@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 import codex_login_pool
-import codex_session
+import harness_session
 import router_eval
 from codex_constants import LOGIN_FAILURE_STATUS_BY_REASON
 from codex_login_pool_constants import (
@@ -22,6 +22,7 @@ from codex_login_pool_constants import (
     RETIREMENT_LABEL_BY_REASON,
 )
 from codex_login_pool_types import LoginRetirementReason, RetiredLogin
+from harness_session_types import SessionRequest, SessionRun, SessionTranscript
 from route_types import Host
 from scoring import THROTTLED
 
@@ -33,11 +34,9 @@ UNAUTHORIZED = LOGIN_FAILURE_STATUS_BY_REASON[LoginRetirementReason.AUTH_FAILURE
 # The secret each pool login of `seeded_pool` came from, as resolve-codex-auth records it.
 SECRET_NAMES = ["CODEX_AUTH_JSON_1", "CODEX_AUTH_JSON", "CODEX_AUTH_JSON_0"]
 
-SKILL_READ_TRACE = json.dumps({
-    "type": "muggle.route_trace",
-    "tool_name": "Bash",
-    "tool_input": {"command": "cat /x/skills/muggle-test/SKILL.md"},
-})
+CODEX_REQUEST = SessionRequest(host=Host.CODEX, prompt="q", repo_root=".", timeout_seconds=10)
+
+ROUTED_SESSION = SessionRun("OK", SessionTranscript(opened_skills=("muggle-test",)))
 
 
 def seeded_pool(work_dir: Path, login_count: int) -> tuple[Path, Path]:
@@ -160,29 +159,29 @@ class TestUnauthorizedLoginWarning(unittest.TestCase):
         self.assertTrue(warning.startswith("::warning title=Codex pool login 1 unauthorized::"))
 
 
-class TestRunCodexOnPooledLogin(PoolTestCase):
+class TestRunSessionOnPooledLogin(PoolTestCase):
     def _run(self, pool, status_for_account):
         """Run one query through the pool, each session's status picked by the login it found installed."""
         accounts_tried = []
 
-        def scripted_session(query, repo_root, timeout, model):
+        def scripted_session(request):
             account = installed_account(self.codex_home)
             accounts_tried.append(account)
             return status_for_account(account)
 
-        with mock.patch.object(codex_session, "run_codex_once", side_effect=scripted_session), \
+        with mock.patch.object(harness_session, "run_session", side_effect=scripted_session), \
                 redirect_stderr(io.StringIO()) as err:
             try:
-                return codex_session.run_codex_on_pooled_login("q", ".", 10, None, pool), accounts_tried
+                return harness_session.run_session_on_pooled_login(CODEX_REQUEST, pool), accounts_tried
             finally:
                 self.stderr = err.getvalue()
 
     def test_a_rejected_login_is_warned_of_and_the_same_run_reruns_on_the_next(self):
         pool = self.pool(2)
         result, accounts_tried = self._run(
-            pool, lambda account: (UNAUTHORIZED, "") if account == "acct-0" else ("OK", SKILL_READ_TRACE)
+            pool, lambda account: SessionRun(UNAUTHORIZED) if account == "acct-0" else ROUTED_SESSION
         )
-        self.assertEqual(result, ("OK", SKILL_READ_TRACE))
+        self.assertIs(result, ROUTED_SESSION)
         self.assertEqual(accounts_tried, ["acct-0", "acct-1"])
         self.assertIn("::warning title=CODEX_AUTH_JSON_1 unauthorized::", self.stderr)
         self.assertIn("Codex login 0 (CODEX_AUTH_JSON_1) failed authentication — rerunning on login 1", self.stderr)
@@ -190,16 +189,16 @@ class TestRunCodexOnPooledLogin(PoolTestCase):
     def test_a_used_up_login_is_rotated_past_without_a_warning(self):
         pool = self.pool(2)
         result, accounts_tried = self._run(
-            pool, lambda account: (USAGE_LIMITED, "") if account == "acct-0" else ("OK", SKILL_READ_TRACE)
+            pool, lambda account: SessionRun(USAGE_LIMITED) if account == "acct-0" else ROUTED_SESSION
         )
-        self.assertEqual(result[0], "OK")
+        self.assertEqual(result.status, "OK")
         self.assertEqual(accounts_tried, ["acct-0", "acct-1"])
         self.assertNotIn("::warning", self.stderr)
 
     def test_it_stops_with_every_logins_reason_once_none_is_usable(self):
         pool = self.pool(2)
         with self.assertRaises(codex_login_pool.NoUsableCodexLoginError) as stopped:
-            self._run(pool, lambda account: (UNAUTHORIZED, "") if account == "acct-0" else (USAGE_LIMITED, ""))
+            self._run(pool, lambda account: SessionRun(UNAUTHORIZED) if account == "acct-0" else SessionRun(USAGE_LIMITED))
         self.assertEqual(
             str(stopped.exception),
             "no usable Codex login left: login 0 (CODEX_AUTH_JSON_1) failed authentication; "
@@ -208,16 +207,16 @@ class TestRunCodexOnPooledLogin(PoolTestCase):
 
     def test_without_a_pool_a_login_failure_scores_like_any_failed_session(self):
         _, self.codex_home = seeded_pool(self.work_dir, 1)
-        self.assertEqual(self._run(None, lambda account: (USAGE_LIMITED, ""))[0], (THROTTLED, ""))
-        self.assertEqual(self._run(None, lambda account: (UNAUTHORIZED, ""))[0], ("ERROR", ""))
+        self.assertEqual(self._run(None, lambda account: SessionRun(USAGE_LIMITED))[0].status, THROTTLED)
+        self.assertEqual(self._run(None, lambda account: SessionRun(UNAUTHORIZED))[0].status, "ERROR")
 
 
 class TestRoutingEvalRotation(PoolTestCase):
     def test_a_query_run_whose_login_ran_out_routes_on_the_next(self):
         pool = self.pool(2)
-        statuses = iter([(USAGE_LIMITED, ""), ("OK", SKILL_READ_TRACE)])
+        statuses = iter([SessionRun(USAGE_LIMITED), ROUTED_SESSION])
         with mock.patch.object(router_eval, "CODEX_LOGIN_POOL", pool), \
-                mock.patch.object(codex_session, "run_codex_once", side_effect=lambda *args: next(statuses)), \
+                mock.patch.object(harness_session, "run_session", side_effect=lambda *args: next(statuses)), \
                 redirect_stderr(io.StringIO()):
             outcome = router_eval.detect_route("q", ".", 10, None, host=Host.CODEX)
         self.assertEqual(outcome.route, "muggle-test")

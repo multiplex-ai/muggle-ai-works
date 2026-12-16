@@ -57,8 +57,8 @@ class TestRunChunkHost(unittest.TestCase):
 
 class TestCodexRunsKeepTheirOwnRecords(unittest.TestCase):
     def test_a_codex_run_reports_and_gates_apart_from_claude(self):
-        self.assertNotEqual(run.OUT_DIR_BY_HOST[Host.CODEX], run.OUT_DIR_BY_HOST[Host.CLAUDE])
-        self.assertEqual(run.BASELINE_FILENAME_BY_HOST[Host.CLAUDE], BASELINE_FILENAME)
+        self.assertNotEqual(run.OUT_DIR_BY_HOST[Host.CODEX], run.OUT_DIR_BY_HOST[Host.CLAUDE_CODE])
+        self.assertEqual(run.BASELINE_FILENAME_BY_HOST[Host.CLAUDE_CODE], BASELINE_FILENAME)
         self.assertEqual(run.BASELINE_FILENAME_BY_HOST[Host.CODEX], CODEX_BASELINE_FILENAME)
 
     def test_a_codex_gate_with_no_codex_baseline_fails_instead_of_borrowing_claude_s(self):

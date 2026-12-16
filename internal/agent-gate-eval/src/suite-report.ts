@@ -3,9 +3,10 @@
 import * as path from "node:path";
 
 import { summarizeJudgedReps } from "../../skill-gate-eval/src/scenario-report.js";
-import { EvalHost } from "../../skill-gate-eval/src/types.js";
-import { CODEX_RESULTS_INFIX, RESULTS_FILE_SUFFIX } from "./constants.js";
+import type { HostId } from "../../../packages/mcps/src/shared/hosts/types.js";
+import { RESULTS_FILE_SUFFIX } from "./constants.js";
 import { isPassingUnderPolicy } from "./gate-policy.js";
+import { agentGateHostRunnerFor } from "./hosts/registry.js";
 import type { AgentRunVerdict, AgentScenarioReport, GatePolicy, ScenarioSuite } from "./types.js";
 
 function meanOf(values: number[]): number | null {
@@ -42,12 +43,11 @@ export function summarizeScenarioVerdicts(
  *
  * Output shape: `muggle-do.handoff.results.json`, or `<stem>.codex.results.json` under Codex.
  */
-export function suiteResultsFileName(suiteStem: string, host: EvalHost): string {
-  const hostInfix = host === EvalHost.Codex ? CODEX_RESULTS_INFIX : "";
-  return `${suiteStem}${hostInfix}${RESULTS_FILE_SUFFIX}`;
+export function suiteResultsFileName(suiteStem: string, host: HostId): string {
+  return `${suiteStem}${agentGateHostRunnerFor(host).resultsFileInfix}${RESULTS_FILE_SUFFIX}`;
 }
 
 /** Where a suite's results land: beside its scenario file. Output shape: `<dir>/muggle-do.handoff.results.json`. */
-export function suiteResultsPath(suite: ScenarioSuite, host: EvalHost): string {
+export function suiteResultsPath(suite: ScenarioSuite, host: HostId): string {
   return path.join(path.dirname(suite.filePath), suiteResultsFileName(suite.stem, host));
 }

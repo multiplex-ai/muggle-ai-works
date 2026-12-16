@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { NoUsableCodexLoginError } from "../src/codex-login-pool/login-retirement.js";
-import { LoginRetirementReason } from "../src/codex-login-pool/types.js";
+import { NoUsableCodexLoginError } from "../../harness-evals/src/drivers/codex/codex-login-pool/login-retirement.js";
+import { LoginRetirementReason } from "../../harness-evals/src/drivers/codex/codex-login-pool/types.js";
 import { NO_CONCLUSIVE_RUNS_REASON } from "../src/constants.js";
 import { formatNoResultNote, summarizeJudgedReps } from "../src/scenario-report.js";
 import { noUsableLoginVerdict, usageLimitErrorFromResult } from "../src/usage-limit.js";

@@ -3,6 +3,7 @@ import {
   UNAUTHORIZED_LOGIN_WARNING_MESSAGE,
   UNAUTHORIZED_LOGIN_WARNING_TITLE,
   UNNAMED_POOL_LOGIN_LABEL,
+  USAGE_LIMIT_SIGNATURE,
 } from "./constants.js";
 import type { LoginRotation, RetiredLogin } from "./types.js";
 
@@ -46,4 +47,13 @@ export class NoUsableCodexLoginError extends Error {
     super(`no usable Codex login left: ${retiredLogins.map(describeRetiredLogin).join("; ")}`, options);
     this.name = "NoUsableCodexLoginError";
   }
+}
+
+/**
+ * Whether an SDK or Codex error is the account's usage allowance running out. Such a rep says nothing about the
+ * target, so it is counted as no result; it is not retried, because the allowance resets hours later.
+ */
+export function isUsageLimitError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error);
+  return USAGE_LIMIT_SIGNATURE.test(text);
 }

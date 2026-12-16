@@ -1,9 +1,8 @@
 /** Resolves the runner's command line to the suites it runs: each suite's target, scenarios, gate policy, and carried reports. */
 
-import { EvalHost } from "../../skill-gate-eval/src/types.js";
 import { loadCarriedReports } from "./carry-forward.js";
-import { codexUnsupportedFeatures } from "./codex-harness.js";
 import { describeGatePolicy, gatePolicyFor } from "./gate-policy.js";
+import { agentGateHostRunnerFor } from "./hosts/registry.js";
 import { loadScenarioSuites, scenariosForCadence } from "./scenario.js";
 import { loadTargetDefinition } from "./target-definition.js";
 import { EvalTargetKind, type AgentScenarioReport, type EvalCliArgs, type PlannedSuite } from "./types.js";
@@ -17,6 +16,7 @@ import { EvalTargetKind, type AgentScenarioReport, type EvalCliArgs, type Planne
  * @throws when no scenario matches, or a suite cannot run on the chosen host.
  */
 export function planSuites(args: EvalCliArgs): PlannedSuite[] {
+  const hostRunner = agentGateHostRunnerFor(args.host);
   const planned: PlannedSuite[] = [];
   let droppedByCadence = 0;
   for (const suite of loadScenarioSuites(args.scenariosDir, args.suite)) {
@@ -24,13 +24,13 @@ export function planSuites(args: EvalCliArgs): PlannedSuite[] {
     if (args.requireAgentTarget && target.kind !== EvalTargetKind.Agent) {
       throw new Error(`--agent runs agent suites; ${suite.stem} targets ${target.kind} ${target.name} — name it with --suite`);
     }
-    if (args.host === EvalHost.Codex && target.kind !== EvalTargetKind.Agent) {
-      throw new Error(`${suite.stem} targets ${target.kind} ${target.name}; the Codex harness runs agent targets only`);
+    if (!hostRunner.supportedTargetKinds.includes(target.kind)) {
+      throw new Error(`${suite.stem} targets ${target.kind} ${target.name}; the ${args.host} harness runs ${hostRunner.supportedTargetKinds.join(" and ")} targets only`);
     }
     const definition = loadTargetDefinition(
       target,
       { agentsDir: args.agentsDir, skillsDir: args.skillsDir },
-      args.host === EvalHost.Claude ? args.model : undefined,
+      hostRunner.isModelPinOverridable ? args.model : undefined,
     );
     const byCadence = scenariosForCadence(suite.file.scenarios, args.cadence);
     droppedByCadence += suite.file.scenarios.length - byCadence.length;
@@ -45,12 +45,10 @@ export function planSuites(args: EvalCliArgs): PlannedSuite[] {
       return carried ? [carried] : [];
     });
     const scenarios = selected.filter((scenario) => !carriedByName.has(scenario.name));
-    if (args.host === EvalHost.Codex) {
-      for (const scenario of scenarios) {
-        const unsupported = codexUnsupportedFeatures(scenario);
-        if (unsupported.length > 0) {
-          throw new Error(`${suite.stem}/${scenario.name} uses ${unsupported.join(", ")}, which the Codex harness cannot run`);
-        }
+    for (const scenario of scenarios) {
+      const unsupported = hostRunner.unsupportedScenarioFeatures(scenario);
+      if (unsupported.length > 0) {
+        throw new Error(`${suite.stem}/${scenario.name} uses ${unsupported.join(", ")}, which the ${args.host} harness cannot run`);
       }
     }
     if (selected.length === 0) continue;

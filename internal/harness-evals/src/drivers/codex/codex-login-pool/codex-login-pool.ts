@@ -9,7 +9,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { isUsageLimitError } from "../usage-limit.js";
 import {
   AUTH_FAILURE_SIGNATURE,
   CODEX_AUTH_POOL_ENV,
@@ -18,7 +17,7 @@ import {
   CODEX_RETIRED_LOGIN_SUFFIX_BY_REASON,
   POOL_LOGIN_FILENAME,
 } from "./constants.js";
-import { NoUsableCodexLoginError, unauthorizedLoginWarning } from "./login-retirement.js";
+import { isUsageLimitError, NoUsableCodexLoginError, unauthorizedLoginWarning } from "./login-retirement.js";
 import {
   LoginRetirementReason,
   type CodexLoginPoolLike,

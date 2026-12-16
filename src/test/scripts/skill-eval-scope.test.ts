@@ -63,8 +63,16 @@ describe.runIf(hasBash)("skill-eval routing scope — harness changes", () => {
     ).toBe(true);
   });
 
+  it("sweeps when the session runner every route goes through changes", () => {
+    expect(triggersSweep(["internal/harness-evals/src/harness-run/headless-session-run.ts"])).toBe(true);
+  });
+
   // A sweep is ~25 minutes of real LLM calls, so changes that cannot reach
   // scoring must not pay for one.
+  it("does not sweep for the session runner's own tests", () => {
+    expect(triggersSweep(["internal/harness-evals/test/harness-run.test.ts"])).toBe(false);
+  });
+
   it("does not sweep for documentation alone", () => {
     expect(triggersSweep(["internal/skill-routing-eval/README.md"])).toBe(false);
   });

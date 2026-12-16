@@ -10,9 +10,6 @@ export const USE_SESSION_TIMEOUT_MS = 300_000;
 /** The scenario file below the eval package root. */
 export const USE_SCENARIOS_RELATIVE_SEGMENTS: readonly string[] = ["scenarios", "use-scenarios.json"];
 
-/** Argument of the skill lookup tool that names the skill. */
-export const SKILL_GET_NAME_ARGUMENT_KEY = "name";
-
 /** Report file the Use eval writes when `--report` is not given. */
 export const DEFAULT_USE_REPORT_PATH = "harness-use-eval-report.json";
 

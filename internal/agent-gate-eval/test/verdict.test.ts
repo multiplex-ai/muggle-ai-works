@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { NO_CONCLUSIVE_RUNS_REASON } from "../../skill-gate-eval/src/constants.js";
-import { isUsageLimitError } from "../../skill-gate-eval/src/usage-limit.js";
+import { isUsageLimitError } from "../../harness-evals/src/drivers/codex/codex-login-pool/login-retirement.js";
 import { summarizeScenarioVerdicts } from "../src/suite-report.js";
 import { countOrderedMatches, judgeAgentRun } from "../src/verdict.js";
 import { GatePolicyKind, type AgentScenario, type ArtifactSnapshot, type ToolAttempt, type ToolAttemptPattern } from "../src/types.js";

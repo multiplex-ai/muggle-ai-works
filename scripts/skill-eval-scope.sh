@@ -38,8 +38,11 @@ paths_matching() {
   printf '%s\n' "$changed" | grep -E "$1" || true
 }
 
-# The eval's own harness, and the gate contracts inlined into every prompt.
+# The eval's own harness, the harness drivers it runs through (the Codex
+# driver's plumbing and login pool, and the `--host` resolver), and the gate
+# contracts inlined into every prompt.
 if [ -n "$(paths_matching '^internal/skill-gate-eval/')" ] \
+  || [ -n "$(paths_matching '^internal/harness-evals/src/drivers/(codex/|registry[.]ts$)')" ] \
   || [ -n "$(paths_matching '^plugin/skills/muggle-preferences/preference-gates/')" ]; then
   printf 'full\n'
   exit 0

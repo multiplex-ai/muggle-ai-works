@@ -7,7 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { describe, expect, it } from "vitest";
 
-import { mockMcpServerToml } from "../../skill-gate-eval/src/codex-cli.js";
+import { mockMcpServerToml } from "../../skill-gate-eval/src/codex-mock-server.js";
 import { codexAgentMockToolNames } from "../src/codex-harness.js";
 import { AGENT_MOCK_STDIO_SERVER } from "../src/constants.js";
 import { mergedMockToolSpecs } from "../src/tools/sequenced-mock-mcp.js";

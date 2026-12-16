@@ -2,17 +2,60 @@ import { describe, expect, it } from "vitest";
 
 import { MUGGLE_SERVER_NAME } from "../../../packages/mcps/src/shared/hosts/constants.js";
 import { GEMINI_CLI_DRIVER } from "../src/drivers/gemini-cli/constants.js";
-import { buildGeminiHeadlessCommandLine, extractGeminiFinalMessage, renderGeminiTrustedFolders } from "../src/drivers/gemini-cli/gemini-cli-session.js";
+import {
+  buildGeminiHeadlessCommandLine,
+  extractGeminiFinalMessage,
+  geminiSkillOpenedBy,
+  readGeminiSession,
+  renderGeminiTrustedFolders,
+} from "../src/drivers/gemini-cli/gemini-cli-session.js";
 import { findListedServers } from "../src/install/config-servers.js";
 
 const streamLines = (streamEvents: readonly object[]): string => streamEvents.map((streamEvent) => JSON.stringify(streamEvent)).join("\n");
 
 describe("buildGeminiHeadlessCommandLine", () => {
   it("runs the prompt headless with stream-json output and every tool approved", () => {
-    expect(buildGeminiHeadlessCommandLine("test my changes")).toEqual({
+    expect(buildGeminiHeadlessCommandLine({ prompt: "test my changes" })).toEqual({
       executable: "gemini",
       args: ["-p", "test my changes", "-o", "stream-json", "--approval-mode=yolo"],
     });
+  });
+
+  it("names the model when the request picks one", () => {
+    expect(buildGeminiHeadlessCommandLine({ prompt: "hi", model: "gemini-2.5-pro" }).args.slice(-2)).toEqual(["-m", "gemini-2.5-pro"]);
+  });
+});
+
+describe("readGeminiSession", () => {
+  it("reads tool calls, the final message, a failed result and reported errors", () => {
+    const sessionReading = readGeminiSession({
+      stdout: streamLines([
+        { type: "tool_use", tool_name: "muggle-local-skill-get", tool_id: "t-1", parameters: { name: "muggle-test" } },
+        { type: "tool_use", tool_name: "run_shell_command", tool_id: "t-2", parameters: "not an object" },
+        { type: "error", severity: "warning", message: "retrying after 429" },
+        { type: "message", role: "assistant", content: "Done.", delta: true },
+        { type: "result", status: "error", error: { message: "quota" } },
+      ]),
+      toolCallTrace: "",
+    });
+    expect(sessionReading.toolCalls).toEqual([
+      { tool: "muggle-local-skill-get", arguments: { name: "muggle-test" } },
+      { tool: "run_shell_command", arguments: {} },
+    ]);
+    expect(sessionReading.finalMessage).toBe("Done.");
+    expect(JSON.parse(sessionReading.failureText)).toMatchObject({ type: "result", status: "error" });
+    expect(sessionReading.errorTexts).toEqual(["retrying after 429"]);
+  });
+});
+
+describe("geminiSkillOpenedBy", () => {
+  it.each([
+    ["the skill lookup", { tool: "muggle-local-skill-get", arguments: { name: "muggle-test" } }, "muggle-test"],
+    ["the skill lookup under a server prefix", { tool: "muggle__muggle-local-skill-get", arguments: { name: "muggle-do" } }, "muggle-do"],
+    ["the skill lookup with no name", { tool: "muggle-local-skill-get", arguments: {} }, undefined],
+    ["another tool", { tool: "read_file", arguments: { name: "muggle-test" } }, undefined],
+  ])("reads %s", (_label, toolCall, expectedSkill) => {
+    expect(geminiSkillOpenedBy(toolCall)).toBe(expectedSkill);
   });
 });
 

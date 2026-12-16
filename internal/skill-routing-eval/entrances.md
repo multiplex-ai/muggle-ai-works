@@ -60,7 +60,14 @@ The hardest routing lives at the boundaries between siblings; each entrance belo
 **Engage when:** the user asks which model Muggle runs on or wants to change who supplies it — "which model does muggle use", "use my claude subscription for muggle", "point muggle at my ollama", "use my own anthropic key for muggle runs", "run muggle on a local llm", "switch muggle's model source".
 **Boundary vs `muggle-preferences`:** any other Muggle setting (autoRebase, autoLogin, the full configure flow) is preferences; the model source is this skill.
 **Boundary vs `muggle-login`:** signing in or switching the Muggle account is login, not the model source.
-**Boundary vs `none`:** the model settings of the user's own app, installing or running Ollama itself, and buying Muggle credit are not this skill.
+**Boundary vs `muggle-local-setup`:** installing Ollama and a model from nothing, or putting Claude Code on a local model too, is local setup; pointing Muggle at an endpoint that already serves a model is this skill.
+**Boundary vs `none`:** the model settings of the user's own app and buying Muggle credit are not this skill.
+
+## muggle-local-setup
+**Engage when:** the user wants this machine **set up to run on a local model end to end** — "set muggle up to run on a local model from scratch", "set up a local model for claude code and muggle", "install ollama and run my tests on my GPU", "make claude code and muggle use my 5090", "muggle local setup".
+**Boundary vs `muggle-model-source`:** switching who supplies the model, or pointing Muggle at an endpoint that already serves one, is model-source; installing Ollama, pulling the model and setting up both Claude Code and Studio is this skill.
+**Boundary vs `muggle-login`:** this skill signs in when it has to, as one of its steps; a request only to sign in is login.
+**Boundary vs `none`:** installing a model for the user's own app, or configuring Claude Code's own settings, is not this skill.
 
 ## muggle-status
 **Engage when:** the user wants a **health check of the Muggle install** — "muggle status", "is muggle healthy", "check MCP health", "is my auth still valid", "muggle isn't connecting, is it set up right".

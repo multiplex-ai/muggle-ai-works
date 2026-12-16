@@ -56,6 +56,7 @@ Type `muggle` to discover the full command family.
 | `/muggle:muggle-taste-profile` | `/mtaste` | Distill your review comments, E2E feedback and approved requests into a taste profile test runs use as guidance; view, compare, upload or clear it. |
 | `/muggle:muggle-preferences` | `/mprefs` | View, set, or reset the preferences that gate Muggle Test behavior. |
 | `/muggle:muggle-model-source` | `/mmodel` | Show or switch who supplies the model for local runs: Muggle AI credit, your own Anthropic key, a local or self-hosted model, or your Claude Code. |
+| `/muggle:muggle-local-setup` | `/mlocalsetup` | Set up Claude Code and Muggle Studio on a local model chosen for this machine: installs Ollama, pulls the model, registers Works in your coding agents and points Studio at it. |
 | `/muggle:muggle-status` | `/mstatus` | Health check for Electron browser test runner, MCP server, and authentication. |
 | `/muggle:muggle-repair` | `/mrepair` | Diagnose and fix broken installation automatically. |
 | `/muggle:muggle-upgrade` | `/mupgrade` | Update Electron browser test runner and MCP server to latest version. |

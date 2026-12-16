@@ -83,6 +83,27 @@ Harnesses that load no skill files still get every workflow: the MCP server serv
 
 **VS Code without npm** — one click adds the MCP tools: [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP_server-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=muggle&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40muggleai%2Fworks%22%2C%22serve%22%5D%7D)
 
+## Local model
+
+```bash
+muggle local setup
+```
+
+Takes this machine to Claude Code and Muggle Studio both running on one local model chosen for it. It prints a plan first (the model, its size on disk, the disk space left, and each step not yet in place) and asks once before it installs anything:
+
+1. Reads the GPU, memory and disk space, and picks the model Muggle measured for that hardware: `qwen3.8:27b` on an NVIDIA GPU with 24 GB or more, where it passed 27 of 47 test cases against Opus 5.5's 33. Apple Silicon with 64 GB or more gets the same model, labelled not measured. Every machine class, its model and the measurements behind it: [docs/local-model-recommendations.md](docs/local-model-recommendations.md).
+2. Installs Ollama through the platform's own installer (`winget`, `brew`, or Ollama's install script) and pulls the model, with its context sized to stay fully on the GPU.
+3. Checks the model generates at least 60 tokens a second, and stops before Studio or Claude Code use it when it does not.
+4. Registers Works in your coding agents and signs you in.
+5. Points Studio at the model, after checking it reads an image.
+6. Proves Claude Code answers through it. Claude Code's own settings stay as they are: open it on the local model with `ollama launch claude --model muggle-qwen3.8-27b`.
+
+Run it again any time; steps already in place are skipped. `--dry-run` prints only the plan, `--model <tag>` runs another Ollama model, and `--base-url <url> --model <name>` points Studio at a team server. In an agent: `/mlocalsetup`.
+
+**Stays on your machine:** the browser Studio drives, and every model call a test step makes, which goes only to the model you set up. On a model you supply, prompts and replies are not uploaded to Muggle.
+
+**Still reaches Muggle's cloud:** sign-in; projects, test cases and the scripts generation records; run results when you publish them; telemetry; Muggle's hosted inbox, phone and captcha services when a test uses them. The site under test is reached as always. This is the most local setup Works offers, not an offline one.
+
 ---
 
 ## Quick start
@@ -149,6 +170,7 @@ Every command is a skill with a short alias; both spellings work. In Codex, use 
 | `/muggle:muggle-taste-profile` | `/mtaste` | Build, view, compare, upload, or clear your taste profile |
 | `/muggle:muggle-preferences` | `/mprefs` | View, set, or reset preferences |
 | `/muggle:muggle-model-source` | `/mmodel` | Show or switch who supplies the model for local runs |
+| `/muggle:muggle-local-setup` | `/mlocalsetup` | Set up Claude Code and Studio on a local model |
 | `/muggle:muggle-upgrade` | `/mupgrade` | Update to the latest version |
 | `/muggle:muggle-init` | `/minit` | Run the onboarding walkthrough |
 | `/muggle:muggle-ci-install` | `/mci` | Add the walkthrough check to GitHub Actions |
@@ -389,6 +411,7 @@ muggle serve --local          # Local tools only (muggle-local-*)
 muggle init [--json | --apply <file>]  # Guided setup; saves preferences, offers the CI check
 muggle llm-source [--show]    # Who supplies the model for local runs: Muggle AI credit, your Anthropic key, a local model, or your Claude Code (in an agent: /mmodel)
 muggle llm-source --use <source> [--base-url <url> --model <name>]  # Set it without prompting
+muggle local setup [--dry-run] [--yes] [--json] [--model <tag>] [--base-url <url>]  # Claude Code and Studio on a local model chosen for this machine (in an agent: /mlocalsetup)
 muggle setup [--force]        # Download or update the browser runner
 muggle upgrade [--check | --version <v>] [--force]  # Update the runner (or install a given one), then @muggleai/works on its release lane
 muggle versions               # List installed runner versions

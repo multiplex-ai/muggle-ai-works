@@ -26,6 +26,8 @@ export interface ILlmSourceSelection {
   localBaseUrl?: string;
   /** Vision-capable model id hosted at the endpoint — required for `LocalModel`. */
   localModel?: string;
+  /** Per-request timeout Studio gives the endpoint, for `LocalModel`; absent keeps the one already saved. */
+  localRequestTimeoutMs?: number;
 }
 
 /**
@@ -42,6 +44,8 @@ export interface ILlmSourceStatus {
   localBaseUrl?: string;
   /** Configured model, for `LocalModel`. */
   localModel?: string;
+  /** Saved per-request timeout, for `LocalModel`. */
+  localRequestTimeoutMs?: number;
 }
 
 /**

@@ -28,6 +28,7 @@ export { initCommand } from "../../../../src/cli/init/init-command.js";
 export { llmSourceCommand } from "../../../../src/cli/llm-source/llm-source-command.js";
 export { generateCommand } from "../../../../src/cli/local/local-generate.js";
 export { localScanCommand } from "../../../../src/cli/local/local-scan.js";
+export { localSetupCommand } from "../../../../src/cli/local-setup/local-setup-command.js";
 export { loginCommand, logoutCommand, statusCommand } from "../../../../src/cli/login.js";
 export { pricingCommand } from "../../../../src/cli/pricing.js";
 export { prWalkthroughCheckCommand } from "../../../../src/cli/pr-walkthrough-check.js";

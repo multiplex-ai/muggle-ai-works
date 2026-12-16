@@ -11,6 +11,7 @@ export enum LlmEnvName {
   BaseUrl = "MUGGLE_LLM_BASE_URL",
   ApiKey = "MUGGLE_LLM_API_KEY",
   Model = "MUGGLE_LLM_MODEL",
+  TimeoutMs = "MUGGLE_LLM_TIMEOUT_MS",
 }
 
 /** Values of `MUGGLE_LLM_PROVIDER` that muggle-works writes; Studio's provider enum carries the same strings. */

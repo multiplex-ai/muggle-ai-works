@@ -158,3 +158,10 @@ export interface IHostConfigResult {
   change: HostConfigChange;
   detail?: string;
 }
+
+/** What an install would do to one harness: its result, and the whole new config text when the file must be written. */
+export interface IHostConfigInstallPlan {
+  outcome: IHostConfigResult;
+  /** Present only when the file must be written. */
+  nextConfigText?: string;
+}

@@ -43,4 +43,5 @@ export * from "./shared/llm-source/llm-source-constants.js";
 export * from "./shared/llm-source/llm-source-service.js";
 export * from "./shared/llm-source/local-model-readiness-types.js";
 export * from "./shared/llm-source/local-model-readiness.js";
+export * from "./shared/llm-source/local-model-image-probe.js";
 export * from "./shared/gmail/index.js";

@@ -8,6 +8,7 @@ import { ConfigFormat, HostConfigChange, ServerEntryShape, ToolsDelivery } from 
 import type {
   IHostCatalogEntry,
   IHostConfigFile,
+  IHostConfigInstallPlan,
   IHostConfigResult,
   IHostPathEnvironment,
   IMuggleServerCommand,
@@ -61,8 +62,12 @@ function writeConfigText (configPath: string, configText: string): void {
   writeFileSync(configPath, configText, "utf-8");
 }
 
+function formatJsonConfig (config: JsonObject): string {
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
 function writeHostConfig (configPath: string, config: JsonObject): void {
-  writeConfigText(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  writeConfigText(configPath, formatJsonConfig(config));
 }
 
 function applyTomlConfigEdit (entry: IHostCatalogEntry, configPath: string, tomlEdit: ITomlConfigEdit): IHostConfigResult {
@@ -74,9 +79,57 @@ function readConfigText (configPath: string): string | undefined {
   return existsSync(configPath) ? readFileSync(configPath, "utf-8") : undefined;
 }
 
-function installTomlHostConfig (entry: IHostCatalogEntry, configFile: IHostConfigFile, configPath: string): IHostConfigResult {
+function planTomlHostConfigInstall (entry: IHostCatalogEntry, configFile: IHostConfigFile, configPath: string): IHostConfigInstallPlan {
   const desiredTable = buildServerEntry(configFile.entryShape, buildMuggleServerCommand(entry.id));
-  return applyTomlConfigEdit(entry, configPath, planTomlServerInstall(readConfigText(configPath), configFile.serversKey, desiredTable));
+  const tomlEdit = planTomlServerInstall(readConfigText(configPath), configFile.serversKey, desiredTable);
+  return {
+    outcome: { hostId: entry.id, configPath: configPath, change: tomlEdit.change, detail: tomlEdit.detail },
+    nextConfigText: tomlEdit.nextConfigText,
+  };
+}
+
+function planHostConfigInstall (entry: IHostCatalogEntry, pathEnvironment: IHostPathEnvironment): IHostConfigInstallPlan {
+  const configPath = resolveHostConfigPath(entry, pathEnvironment);
+  if (entry.toolsDelivery === ToolsDelivery.Plugin || !entry.configFile || !configPath) {
+    return { outcome: { hostId: entry.id, change: HostConfigChange.SkippedPluginDelivered, detail: entry.pluginInstallHint } };
+  }
+  if (entry.configFile.format === ConfigFormat.Toml) return planTomlHostConfigInstall(entry, entry.configFile, configPath);
+
+  const readConfig = readHostConfig(configPath);
+  const config = readConfig.isMissing ? {} : readConfig.config;
+  const servers = config ? (config[entry.configFile.serversKey] ?? {}) : undefined;
+  if (!config || !isJsonObject(servers)) {
+    return {
+      outcome: { hostId: entry.id, configPath: configPath, change: HostConfigChange.SkippedInvalidConfig, detail: UNPARSEABLE_JSON_CONFIG_DETAIL },
+    };
+  }
+
+  const desiredEntry = buildServerEntry(entry.configFile.entryShape, buildMuggleServerCommand(entry.id));
+  const existingEntry = servers[MUGGLE_SERVER_NAME];
+  if (JSON.stringify(existingEntry) === JSON.stringify(desiredEntry)) {
+    return { outcome: { hostId: entry.id, configPath: configPath, change: HostConfigChange.Unchanged } };
+  }
+
+  const nextConfig = {
+    ...config,
+    [entry.configFile.serversKey]: { ...servers, [MUGGLE_SERVER_NAME]: desiredEntry },
+  };
+  return {
+    outcome: {
+      hostId: entry.id,
+      configPath: configPath,
+      change: existingEntry === undefined ? HostConfigChange.Added : HostConfigChange.Updated,
+    },
+    nextConfigText: formatJsonConfig(nextConfig),
+  };
+}
+
+/**
+ * What registering Works in one harness would change, without writing anything.
+ * @returns The result an install would report now; `Unchanged` when Works is already registered.
+ */
+export function previewHostConfigInstall (entry: IHostCatalogEntry, pathEnvironment: IHostPathEnvironment): IHostConfigResult {
+  return planHostConfigInstall(entry, pathEnvironment).outcome;
 }
 
 /**
@@ -84,34 +137,11 @@ function installTomlHostConfig (entry: IHostCatalogEntry, configFile: IHostConfi
  * Re-running with the same catalog changes nothing.
  */
 export function installHostConfig (entry: IHostCatalogEntry, pathEnvironment: IHostPathEnvironment): IHostConfigResult {
-  const configPath = resolveHostConfigPath(entry, pathEnvironment);
-  if (entry.toolsDelivery === ToolsDelivery.Plugin || !entry.configFile || !configPath) {
-    return { hostId: entry.id, change: HostConfigChange.SkippedPluginDelivered, detail: entry.pluginInstallHint };
+  const installPlan = planHostConfigInstall(entry, pathEnvironment);
+  if (installPlan.nextConfigText !== undefined && installPlan.outcome.configPath) {
+    writeConfigText(installPlan.outcome.configPath, installPlan.nextConfigText);
   }
-  if (entry.configFile.format === ConfigFormat.Toml) return installTomlHostConfig(entry, entry.configFile, configPath);
-
-  const readConfig = readHostConfig(configPath);
-  const config = readConfig.isMissing ? {} : readConfig.config;
-  const servers = config ? (config[entry.configFile.serversKey] ?? {}) : undefined;
-  if (!config || !isJsonObject(servers)) {
-    return { hostId: entry.id, configPath: configPath, change: HostConfigChange.SkippedInvalidConfig, detail: UNPARSEABLE_JSON_CONFIG_DETAIL };
-  }
-
-  const desiredEntry = buildServerEntry(entry.configFile.entryShape, buildMuggleServerCommand(entry.id));
-  const existingEntry = servers[MUGGLE_SERVER_NAME];
-  if (JSON.stringify(existingEntry) === JSON.stringify(desiredEntry)) {
-    return { hostId: entry.id, configPath: configPath, change: HostConfigChange.Unchanged };
-  }
-
-  writeHostConfig(configPath, {
-    ...config,
-    [entry.configFile.serversKey]: { ...servers, [MUGGLE_SERVER_NAME]: desiredEntry },
-  });
-  return {
-    hostId: entry.id,
-    configPath: configPath,
-    change: existingEntry === undefined ? HostConfigChange.Added : HostConfigChange.Updated,
-  };
+  return installPlan.outcome;
 }
 
 /** Remove Works' tool server entry from one harness's config, and nothing else. */

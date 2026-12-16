@@ -30,6 +30,7 @@ import {
   initCommand,
   llmSourceCommand,
   localScanCommand,
+  localSetupCommand,
   loginCommand,
   logoutCommand,
   secretEnterCommand,
@@ -118,6 +119,20 @@ function createProgram (): Command {
     .option("--base-url <url>", "Endpoint URL, with --use local-model")
     .option("--model <name>", "Model served at the endpoint, with --use local-model")
     .action(llmSourceCommand);
+
+  const local = program
+    .command("local")
+    .description("Run Claude Code and Studio on a local model");
+
+  local
+    .command("setup")
+    .description("Set up Studio and Claude Code to run on a local model chosen for this machine")
+    .option("--dry-run", "Print the plan and change nothing")
+    .option("--yes", "Skip the one confirmation")
+    .option("--json", "Print the plan and results as JSON")
+    .option("--model <tag>", "Ollama model to run instead of this machine's tier; labelled not measured unless the tier table has it")
+    .option("--base-url <url>", "OpenAI-compatible endpoint of a team server, with --model; Ollama on this machine is skipped")
+    .action(localSetupCommand);
 
   program
     .command("setup")

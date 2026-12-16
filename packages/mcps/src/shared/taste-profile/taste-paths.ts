@@ -6,10 +6,14 @@ import * as path from "path";
 
 import { getDataDir } from "../data-dir.js";
 import {
+  TASTE_BUILD_OVERFLOW_FILE_NAME,
   TASTE_CAPTURE_DIR_NAME,
   TASTE_CAPTURE_STATE_FILE_NAME,
+  TASTE_CONTEXT_FILE_NAME,
   TASTE_DIR_NAME,
   TASTE_PROFILE_FILE_NAME,
+  TASTE_PROFILE_SPLIT_BACKUP_FILE_EXTENSION,
+  TASTE_PROFILE_SPLIT_BACKUP_FILE_PREFIX,
   TASTE_PROFILE_VIEW_FILE_NAME,
   TASTE_REVIEW_STATE_FILE_NAME,
   TASTE_SIGNAL_JOURNAL_FILE_NAME,
@@ -68,6 +72,38 @@ export function getTasteSignalJournalPath(dataDirOverride?: string): string {
  */
 export function getTasteProfilePath(dataDirOverride?: string): string {
   return path.join(getTasteDir(dataDirOverride), TASTE_PROFILE_FILE_NAME);
+}
+
+/**
+ * Path of the context file, holding each row's context entry.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns `~/.muggle-ai/taste/context.json`.
+ */
+export function getTasteContextPath(dataDirOverride?: string): string {
+  return path.join(getTasteDir(dataDirOverride), TASTE_CONTEXT_FILE_NAME);
+}
+
+/**
+ * Path of the backup kept when a profile in the old shape is split into rows and context.
+ * @param splitAt - When the split ran.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns e.g. `~/.muggle-ai/taste/profile.before-split-20261216T012233Z.json`.
+ */
+export function getTasteProfileSplitBackupPath(splitAt: Date, dataDirOverride?: string): string {
+  const compactTimestamp = splitAt.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  return path.join(
+    getTasteDir(dataDirOverride),
+    `${TASTE_PROFILE_SPLIT_BACKUP_FILE_PREFIX}${compactTimestamp}${TASTE_PROFILE_SPLIT_BACKUP_FILE_EXTENSION}`,
+  );
+}
+
+/**
+ * Path of the record of the last build that could not fit an allowance.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns `~/.muggle-ai/taste/build-overflow.json`.
+ */
+export function getTasteBuildOverflowPath(dataDirOverride?: string): string {
+  return path.join(getTasteDir(dataDirOverride), TASTE_BUILD_OVERFLOW_FILE_NAME);
 }
 
 /**

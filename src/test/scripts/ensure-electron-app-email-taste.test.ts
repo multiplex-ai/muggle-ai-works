@@ -28,10 +28,15 @@ function makePreference(statement: string, discipline: TasteDiscipline, appliesW
   };
 }
 
-function runHookWithProfile(profile: unknown): string {
+const CONTEXT_PATH = "taste/context.json";
+
+function runHookWithProfile(profile: unknown, tasteContext?: unknown): string {
   const home = makeWarmHookHome();
   if (profile !== undefined) {
     writeMuggleDataFile(home, PROFILE_PATH, profile);
+  }
+  if (tasteContext !== undefined) {
+    writeMuggleDataFile(home, CONTEXT_PATH, tasteContext);
   }
   return runEnsureElectronAppHook(home);
 }
@@ -93,6 +98,34 @@ describe.skipIf(!isBashAvailable)("ensure-electron-app.sh Email taste", () => {
         "- Copy sales on every customer email (cold outreach)",
     );
     expect(context.match(/Follows:/g)).toHaveLength(1);
+  });
+
+  it("reads a row's examples from its context entry once the profile is split into rows and context", () => {
+    const { evidence: _evidence, ...emailRow } = {
+      ...makePreference("first sentence: reader gain", TasteDiscipline.Email, "outreach email"),
+      id: "tp_00000000e001",
+    };
+    const context = runHookWithProfile(
+      { userSection: { distilledAt: "2026-12-01T00:00:00.000Z", preferences: [emailRow] }, projectSections: {} },
+      {
+        userSection: {
+          tp_00000000e001: {
+            preferenceId: "tp_00000000e001",
+            context: "Prospect emails opened with pleasantries",
+            examples: { follows: "Your checkout now passes every test we ran.", breaks: "I hope this email finds you well." },
+            evidence: [],
+            signalRefs: [],
+          },
+        },
+        projectSections: {},
+      },
+    );
+
+    expect(context).toContain(
+      "- first sentence: reader gain (outreach email) [tp_00000000e001]\n" +
+        "  Follows: Your checkout now passes every test we ran.\n" +
+        "  Breaks: I hope this email finds you well.",
+    );
   });
 
   it("inlines every Email preference however long the Email taste runs", () => {

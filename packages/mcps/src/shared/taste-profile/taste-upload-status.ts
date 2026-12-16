@@ -9,11 +9,13 @@ import { listNamedTasteSections } from "./taste-named-sections.js";
 import { screenTasteSection } from "./taste-profile-screen.js";
 import {
   TasteSectionUploadStatus,
+  type ITasteJoinedPreference,
   type ITasteProfile,
   type TasteDiscipline,
   type ITasteSection,
   type ITasteSectionUploadReport,
   type ITasteSectionUploadState,
+  type ITasteUploadedPreference,
   type TasteUploadState,
 } from "./types.js";
 
@@ -37,7 +39,7 @@ function toCanonicalJson(serializable: unknown): string {
  * @param screenedSection - A section already passed through the screen.
  * @returns Hex SHA-256 digest.
  */
-export function hashScreenedTasteSection(screenedSection: ITasteSection): string {
+export function hashScreenedTasteSection(screenedSection: ITasteSection<ITasteUploadedPreference>): string {
   return createHash("sha256").update(toCanonicalJson(screenedSection.preferences)).digest("hex");
 }
 
@@ -49,7 +51,7 @@ export function hashScreenedTasteSection(screenedSection: ITasteSection): string
  * @returns State keyed by `user` or project id, hashing what was sent.
  */
 export function buildTasteSectionUploadStates(
-  screenedProfile: ITasteProfile,
+  screenedProfile: ITasteProfile<ITasteUploadedPreference>,
   uploadedAt: string,
   heldBackDisciplines: readonly TasteDiscipline[] = [],
 ): TasteUploadState {
@@ -71,12 +73,12 @@ export function buildTasteSectionUploadStates(
 
 /**
  * How one local section compares with what was last uploaded for it.
- * @param tasteSection - The local, unscreened section.
+ * @param tasteSection - The local, unscreened section, each row joined with its context entry.
  * @param sectionUploadState - What was last uploaded for it, if anything.
  * @returns The status and, once uploaded, when.
  */
 export function resolveTasteSectionUploadReport(
-  tasteSection: ITasteSection,
+  tasteSection: ITasteSection<ITasteJoinedPreference>,
   sectionUploadState: ITasteSectionUploadState | undefined,
 ): ITasteSectionUploadReport {
   if (sectionUploadState === undefined) {
@@ -102,14 +104,14 @@ export function resolveTasteSectionUploadReport(
 
 /**
  * Upload status of every section in the local profile.
- * @param tasteProfile - The local profile.
+ * @param tasteProfile - The local profile, each row joined with its context entry.
  * @param uploadState - Recorded upload state.
  * @returns Report keyed by `user` or project id.
  *
  * Output shape: `{ user: { status: "matches-uploaded-copy", uploadedAt: "..." }, p1: { status: "never-uploaded" } }`
  */
 export function resolveTasteProfileUploadReports(
-  tasteProfile: ITasteProfile,
+  tasteProfile: ITasteProfile<ITasteJoinedPreference>,
   uploadState: TasteUploadState,
 ): Record<string, ITasteSectionUploadReport> {
   return Object.fromEntries(

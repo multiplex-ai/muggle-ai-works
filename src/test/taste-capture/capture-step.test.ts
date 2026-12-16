@@ -142,6 +142,7 @@ describe("runCaptureStep: capture", () => {
 
     expect(listTasteSignals({}, dataDir)).toEqual([
       {
+        id: expect.stringMatching(/^ts_[0-9a-f]{12}$/),
         kind: "ChatChoice",
         text: "no fucking drafts",
         polarity: "Rejected",

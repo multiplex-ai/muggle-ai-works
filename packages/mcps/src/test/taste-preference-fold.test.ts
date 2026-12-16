@@ -1,4 +1,4 @@
-/** Tests for folding a rebuilt section into the stored one, preference identity, and repeat corrections. */
+/** Tests for folding a rebuilt section into the stored one, convergence merges, preference identity, and repeat corrections. */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
@@ -6,16 +6,25 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { getTasteProfilePath } from "../shared/taste-profile/taste-paths.js";
-import { foldTastePreference, foldTasteSection } from "../shared/taste-profile/taste-preference-fold.js";
+import {
+  foldTastePreference,
+  foldTasteProfileSections,
+  foldTasteSection,
+  mergeAbsorbedTastePreference,
+} from "../shared/taste-profile/taste-preference-fold.js";
 import {
   createTastePreferenceId,
   isSectionIdentityResolved,
   resolveSectionPreferenceIdentity,
 } from "../shared/taste-profile/taste-preference-identity.js";
-import { countSectionCharacters, trimSectionEvidenceToAllowances } from "../shared/taste-profile/taste-profile-budget.js";
-import { foldIntoLocalTasteProfile, setLocalTasteProfileSections } from "../shared/taste-profile/taste-profile-service.js";
+import { appendTasteApplications, listTasteApplications } from "../shared/taste-profile/effect/taste-effect-store.js";
+import { TasteApplicationOutcome, TasteConsumer } from "../shared/taste-profile/effect/types.js";
+import {
+  planLocalTasteProfileWrite,
+  readLocalJoinedTasteProfile,
+  setLocalTasteProfileSections,
+} from "../shared/taste-profile/taste-profile-service.js";
 import { readTasteProfile } from "../shared/taste-profile/taste-profile-store.js";
-import { TASTE_SECTION_CHARACTER_BUDGET } from "../shared/taste-profile/constants.js";
 import {
   countRepeatCorrectionsByDay,
   isCorrectiveTasteSignal,
@@ -23,24 +32,37 @@ import {
   sumRepeatCorrections,
 } from "../shared/taste-profile/taste-repeat-corrections.js";
 import {
-  TasteAllowance,
   TasteCategory,
   TasteDiscipline,
   TastePolarity,
   TasteSignalKind,
+  TasteFoldRefusalReason,
   TasteSubject,
   type ITasteEvidence,
-  type ITastePreference,
+  type ITasteJoinedPreference,
+  type ITastePreferenceRetirement,
   type ITasteSection,
 } from "../shared/taste-profile/types.js";
 
 const FIRST_SEEN_AT = "2026-12-01T00:00:00.000Z";
 
+function retire(retiredPreferenceIds: string[] = [], mergedPreferences: ITastePreferenceRetirement["mergedPreferences"] = []): ITastePreferenceRetirement {
+  return { retiredPreferenceIds: retiredPreferenceIds, mergedPreferences: mergedPreferences };
+}
+
+function foldUserSection(
+  storedSection: ITasteSection<ITasteJoinedPreference> | null,
+  rebuiltSection: ITasteSection<ITasteJoinedPreference>,
+  preferenceRetirement: ITastePreferenceRetirement = retire(),
+): ITasteSection<ITasteJoinedPreference> {
+  return foldTasteSection("user", storedSection, rebuiltSection, preferenceRetirement).foldedSection;
+}
+
 function buildEvidence(recordedAt: string, kind: TasteSignalKind = TasteSignalKind.ReviewComment): ITasteEvidence {
   return { kind: kind, excerpt: `said on ${recordedAt}`, recordedAt: recordedAt };
 }
 
-function buildPreference(statement: string, overrides: Partial<ITastePreference> = {}): ITastePreference {
+function buildPreference(statement: string, overrides: Partial<ITasteJoinedPreference> = {}): ITasteJoinedPreference {
   return {
     statement: statement,
     appliesWhen: "Settings page",
@@ -54,7 +76,10 @@ function buildPreference(statement: string, overrides: Partial<ITastePreference>
   };
 }
 
-function buildSection(preferences: ITastePreference[], distilledAt: string = "2026-12-14T00:00:00.000Z"): ITasteSection {
+function buildSection(
+  preferences: ITasteJoinedPreference[],
+  distilledAt: string = "2026-12-14T00:00:00.000Z",
+): ITasteSection<ITasteJoinedPreference> {
   return { preferences: preferences, distilledAt: distilledAt };
 }
 
@@ -133,13 +158,13 @@ describe("foldTastePreference", () => {
   });
 
   it("keeps the stored subject when the rebuild gives none", () => {
-    const subjectlessPreference: Partial<ITastePreference> = buildPreference("Keep types in their own file", {
+    const subjectlessPreference: Partial<ITasteJoinedPreference> = buildPreference("Keep types in their own file", {
       id: "tp_aaaaaaaaaaaa",
     });
     delete subjectlessPreference.subject;
     const writingPreference = { ...storedPreference, subject: TasteSubject.Writing };
 
-    expect(foldTastePreference(writingPreference, subjectlessPreference as ITastePreference).subject).toBe(TasteSubject.Writing);
+    expect(foldTastePreference(writingPreference, subjectlessPreference as ITasteJoinedPreference).subject).toBe(TasteSubject.Writing);
     expect(foldTastePreference(writingPreference, { ...storedPreference, subject: TasteSubject.Product }).subject).toBe(
       TasteSubject.Product,
     );
@@ -163,9 +188,7 @@ describe("foldTasteSection", () => {
     const retiredPreference = buildPreference("Overturned lesson", { id: "tp_cccccccccccc", signalCount: 3 });
     const rebuiltSection = buildSection([buildPreference("New lesson", { signalCount: 1 })]);
 
-    const foldedSection = foldTasteSection(buildSection([keptPreference, retiredPreference]), rebuiltSection, [
-      "tp_cccccccccccc",
-    ]);
+    const foldedSection = foldUserSection(buildSection([keptPreference, retiredPreference]), rebuiltSection, retire(["tp_cccccccccccc"]));
 
     expect(foldedSection.preferences.map((preference) => preference.statement)).toEqual(["Kept lesson", "New lesson"]);
     expect(foldedSection.distilledAt).toBe(rebuiltSection.distilledAt);
@@ -175,31 +198,32 @@ describe("foldTasteSection", () => {
     const storedPreference = buildPreference("Primary actions sit bottom-right", { id: "tp_dddddddddddd", signalCount: 4 });
     const rebuiltPreference = buildPreference("  primary actions sit   bottom-right ", { signalCount: 1 });
 
-    const foldedSection = foldTasteSection(buildSection([storedPreference]), buildSection([rebuiltPreference]));
+    const foldedSection = foldUserSection(buildSection([storedPreference]), buildSection([rebuiltPreference]));
 
     expect(foldedSection.preferences).toHaveLength(1);
     expect(foldedSection.preferences[0].id).toBe("tp_dddddddddddd");
     expect(foldedSection.preferences[0].signalCount).toBe(4);
   });
 
-  it("keeps the older id on a merge: the merged preference carries it and the other is retired", () => {
-    const olderPreference = buildPreference("Name tables in plural", { id: "tp_eeeeeeeeeeee", signalCount: 3 });
-    const newerPreference = buildPreference("Pluralize table names", { id: "tp_ffffffffffff", signalCount: 2 });
-    const mergedPreference = buildPreference("Name tables in plural", { id: "tp_eeeeeeeeeeee", signalCount: 5 });
+  it("keeps the stored context, examples and evidence when a rewording sends only the row", () => {
+    const storedPreference = buildPreference("Buttons carry an icon and a text label", {
+      id: "tp_dddddddddd01",
+      context: "Reviewer asked for icons on dashboard toolbar buttons",
+      examples: { follows: "[icon] Save", breaks: "[icon]" },
+      signalCount: 4,
+    });
+    const rewordedRow = buildPreference("buttons: icon + label", { id: "tp_dddddddddd01", appliesWhen: "dashboard toolbar", evidence: [], signalCount: 4 });
 
-    const foldedSection = foldTasteSection(
-      buildSection([olderPreference, newerPreference]),
-      buildSection([mergedPreference]),
-      ["tp_ffffffffffff"],
-    );
+    const foldedPreference = foldUserSection(buildSection([storedPreference]), buildSection([rewordedRow])).preferences[0];
 
-    expect(foldedSection.preferences.map((preference) => [preference.id, preference.signalCount])).toEqual([
-      ["tp_eeeeeeeeeeee", 5],
-    ]);
+    expect(foldedPreference.statement).toBe("buttons: icon + label");
+    expect(foldedPreference.context).toBe(storedPreference.context);
+    expect(foldedPreference.examples).toEqual(storedPreference.examples);
+    expect(foldedPreference.evidence).toEqual(storedPreference.evidence);
   });
 
   it("ranks by signal count, then last seen", () => {
-    const foldedSection = foldTasteSection(
+    const foldedSection = foldUserSection(
       buildSection([buildPreference("Stored strong", { id: "tp_111111111111", signalCount: 6 })]),
       buildSection([
         buildPreference("New older", { signalCount: 2, lastSeenAt: "2026-12-01T00:00:00.000Z" }),
@@ -216,7 +240,183 @@ describe("foldTasteSection", () => {
 
   it("builds a section from nothing when none is stored", () => {
     const rebuiltSection = buildSection([buildPreference("First lesson")]);
-    expect(foldTasteSection(null, rebuiltSection)).toEqual(rebuiltSection);
+    expect(foldUserSection(null, rebuiltSection)).toEqual(rebuiltSection);
+  });
+
+  it("refuses a new preference with no evidence, since it would have no context entry", () => {
+    const sectionFold = foldTasteSection("user", null, buildSection([buildPreference("No support", { evidence: [] })]), retire());
+
+    expect(sectionFold.refusals).toEqual([
+      { sectionName: "user", reason: TasteFoldRefusalReason.MissingContext, preferenceRef: "No support" },
+    ]);
+  });
+});
+
+describe("convergence", () => {
+  const olderPreference = buildPreference("Name tables in plural", {
+    id: "tp_eeeeeeeeeeee",
+    signalCount: 3,
+    firstSeenAt: "2026-11-01T00:00:00.000Z",
+    lastSeenAt: "2026-11-20T00:00:00.000Z",
+    repeatCorrectionCount: 1,
+    repeatCorrectionsByDay: { "2026-11-10": 1 },
+    signalRefs: [{ kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-02T00:00:00.000Z", signalId: "ts_00000000000a" }],
+  });
+  const newerPreference = buildPreference("Pluralize table names", {
+    id: "tp_ffffffffffff",
+    signalCount: 2,
+    firstSeenAt: "2026-11-15T00:00:00.000Z",
+    lastSeenAt: "2026-12-04T00:00:00.000Z",
+    repeatCorrectionCount: 2,
+    repeatCorrectionsByDay: { "2026-11-10": 1, "2026-12-03": 1 },
+    evidence: [buildEvidence("2026-12-04T00:00:00.000Z")],
+  });
+
+  it("merges under the surviving id: summed support and corrections, widest dates, united references, absorbed rule listed", () => {
+    const mergedPreference = mergeAbsorbedTastePreference(olderPreference, newerPreference);
+
+    expect(mergedPreference).toMatchObject({
+      id: "tp_eeeeeeeeeeee",
+      statement: "Name tables in plural",
+      signalCount: 5,
+      firstSeenAt: "2026-11-01T00:00:00.000Z",
+      lastSeenAt: "2026-12-04T00:00:00.000Z",
+      repeatCorrectionCount: 3,
+      repeatCorrectionsByDay: { "2026-11-10": 2, "2026-12-03": 1 },
+      absorbed: [{ id: "tp_ffffffffffff", statement: "Pluralize table names" }],
+    });
+    expect(mergedPreference.evidence.map((evidence) => evidence.recordedAt)).toEqual([
+      "2026-12-04T00:00:00.000Z",
+      "2026-11-20T00:00:00.000Z",
+    ]);
+    expect(mergedPreference.signalRefs).toEqual(olderPreference.signalRefs);
+  });
+
+  it("folds a merge named by the build and reports it, the absorbed row gone", () => {
+    const sectionFold = foldTasteSection(
+      "user",
+      buildSection([olderPreference, newerPreference]),
+      buildSection([buildPreference("tables: plural names", { id: "tp_eeeeeeeeeeee", appliesWhen: "SQL schema", signalCount: 3 })]),
+      retire([], [{ preferenceId: "tp_ffffffffffff", intoPreferenceId: "tp_eeeeeeeeeeee" }]),
+    );
+
+    expect(sectionFold.refusals).toEqual([]);
+    expect(sectionFold.foldedSection.preferences.map((preference) => [preference.id, preference.signalCount])).toEqual([
+      ["tp_eeeeeeeeeeee", 5],
+    ]);
+    expect(sectionFold.convergences).toEqual([
+      {
+        sectionName: "user",
+        survivorId: "tp_eeeeeeeeeeee",
+        absorbed: [{ id: "tp_ffffffffffff", statement: "Pluralize table names" }],
+        statementBefore: "Name tables in plural",
+        statementAfter: "tables: plural names",
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      "across disciplines",
+      { discipline: TasteDiscipline.Code },
+      TasteFoldRefusalReason.MergeAcrossClassification,
+    ],
+    ["across subjects", { subject: TasteSubject.Writing }, TasteFoldRefusalReason.MergeAcrossClassification],
+    [
+      "a chat-backed row with one that is not",
+      { evidence: [buildEvidence("2026-12-04T00:00:00.000Z", TasteSignalKind.ChatChoice)] },
+      TasteFoldRefusalReason.MergeAcrossChatBacking,
+    ],
+  ])("never merges %s", (_label, absorbedOverrides, refusalReason) => {
+    const sectionFold = foldTasteSection(
+      "user",
+      buildSection([olderPreference, { ...newerPreference, ...absorbedOverrides }]),
+      buildSection([]),
+      retire([], [{ preferenceId: "tp_ffffffffffff", intoPreferenceId: "tp_eeeeeeeeeeee" }]),
+    );
+
+    expect(sectionFold.refusals.map((refusal) => refusal.reason)).toEqual([refusalReason]);
+    expect(sectionFold.foldedSection.preferences).toHaveLength(2);
+  });
+
+  it("refuses a merge whose absorbed id the write still sends, or whose survivor or absorbed id is unknown", () => {
+    const stillWritten = foldTasteSection(
+      "user",
+      buildSection([olderPreference, newerPreference]),
+      buildSection([newerPreference]),
+      retire([], [{ preferenceId: "tp_ffffffffffff", intoPreferenceId: "tp_eeeeeeeeeeee" }]),
+    );
+    const unknownSurvivor = foldTasteSection(
+      "user",
+      buildSection([olderPreference, newerPreference]),
+      buildSection([]),
+      retire([], [{ preferenceId: "tp_ffffffffffff", intoPreferenceId: "tp_000000000000" }]),
+    );
+    const unknownAbsorbed = foldTasteProfileSections(
+      { userSection: buildSection([olderPreference]), projectSections: {} },
+      { userSection: buildSection([]) },
+      retire([], [{ preferenceId: "tp_000000000000", intoPreferenceId: "tp_eeeeeeeeeeee" }]),
+    );
+
+    expect(stillWritten.refusals.map((refusal) => refusal.reason)).toEqual([TasteFoldRefusalReason.MergedPreferenceStillWritten]);
+    expect(unknownSurvivor.refusals.map((refusal) => refusal.reason)).toEqual([TasteFoldRefusalReason.UnknownSurvivingPreference]);
+    expect(unknownAbsorbed.refusals.map((refusal) => refusal.reason)).toEqual([TasteFoldRefusalReason.UnknownMergedPreference]);
+  });
+
+  describe("on a write", () => {
+    let dataDir: string;
+
+    beforeEach(() => {
+      dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "taste-converge-"));
+    });
+
+    afterEach(() => {
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    });
+
+    it("moves the absorbed id's effect records to the survivor and keeps the absorbed rule in its context entry", () => {
+      setLocalTasteProfileSections({ userSection: buildSection([olderPreference, newerPreference]) }, dataDir);
+      appendTasteApplications(
+        [
+          {
+            preferenceId: "tp_ffffffffffff",
+            consumer: TasteConsumer.CodingAgent,
+            outcome: TasteApplicationOutcome.Applied,
+            recordedAt: "2026-12-05T00:00:00.000Z",
+          },
+        ],
+        dataDir,
+      );
+
+      setLocalTasteProfileSections(
+        { userSection: buildSection([]) },
+        dataDir,
+        retire([], [{ preferenceId: "tp_ffffffffffff", intoPreferenceId: "tp_eeeeeeeeeeee" }]),
+      );
+
+      expect(listTasteApplications(dataDir).map((application) => application.preferenceId)).toEqual(["tp_eeeeeeeeeeee"]);
+      expect(readLocalJoinedTasteProfile(dataDir).userSection?.preferences[0].absorbed).toEqual([
+        { id: "tp_ffffffffffff", statement: "Pluralize table names" },
+      ]);
+    });
+
+    it("leaves context entries outside the allowance: a section of long evidence and examples fits on rule and scope", () => {
+      const heavyPreferences = Array.from({ length: 40 }, (_, preferenceIndex) =>
+        buildPreference(`lesson ${preferenceIndex}: one rule`, {
+          appliesWhen: "settings page",
+          evidence: ["2026-12-03", "2026-12-02", "2026-12-01"].map((recordedDay) => ({
+            ...buildEvidence(`${recordedDay}T00:00:00.000Z`),
+            excerpt: "x".repeat(300),
+          })),
+          examples: { follows: "f".repeat(300), breaks: "b".repeat(300) },
+        }),
+      );
+
+      const writePlan = planLocalTasteProfileWrite({ userSection: buildSection(heavyPreferences) }, retire(), dataDir);
+
+      expect(writePlan.overBudgetSections).toEqual([]);
+      expect(writePlan.wordingFaults).toEqual([]);
+    });
   });
 });
 
@@ -263,7 +463,7 @@ describe("preference identity", () => {
       lastSeenAt: "2026-12-02T00:00:00.000Z",
     });
 
-    const foldedSection = foldTasteSection(legacySection, buildSection([rebuiltPreference]));
+    const foldedSection = foldUserSection(legacySection, buildSection([rebuiltPreference]));
 
     expect(foldedSection.preferences[0].repeatCorrectionsByDay).toEqual({ "2026-12-02": 1 });
   });
@@ -280,12 +480,12 @@ describe("preference identity", () => {
     });
 
     it("assigns ids on first read, stores them, and reads the same ids again", () => {
-      const legacyPreference: Partial<ITastePreference> = buildPreference("Legacy lesson");
+      const legacyPreference: Partial<ITasteJoinedPreference> = buildPreference("Legacy lesson");
       delete legacyPreference.subject;
       fs.mkdirSync(path.dirname(getTasteProfilePath(dataDir)), { recursive: true });
       fs.writeFileSync(
         getTasteProfilePath(dataDir),
-        JSON.stringify({ userSection: buildSection([legacyPreference as ITastePreference]), projectSections: {} }),
+        JSON.stringify({ userSection: buildSection([legacyPreference as ITasteJoinedPreference]), projectSections: {} }),
       );
 
       const firstReadId = readTasteProfile(dataDir).userSection?.preferences[0].id;
@@ -327,81 +527,5 @@ describe("repeat corrections", () => {
     expect(mergedCorrections).toEqual({ "2026-12-01": 2, "2026-12-02": 3 });
     expect(sumRepeatCorrections(mergedCorrections)).toBe(5);
     expect(sumRepeatCorrections(mergedCorrections, "2026-12-02", "2026-12-14")).toBe(3);
-  });
-});
-
-describe("evidence trim to fit an allowance", () => {
-  const longExcerpt = "x".repeat(250);
-
-  function buildHeavyPreference(statement: string, signalCount: number): ITastePreference {
-    return buildPreference(statement, {
-      signalCount: signalCount,
-      evidence: ["2026-12-03", "2026-12-02", "2026-12-01"].map((recordedDay) => ({
-        ...buildEvidence(`${recordedDay}T00:00:00.000Z`),
-        excerpt: longExcerpt,
-      })),
-    });
-  }
-
-  function buildHeavySection(preferenceCount: number): ITasteSection {
-    return buildSection(
-      Array.from({ length: preferenceCount }, (_, preferenceIndex) =>
-        buildHeavyPreference(`Lesson ${preferenceIndex}`, preferenceCount - preferenceIndex),
-      ),
-    );
-  }
-
-  it("drops the oldest evidence of the lowest-ranked preferences until the allowance fits, keeping every lesson", () => {
-    const heavySection = buildHeavySection(12);
-    expect(countSectionCharacters(heavySection)[TasteAllowance.OtherDisciplines]).toBeGreaterThan(TASTE_SECTION_CHARACTER_BUDGET);
-
-    const trimmedSection = trimSectionEvidenceToAllowances(heavySection);
-
-    expect(countSectionCharacters(trimmedSection)[TasteAllowance.OtherDisciplines]).toBeLessThanOrEqual(TASTE_SECTION_CHARACTER_BUDGET);
-    expect(trimmedSection.preferences).toHaveLength(12);
-    expect(trimmedSection.preferences.map((preference) => preference.signalCount)).toEqual(
-      heavySection.preferences.map((preference) => preference.signalCount),
-    );
-    expect(trimmedSection.preferences[0].evidence).toHaveLength(3);
-    expect(trimmedSection.preferences[11].evidence.map((evidence) => evidence.recordedAt)).toEqual([
-      "2026-12-03T00:00:00.000Z",
-      "2026-12-02T00:00:00.000Z",
-    ]);
-  });
-
-  it("leaves a section that fits untouched and never drops a preference's last evidence entry", () => {
-    const fittingSection = buildHeavySection(2);
-    expect(trimSectionEvidenceToAllowances(fittingSection)).toEqual(fittingSection);
-
-    const hopelessSection = buildSection(
-      Array.from({ length: 40 }, (_, preferenceIndex) => buildHeavyPreference(`Lesson ${preferenceIndex}`, 1)),
-    );
-    trimSectionEvidenceToAllowances(hopelessSection).preferences.forEach((preference) =>
-      expect(preference.evidence).toHaveLength(1),
-    );
-  });
-
-  describe("on a write", () => {
-    let dataDir: string;
-
-    beforeEach(() => {
-      dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "taste-trim-"));
-    });
-
-    afterEach(() => {
-      fs.rmSync(dataDir, { recursive: true, force: true });
-    });
-
-    it("keeps every stored lesson when a rebuild's evidence would push the folded section over", () => {
-      setLocalTasteProfileSections({ userSection: buildHeavySection(6) }, dataDir);
-      const rebuiltSection = buildSection(
-        Array.from({ length: 6 }, (_, preferenceIndex) => buildHeavyPreference(`New lesson ${preferenceIndex}`, 1)),
-      );
-
-      const foldedSection = foldIntoLocalTasteProfile({ userSection: rebuiltSection }, [], dataDir).userSection!;
-
-      expect(foldedSection.preferences).toHaveLength(12);
-      expect(countSectionCharacters(foldedSection)[TasteAllowance.OtherDisciplines]).toBeLessThanOrEqual(TASTE_SECTION_CHARACTER_BUDGET);
-    });
   });
 });

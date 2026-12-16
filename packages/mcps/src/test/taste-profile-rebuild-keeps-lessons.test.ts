@@ -5,13 +5,13 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { readLocalTasteProfile, setLocalTasteProfileSections } from "../shared/taste-profile/taste-profile-service.js";
+import { readLocalJoinedTasteProfile, setLocalTasteProfileSections } from "../shared/taste-profile/taste-profile-service.js";
 import {
   TasteCategory,
   TasteDiscipline,
   TasteSignalKind,
   type ITasteEvidence,
-  type ITastePreference,
+  type ITasteJoinedPreference,
 } from "../shared/taste-profile/types.js";
 
 const LEARNED_PREFERENCE_ID = "tp_0123456789ab";
@@ -26,7 +26,7 @@ const LEARNED_EVIDENCE = [
   buildEvidence("move this interface out", "2026-12-01T00:00:00.000Z"),
 ];
 
-function buildLearnedPreference(): ITastePreference {
+function buildLearnedPreference(): ITasteJoinedPreference {
   return {
     id: LEARNED_PREFERENCE_ID,
     statement: "Keep exported types in their own types file",
@@ -39,7 +39,7 @@ function buildLearnedPreference(): ITastePreference {
   };
 }
 
-function buildOtherPreference(): ITastePreference {
+function buildOtherPreference(): ITasteJoinedPreference {
   return {
     statement: "Primary actions sit bottom-right",
     appliesWhen: "Dialog footers",
@@ -65,15 +65,15 @@ afterEach(() => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-function findLearnedPreference(): ITastePreference | undefined {
-  return readLocalTasteProfile(dataDir).userSection?.preferences.find(
+function findLearnedPreference(): ITasteJoinedPreference | undefined {
+  return readLocalJoinedTasteProfile(dataDir).userSection?.preferences.find(
     (preference) => preference.id === LEARNED_PREFERENCE_ID,
   );
 }
 
 describe("rebuild from a journal holding only part of a preference's support", () => {
   it("keeps the preference's prior signal count and evidence when the rebuild counted fewer signals", () => {
-    const partiallySupported: ITastePreference = {
+    const partiallySupported: ITasteJoinedPreference = {
       ...buildLearnedPreference(),
       evidence: [LEARNED_EVIDENCE[0]],
       signalCount: 1,
@@ -98,6 +98,6 @@ describe("rebuild from a journal holding only part of a preference's support", (
     const keptPreference = findLearnedPreference();
     expect(keptPreference?.signalCount).toBe(9);
     expect(keptPreference?.evidence).toEqual(LEARNED_EVIDENCE);
-    expect(readLocalTasteProfile(dataDir).userSection?.preferences).toHaveLength(2);
+    expect(readLocalJoinedTasteProfile(dataDir).userSection?.preferences).toHaveLength(2);
   });
 });

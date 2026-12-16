@@ -8,11 +8,11 @@ import {
   TasteDiscipline,
   TasteSectionUploadStatus,
   TasteSignalKind,
-  type ITastePreference,
+  type ITasteJoinedPreference,
   type ITasteSection,
 } from "../shared/taste-profile/types.js";
 
-function buildPreference(statement: string, discipline: TasteDiscipline): ITastePreference {
+function buildPreference(statement: string, discipline: TasteDiscipline): ITasteJoinedPreference {
   return {
     statement: statement,
     appliesWhen: "Dashboard toolbar",
@@ -31,7 +31,7 @@ function buildPreference(statement: string, discipline: TasteDiscipline): ITaste
   };
 }
 
-function buildSection(preferences: ITastePreference[]): ITasteSection {
+function buildSection(preferences: ITasteJoinedPreference[]): ITasteSection<ITasteJoinedPreference> {
   return { preferences: preferences, distilledAt: "2026-11-02T00:00:00.000Z" };
 }
 
@@ -70,6 +70,30 @@ describe("renderTasteProfileView", () => {
     );
   });
 
+  it("shows a row's context entry beneath it: context, examples, evidence, then the rules merged into it", () => {
+    const withContext = {
+      ...buildPreference("save: bottom-right", TasteDiscipline.WebUi),
+      context: "Reviewer moved the save button twice",
+      examples: { follows: "[Cancel] [Save]", breaks: "[Save] [Cancel]" },
+      absorbed: [{ id: "tp_000000000002", statement: "Primary button on the right" }],
+    };
+
+    const viewText = renderTasteProfileView({ userSection: buildSection([withContext]), projectSections: {} }, {});
+
+    const lineOrder = [
+      "#### save: bottom-right",
+      "- Applies when: Dashboard toolbar",
+      "- Context: Reviewer moved the save button twice",
+      "- Follows: [Cancel] [Save]",
+      "- Evidence:",
+      "- Absorbed:",
+      "  - tp_000000000002: Primary button on the right",
+    ];
+    const linePositions = lineOrder.map((line) => viewText.indexOf(line));
+    expect(linePositions.every((position) => position >= 0)).toBe(true);
+    expect([...linePositions].sort((left, right) => left - right)).toEqual(linePositions);
+  });
+
   it("shows a preference's examples under it, and no example lines when it has none", () => {
     const withExamples = buildPreference("Open each email with what the reader gains", TasteDiscipline.Email);
     withExamples.examples = {
@@ -84,7 +108,7 @@ describe("renderTasteProfileView", () => {
     );
 
     expect(viewText).toContain(
-      "- Applies when: Dashboard toolbar\n- Follows: Your checkout now passes every test we ran.\n- Breaks: I hope this email finds you well. Last week our team…\n",
+      "- Follows: Your checkout now passes every test we ran.\n- Breaks: I hope this email finds you well. Last week our team…\n",
     );
     expect(plainViewText).not.toContain("- Follows:");
     expect(plainViewText).not.toContain("- Breaks:");

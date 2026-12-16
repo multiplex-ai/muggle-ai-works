@@ -147,6 +147,7 @@ describe("runReviewStep: collection", () => {
 
     expect(collected()).toEqual([
       {
+        id: expect.stringMatching(/^ts_[0-9a-f]{12}$/),
         kind: "ReviewComment",
         text: "rename d to loadedUser, mail me at [REDACTED]",
         decided: "Asked for a clearer name",

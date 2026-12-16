@@ -3,10 +3,17 @@
 import { describe, expect, it } from "vitest";
 
 import { TASTE_CAPTURE_PHONE_PATTERNS, TASTE_REDACTION_MARKER } from "../shared/taste-profile/constants.js";
-import { redactTasteText, screenTasteProfile } from "../shared/taste-profile/taste-profile-screen.js";
-import { TasteCategory, TasteSignalKind, type ITasteProfile } from "../shared/taste-profile/types.js";
+import { isLocalOnlyTastePreference, redactTasteText, screenTasteProfile } from "../shared/taste-profile/taste-profile-screen.js";
+import {
+  TasteCategory,
+  TasteDiscipline,
+  TasteSignalKind,
+  TasteSubject,
+  type ITasteJoinedPreference,
+  type ITasteProfile,
+} from "../shared/taste-profile/types.js";
 
-function buildProfile(userStatements: string[], projectStatements: string[] = []): ITasteProfile {
+function buildProfile(userStatements: string[], projectStatements: string[] = []): ITasteProfile<ITasteJoinedPreference> {
   const toSection = (statements: string[]) => ({
     preferences: statements.map((statement) => ({
       statement: statement,
@@ -20,6 +27,7 @@ function buildProfile(userStatements: string[], projectStatements: string[] = []
         },
       ],
       category: TasteCategory.QualityBar,
+      discipline: TasteDiscipline.WebUi,
       signalCount: 1,
       lastSeenAt: "2026-11-01T00:00:00.000Z",
     })),
@@ -38,6 +46,24 @@ function screenOne(statement: string): { statement: string; redactionCount: numb
     redactionCount: screenResult.redactionCount,
   };
 }
+
+describe("isLocalOnlyTastePreference", () => {
+  it("decides from the row alone: way-of-working or chat-backed rows stay on the machine", () => {
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.WayOfWorking })).toBe(true);
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Writing, isChatBacked: true })).toBe(true);
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Product })).toBe(false);
+  });
+
+  it("keeps a chat-backed row local even when its uploaded evidence holds no chat excerpt", () => {
+    const chatBackedProfile = buildProfile(["Never say free"]);
+    chatBackedProfile.userSection!.preferences[0].isChatBacked = true;
+
+    const screenResult = screenTasteProfile(chatBackedProfile);
+
+    expect(screenResult.screenedProfile.userSection?.preferences).toEqual([]);
+    expect(screenResult.keptLocalPreferenceCount).toBe(1);
+  });
+});
 
 describe("screenTasteProfile", () => {
   it.each([

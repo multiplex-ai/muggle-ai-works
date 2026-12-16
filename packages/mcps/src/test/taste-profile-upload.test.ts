@@ -39,6 +39,7 @@ import { TASTE_REDACTION_MARKER, TASTE_SECTION_CHARACTER_BUDGET } from "../share
 import { getTasteProfileViewPath } from "../shared/taste-profile/taste-paths.js";
 import {
   getLocalTasteProfileOverview,
+  readLocalJoinedTasteProfile,
   readLocalTasteProfile,
   setLocalTasteProfileSections,
 } from "../shared/taste-profile/taste-profile-service.js";
@@ -50,11 +51,12 @@ import {
   TasteProfileUploadDecision,
   TasteSignalKind,
   TasteSubject,
-  type ITastePreference,
+  type ITasteJoinedPreference,
   type ITasteSection,
+  type ITasteUploadedPreference,
 } from "../shared/taste-profile/types.js";
 
-function buildSection(statement: string): ITasteSection {
+function buildSection(statement: string): ITasteSection<ITasteJoinedPreference> {
   return {
     preferences: [
       {
@@ -247,13 +249,13 @@ describe("uploadTasteProfileAsync", () => {
 
     expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.OverBudget);
     expect(uploadResult.message).toContain(
-      `Over the ${TASTE_SECTION_CHARACTER_BUDGET.toLocaleString("en-US")}-character allowance: user (other disciplines).`,
+      `Over the ${TASTE_SECTION_CHARACTER_BUDGET.toLocaleString("en-US")}-character allowance: user (other disciplines, `,
     );
     expect(upstreamPut).not.toHaveBeenCalled();
   });
 });
 
-function buildCodeAndWebSection(): ITasteSection {
+function buildCodeAndWebSection(): ITasteSection<ITasteJoinedPreference> {
   const webSection = buildSection("Primary actions sit bottom-right");
   const codePreference = { ...buildSection("Keep types in their own file").preferences[0], discipline: TasteDiscipline.Code };
   return { ...webSection, preferences: [...webSection.preferences, codePreference] };
@@ -435,7 +437,7 @@ describe("remote taste profile tools", () => {
   });
 });
 
-function buildServerPreference(statement: string, signalCount: number): Partial<ITastePreference> {
+function buildServerPreference(statement: string, signalCount: number): Partial<ITasteUploadedPreference> {
   return { statement: statement, signalCount: signalCount, discipline: TasteDiscipline.WebUi };
 }
 
@@ -530,6 +532,47 @@ describe("shrink guard against the server copy", () => {
     expect(upstreamExecute).toHaveBeenCalledTimes(1);
   });
 
+  it("counts a server preference a sent row absorbed as carried on, by id or by its rule", async () => {
+    setLocalTasteProfileSections(
+      {
+        userSection: {
+          ...buildSection("Use kebab-case routes"),
+          preferences: [
+            buildSection("Use kebab-case routes").preferences[0],
+            { ...buildSection("Kebab-case route paths").preferences[0], signalCount: 2 },
+            { ...buildSection("Lowercase URL segments").preferences[0], signalCount: 2 },
+          ],
+        },
+      },
+      dataDir,
+    );
+    const [survivorRow, absorbedByIdRow, absorbedByRuleRow] = readLocalTasteProfile(dataDir).userSection!.preferences;
+    setLocalTasteProfileSections({ userSection: { ...buildSection("Use kebab-case routes"), preferences: [] } }, dataDir, {
+      retiredPreferenceIds: [],
+      mergedPreferences: [
+        { preferenceId: absorbedByIdRow.id as string, intoPreferenceId: survivorRow.id as string },
+        { preferenceId: absorbedByRuleRow.id as string, intoPreferenceId: survivorRow.id as string },
+      ],
+    });
+    serverProfileData = {
+      userSection: {
+        distilledAt: "2026-12-10T00:00:00.000Z",
+        preferences: [
+          { ...buildServerPreference("Use kebab-case routes", 3), id: survivorRow.id },
+          { ...buildServerPreference("Kebab-case route paths", 2), id: absorbedByIdRow.id },
+          buildServerPreference("Lowercase URL segments", 2),
+        ],
+      },
+      projectSections: {},
+    };
+
+    const uploadResult = await upload(false);
+
+    expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.Uploaded);
+    expect(upstreamPut.mock.calls[0][0].body.userSection.preferences).toHaveLength(1);
+    expect(upstreamPut.mock.calls[0][0].body.userSection.preferences[0].signalCount).toBe(7);
+  });
+
   it("compares only the sections being sent", async () => {
     serverProfileData = {
       userSection: null,
@@ -542,13 +585,74 @@ describe("shrink guard against the server copy", () => {
   });
 });
 
+describe("rows with their context entries", () => {
+  it("sends each row's examples and newest evidence inline from its context entry, and never the prose context or signal references", async () => {
+    const preferenceWithContext: ITasteJoinedPreference = {
+      ...buildSection("routes: kebab-case").preferences[0],
+      appliesWhen: "new routes",
+      context: "Reviewer renamed three camelCase routes in one PR",
+      examples: { follows: "/user-settings", breaks: "/userSettings" },
+      signalRefs: [{ kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-01T00:00:00.000Z", signalId: "ts_0123456789ab" }],
+    };
+    setLocalTasteProfileSections({ userSection: { ...buildSection("x"), preferences: [preferenceWithContext] } }, dataDir);
+    setUploadPreference(PreferenceValue.Always);
+
+    await upload(false);
+
+    const sentPreference = upstreamPut.mock.calls[0][0].body.userSection.preferences[0];
+    expect(sentPreference).toMatchObject({
+      statement: "routes: kebab-case",
+      appliesWhen: "new routes",
+      examples: { follows: "/user-settings", breaks: "/userSettings" },
+      evidence: preferenceWithContext.evidence,
+    });
+    expect(sentPreference).not.toHaveProperty("context");
+    expect(sentPreference).not.toHaveProperty("signalRefs");
+    expect(sentPreference).not.toHaveProperty("isChatBacked");
+  });
+
+  it("resends to a backend that refuses for size with one excerpt per row, then without examples, leaving the local profile as it was", async () => {
+    const preferenceWithThreeExcerpts: ITasteJoinedPreference = {
+      ...buildSection("routes: kebab-case").preferences[0],
+      evidence: ["2026-11-03", "2026-11-02", "2026-11-01"].map((recordedDay) => ({
+        kind: TasteSignalKind.ReviewComment,
+        excerpt: `said on ${recordedDay}`,
+        recordedAt: `${recordedDay}T00:00:00.000Z`,
+      })),
+      examples: { follows: "/user-settings", breaks: "/userSettings" },
+    };
+    setLocalTasteProfileSections({ userSection: { ...buildSection("x"), preferences: [preferenceWithThreeExcerpts] } }, dataDir);
+    setUploadPreference(PreferenceValue.Always);
+    const sizeRefusal = buildRefusal("userSection: statements, contexts and evidence in the shared allowance must total at most 8000 characters");
+    upstreamPut.mockRejectedValueOnce(sizeRefusal).mockRejectedValueOnce(sizeRefusal);
+
+    const uploadResult = await upload(false);
+
+    expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.Uploaded);
+    const sentBodies = upstreamPut.mock.calls.map((upstreamCall) => upstreamCall[0].body.userSection.preferences[0]);
+    expect(sentBodies.map((sentPreference) => sentPreference.evidence.length)).toEqual([3, 1, 1]);
+    expect(sentBodies.map((sentPreference) => "examples" in sentPreference)).toEqual([true, true, false]);
+    expect(sentBodies[1].evidence[0].recordedAt).toBe("2026-11-03T00:00:00.000Z");
+    expect(readLocalJoinedTasteProfile(dataDir).userSection?.preferences[0].evidence).toHaveLength(3);
+  });
+
+  it("gives up after the last smaller resend and reports the refusal", async () => {
+    setLocalTasteProfileSections({ userSection: buildSection("routes: kebab-case") }, dataDir);
+    setUploadPreference(PreferenceValue.Always);
+    upstreamPut.mockRejectedValue(buildRefusal("userSection: statements and contexts in the shared allowance must total at most 8000 characters"));
+
+    await expect(upload(false)).rejects.toThrow("must total at most 8000 characters");
+    expect(upstreamPut).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe("preferences that stay on the machine", () => {
-  function buildPreferenceWith(statement: string, overrides: Partial<ITastePreference>): ITastePreference {
+  function buildPreferenceWith(statement: string, overrides: Partial<ITasteJoinedPreference>): ITasteJoinedPreference {
     return { ...buildSection(statement).preferences[0], ...overrides };
   }
 
   it("sends neither way-of-working nor chat-derived preferences, nor first-seen times and repeat corrections", async () => {
-    const section: ITasteSection = {
+    const section: ITasteSection<ITasteJoinedPreference> = {
       distilledAt: "2026-12-14T00:00:00.000Z",
       preferences: [
         buildPreferenceWith("Use kebab-case routes", {
@@ -569,13 +673,14 @@ describe("preferences that stay on the machine", () => {
     const uploadResult = await upload(false);
 
     const sentPreferences = upstreamPut.mock.calls[0][0].body.userSection.preferences;
-    expect(sentPreferences.map((preference: ITastePreference) => preference.statement)).toEqual(["Use kebab-case routes"]);
+    expect(sentPreferences.map((preference: ITasteUploadedPreference) => preference.statement)).toEqual(["Use kebab-case routes"]);
     expect(sentPreferences[0].subject).toBe(TasteSubject.Product);
     expect(sentPreferences[0]).not.toHaveProperty("firstSeenAt");
     expect(sentPreferences[0]).not.toHaveProperty("repeatCorrectionCount");
     expect(sentPreferences[0]).not.toHaveProperty("repeatCorrectionsByDay");
     expect(uploadResult.keptLocalPreferenceCount).toBe(2);
     expect(readLocalTasteProfile(dataDir).userSection?.preferences).toHaveLength(3);
+    expect(readLocalTasteProfile(dataDir).userSection?.preferences.find((row) => row.statement === "Never say free")?.isChatBacked).toBe(true);
     expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("matches-uploaded-copy");
   });
 });

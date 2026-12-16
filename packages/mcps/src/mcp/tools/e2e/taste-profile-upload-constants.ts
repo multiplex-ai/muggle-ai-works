@@ -10,3 +10,9 @@ export const TASTE_PROFILE_INVALID_STATUS_CODE = 400;
  * (absent for the user section), then the preference's index.
  */
 export const TASTE_REJECTED_DISCIPLINE_PATTERN = /(?:userSection|projectSections\.(.+?))\.preferences\.(\d+)\.discipline:/i;
+
+/**
+ * What a backend that still counts evidence and examples against the allowance says when it refuses an upload for size;
+ * the client then resends with less of them.
+ */
+export const TASTE_REJECTED_SIZE_PATTERN = /allowance must total at most \d+ characters/i;

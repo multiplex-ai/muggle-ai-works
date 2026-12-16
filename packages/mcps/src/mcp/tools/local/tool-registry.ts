@@ -80,28 +80,35 @@ import {
   clearLocalTasteProfile,
   deleteTasteSignalsOfKind,
   countSectionCharacters,
-  describeBudgetViolations,
   filterTasteProfileByDisciplines,
-  findOverBudgetSections,
-  foldIntoLocalTasteProfile,
+  commitLocalTasteProfileWrite,
+  describeTasteWriteRefusal,
   getLocalTasteProfileOverview,
+  getTasteContextPath,
   getTasteProfilePath,
   getTasteSignalJournalPath,
   isTasteComparisonReportPresent,
   listTasteSignals,
+  planLocalTasteProfileWrite,
   recordLocalTasteApplication,
+  recordLocalTasteBuildOverflow,
   recordLocalTasteComparison,
+  resolveLocalTasteContext,
   TASTE_COMPARISON_REPORTS_DIR_NAME,
   TASTE_COMPARISON_SITUATION_CEILING,
+  TASTE_CONTEXT_FILE_NAME,
   TASTE_DIR_NAME,
   TASTE_EFFECT_DIR_NAME,
   TASTE_PROFILE_FILE_NAME,
   TASTE_PROFILE_VIEW_FILE_NAME,
   TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS,
+  TASTE_ROW_SCOPE_MAX_WORDS,
+  TASTE_ROW_STATEMENT_MAX_WORDS,
+  TASTE_ROW_VAGUE_TERMS,
   TASTE_SECTION_CHARACTER_BUDGET,
   TASTE_SIGNAL_JOURNAL_FILE_NAME,
-  setLocalTasteProfileSections,
   TasteDiscipline,
+  TasteProfileWriteError,
   type ITasteProfileOverview,
 } from "../../../shared/taste-profile/index.js";
 import {
@@ -1006,6 +1013,7 @@ const telemetryEventEmitTool: ILocalMcpTool = {
 const TASTE_JOURNAL_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_SIGNAL_JOURNAL_FILE_NAME}`;
 const TASTE_PROFILE_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_PROFILE_FILE_NAME}`;
 const TASTE_PROFILE_VIEW_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_PROFILE_VIEW_FILE_NAME}`;
+const TASTE_CONTEXT_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_CONTEXT_FILE_NAME}`;
 const TASTE_COMPARISON_REPORTS_DISPLAY_DIR = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_EFFECT_DIR_NAME}/${TASTE_COMPARISON_REPORTS_DIR_NAME}`;
 
 // Character counts cover the stored sections, however the returned profile is narrowed.
@@ -1016,9 +1024,11 @@ function describeTasteProfile(
   const tasteProfile = tasteProfileOverview.tasteProfile;
   return {
     path: getTasteProfilePath(),
+    contextPath: getTasteContextPath(),
     viewPath: tasteProfileOverview.viewPath,
     sectionUploadStatus: tasteProfileOverview.sectionUploadReports,
     effectSummary: tasteProfileOverview.effectSummary,
+    ...(tasteProfileOverview.buildOverflow === undefined ? {} : { buildOverflow: tasteProfileOverview.buildOverflow }),
     characterBudget: TASTE_SECTION_CHARACTER_BUDGET,
     userSectionCharacters: countSectionCharacters(tasteProfile.userSection ?? { preferences: [], distilledAt: "" }),
     projectSectionCharacters: Object.fromEntries(
@@ -1065,7 +1075,7 @@ const tasteSignalListTool: ILocalMcpTool = {
   name: "muggle-local-taste-signal-list",
   description:
     `List taste signals from the local journal (${TASTE_JOURNAL_DISPLAY_PATH}), oldest first, optionally narrowed by projectId, kind, or the newest N; offset skips that many of the newest, so limit and offset page back through a large journal. ` +
-    "Returns JSON { count, signals: [{ kind, discipline, text, projectId, classification, sourceRef, recordedAt }] }; a signal recorded without a discipline reads as WebUi. " +
+    "Returns JSON { count, signals: [{ id, kind, discipline, text, projectId, classification, sourceRef, recordedAt }] }; a signal recorded without a discipline reads as WebUi, and one journaled before signals had ids has none. " +
     "ChatChoice signals, captured from chat when tasteChatCapture is on, also carry polarity, subject, decided and rejectedSample. " +
     "ReviewComment signals Muggle Watch collected when tasteReviewCollection is on carry isCollected and decided.",
   inputSchema: TasteSignalListInputSchema,
@@ -1112,21 +1122,33 @@ const tasteSignalClearTool: ILocalMcpTool = {
 const tasteProfileGetTool: ILocalMcpTool = {
   name: "muggle-local-taste-profile-get",
   description:
-    `Get the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}) with each section's character counts (statements, contexts, evidence excerpts and examples) against the budget. ` +
+    `Get the local taste profile's rows (${TASTE_PROFILE_DISPLAY_PATH}) with each section's character counts of rules and scopes (statement + appliesWhen) against the budget. ` +
     'Pass disciplines to read only those plus General, e.g. ["Code"] before writing or reviewing code, ["Email"] before drafting or reviewing an email. ' +
-    "Returns JSON { path, viewPath (readable profile.md), sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|matches-uploaded-copy-except-held-back|changed-since-upload, uploadedAt } }, " +
+    `A row is terse; when it alone does not settle whether or how it applies, pass its id in contextPreferenceIds for its context entry from ${TASTE_CONTEXT_DISPLAY_PATH} (context, examples { follows, breaks }, evidence, signalRefs, absorbed), and isSignalsIncluded for the journaled signals behind it. ` +
+    "Returns JSON { path, contextPath, viewPath (readable profile.md), sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|matches-uploaded-copy-except-held-back|changed-since-upload, uploadedAt } }, " +
     "effectSummary: { windowDays, appliedPreferenceCount, heldCount, violatedCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparison: { comparedAt, reportPath, overallDifference }, " +
     "preferenceEffects: { <preferenceId>: { applicationCount, heldCount, violatedCount, repeatCorrectionCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparisonDifference, isNotTakingHold, isDeadWeight } } }, " +
-    "characterBudget (per allowance), userSectionCharacters: { Code, OtherDisciplines }, projectSectionCharacters: { <projectId>: { Code, OtherDisciplines } }, " +
-    "profile: { userSection, projectSections } }; every preference carries its id, which consumers pass to muggle-local-taste-application-record. An unbuilt profile has a null userSection and no projectSections.",
+    "buildOverflow (the last build that could not fit, when it still stands), characterBudget (per allowance), userSectionCharacters: { Code, OtherDisciplines }, projectSectionCharacters: { <projectId>: { Code, OtherDisciplines } }, " +
+    "profile: { userSection, projectSections }, contextEntries: { <user|projectId>: { <id>: { entry, signals: [{ signalRef, signal | null }] } } } }; every row carries its id, which consumers pass to muggle-local-taste-application-record. An unbuilt profile has a null userSection and no projectSections.",
   inputSchema: TasteProfileGetInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
     logger.info("Executing muggle-local-taste-profile-get");
 
     const input = TasteProfileGetInputSchema.parse(ctx.input);
+    const contextEntries =
+      input.contextPreferenceIds === undefined
+        ? undefined
+        : resolveLocalTasteContext(input.contextPreferenceIds, input.isSignalsIncluded === true);
     return {
-      content: JSON.stringify(describeTasteProfile(getLocalTasteProfileOverview(), input.disciplines), null, 2),
+      content: JSON.stringify(
+        {
+          ...describeTasteProfile(getLocalTasteProfileOverview(), input.disciplines),
+          ...(contextEntries === undefined ? {} : { contextEntries: contextEntries }),
+        },
+        null,
+        2,
+      ),
       isError: false,
     };
   },
@@ -1135,44 +1157,55 @@ const tasteProfileGetTool: ILocalMcpTool = {
 const tasteProfileSetTool: ILocalMcpTool = {
   name: "muggle-local-taste-profile-set",
   description:
-    `Fold distilled sections into the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}); sections not named are kept. ` +
-    "A stored preference the write leaves out is kept, and one it repeats (same id, or same discipline and statement) keeps its id and never loses support: the larger signalCount, the newest evidence of both, the earlier firstSeenAt, per day the stored repeat corrections plus those among the new evidence, or the write's own count when larger. " +
-    "Name in retiredPreferenceIds the stored preferences removed on purpose: deleted by the user, overturned by newer signals, merged into an older one (the merge keeps the older id), or trimmed to fit an allowance. " +
-    "Each preference carries its id (keep the stored one; omit for a new preference), its subject (Product, Writing or WayOfWorking), its conclusion (statement), the context it applies in (appliesWhen), its category, " +
+    `Fold distilled sections into the local taste profile: rows into ${TASTE_PROFILE_DISPLAY_PATH}, each row's context entry into ${TASTE_CONTEXT_DISPLAY_PATH}. ` +
+    "Each entry of sections is the user-wide section, or a project's when it names projectId; sections not named are kept. " +
+    "A stored preference the write leaves out is kept, and one it repeats (same id, or same discipline and statement) keeps its id and never loses support: the larger signalCount, the newest evidence of both, every signal reference, the earlier firstSeenAt, per day the stored repeat corrections plus those among the new evidence, or the write's own count when larger; omitted context, examples and evidence keep the stored ones. " +
+    "Name in retiredPreferenceIds the stored preferences deleted by the user or overturned by newer signals. Name in mergedPreferences each stored preference converged into another { preferenceId, intoPreferenceId }: the survivor keeps its id (the older one), wording and scope, sums signalCount and repeat corrections, unites signal references, keeps the newest 3 evidence and lists the absorbed id and rule; a merge across discipline, subject or chat backing is refused. " +
+    `Each preference is a row: id (keep the stored one; omit for a new preference), subject (Product, Writing or WayOfWorking), statement (the rule in keyword form, at most ${TASTE_ROW_STATEMENT_MAX_WORDS} words), appliesWhen (its scope in keyword form, at most ${TASTE_ROW_SCOPE_MAX_WORDS} words), category, ` +
     "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, Email, or General only when its signals span two or more disciplines other than Code), " +
-    "signalCount (supporting signals, the stored count plus new ones) and lastSeenAt (ISO-8601 time of the newest one), repeatCorrectionsByDay (corrective signals given after firstSeenAt, per UTC day), and 1–3 evidence entries, newest first, " +
-    `each { kind, excerpt (the user's own words, at most ${TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS} characters, screened before upload), sourceRef, recordedAt } copied from the journal, ` +
-    "and examples { follows, breaks }: one short concrete instance that follows it and one that breaks it, screened before upload. " +
+    "signalCount (supporting signals, the stored count plus new ones; a merge survivor's own count, the merge adds the absorbed one) and lastSeenAt (ISO-8601 time of the newest one), repeatCorrectionsByDay (corrective signals given after firstSeenAt, per UTC day); " +
+    `and its context entry: context (the situation it was drawn from, prose), 1–3 evidence entries, newest first, each { kind, excerpt (the user's own words, at most ${TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS} characters, screened before upload), sourceRef, recordedAt } copied from the journal and required on a new preference, ` +
+    "signalRefs { kind, recordedAt, signalId (the journal's id, when the signal has one) } for every signal folded in, and examples { follows, breaks }: one short instance that follows it and one that breaks it, screened before upload. " +
+    `Rows written must meet the wording bar: within the word limits and without the vague terms ${TASTE_ROW_VAGUE_TERMS.join(", ")}; otherwise WORDING and nothing is written. ` +
     "Rank preferences by signalCount, then lastSeenAt; distilledAt is the ISO-8601 time the section was distilled. " +
-    `Each section has two allowances of ${TASTE_SECTION_CHARACTER_BUDGET} characters of statements, contexts, evidence excerpts and examples, one for Code preferences and one for all others; a folded section over either first loses evidence, oldest first and down to one entry per preference, and is refused only if still over. ` +
-    `Re-renders the readable ${TASTE_PROFILE_VIEW_DISPLAY_PATH}. Nothing is uploaded; that is muggle-remote-taste-profile-upload.`,
+    `Each section has two allowances of ${TASTE_SECTION_CHARACTER_BUDGET} characters of rules and scopes, one for Code preferences and one for all others; context entries sit outside them. A folded section over either is refused with OVER_BUDGET, nothing is written, and the overflow is recorded for the readable view until a build fits. ` +
+    `Returns the profile as get does, plus convergences [{ sectionName, survivorId, absorbed, statementBefore, statementAfter }]. Re-renders the readable ${TASTE_PROFILE_VIEW_DISPLAY_PATH}. Nothing is uploaded; that is muggle-remote-taste-profile-upload.`,
   inputSchema: TasteProfileSetInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
     logger.info("Executing muggle-local-taste-profile-set");
 
     const input = TasteProfileSetInputSchema.parse(ctx.input);
-    const sectionUpdate = { userSection: input.userSection, projectSections: input.projectSections };
-    const retiredPreferenceIds = input.retiredPreferenceIds ?? [];
-    const overBudgetSections = findOverBudgetSections(foldIntoLocalTasteProfile(sectionUpdate, retiredPreferenceIds));
-    if (overBudgetSections.length > 0) {
-      return {
-        content: JSON.stringify(
-          {
-            error: "OVER_BUDGET",
-            message: `Over the ${TASTE_SECTION_CHARACTER_BUDGET}-character allowance once folded into the stored sections: ${describeBudgetViolations(overBudgetSections)}. Nothing was written; shorten, or retire preferences with retiredPreferenceIds.`,
-            overBudgetSections: overBudgetSections,
-          },
-          null,
-          2,
-        ),
-        isError: true,
-      };
+    const userSection = input.sections.find((tasteSection) => tasteSection.projectId === undefined);
+    const projectSections = input.sections.filter((tasteSection) => tasteSection.projectId !== undefined);
+    const writePlan = planLocalTasteProfileWrite(
+      {
+        ...(userSection === undefined ? {} : { userSection: userSection }),
+        ...(projectSections.length === 0
+          ? {}
+          : {
+              projectSections: Object.fromEntries(
+                projectSections.map(({ projectId: projectId, ...projectSection }) => [projectId as string, projectSection]),
+              ),
+            }),
+      },
+      { retiredPreferenceIds: input.retiredPreferenceIds ?? [], mergedPreferences: input.mergedPreferences ?? [] },
+    );
+    const refusalOutcome = describeTasteWriteRefusal(writePlan);
+    if (refusalOutcome !== undefined) {
+      if (refusalOutcome.error === TasteProfileWriteError.OverBudget) {
+        recordLocalTasteBuildOverflow(writePlan);
+      }
+      return { content: JSON.stringify(refusalOutcome, null, 2), isError: true };
     }
 
-    setLocalTasteProfileSections(sectionUpdate, undefined, retiredPreferenceIds);
+    commitLocalTasteProfileWrite(writePlan);
     return {
-      content: JSON.stringify(describeTasteProfile(getLocalTasteProfileOverview()), null, 2),
+      content: JSON.stringify(
+        { ...describeTasteProfile(getLocalTasteProfileOverview()), convergences: writePlan.foldResult.convergences },
+        null,
+        2,
+      ),
       isError: false,
     };
   },

@@ -110,6 +110,44 @@ export function listTasteComparisonResults(dataDirOverride?: string): ITasteComp
   return readJsonLines(getTasteComparisonsPath(dataDirOverride), isTasteComparisonResult);
 }
 
+function rekeyJournalLine(journalLine: string, survivorIdByAbsorbedId: ReadonlyMap<string, string>): string {
+  try {
+    const parsedLine = JSON.parse(journalLine) as { preferenceId?: unknown };
+    const survivorId = typeof parsedLine.preferenceId === "string" ? survivorIdByAbsorbedId.get(parsedLine.preferenceId) : undefined;
+    return survivorId === undefined ? journalLine : JSON.stringify({ ...parsedLine, preferenceId: survivorId });
+  } catch {
+    return journalLine;
+  }
+}
+
+function rekeyJournal(journalPath: string, survivorIdByAbsorbedId: ReadonlyMap<string, string>): void {
+  if (!fs.existsSync(journalPath)) {
+    return;
+  }
+  const journalLines = fs.readFileSync(journalPath, "utf-8").split("\n");
+  const rekeyedLines = journalLines.map((journalLine) => rekeyJournalLine(journalLine, survivorIdByAbsorbedId));
+  if (rekeyedLines.every((rekeyedLine, lineIndex) => rekeyedLine === journalLines[lineIndex])) {
+    return;
+  }
+  const stagingPath = `${journalPath}.${process.pid}.tmp`;
+  fs.writeFileSync(stagingPath, rekeyedLines.join("\n"), "utf-8");
+  fs.renameSync(stagingPath, journalPath);
+}
+
+/**
+ * Move the applications and comparison results recorded under merged ids to the ids that absorbed them, so effect
+ * follows a preference through convergence. Lines that do not parse are kept as they are.
+ * @param survivorIdByAbsorbedId - Each absorbed id with the id that absorbed it.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ */
+export function rekeyTasteEffectRecords(survivorIdByAbsorbedId: ReadonlyMap<string, string>, dataDirOverride?: string): void {
+  if (survivorIdByAbsorbedId.size === 0) {
+    return;
+  }
+  rekeyJournal(getTasteApplicationsPath(dataDirOverride), survivorIdByAbsorbedId);
+  rekeyJournal(getTasteComparisonsPath(dataDirOverride), survivorIdByAbsorbedId);
+}
+
 /**
  * Remove the applications and comparison results. Dated comparison reports are kept.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).

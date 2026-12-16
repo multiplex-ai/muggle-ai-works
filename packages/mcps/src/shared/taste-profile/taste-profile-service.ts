@@ -6,7 +6,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { clearTasteEffectJournals } from "./effect/taste-effect-store.js";
+import { clearTasteEffectJournals, rekeyTasteEffectRecords } from "./effect/taste-effect-store.js";
 import {
   recordTasteApplicationReport,
   recordTasteComparisonResults,
@@ -18,113 +18,236 @@ import type {
   ITasteComparisonResult,
   ITasteEffectSummary,
 } from "./effect/types.js";
+import { clearTasteBuildOverflow, readTasteBuildOverflow, recordTasteBuildOverflow } from "./taste-build-overflow-store.js";
+import { joinTasteProfile } from "./taste-context-join.js";
+import { findNamedSectionContext, listNamedTasteSections } from "./taste-named-sections.js";
 import { getTasteProfileViewPath } from "./taste-paths.js";
-import { foldTasteSection } from "./taste-preference-fold.js";
-import { trimSectionEvidenceToAllowances } from "./taste-profile-budget.js";
-import { clearTasteProfile, readTasteProfile, writeTasteProfileSections } from "./taste-profile-store.js";
+import { foldTasteProfileSections } from "./taste-preference-fold.js";
+import { describeBudgetViolations, findOverBudgetSections } from "./taste-profile-budget.js";
+import { clearTasteProfile, readStoredTaste, writeTasteProfileSections } from "./taste-profile-store.js";
 import { renderTasteProfileView } from "./taste-profile-view-renderer.js";
+import { findSectionWordingFaults } from "./taste-row-wording.js";
+import { resolveTasteSignalRefs } from "./taste-signal-journal.js";
 import { clearTasteUploadState, readTasteUploadState, recordTasteSectionUploads } from "./taste-upload-state-store.js";
 import { buildTasteSectionUploadStates, resolveTasteProfileUploadReports } from "./taste-upload-status.js";
-import type {
-  ITasteProfile,
-  ITasteProfileOverview,
-  ITasteProfileSectionUpdate,
-  ITasteSection,
-  TasteDiscipline,
+import { TASTE_NO_PREFERENCE_RETIREMENT, TASTE_SECTION_CHARACTER_BUDGET } from "./constants.js";
+import {
+  TasteProfileWriteError,
+  type ITasteJoinedPreference,
+  type ITastePreferenceRetirement,
+  type ITasteProfile,
+  type ITasteProfileOverview,
+  type ITasteProfileSectionUpdate,
+  type ITasteProfileWritePlan,
+  type ITasteProfileWriteRefusal,
+  type ITasteResolvedContext,
+  type ITasteStoredProfile,
+  type ITasteUploadedPreference,
+  type TasteDiscipline,
 } from "./types.js";
 
-function renderTasteProfileViewFile(tasteProfile: ITasteProfile, dataDirOverride?: string): void {
-  const sectionUploadReports = resolveTasteProfileUploadReports(tasteProfile, readTasteUploadState(dataDirOverride));
-  const effectSummary = summarizeLocalTasteEffect(tasteProfile, new Date(), dataDirOverride);
+function renderTasteProfileViewFile(storedTaste: ITasteStoredProfile, dataDirOverride?: string): void {
+  const joinedProfile = joinTasteProfile(storedTaste.tasteProfile, storedTaste.tasteContext);
+  const sectionUploadReports = resolveTasteProfileUploadReports(joinedProfile, readTasteUploadState(dataDirOverride));
+  const effectSummary = summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride);
   const viewPath = getTasteProfileViewPath(dataDirOverride);
   fs.mkdirSync(path.dirname(viewPath), { recursive: true });
-  fs.writeFileSync(viewPath, renderTasteProfileView(tasteProfile, sectionUploadReports, effectSummary), "utf-8");
+  fs.writeFileSync(
+    viewPath,
+    renderTasteProfileView(joinedProfile, sectionUploadReports, effectSummary, readTasteBuildOverflow(dataDirOverride)),
+    "utf-8",
+  );
 }
 
 /**
- * Read the local profile.
+ * Read the local profile's rows.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
- * @returns The stored profile with every preference's discipline resolved; empty when none is stored.
+ * @returns The stored rows with every discipline resolved; empty when none is stored.
  */
 export function readLocalTasteProfile(dataDirOverride?: string): ITasteProfile {
-  return readTasteProfile(dataDirOverride);
+  return readStoredTaste(dataDirOverride).tasteProfile;
 }
 
 /**
- * The local profile with each section's upload status, its effect, and the readable copy's path.
+ * Read the local profile with each row joined with its context entry, as the upload screens it.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns The joined profile; empty when none is stored.
+ */
+export function readLocalJoinedTasteProfile(dataDirOverride?: string): ITasteProfile<ITasteJoinedPreference> {
+  const storedTaste = readStoredTaste(dataDirOverride);
+  return joinTasteProfile(storedTaste.tasteProfile, storedTaste.tasteContext);
+}
+
+/**
+ * The local profile with its context, each section's upload status, its effect, the last build that did not fit,
+ * and the readable copy's path.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The overview.
  */
 export function getLocalTasteProfileOverview(dataDirOverride?: string): ITasteProfileOverview {
-  const tasteProfile = readTasteProfile(dataDirOverride);
+  const storedTaste = readStoredTaste(dataDirOverride);
+  const buildOverflow = readTasteBuildOverflow(dataDirOverride);
   return {
-    tasteProfile: tasteProfile,
-    sectionUploadReports: resolveTasteProfileUploadReports(tasteProfile, readTasteUploadState(dataDirOverride)),
-    effectSummary: summarizeLocalTasteEffect(tasteProfile, new Date(), dataDirOverride),
+    tasteProfile: storedTaste.tasteProfile,
+    tasteContext: storedTaste.tasteContext,
+    sectionUploadReports: resolveTasteProfileUploadReports(
+      joinTasteProfile(storedTaste.tasteProfile, storedTaste.tasteContext),
+      readTasteUploadState(dataDirOverride),
+    ),
+    effectSummary: summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride),
+    ...(buildOverflow === undefined ? {} : { buildOverflow: buildOverflow }),
     viewPath: getTasteProfileViewPath(dataDirOverride),
   };
 }
 
-// A folded section keeps every lesson, so evidence gives way first when the fold runs over an allowance.
-function foldAndFitTasteSection(
-  storedSection: ITasteSection | null,
-  rebuiltSection: ITasteSection,
-  retiredPreferenceIds: readonly string[],
-): ITasteSection {
-  return trimSectionEvidenceToAllowances(foldTasteSection(storedSection, rebuiltSection, retiredPreferenceIds));
+/**
+ * The context entries of some rows, each with the journaled signals it names when asked for. A row id found in several
+ * sections is resolved in each.
+ * @param preferenceIds - The rows to resolve.
+ * @param isSignalsIncluded - Whether to look up each referenced signal in the journal.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns Entries keyed by section name (`user` or project id), then by row id; ids no section holds are left out.
+ */
+export function resolveLocalTasteContext(
+  preferenceIds: readonly string[],
+  isSignalsIncluded: boolean,
+  dataDirOverride?: string,
+): Record<string, Record<string, ITasteResolvedContext>> {
+  const storedTaste = readStoredTaste(dataDirOverride);
+  const requestedIds = new Set(preferenceIds);
+  return Object.fromEntries(
+    listNamedTasteSections(storedTaste.tasteProfile).flatMap(([sectionName]) => {
+      const sectionContext = findNamedSectionContext(storedTaste.tasteContext, sectionName);
+      const resolvedEntries = Object.values(sectionContext)
+        .filter((contextEntry) => requestedIds.has(contextEntry.preferenceId))
+        .map((contextEntry): [string, ITasteResolvedContext] => [
+          contextEntry.preferenceId,
+          {
+            entry: contextEntry,
+            ...(isSignalsIncluded ? { signals: resolveTasteSignalRefs(contextEntry.signalRefs, dataDirOverride) } : {}),
+          },
+        ]);
+      return resolvedEntries.length === 0 ? [] : [[sectionName, Object.fromEntries(resolvedEntries)]];
+    }),
+  );
 }
 
 /**
- * Fold each named section into the stored one, as a write would, without writing: what a build learned before is
- * kept unless its id is retired.
- * @param sectionUpdate - Sections a build wrote.
- * @param retiredPreferenceIds - Ids of stored preferences the build removed on purpose.
+ * Fold the sections a build wrote into the stored ones, as a write would, and find everything that refuses the write:
+ * refused merges and rows, written rows that miss the wording bar, and allowances still over the budget.
+ * @param sectionUpdate - Sections a build wrote, each preference with its context fields.
+ * @param preferenceRetirement - Ids the build retired and merged on purpose.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
- * @returns The sections as they would be stored.
+ * @returns The plan; nothing is written.
  */
-export function foldIntoLocalTasteProfile(
-  sectionUpdate: ITasteProfileSectionUpdate,
-  retiredPreferenceIds: readonly string[] = [],
+export function planLocalTasteProfileWrite(
+  sectionUpdate: ITasteProfileSectionUpdate<ITasteJoinedPreference>,
+  preferenceRetirement: ITastePreferenceRetirement = TASTE_NO_PREFERENCE_RETIREMENT,
   dataDirOverride?: string,
-): ITasteProfileSectionUpdate {
-  const storedProfile = readTasteProfile(dataDirOverride);
+): ITasteProfileWritePlan {
+  const storedTaste = readStoredTaste(dataDirOverride);
+  const foldResult = foldTasteProfileSections(
+    joinTasteProfile(storedTaste.tasteProfile, storedTaste.tasteContext),
+    sectionUpdate,
+    preferenceRetirement,
+  );
   return {
-    ...(sectionUpdate.userSection === undefined
-      ? {}
-      : { userSection: foldAndFitTasteSection(storedProfile.userSection, sectionUpdate.userSection, retiredPreferenceIds) }),
-    ...(sectionUpdate.projectSections === undefined
-      ? {}
-      : {
-          projectSections: Object.fromEntries(
-            Object.entries(sectionUpdate.projectSections).map(([projectId, projectSection]) => [
-              projectId,
-              foldAndFitTasteSection(storedProfile.projectSections[projectId] ?? null, projectSection, retiredPreferenceIds),
-            ]),
-          ),
-        }),
+    foldResult: foldResult,
+    wordingFaults: listNamedTasteSections(sectionUpdate).flatMap(([sectionName, writtenSection]) =>
+      findSectionWordingFaults(sectionName, writtenSection),
+    ),
+    overBudgetSections: findOverBudgetSections(foldResult.foldedSections),
   };
 }
 
 /**
- * Fold the named sections into the stored ones, keep the others, then re-render `profile.md`. A stored preference
- * the update leaves out is kept, and one it repeats keeps its support, unless its id is retired.
- * @param sectionUpdate - Sections a build wrote.
- * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
- * @param retiredPreferenceIds - Ids of stored preferences removed on purpose: deleted by the user, overturned by
- *   newer signals, merged into another preference, or trimmed to fit an allowance.
- * @returns The profile as written.
+ * Why a planned write must not be stored, first refused merges and rows, then rows off the wording bar, then
+ * allowances over the budget.
+ * @param writePlan - A plan from {@link planLocalTasteProfileWrite}.
+ * @returns The refusal to answer with, or undefined when the plan may be stored.
  */
-export function setLocalTasteProfileSections(
-  sectionUpdate: ITasteProfileSectionUpdate,
-  dataDirOverride?: string,
-  retiredPreferenceIds: readonly string[] = [],
-): ITasteProfile {
-  const writtenProfile = writeTasteProfileSections(
-    foldIntoLocalTasteProfile(sectionUpdate, retiredPreferenceIds, dataDirOverride),
+export function describeTasteWriteRefusal(writePlan: ITasteProfileWritePlan): ITasteProfileWriteRefusal | undefined {
+  if (writePlan.foldResult.refusals.length > 0) {
+    return {
+      error: TasteProfileWriteError.FoldRefused,
+      message:
+        "Nothing was written. A merge may not cross discipline, subject or chat backing, must name a stored preference and a survivor, and the write must not also send the merged id; a new preference needs evidence.",
+      refusals: writePlan.foldResult.refusals,
+    };
+  }
+  if (writePlan.wordingFaults.length > 0) {
+    return {
+      error: TasteProfileWriteError.Wording,
+      message: "Nothing was written. Reword each named row to the wording bar and write again.",
+      wordingFaults: writePlan.wordingFaults,
+    };
+  }
+  if (writePlan.overBudgetSections.length > 0) {
+    return {
+      error: TasteProfileWriteError.OverBudget,
+      message: `Over the ${TASTE_SECTION_CHARACTER_BUDGET}-character allowance of rules and scopes once folded into the stored sections: ${describeBudgetViolations(writePlan.overBudgetSections)}. Nothing was written; converge overlapping rows with mergedPreferences and write again. If every allowed merge is made and it still does not fit, stop: the stored profile stands and the overflow is recorded for the readable view.`,
+      overBudgetSections: writePlan.overBudgetSections,
+    };
+  }
+  return undefined;
+}
+
+/**
+ * Store a planned write: rows and context entries together, then clear the record of a build that did not fit, move
+ * each merged id's effect records to its survivor, and re-render `profile.md`.
+ * @param writePlan - A plan from {@link planLocalTasteProfileWrite} with no refusal.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns The rows and entries as written.
+ */
+export function commitLocalTasteProfileWrite(writePlan: ITasteProfileWritePlan, dataDirOverride?: string): ITasteStoredProfile {
+  const writtenTaste = writeTasteProfileSections(writePlan.foldResult.foldedSections, dataDirOverride);
+  clearTasteBuildOverflow(dataDirOverride);
+  rekeyTasteEffectRecords(
+    new Map(
+      writePlan.foldResult.convergences.flatMap((convergence) =>
+        convergence.absorbed.map((absorbedPreference): [string, string] => [absorbedPreference.id, convergence.survivorId]),
+      ),
+    ),
     dataDirOverride,
   );
-  renderTasteProfileViewFile(writtenProfile, dataDirOverride);
-  return writtenProfile;
+  renderTasteProfileViewFile(writtenTaste, dataDirOverride);
+  return writtenTaste;
+}
+
+/**
+ * Record that a build could not fit an allowance after every merge, then re-render `profile.md` so the view names it.
+ * The stored profile is untouched.
+ * @param writePlan - The refused plan.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ */
+export function recordLocalTasteBuildOverflow(writePlan: ITasteProfileWritePlan, dataDirOverride?: string): void {
+  recordTasteBuildOverflow(writePlan.overBudgetSections, new Date().toISOString(), dataDirOverride);
+  renderTasteProfileViewFile(readStoredTaste(dataDirOverride), dataDirOverride);
+}
+
+/**
+ * Fold the named sections into the stored ones, keep the others, then re-render `profile.md`. A stored preference
+ * the update leaves out is kept, and one it repeats keeps its support, unless its id is retired or merged.
+ * @param sectionUpdate - Sections a build wrote, each preference with its context fields.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @param preferenceRetirement - Ids removed on purpose: retired outright, or merged into another preference.
+ * @returns The rows and entries as written.
+ * @throws Error naming each refused merge or row; nothing is written then.
+ */
+export function setLocalTasteProfileSections(
+  sectionUpdate: ITasteProfileSectionUpdate<ITasteJoinedPreference>,
+  dataDirOverride?: string,
+  preferenceRetirement: ITastePreferenceRetirement = TASTE_NO_PREFERENCE_RETIREMENT,
+): ITasteStoredProfile {
+  const writePlan = planLocalTasteProfileWrite(sectionUpdate, preferenceRetirement, dataDirOverride);
+  if (writePlan.foldResult.refusals.length > 0) {
+    throw new Error(
+      `Refused to write the taste profile: ${writePlan.foldResult.refusals
+        .map((refusal) => `${refusal.reason} (${refusal.preferenceRef})`)
+        .join("; ")}`,
+    );
+  }
+  return commitLocalTasteProfileWrite(writePlan, dataDirOverride);
 }
 
 /**
@@ -137,9 +260,9 @@ export function recordLocalTasteApplication(
   applicationReport: ITasteApplicationReport,
   dataDirOverride?: string,
 ): ITasteApplicationRecordResult {
-  const tasteProfile = readTasteProfile(dataDirOverride);
-  const recordResult = recordTasteApplicationReport(applicationReport, tasteProfile, dataDirOverride);
-  renderTasteProfileViewFile(tasteProfile, dataDirOverride);
+  const storedTaste = readStoredTaste(dataDirOverride);
+  const recordResult = recordTasteApplicationReport(applicationReport, storedTaste.tasteProfile, dataDirOverride);
+  renderTasteProfileViewFile(storedTaste, dataDirOverride);
   return recordResult;
 }
 
@@ -163,9 +286,9 @@ export function recordLocalTasteComparison(
   dataDirOverride?: string,
 ): ITasteEffectSummary {
   recordTasteComparisonResults(comparisonResults, dataDirOverride);
-  const tasteProfile = readTasteProfile(dataDirOverride);
-  renderTasteProfileViewFile(tasteProfile, dataDirOverride);
-  return summarizeLocalTasteEffect(tasteProfile, new Date(), dataDirOverride);
+  const storedTaste = readStoredTaste(dataDirOverride);
+  renderTasteProfileViewFile(storedTaste, dataDirOverride);
+  return summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride);
 }
 
 /**
@@ -176,7 +299,7 @@ export function recordLocalTasteComparison(
  * @param heldBackDisciplines - Disciplines whose preferences the backend refused and were not sent.
  */
 export function recordTasteProfileUploadAndRender(
-  screenedProfile: ITasteProfile,
+  screenedProfile: ITasteProfile<ITasteUploadedPreference>,
   uploadedAt: string,
   dataDirOverride?: string,
   heldBackDisciplines: readonly TasteDiscipline[] = [],
@@ -185,12 +308,12 @@ export function recordTasteProfileUploadAndRender(
     buildTasteSectionUploadStates(screenedProfile, uploadedAt, heldBackDisciplines),
     dataDirOverride,
   );
-  renderTasteProfileViewFile(readTasteProfile(dataDirOverride), dataDirOverride);
+  renderTasteProfileViewFile(readStoredTaste(dataDirOverride), dataDirOverride);
 }
 
 /**
- * Clear the whole local profile with `profile.md`, the upload state and the effect journals, or only one project's section,
- * re-rendering `profile.md` for what remains.
+ * Clear the whole local profile with its context, `profile.md`, the upload state, the record of a build that did not
+ * fit and the effect journals, or only one project's section and its entries, re-rendering `profile.md` for what remains.
  * @param projectId - When given, only this project's section is removed.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The profile left on disk (empty after a full clear).
@@ -199,10 +322,11 @@ export function clearLocalTasteProfile(projectId?: string, dataDirOverride?: str
   const remainingProfile = clearTasteProfile(projectId, dataDirOverride);
   if (projectId === undefined) {
     clearTasteUploadState(dataDirOverride);
+    clearTasteBuildOverflow(dataDirOverride);
     clearTasteEffectJournals(dataDirOverride);
     fs.rmSync(getTasteProfileViewPath(dataDirOverride), { force: true });
     return remainingProfile;
   }
-  renderTasteProfileViewFile(remainingProfile, dataDirOverride);
+  renderTasteProfileViewFile(readStoredTaste(dataDirOverride), dataDirOverride);
   return remainingProfile;
 }

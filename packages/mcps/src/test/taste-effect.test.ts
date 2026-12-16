@@ -45,7 +45,7 @@ import {
   TasteDiscipline,
   TasteSignalKind,
   TasteSubject,
-  type ITastePreference,
+  type ITastePreferenceRow,
   type ITasteProfile,
 } from "../shared/taste-profile/types.js";
 
@@ -53,7 +53,7 @@ const NOW = new Date("2026-12-14T12:00:00.000Z");
 const WORKING_ID = "tp_aaaaaaaaaaaa";
 const STRUGGLING_ID = "tp_bbbbbbbbbbbb";
 
-function buildPreference(preferenceId: string, overrides: Partial<ITastePreference> = {}): ITastePreference {
+function buildPreference(preferenceId: string, overrides: Partial<ITastePreferenceRow> = {}): ITastePreferenceRow {
   return {
     id: preferenceId,
     subject: TasteSubject.Product,

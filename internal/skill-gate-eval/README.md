@@ -126,11 +126,13 @@ CI needs two repo secrets: `CLAUDE_CODE_OAUTH_TOKEN` (subscription auth, from
 `claude setup-token`) and `BRAIN_DEPLOY_KEY` (the private half of a read-only
 deploy key on the scenario repo; an SSH clone spends no GitHub API quota).
 
-`CLAUDE_CODE_OAUTH_TOKEN_2`, `_3` and `_4` are optional secrets holding
+`CLAUDE_CODE_OAUTH_TOKEN_2` through `_5` are optional secrets holding
 **spare subscription tokens**, ideally from other accounts, since a weekly
 usage limit applies to a whole account — `BRAIN_DEPLOY_KEY` is repo-read auth
-and unrelated. Every eval job probes the tokens in order before it starts work
-and runs on the first that authenticates, so a rejected or throttled token no
+and unrelated. Every eval job probes the tokens before it starts work, `_5`
+first and `CLAUDE_CODE_OAUTH_TOKEN` last so the evals spend the spare
+accounts before the one kept for day-to-day work, and runs on the first that
+authenticates, so a rejected or throttled token no
 longer red-lines the suite. A fallback raises a workflow warning rather than
 passing silently, and it tells the two apart: a token that hit its weekly or
 session limit is named with its reset time and comes back on its own, while a

@@ -4,6 +4,7 @@
 
 import { createHash } from "crypto";
 
+import { toCanonicalJson } from "./taste-canonical-json.js";
 import { listSectionDisciplinesPresent, removeSectionDisciplinePreferences } from "./taste-discipline-filter.js";
 import { listNamedTasteSections } from "./taste-named-sections.js";
 import { screenTasteSection } from "./taste-profile-screen.js";
@@ -19,20 +20,6 @@ import {
   type TasteUploadState,
 } from "./types.js";
 
-function toCanonicalJson(serializable: unknown): string {
-  if (Array.isArray(serializable)) {
-    return `[${serializable.map((element) => toCanonicalJson(element)).join(",")}]`;
-  }
-  if (typeof serializable === "object" && serializable !== null) {
-    const sortedEntries = Object.entries(serializable as Record<string, unknown>)
-      .filter(([, fieldValue]) => fieldValue !== undefined)
-      .sort(([leftKey], [rightKey]) => (leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0));
-    return `{${sortedEntries.map(([fieldKey, fieldValue]) => `${JSON.stringify(fieldKey)}:${toCanonicalJson(fieldValue)}`).join(",")}}`;
-  }
-  return JSON.stringify(serializable);
-}
-
-
 /**
  * Hash of a screened section's preferences, independent of key order. `distilledAt` is left out so a
  * rebuild that yields the same preferences still matches the uploaded copy.
@@ -46,14 +33,16 @@ export function hashScreenedTasteSection(screenedSection: ITasteSection<ITasteUp
 /**
  * Upload state for every section of a screened profile that is being uploaded.
  * @param screenedProfile - The screened profile, held-back preferences included.
- * @param uploadedAt - ISO-8601 upload time.
+ * @param uploadedAt - ISO-8601 upload time on this machine, for a section the backend returned no receipt time for.
  * @param heldBackDisciplines - Disciplines whose preferences were not sent.
+ * @param serverUploadedAtBySection - The backend's receipt time per section, keyed by `user` or project id.
  * @returns State keyed by `user` or project id, hashing what was sent.
  */
 export function buildTasteSectionUploadStates(
   screenedProfile: ITasteProfile<ITasteUploadedPreference>,
   uploadedAt: string,
   heldBackDisciplines: readonly TasteDiscipline[] = [],
+  serverUploadedAtBySection: Readonly<Record<string, string>> = {},
 ): TasteUploadState {
   return Object.fromEntries(
     listNamedTasteSections(screenedProfile).map(([sectionName, screenedSection]) => {
@@ -62,7 +51,7 @@ export function buildTasteSectionUploadStates(
       return [
         sectionName,
         {
-          uploadedAt: uploadedAt,
+          uploadedAt: serverUploadedAtBySection[sectionName] ?? uploadedAt,
           screenedSectionHash: hashScreenedTasteSection(sentSection),
           ...(sectionHeldBackDisciplines.length > 0 ? { heldBackDisciplines: sectionHeldBackDisciplines } : {}),
         },

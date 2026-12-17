@@ -7,6 +7,17 @@ import type { SpawnSyncOptionsWithStringEncoding } from "child_process";
 import type { PreferenceValue } from "../../packages/mcps/src/shared/preferences-types.js";
 import type { TasteDiscipline, TastePolarity, TasteSubject } from "../../packages/mcps/src/shared/taste-profile/types.js";
 
+/**
+ * When a state file was first written and last written. A file written before files carried them reads its opt-in
+ * time, else its modification time.
+ *
+ * Output shape: `{ createdAt: "2026-12-01T09:00:00.000Z", updatedAt: "2026-12-16T08:00:00.000Z" }`
+ */
+export interface StateFileTimes {
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 /** A batch whose model call has failed, named by the byte its first turn's line starts at. */
 export interface FailedBatch {
   startOffset: number;
@@ -18,10 +29,12 @@ export interface TranscriptPosition {
   offsetBytes: number;
   /** Absent unless the last call on a batch of this transcript failed. */
   failedBatch?: FailedBatch;
+  /** ISO-8601 time the read offset last moved. */
+  updatedAt?: string;
 }
 
 /** What capture carries between ticks. Never holds message text. */
-export interface CaptureState {
+export interface CaptureState extends StateFileTimes {
   /** ISO-8601 time of the opt-in; nothing typed before it is captured. Absent while capture is off. */
   captureSince?: string;
   /** Positions keyed by transcript path. */
@@ -35,7 +48,7 @@ export interface CaptureState {
  *
  * Output shape: `{ modelCallDay: "2026-12-01", modelCallCount: 3 }`
  */
-export interface ModelCallLedger {
+export interface ModelCallLedger extends StateFileTimes {
   modelCallDay: string;
   modelCallCount: number;
 }

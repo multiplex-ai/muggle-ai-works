@@ -10,6 +10,7 @@ import {
   TasteSectionUploadStatus,
   TasteSignalKind,
   TasteSubject,
+  TasteTimeSource,
 } from "./types.js";
 
 /** Signal kinds a Muggle flow appends through the append tool; ChatChoice comes only from chat capture. */
@@ -123,6 +124,15 @@ export const TASTE_SECTION_UPLOAD_STATUS_LABELS: Readonly<Record<TasteSectionUpl
   [TasteSectionUploadStatus.MatchesUploadedCopyExceptHeldBack]:
     "matches uploaded copy; taste in a discipline the server does not accept yet stayed on this machine",
   [TasteSectionUploadStatus.ChangedSinceUpload]: "changed since upload",
+};
+
+/** How the readable copy names the source of an estimated creation time. */
+export const TASTE_TIME_SOURCE_LABELS: Readonly<Record<TasteTimeSource, string>> = {
+  [TasteTimeSource.Signal]: "the oldest supporting signal",
+  [TasteTimeSource.LastSeen]: "last seen",
+  [TasteTimeSource.Distilled]: "the section's distilled time",
+  [TasteTimeSource.FileModified]: "the file's modification time",
+  [TasteTimeSource.ReadTime]: "the time it was read",
 };
 
 /**

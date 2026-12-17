@@ -110,22 +110,29 @@ export function listTasteComparisonResults(dataDirOverride?: string): ITasteComp
   return readJsonLines(getTasteComparisonsPath(dataDirOverride), isTasteComparisonResult);
 }
 
-function rekeyJournalLine(journalLine: string, survivorIdByAbsorbedId: ReadonlyMap<string, string>): string {
+// A rekeyed application records when it was rewritten; a comparison result is a measurement and keeps only its own time.
+function rekeyJournalLine(
+  journalLine: string,
+  survivorIdByAbsorbedId: ReadonlyMap<string, string>,
+  rekeyedAt: string | undefined,
+): string {
   try {
     const parsedLine = JSON.parse(journalLine) as { preferenceId?: unknown };
     const survivorId = typeof parsedLine.preferenceId === "string" ? survivorIdByAbsorbedId.get(parsedLine.preferenceId) : undefined;
-    return survivorId === undefined ? journalLine : JSON.stringify({ ...parsedLine, preferenceId: survivorId });
+    return survivorId === undefined
+      ? journalLine
+      : JSON.stringify({ ...parsedLine, preferenceId: survivorId, ...(rekeyedAt === undefined ? {} : { updatedAt: rekeyedAt }) });
   } catch {
     return journalLine;
   }
 }
 
-function rekeyJournal(journalPath: string, survivorIdByAbsorbedId: ReadonlyMap<string, string>): void {
+function rekeyJournal(journalPath: string, survivorIdByAbsorbedId: ReadonlyMap<string, string>, rekeyedAt?: string): void {
   if (!fs.existsSync(journalPath)) {
     return;
   }
   const journalLines = fs.readFileSync(journalPath, "utf-8").split("\n");
-  const rekeyedLines = journalLines.map((journalLine) => rekeyJournalLine(journalLine, survivorIdByAbsorbedId));
+  const rekeyedLines = journalLines.map((journalLine) => rekeyJournalLine(journalLine, survivorIdByAbsorbedId, rekeyedAt));
   if (rekeyedLines.every((rekeyedLine, lineIndex) => rekeyedLine === journalLines[lineIndex])) {
     return;
   }
@@ -136,15 +143,21 @@ function rekeyJournal(journalPath: string, survivorIdByAbsorbedId: ReadonlyMap<s
 
 /**
  * Move the applications and comparison results recorded under merged ids to the ids that absorbed them, so effect
- * follows a preference through convergence. Lines that do not parse are kept as they are.
+ * follows a preference through convergence; each application moved records `updatedAt`. Lines that do not parse are
+ * kept as they are.
  * @param survivorIdByAbsorbedId - Each absorbed id with the id that absorbed it.
+ * @param rekeyedAt - ISO-8601 time of the merge.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  */
-export function rekeyTasteEffectRecords(survivorIdByAbsorbedId: ReadonlyMap<string, string>, dataDirOverride?: string): void {
+export function rekeyTasteEffectRecords(
+  survivorIdByAbsorbedId: ReadonlyMap<string, string>,
+  rekeyedAt: string,
+  dataDirOverride?: string,
+): void {
   if (survivorIdByAbsorbedId.size === 0) {
     return;
   }
-  rekeyJournal(getTasteApplicationsPath(dataDirOverride), survivorIdByAbsorbedId);
+  rekeyJournal(getTasteApplicationsPath(dataDirOverride), survivorIdByAbsorbedId, rekeyedAt);
   rekeyJournal(getTasteComparisonsPath(dataDirOverride), survivorIdByAbsorbedId);
 }
 

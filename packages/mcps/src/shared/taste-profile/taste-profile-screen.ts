@@ -73,8 +73,9 @@ export function isLocalOnlyTastePreference(
  * Screen one section for upload: leave out the preferences that stay on the machine and any with no evidence to send,
  * resolve each row's examples and newest evidence from its context fields, redact statements, scopes, evidence
  * excerpts, evidence sources and examples, mask profanity in all but the sources, and keep only the fields the backend
- * stores. A chat-derived preference that is uploaded goes through the same screen as every other. The prose context,
- * signal references, first-seen time and repeat corrections stay local. The input is not modified.
+ * stores, the preference's and the section's creation and last-change times and the examples' written time among
+ * them. A chat-derived preference that is uploaded goes through the same screen as every other. The prose context,
+ * signal references, repeat corrections and every estimate source stay local. The input is not modified.
  * @param tasteSection - The section to screen, each row joined with its context entry.
  * @param isChatUploadAllowed - Whether `tasteChatUpload` lets chat-derived preferences leave the machine.
  * @returns The screened copy, how many spans were redacted or masked, and how many preferences stayed local.
@@ -119,16 +120,24 @@ export function screenTasteSection(
             examples: {
               follows: screenWords(preference.examples.follows),
               breaks: screenWords(preference.examples.breaks),
+              ...(preference.examples.writtenAt === undefined ? {} : { writtenAt: preference.examples.writtenAt }),
             },
           }),
       category: preference.category,
       discipline: preference.discipline,
       signalCount: preference.signalCount,
       lastSeenAt: preference.lastSeenAt,
+      ...(preference.firstSeenAt === undefined ? {} : { firstSeenAt: preference.firstSeenAt }),
+      ...(preference.updatedAt === undefined ? {} : { updatedAt: preference.updatedAt }),
     }),
   );
   return {
-    screenedSection: { ...tasteSection, preferences: screenedPreferences },
+    screenedSection: {
+      preferences: screenedPreferences,
+      distilledAt: tasteSection.distilledAt,
+      ...(tasteSection.createdAt === undefined ? {} : { createdAt: tasteSection.createdAt }),
+      ...(tasteSection.updatedAt === undefined ? {} : { updatedAt: tasteSection.updatedAt }),
+    },
     redactionCount: sectionRedactionCount,
     keptLocalPreferenceCount: tasteSection.preferences.length - uploadedPreferences.length,
     keptLocalChatPreferenceCount: uploadablePreferences.length - uploadedPreferences.length,

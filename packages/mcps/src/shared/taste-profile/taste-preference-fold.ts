@@ -5,6 +5,7 @@
 
 import { TASTE_EVIDENCE_MAX_PER_PREFERENCE, TASTE_NO_PREFERENCE_RETIREMENT, TASTE_USER_SECTION_NAME } from "./constants.js";
 import { isChatBackedJoinedPreference, uniteSignalRefs } from "./taste-context-join.js";
+import { earlierIsoTime, laterIsoTime } from "./taste-iso-time.js";
 import { buildTastePreferenceStatementKey } from "./taste-preference-identity.js";
 import {
   isRepeatCorrection,
@@ -31,17 +32,6 @@ import {
 
 function buildEvidenceKey(evidence: ITasteEvidence): string {
   return `${evidence.kind}|${evidence.recordedAt}`;
-}
-
-function laterIsoTime(leftTime: string, rightTime: string): string {
-  return Date.parse(leftTime) >= Date.parse(rightTime) ? leftTime : rightTime;
-}
-
-function earlierIsoTime(leftTime: string | undefined, rightTime: string | undefined): string | undefined {
-  if (leftTime === undefined || rightTime === undefined) {
-    return leftTime ?? rightTime;
-  }
-  return Date.parse(leftTime) <= Date.parse(rightTime) ? leftTime : rightTime;
 }
 
 // The rebuilt entry wins for a signal both cite, since the build may have re-excerpted it.

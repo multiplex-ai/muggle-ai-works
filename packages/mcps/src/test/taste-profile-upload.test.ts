@@ -191,9 +191,11 @@ describe("uploadTasteProfileAsync", () => {
 
     await upload(true);
 
+    const storedRow = readLocalTasteProfile(dataDir).userSection?.preferences[0];
     expect(upstreamPut.mock.calls[0][0].body.userSection.preferences[0].examples).toEqual({
       follows: "Your checkout now passes every test we ran.",
       breaks: `Write to ${TASTE_REDACTION_MARKER}, I hope this email finds you well.`,
+      writtenAt: storedRow?.updatedAt,
     });
   });
 
@@ -216,6 +218,31 @@ describe("uploadTasteProfileAsync", () => {
 
     setLocalTasteProfileSections({ projectSections: { p1: buildSection("Changed after upload") } }, dataDir);
     expect(fs.readFileSync(getTasteProfileViewPath(dataDir), "utf-8")).toContain("— changed since upload");
+  });
+
+  it("sends each preference's and section's times, and records the backend's receipt time per section", async () => {
+    setLocalTasteProfileSections(
+      { userSection: buildSection("Use kebab-case routes"), projectSections: { p1: buildSection("Dates as YYYY-MM-DD") } },
+      dataDir,
+    );
+    setUploadPreference(PreferenceValue.Always);
+    upstreamPut.mockResolvedValueOnce({
+      statusCode: 200,
+      data: { userSection: { preferences: [], distilledAt: "2026-12-01T00:00:00.000Z", uploadedAt: "2026-12-16T10:00:00.000Z" }, projectSections: {} },
+      headers: {},
+    });
+
+    await upload(false);
+
+    const storedSection = readLocalTasteProfile(dataDir).userSection;
+    const sentSection = upstreamPut.mock.calls[0][0].body.userSection;
+    expect(sentSection).toMatchObject({ createdAt: storedSection?.createdAt, updatedAt: storedSection?.updatedAt });
+    expect(sentSection.preferences[0]).toMatchObject({
+      firstSeenAt: storedSection?.preferences[0].firstSeenAt,
+      updatedAt: storedSection?.preferences[0].updatedAt,
+    });
+    expect(readTasteUploadState(dataDir).user.uploadedAt).toBe("2026-12-16T10:00:00.000Z");
+    expect(readTasteUploadState(dataDir).p1.uploadedAt).not.toBe("2026-12-16T10:00:00.000Z");
   });
 
   it("records no upload state when the upload is not sent", async () => {
@@ -651,7 +678,7 @@ describe("preferences that stay on the machine", () => {
     return { ...buildSection(statement).preferences[0], ...overrides };
   }
 
-  it("sends neither way-of-working nor chat-derived preferences, nor first-seen times and repeat corrections", async () => {
+  it("sends neither way-of-working nor chat-derived preferences, nor repeat corrections and estimate sources", async () => {
     const section: ITasteSection<ITasteJoinedPreference> = {
       distilledAt: "2026-12-14T00:00:00.000Z",
       preferences: [
@@ -675,7 +702,7 @@ describe("preferences that stay on the machine", () => {
     const sentPreferences = upstreamPut.mock.calls[0][0].body.userSection.preferences;
     expect(sentPreferences.map((preference: ITasteUploadedPreference) => preference.statement)).toEqual(["Use kebab-case routes"]);
     expect(sentPreferences[0].subject).toBe(TasteSubject.Product);
-    expect(sentPreferences[0]).not.toHaveProperty("firstSeenAt");
+    expect(sentPreferences[0]).not.toHaveProperty("createdAtSource");
     expect(sentPreferences[0]).not.toHaveProperty("repeatCorrectionCount");
     expect(sentPreferences[0]).not.toHaveProperty("repeatCorrectionsByDay");
     expect(uploadResult.keptLocalPreferenceCount).toBe(2);

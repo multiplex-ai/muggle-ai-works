@@ -39,6 +39,8 @@ export interface ITasteApplication {
   ref?: string;
   /** ISO-8601 time the application was recorded. */
   recordedAt: string;
+  /** ISO-8601 time a merge moved the application to the surviving preference; absent until one does. */
+  updatedAt?: string;
 }
 
 /** What a consumer reports after applying taste to one piece of work. */

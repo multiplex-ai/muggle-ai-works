@@ -114,9 +114,11 @@ describe("taste profile store", () => {
     expect(storedContext.userSection[storedRow.id]).toEqual({
       preferenceId: storedRow.id,
       context: "Reviewer asked for icons on dashboard buttons",
-      examples: { follows: "[icon] Save", breaks: "[icon]" },
+      examples: { follows: "[icon] Save", breaks: "[icon]", writtenAt: storedRow.updatedAt },
       evidence: [buildEvidence()],
       signalRefs: [{ kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-01T00:00:00.000Z" }],
+      createdAt: storedRow.firstSeenAt,
+      updatedAt: storedRow.updatedAt,
     });
     expect(findUnpairedTastePreferences(readStoredTaste(dataDir))).toEqual([]);
   });
@@ -211,17 +213,20 @@ describe("split of a profile in the old shape", () => {
     const storedTaste = readStoredTaste(dataDir);
     const { evidence: _evidence, examples: _examples, ...rowFields } = unsplitPreference;
 
-    expect(storedTaste.tasteProfile.userSection?.preferences).toEqual([{ ...rowFields, isChatBacked: true }]);
+    const distilledAt = "2026-12-03T00:00:00.000Z";
+    expect(storedTaste.tasteProfile.userSection?.preferences).toEqual([{ ...rowFields, isChatBacked: true, updatedAt: distilledAt }]);
     expect(storedTaste.tasteContext.userSection).toEqual({
       tp_00000000a001: {
         preferenceId: "tp_00000000a001",
         context: "Outreach emails to prospects",
-        examples: unsplitPreference.examples,
+        examples: { ...unsplitPreference.examples, writtenAt: distilledAt },
         evidence: unsplitPreference.evidence,
         signalRefs: [
           { kind: TasteSignalKind.ReviewComment, recordedAt: "2026-12-01T10:00:00.000Z" },
           { kind: TasteSignalKind.ChatChoice, recordedAt: "2026-12-02T10:00:00.000Z" },
         ],
+        createdAt: unsplitPreference.firstSeenAt,
+        updatedAt: distilledAt,
       },
     });
   });

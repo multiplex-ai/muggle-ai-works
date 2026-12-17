@@ -1,7 +1,8 @@
 /**
  * Local store of the distilled taste profile: its rows (`~/.muggle-ai/taste/profile.json`) and each row's context entry
- * (`~/.muggle-ai/taste/context.json`), written together. A profile in the old shape, with evidence and examples inside
- * each preference, is split into the two on first read.
+ * (`~/.muggle-ai/taste/context.json`), written together and stamped with when each record was created and last
+ * changed. A profile in the old shape, with evidence and examples inside each preference, is split into the two on
+ * first read, and a file without times has them filled on first read.
  */
 
 import * as fs from "fs";
@@ -11,7 +12,10 @@ import { TASTE_DEFAULT_DISCIPLINE, TASTE_USER_SECTION_NAME } from "./constants.j
 import { joinTasteSection, splitTasteSection } from "./taste-context-join.js";
 import { getTasteContextPath, getTasteProfilePath, getTasteProfileSplitBackupPath } from "./taste-paths.js";
 import { isSectionIdentityResolved, resolveSectionPreferenceIdentity } from "./taste-preference-identity.js";
+import { isStoredTasteTimesResolved, resolveStoredTasteTimes } from "./taste-record-times.js";
+import { stampTasteWrite } from "./taste-write-stamp.js";
 import type {
+  ITasteFileTimes,
   ITasteJoinedPreference,
   ITastePreferenceRow,
   ITasteProfile,
@@ -19,6 +23,7 @@ import type {
   ITasteProfileSectionUpdate,
   ITasteSection,
   ITasteStoredProfile,
+  ITasteTimeBackfillSources,
   TasteSectionContext,
 } from "./types.js";
 
@@ -105,6 +110,32 @@ function splitJoinedProfile(joinedProfile: ITasteProfile<ITasteJoinedPreference>
   };
 }
 
+function pickFileTimes(storedFile: Partial<ITasteFileTimes>): ITasteFileTimes {
+  return {
+    ...(storedFile.createdAt === undefined ? {} : { createdAt: storedFile.createdAt }),
+    ...(storedFile.updatedAt === undefined ? {} : { updatedAt: storedFile.updatedAt }),
+    ...(storedFile.createdAtSource === undefined ? {} : { createdAtSource: storedFile.createdAtSource }),
+  };
+}
+
+function readFileModifiedAt(filePath: string): string | undefined {
+  try {
+    return fs.statSync(filePath).mtime.toISOString();
+  } catch {
+    return undefined;
+  }
+}
+
+function readBackfillSources(dataDirOverride: string | undefined): ITasteTimeBackfillSources {
+  const profileModifiedAt = readFileModifiedAt(getTasteProfilePath(dataDirOverride));
+  const contextModifiedAt = readFileModifiedAt(getTasteContextPath(dataDirOverride)) ?? profileModifiedAt;
+  return {
+    ...(profileModifiedAt === undefined ? {} : { profileModifiedAt: profileModifiedAt }),
+    ...(contextModifiedAt === undefined ? {} : { contextModifiedAt: contextModifiedAt }),
+    readAt: new Date().toISOString(),
+  };
+}
+
 function writeJsonFile(filePath: string, serializable: unknown): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, `${JSON.stringify(serializable, null, 2)}\n`, "utf-8");
@@ -161,21 +192,43 @@ function readStoredContext(dataDirOverride?: string): ITasteProfileContext {
       return createEmptyTasteProfileContext();
     }
     const storedContext = JSON.parse(fs.readFileSync(contextPath, "utf-8")) as Partial<ITasteProfileContext>;
-    return { userSection: storedContext.userSection ?? null, projectSections: storedContext.projectSections ?? {} };
+    return {
+      ...pickFileTimes(storedContext),
+      userSection: storedContext.userSection ?? null,
+      projectSections: storedContext.projectSections ?? {},
+    };
   } catch {
     return createEmptyTasteProfileContext();
   }
 }
 
-// A row the context file lacks reads with an entry built from the row alone; an entry without a row is not read.
+// A row the context file lacks reads with an entry built from the row alone; an entry without a row is not read. The
+// rebuilt entry keeps the stored entry's own times, which the join does not carry.
 function pairSectionContext(tasteSection: ITasteSection, sectionContext: TasteSectionContext | null): TasteSectionContext {
-  return splitTasteSection(joinTasteSection(tasteSection, sectionContext ?? {})).sectionContext;
+  const pairedContext = splitTasteSection(joinTasteSection(tasteSection, sectionContext ?? {})).sectionContext;
+  return Object.fromEntries(
+    Object.entries(pairedContext).map(([preferenceId, pairedEntry]) => {
+      const storedEntry = sectionContext?.[preferenceId];
+      return [
+        preferenceId,
+        storedEntry === undefined
+          ? pairedEntry
+          : {
+              ...pairedEntry,
+              ...(storedEntry.createdAt === undefined ? {} : { createdAt: storedEntry.createdAt }),
+              ...(storedEntry.updatedAt === undefined ? {} : { updatedAt: storedEntry.updatedAt }),
+              ...(storedEntry.createdAtSource === undefined ? {} : { createdAtSource: storedEntry.createdAtSource }),
+            },
+      ];
+    }),
+  );
 }
 
 function pairStoredTaste(tasteProfile: ITasteProfile, storedContext: ITasteProfileContext): ITasteStoredProfile {
   return {
     tasteProfile: tasteProfile,
     tasteContext: {
+      ...pickFileTimes(storedContext),
       userSection: tasteProfile.userSection ? pairSectionContext(tasteProfile.userSection, storedContext.userSection) : null,
       projectSections: Object.fromEntries(
         Object.entries(tasteProfile.projectSections).map(([projectId, projectSection]) => [
@@ -191,7 +244,8 @@ function splitUnsplitProfile(
   unsplitProfile: ITasteProfile<ITasteJoinedPreference>,
   dataDirOverride: string | undefined,
 ): ITasteStoredProfile {
-  const splitProfile = splitJoinedProfile(unsplitProfile);
+  const backfillSources = readBackfillSources(dataDirOverride);
+  const splitProfile = resolveStoredTasteTimes(splitJoinedProfile(unsplitProfile), backfillSources);
   try {
     fs.copyFileSync(getTasteProfilePath(dataDirOverride), getTasteProfileSplitBackupPath(new Date(), dataDirOverride));
     writeStoredTaste(splitProfile, dataDirOverride);
@@ -203,8 +257,9 @@ function splitUnsplitProfile(
 
 /**
  * Read the local profile's rows and their context entries. A preference stored without a discipline reads as WebUi;
- * one without an id or a first-seen time gets one, written back so the id stays the same on every read. A profile in
- * the old shape is split into rows and entries with no change to ids, counts or dates, after a backup of the file.
+ * one without an id gets one, and a record without its creation or last-change time has it filled from the best real
+ * source, both written back so every later read gives the same ids and times. A profile in the old shape is split into
+ * rows and entries with no change to ids, counts or dates, after a backup of the file.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The rows and their entries; empty when the profile is missing or unreadable.
  */
@@ -215,24 +270,34 @@ export function readStoredTaste(dataDirOverride?: string): ITasteStoredProfile {
       return { tasteProfile: createEmptyTasteProfile(), tasteContext: createEmptyTasteProfileContext() };
     }
     const parsedProfile = JSON.parse(fs.readFileSync(profilePath, "utf-8")) as Partial<ITasteProfile<ITasteJoinedPreference>>;
-    const storedProfile = mapProfileSections(
-      { userSection: parsedProfile.userSection ?? null, projectSections: parsedProfile.projectSections ?? {} },
-      resolveSectionDisciplines,
-    );
+    const storedProfile = {
+      ...pickFileTimes(parsedProfile),
+      ...mapProfileSections(
+        { userSection: parsedProfile.userSection ?? null, projectSections: parsedProfile.projectSections ?? {} },
+        resolveSectionDisciplines,
+      ),
+    };
     if (isUnsplitProfile(storedProfile)) {
       return splitUnsplitProfile(storedProfile, dataDirOverride);
     }
     const storedContext = readStoredContext(dataDirOverride);
-    if (listProfileSections(storedProfile).every(isSectionIdentityResolved)) {
-      return pairStoredTaste(storedProfile, storedContext);
+    const isIdentityResolved = listProfileSections(storedProfile).every(isSectionIdentityResolved);
+    const pairedTaste = pairStoredTaste(
+      isIdentityResolved
+        ? storedProfile
+        : { ...storedProfile, ...mapProfileSections(storedProfile, resolveSectionPreferenceIdentity) },
+      storedContext,
+    );
+    if (isIdentityResolved && isStoredTasteTimesResolved(pairedTaste)) {
+      return pairedTaste;
     }
-    const identifiedProfile = pairStoredTaste(mapProfileSections(storedProfile, resolveSectionPreferenceIdentity), storedContext);
+    const resolvedTaste = resolveStoredTasteTimes(pairedTaste, readBackfillSources(dataDirOverride));
     try {
-      writeStoredTaste(identifiedProfile, dataDirOverride);
+      writeStoredTaste(resolvedTaste, dataDirOverride);
     } catch {
-      // Ids derive from content, so an unwritable file still yields the same ids on the next read.
+      // Ids derive from content and times from the file, so an unwritable file still yields the same on the next read.
     }
-    return identifiedProfile;
+    return resolvedTaste;
   } catch {
     return { tasteProfile: createEmptyTasteProfile(), tasteContext: createEmptyTasteProfileContext() };
   }
@@ -249,31 +314,40 @@ export function readTasteProfile(dataDirOverride?: string): ITasteProfile {
 
 /**
  * Replace each section the update names, rows and entries together, and keep the others, as the backend's PUT does.
- * Every preference written carries an id and a first-seen time; ids already present are kept.
+ * Every preference written carries an id; ids already present are kept. Times are stamped against the stored records
+ * (see {@link stampTasteWrite}), all from one clock reading.
  * @param sectionUpdate - Sections to replace, each preference with its context fields beside it.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @param writtenAt - ISO-8601 time of the write; defaults to now.
  * @returns The rows and entries as written.
  * @throws Error when the write would leave a row without an entry or an entry without a row.
  */
 export function writeTasteProfileSections(
   sectionUpdate: ITasteProfileSectionUpdate<ITasteJoinedPreference>,
   dataDirOverride?: string,
+  writtenAt: string = new Date().toISOString(),
 ): ITasteStoredProfile {
   const storedTaste = readStoredTaste(dataDirOverride);
   const writtenSections = splitJoinedProfile({
     userSection: sectionUpdate.userSection ?? null,
     projectSections: sectionUpdate.projectSections ?? {},
   });
-  const updatedTaste: ITasteStoredProfile = {
-    tasteProfile: {
-      userSection: sectionUpdate.userSection ? writtenSections.tasteProfile.userSection : storedTaste.tasteProfile.userSection,
-      projectSections: { ...storedTaste.tasteProfile.projectSections, ...writtenSections.tasteProfile.projectSections },
+  const updatedTaste = stampTasteWrite(
+    {
+      tasteProfile: {
+        ...pickFileTimes(storedTaste.tasteProfile),
+        userSection: sectionUpdate.userSection ? writtenSections.tasteProfile.userSection : storedTaste.tasteProfile.userSection,
+        projectSections: { ...storedTaste.tasteProfile.projectSections, ...writtenSections.tasteProfile.projectSections },
+      },
+      tasteContext: {
+        ...pickFileTimes(storedTaste.tasteContext),
+        userSection: sectionUpdate.userSection ? writtenSections.tasteContext.userSection : storedTaste.tasteContext.userSection,
+        projectSections: { ...storedTaste.tasteContext.projectSections, ...writtenSections.tasteContext.projectSections },
+      },
     },
-    tasteContext: {
-      userSection: sectionUpdate.userSection ? writtenSections.tasteContext.userSection : storedTaste.tasteContext.userSection,
-      projectSections: { ...storedTaste.tasteContext.projectSections, ...writtenSections.tasteContext.projectSections },
-    },
-  };
+    storedTaste,
+    writtenAt,
+  );
   writeStoredTaste(updatedTaste, dataDirOverride);
   return updatedTaste;
 }
@@ -296,10 +370,14 @@ export function clearTasteProfile(projectId?: string, dataDirOverride?: string):
   const remainingProjectContexts = { ...storedTaste.tasteContext.projectSections };
   delete remainingProjectSections[projectId];
   delete remainingProjectContexts[projectId];
-  const remainingTaste: ITasteStoredProfile = {
-    tasteProfile: { userSection: storedTaste.tasteProfile.userSection, projectSections: remainingProjectSections },
-    tasteContext: { userSection: storedTaste.tasteContext.userSection, projectSections: remainingProjectContexts },
-  };
+  const remainingTaste = stampTasteWrite(
+    {
+      tasteProfile: { ...storedTaste.tasteProfile, projectSections: remainingProjectSections },
+      tasteContext: { ...storedTaste.tasteContext, projectSections: remainingProjectContexts },
+    },
+    storedTaste,
+    new Date().toISOString(),
+  );
   writeStoredTaste(remainingTaste, dataDirOverride);
   return remainingTaste.tasteProfile;
 }

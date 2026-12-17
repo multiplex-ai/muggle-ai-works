@@ -11,6 +11,7 @@ import {
   findOverBudgetSections,
   findShrunkTasteSections,
   findNamedSectionContext,
+  isIsoTime,
   isTasteChatUploadAllowed,
   isTasteProfileEmpty,
   listNamedTasteSections,
@@ -71,9 +72,11 @@ function parseServerTasteSection(serverSection: unknown): ITasteSection<ITasteUp
       typeof (serverPreference as ITasteUploadedPreference).statement === "string" &&
       typeof (serverPreference as ITasteUploadedPreference).signalCount === "number",
   );
+  const serverUploadedAt = (serverSection as ITasteSection<ITasteUploadedPreference>).uploadedAt;
   return {
     preferences: comparablePreferences,
     distilledAt: String((serverSection as ITasteSection<ITasteUploadedPreference>).distilledAt ?? ""),
+    ...(isIsoTime(serverUploadedAt) ? { uploadedAt: serverUploadedAt } : {}),
   };
 }
 
@@ -93,6 +96,15 @@ function parseServerTasteProfile(serverData: unknown): ITasteProfile<ITasteUploa
       }),
     ),
   };
+}
+
+// A backend that predates receipt times returns none, and the upload state then keeps this machine's time.
+function listServerUploadedAtBySection(remoteProfile: unknown): Record<string, string> {
+  return Object.fromEntries(
+    listNamedTasteSections(parseServerTasteProfile(remoteProfile)).flatMap(([sectionName, serverSection]) =>
+      serverSection.uploadedAt === undefined ? [] : [[sectionName, serverSection.uploadedAt]],
+    ),
+  );
 }
 
 async function getServerTasteProfileAsync(correlationId: string): Promise<ITasteProfile<ITasteUploadedPreference>> {
@@ -313,6 +325,7 @@ export async function uploadTasteProfileAsync(
     new Date().toISOString(),
     uploadRequest.dataDirOverride,
     putOutcome.heldBackDisciplines,
+    listServerUploadedAtBySection(putOutcome.remoteProfile),
   );
 
   return {

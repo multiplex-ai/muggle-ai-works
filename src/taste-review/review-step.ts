@@ -77,7 +77,7 @@ function isOptInStanding(tick: ReviewTick): boolean {
 // False once the opt-in this tick runs under is gone: writing the state back would revive it.
 function saveIfOptInStands(tick: ReviewTick): boolean {
   if (!isOptInStanding(tick)) return false;
-  writeReviewState(tick.statePath, tick.reviewState);
+  writeReviewState(tick.statePath, tick.reviewState, new Date(tick.deps.nowMs()).toISOString());
   return true;
 }
 
@@ -245,7 +245,7 @@ function collectUnderLock(deps: ReviewDeps, paths: CapturePaths, statePath: stri
   const reviewState = readReviewState(statePath);
   if (reviewState.collectSince === undefined) {
     reviewState.collectSince = new Date(deps.nowMs()).toISOString();
-    writeReviewState(statePath, reviewState);
+    writeReviewState(statePath, reviewState, reviewState.collectSince);
   }
   const tick: ReviewTick = {
     deps: deps,

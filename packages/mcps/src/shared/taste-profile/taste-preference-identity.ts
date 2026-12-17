@@ -1,5 +1,5 @@
 /**
- * Gives every preference a stable id and the time it first appeared, so effect data can hang off it across builds.
+ * Gives every preference a stable id, so effect data can hang off it across builds.
  */
 
 import { createHash } from "crypto";
@@ -37,13 +37,11 @@ export function createTastePreferenceId(
 }
 
 function hasResolvedIdentity(preference: ITastePreferenceRow): boolean {
-  return (
-    preference.id !== undefined && TASTE_PREFERENCE_ID_PATTERN.test(preference.id) && preference.firstSeenAt !== undefined
-  );
+  return preference.id !== undefined && TASTE_PREFERENCE_ID_PATTERN.test(preference.id);
 }
 
 /**
- * Whether every preference of a section already has a well-formed id and a first-seen time.
+ * Whether every preference of a section already has a well-formed id.
  * @param tasteSection - The section to inspect.
  * @returns True when nothing needs assigning.
  */
@@ -54,18 +52,11 @@ export function isSectionIdentityResolved<TPreference extends ITastePreferenceRo
   return sectionIds.size === tasteSection.preferences.length && tasteSection.preferences.every(hasResolvedIdentity);
 }
 
-// A preference that predates first-seen times existed by its last supporting signal; a build's own time would hide
-// every correction recorded since.
-function resolveFallbackFirstSeenAt(lastSeenAt: string, distilledAt: string): string {
-  return Date.parse(lastSeenAt) <= Date.parse(distilledAt) ? lastSeenAt : distilledAt;
-}
-
 /**
- * Give each preference lacking one a well-formed id, distinct within the section, and a first-seen time. Ids already
- * present are kept; a duplicate or malformed one is replaced. The input is not modified.
+ * Give each preference lacking one a well-formed id, distinct within the section. Ids already present are kept; a
+ * duplicate or malformed one is replaced. The input is not modified.
  * @param tasteSection - The section to resolve.
- * @returns The section with every preference identified; a missing `firstSeenAt` becomes the preference's
- *   `lastSeenAt` or the section's `distilledAt`, whichever is earlier.
+ * @returns The section with every preference identified.
  */
 export function resolveSectionPreferenceIdentity<TPreference extends ITastePreferenceRow>(
   tasteSection: ITasteSection<TPreference>,
@@ -76,11 +67,7 @@ export function resolveSectionPreferenceIdentity<TPreference extends ITastePrefe
       preference.id !== undefined && TASTE_PREFERENCE_ID_PATTERN.test(preference.id) && !usedPreferenceIds.has(preference.id);
     const preferenceId = isKeptId ? (preference.id as string) : createTastePreferenceId(preference, usedPreferenceIds);
     usedPreferenceIds.add(preferenceId);
-    return {
-      ...preference,
-      id: preferenceId,
-      firstSeenAt: preference.firstSeenAt ?? resolveFallbackFirstSeenAt(preference.lastSeenAt, tasteSection.distilledAt),
-    };
+    return { ...preference, id: preferenceId };
   });
   return { ...tasteSection, preferences: identifiedPreferences };
 }

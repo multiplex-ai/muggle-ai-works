@@ -1129,7 +1129,8 @@ const tasteProfileGetTool: ILocalMcpTool = {
     "effectSummary: { windowDays, appliedPreferenceCount, heldCount, violatedCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparison: { comparedAt, reportPath, overallDifference }, " +
     "preferenceEffects: { <preferenceId>: { applicationCount, heldCount, violatedCount, repeatCorrectionCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparisonDifference, isNotTakingHold, isDeadWeight } } }, " +
     "buildOverflow (the last build that could not fit, when it still stands), characterBudget (per allowance), userSectionCharacters: { Code, OtherDisciplines }, projectSectionCharacters: { <projectId>: { Code, OtherDisciplines } }, " +
-    "profile: { userSection, projectSections }, contextEntries: { <user|projectId>: { <id>: { entry, signals: [{ signalRef, signal | null }] } } } }; every row carries its id, which consumers pass to muggle-local-taste-application-record. An unbuilt profile has a null userSection and no projectSections.",
+    "profile: { userSection, projectSections }, contextEntries: { <user|projectId>: { <id>: { entry, signals: [{ signalRef, signal | null }] } } } }; every row carries its id, which consumers pass to muggle-local-taste-application-record. " +
+    "Rows carry firstSeenAt and updatedAt, sections, entries and the files createdAt and updatedAt, examples writtenAt, absorbed rules absorbedAt; createdAtSource names where an estimated creation time came from. An unbuilt profile has a null userSection and no projectSections.",
   inputSchema: TasteProfileGetInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
@@ -1169,6 +1170,7 @@ const tasteProfileSetTool: ILocalMcpTool = {
     `Rows written must meet the wording bar: within the word limits and without the vague terms ${TASTE_ROW_VAGUE_TERMS.join(", ")}; otherwise WORDING and nothing is written. ` +
     "Rank preferences by signalCount, then lastSeenAt; distilledAt is the ISO-8601 time the section was distilled. " +
     `Each section has two allowances of ${TASTE_SECTION_CHARACTER_BUDGET} characters of rules and scopes, one for Code preferences and one for all others; context entries sit outside them. A folded section over either is refused with OVER_BUDGET, nothing is written, and the overflow is recorded for the readable view until a build fits. ` +
+    "Times are stamped by the write, never taken from it: a new row's firstSeenAt is the write's time unless it sends an earlier one from a seed; updatedAt moves on a change of rule, scope, category, discipline, subject or chat backing, or a merge, not on new support; examples keep writtenAt while their text stands; absorbed rules take absorbedAt. " +
     `Returns the profile as get does, plus convergences [{ sectionName, survivorId, absorbed, statementBefore, statementAfter }]. Re-renders the readable ${TASTE_PROFILE_VIEW_DISPLAY_PATH}. Nothing is uploaded; that is muggle-remote-taste-profile-upload.`,
   inputSchema: TasteProfileSetInputSchema,
   execute: async (ctx) => {

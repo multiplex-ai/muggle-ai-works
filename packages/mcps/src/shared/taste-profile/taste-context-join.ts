@@ -157,6 +157,7 @@ export function joinTasteProfile(
   tasteContext: ITasteProfileContext,
 ): ITasteProfile<ITasteJoinedPreference> {
   return {
+    ...tasteProfile,
     userSection: tasteProfile.userSection ? joinTasteSection(tasteProfile.userSection, tasteContext.userSection ?? {}) : null,
     projectSections: Object.fromEntries(
       Object.entries(tasteProfile.projectSections).map(([projectId, projectSection]) => [

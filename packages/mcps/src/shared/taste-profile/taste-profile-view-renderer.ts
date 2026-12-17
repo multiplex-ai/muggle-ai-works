@@ -8,6 +8,7 @@ import {
   TASTE_DISCIPLINE_LABELS,
   TASTE_SECTION_CHARACTER_BUDGET,
   TASTE_SECTION_UPLOAD_STATUS_LABELS,
+  TASTE_TIME_SOURCE_LABELS,
   TASTE_USER_SECTION_NAME,
 } from "./constants.js";
 import { listNamedTasteSections } from "./taste-named-sections.js";
@@ -19,17 +20,47 @@ import {
   type ITasteProfile,
   type ITasteSection,
   type ITasteSectionUploadReport,
+  type TasteTimeSource,
 } from "./types.js";
 
 function toSingleLine(multilineText: string): string {
   return multilineText.replace(/\s+/g, " ").trim();
 }
 
-function renderUploadLine(uploadReport: ITasteSectionUploadReport | undefined): string {
+function renderTime(isoTime: string, timeSource?: TasteTimeSource): string {
+  return timeSource === undefined ? isoTime : `${isoTime} (estimated from ${TASTE_TIME_SOURCE_LABELS[timeSource]})`;
+}
+
+// Labelled times on one line, leaving out the ones a record does not carry.
+function joinTimes(labelledTimes: readonly [string, string | undefined][]): string {
+  return labelledTimes.flatMap(([timeLabel, renderedTime]) => (renderedTime === undefined ? [] : [`${timeLabel}: ${renderedTime}`])).join(" · ");
+}
+
+function renderUploadTime(uploadReport: ITasteSectionUploadReport | undefined): string {
   if (uploadReport === undefined || uploadReport.status === TasteSectionUploadStatus.NeverUploaded) {
-    return `Last uploaded: ${TASTE_SECTION_UPLOAD_STATUS_LABELS[TasteSectionUploadStatus.NeverUploaded]}`;
+    return TASTE_SECTION_UPLOAD_STATUS_LABELS[TasteSectionUploadStatus.NeverUploaded];
   }
-  return `Last uploaded: ${uploadReport.uploadedAt} — ${TASTE_SECTION_UPLOAD_STATUS_LABELS[uploadReport.status]}`;
+  return `${uploadReport.uploadedAt} — ${TASTE_SECTION_UPLOAD_STATUS_LABELS[uploadReport.status]}`;
+}
+
+function renderSectionTimesLine(
+  tasteSection: ITasteSection<ITasteJoinedPreference>,
+  uploadReport: ITasteSectionUploadReport | undefined,
+): string {
+  return joinTimes([
+    ["Created", tasteSection.createdAt === undefined ? undefined : renderTime(tasteSection.createdAt, tasteSection.createdAtSource)],
+    ["Updated", tasteSection.updatedAt],
+    ["Distilled", tasteSection.distilledAt],
+    ["Last uploaded", renderUploadTime(uploadReport)],
+  ]);
+}
+
+function renderPreferenceTimesLine(preference: ITasteJoinedPreference): string {
+  return `- ${joinTimes([
+    ["Created", preference.firstSeenAt === undefined ? undefined : renderTime(preference.firstSeenAt, preference.createdAtSource)],
+    ["Updated", preference.updatedAt],
+    ["Last seen", preference.lastSeenAt],
+  ])}`;
 }
 
 function renderEvidenceLine(evidence: ITasteEvidence): string {
@@ -41,7 +72,11 @@ function renderExampleLines(preference: ITasteJoinedPreference): string[] {
   if (preference.examples === undefined) {
     return [];
   }
-  return [`- Follows: ${toSingleLine(preference.examples.follows)}`, `- Breaks: ${toSingleLine(preference.examples.breaks)}`];
+  return [
+    `- Follows: ${toSingleLine(preference.examples.follows)}`,
+    `- Breaks: ${toSingleLine(preference.examples.breaks)}`,
+    ...(preference.examples.writtenAt === undefined ? [] : [`- Examples written: ${preference.examples.writtenAt}`]),
+  ];
 }
 
 function formatPercentagePoints(followRateDifference: number): string {
@@ -78,7 +113,10 @@ function renderAbsorbedLines(preference: ITasteJoinedPreference): string[] {
   }
   return [
     "- Absorbed:",
-    ...preference.absorbed.map((absorbedPreference) => `  - ${absorbedPreference.id}: ${toSingleLine(absorbedPreference.statement)}`),
+    ...preference.absorbed.map(
+      (absorbedPreference) =>
+        `  - ${absorbedPreference.id}: ${toSingleLine(absorbedPreference.statement)}${absorbedPreference.absorbedAt === undefined ? "" : ` (merged ${absorbedPreference.absorbedAt})`}`,
+    ),
   ];
 }
 
@@ -92,7 +130,7 @@ function renderPreference(preference: ITasteJoinedPreference, effectSummary: ITa
     ...(preference.subject === undefined ? [] : [`- Subject: ${preference.subject}`]),
     `- Category: ${preference.category}`,
     `- Signals: ${preference.signalCount}`,
-    `- Last seen: ${preference.lastSeenAt}`,
+    renderPreferenceTimesLine(preference),
     ...renderPreferenceEffectLines(preferenceEffect),
     ...(preference.context === undefined ? [] : [`- Context: ${toSingleLine(preference.context)}`]),
     ...renderExampleLines(preference),
@@ -139,7 +177,7 @@ function renderSection(
   effectSummary: ITasteEffectSummary | undefined,
 ): string[] {
   const sectionHeading = sectionName === TASTE_USER_SECTION_NAME ? "User-wide" : `Project ${sectionName}`;
-  const sectionLines = [`## ${sectionHeading}`, "", renderUploadLine(uploadReport), `Distilled: ${tasteSection.distilledAt}`, ""];
+  const sectionLines = [`## ${sectionHeading}`, "", renderSectionTimesLine(tasteSection, uploadReport), ""];
   if (tasteSection.preferences.length === 0) {
     return [...sectionLines, "No preferences.", ""];
   }
@@ -158,11 +196,13 @@ function renderSection(
 }
 
 /**
- * Markdown view of the profile: a note on the last build that did not fit when one is given, the effect summary when
- * one is given, then the user-wide section, then each project section; inside each, rows grouped by discipline with
- * their id, scope, subject, category, support and effect, then their context entry beneath: context, examples,
- * evidence and the rules merged into them, under a line saying when the section was last uploaded and whether the
- * local copy still matches it.
+ * Markdown view of the profile: when the profile was created and last changed, a note on the last build that did not
+ * fit when one is given, the effect summary when one is given, then the user-wide section, then each project section;
+ * inside each, rows grouped by discipline with their id, scope, subject, category, support, created, updated and
+ * last-seen times and effect, then their context entry beneath: context, examples with their written time, evidence
+ * and the rules merged into them with each merge's time, under a line giving the section's created, updated,
+ * distilled and last uploaded times and whether the local copy still matches the upload. An estimated creation time
+ * names its source.
  * @param tasteProfile - The local profile, each row joined with its context entry.
  * @param uploadReports - Upload status keyed by `user` or project id.
  * @param effectSummary - Applications, repeat corrections and the last comparison; omitted, the view shows no effect.
@@ -180,6 +220,15 @@ export function renderTasteProfileView(
     "",
     "Readable copy of `profile.json` and `context.json`, rewritten on every change. Edit the profile with /muggle-taste-profile; changes made here are not read back.",
     "",
+    ...(tasteProfile.createdAt === undefined
+      ? []
+      : [
+          `Profile ${joinTimes([
+            ["created", renderTime(tasteProfile.createdAt, tasteProfile.createdAtSource)],
+            ["updated", tasteProfile.updatedAt],
+          ])}`,
+          "",
+        ]),
     ...(buildOverflow === undefined ? [] : renderBuildOverflow(buildOverflow)),
   ];
   const namedSections = listNamedTasteSections(tasteProfile);

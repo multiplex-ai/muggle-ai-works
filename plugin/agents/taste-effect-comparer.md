@@ -58,7 +58,7 @@ A situation counts toward the preference's result only when the judge found it a
 
 ## Report
 
-Write `~/.muggle-ai/taste/effect/reports/<YYYY-MM-DD>.md` (add `-2`, `-3` when that day already has one) with the Write tool:
+Write `~/.muggle-ai/taste/effect/reports/<YYYY-MM-DD>.md` (add `-2`, `-3` when that day already has one) with the Write tool. Its first line is `Compared at <ISO-8601 UTC time the comparison finished>`; the report is written once and never changed. Then:
 
 1. **Overall** — situations run, and the share where the profile moved the outcome toward the user's taste: with-profile follow rate minus without-profile follow rate, in points.
 2. **Per discipline** — the same, one row per discipline.

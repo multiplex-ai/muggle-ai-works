@@ -68,6 +68,20 @@ export enum TasteDiscipline {
   General = "General",
 }
 
+/** Where an estimated creation time came from, for a record stored before records carried one. Local only. */
+export enum TasteTimeSource {
+  /** The oldest supporting signal's recorded time. */
+  Signal = "signal",
+  /** The row's last-seen time. */
+  LastSeen = "last-seen",
+  /** The section's distilled time. */
+  Distilled = "distilled",
+  /** The file's modification time. */
+  FileModified = "file-modified",
+  /** The time the file was read, when no other source exists. */
+  ReadTime = "read-time",
+}
+
 /** One piece of evidence of taste, as written to the local journal. Never uploaded. */
 export interface ITasteSignal {
   /** The journal's identity for the signal; absent on signals journaled before signals had one. */
@@ -137,6 +151,8 @@ export interface ITastePreferenceExamples {
   follows: string;
   /** An instance that breaks the preference. */
   breaks: string;
+  /** ISO-8601 time the pair was written; stamped by the profile write, never taken from the writer. */
+  writtenAt?: string;
 }
 
 /**
@@ -163,8 +179,12 @@ export interface ITastePreferenceRow {
   signalCount: number;
   /** ISO-8601 time the newest supporting signal was seen. */
   lastSeenAt: string;
-  /** ISO-8601 time the preference first appeared in the profile; a corrective signal after it is a repeat correction. Local only. */
+  /** ISO-8601 time the preference first appeared in the profile, its creation time; present on every stored row. A corrective signal after it is a repeat correction. */
   firstSeenAt?: string;
+  /** ISO-8601 time the rule, scope, classification or chat backing last changed, or a merge absorbed a row into it; present on every stored row. */
+  updatedAt?: string;
+  /** Where `firstSeenAt` was estimated from, for a row stored before rows carried one. Local only. */
+  createdAtSource?: TasteTimeSource;
   /** Corrective signals about the preference given after `firstSeenAt`; the sum of `repeatCorrectionsByDay`. Local only. */
   repeatCorrectionCount?: number;
   /** Repeat corrections per day, for the two-week trend. Local only. */
@@ -190,6 +210,8 @@ export interface ITasteSignalRef {
 export interface ITasteAbsorbedPreference {
   id: string;
   statement: string;
+  /** ISO-8601 time of the merge; stamped by the profile write, never taken from the writer. */
+  absorbedAt?: string;
 }
 
 /** The part of a preference read on demand, by row id: where it came from, its examples, its evidence, its signals. */
@@ -205,6 +227,12 @@ export interface ITasteContextEntry {
   signalRefs: ITasteSignalRef[];
   /** Preferences merged into this one. */
   absorbed?: ITasteAbsorbedPreference[];
+  /** ISO-8601 creation time: its row's `firstSeenAt`. */
+  createdAt?: string;
+  /** ISO-8601 time its context, examples, evidence, signal references or absorbed list last changed. */
+  updatedAt?: string;
+  /** Where `createdAt` was estimated from; the row's source. */
+  createdAtSource?: TasteTimeSource;
 }
 
 /** A row with its context entry's fields beside it, as a build writes a preference and the fold merges it. */
@@ -231,6 +259,10 @@ export interface ITasteUploadedPreference {
   discipline: TasteDiscipline;
   signalCount: number;
   lastSeenAt: string;
+  /** ISO-8601 time the preference first appeared in the local profile. */
+  firstSeenAt?: string;
+  /** ISO-8601 time the preference's own content last changed. */
+  updatedAt?: string;
 }
 
 /** A user-wide or per-project block of preferences: rows locally, joined or uploaded preferences where named. */
@@ -238,10 +270,57 @@ export interface ITasteSection<TPreference = ITastePreferenceRow> {
   preferences: TPreference[];
   /** ISO-8601 time the section was distilled. */
   distilledAt: string;
+  /** ISO-8601 time the section first existed; present on every stored section. */
+  createdAt?: string;
+  /** ISO-8601 time a row or context entry in it was last added, changed or removed; present on every stored section. */
+  updatedAt?: string;
+  /** Where `createdAt` was estimated from, for a section stored before sections carried one. Local only. */
+  createdAtSource?: TasteTimeSource;
+  /** ISO-8601 time the backend received the section, from its own clock; set only on a copy the backend returns. */
+  uploadedAt?: string;
 }
 
-/** The whole profile: one user-wide section plus a section per Muggle Test project id. */
-export interface ITasteProfile<TPreference = ITastePreferenceRow> {
+/**
+ * Creation and last-change times at the root of a stored taste file.
+ *
+ * Output shape: `{ createdAt: "2026-11-13T09:00:00.000Z", updatedAt: "2026-12-16T08:00:00.000Z" }`
+ */
+export interface ITasteFileTimes {
+  /** ISO-8601 time the file was first written. */
+  createdAt?: string;
+  /** ISO-8601 time the file's content last changed. */
+  updatedAt?: string;
+  /** Where `createdAt` was estimated from, for a file written before files carried one. */
+  createdAtSource?: TasteTimeSource;
+}
+
+/**
+ * What a legacy backfill falls back on when a stored record has no time of its own.
+ *
+ * Output shape: `{ profileModifiedAt: "2026-12-01T08:00:00.000Z", contextModifiedAt: "2026-12-01T08:00:00.000Z", readAt: "2026-12-16T09:00:00.000Z" }`
+ */
+export interface ITasteTimeBackfillSources {
+  /** profile.json's modification time; absent when it cannot be read. */
+  profileModifiedAt?: string;
+  /** context.json's modification time; absent when it cannot be read. */
+  contextModifiedAt?: string;
+  /** ISO-8601 time of the read, the last resort. */
+  readAt: string;
+}
+
+/**
+ * A creation time with where it came from.
+ *
+ * Output shape: `{ createdAt: "2026-11-20T10:00:00.000Z", createdAtSource: "signal" }`
+ */
+export interface ITasteCreationTime {
+  createdAt: string;
+  /** Absent when the time was recorded rather than estimated. */
+  createdAtSource?: TasteTimeSource;
+}
+
+/** The whole profile: one user-wide section plus a section per Muggle Test project id, with the file's times. */
+export interface ITasteProfile<TPreference = ITastePreferenceRow> extends ITasteFileTimes {
   userSection: ITasteSection<TPreference> | null;
   projectSections: Record<string, ITasteSection<TPreference>>;
 }
@@ -255,8 +334,8 @@ export interface ITasteProfileSectionUpdate<TPreference = ITastePreferenceRow> {
 /** One section's context entries, keyed by preference id. */
 export type TasteSectionContext = Record<string, ITasteContextEntry>;
 
-/** The context file: one section context per profile section, keyed the same way. */
-export interface ITasteProfileContext {
+/** The context file: one section context per profile section, keyed the same way, with the file's times. */
+export interface ITasteProfileContext extends ITasteFileTimes {
   userSection: TasteSectionContext | null;
   projectSections: Record<string, TasteSectionContext>;
 }
@@ -480,7 +559,7 @@ export interface ITasteSectionShrink {
 
 /** What was last uploaded for one section. */
 export interface ITasteSectionUploadState {
-  /** ISO-8601 time the section was uploaded. */
+  /** ISO-8601 time the backend received the section, or this machine's time when the backend returned none. */
   uploadedAt: string;
   /** Hash of the screened section's preferences as uploaded. */
   screenedSectionHash: string;

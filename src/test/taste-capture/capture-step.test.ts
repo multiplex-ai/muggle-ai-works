@@ -7,6 +7,7 @@ import { PreferenceKey, PreferenceValue } from "../../../packages/mcps/src/share
 import { appendTasteSignal, listTasteSignals } from "../../../packages/mcps/src/shared/taste-profile/taste-signal-journal.js";
 import { TasteSignalKind } from "../../../packages/mcps/src/shared/taste-profile/types.js";
 import { resolveCapturePaths } from "../../taste-capture/capture-paths.js";
+import { readCaptureState } from "../../taste-capture/capture-state.js";
 import { runCaptureStep } from "../../taste-capture/capture-step.js";
 import type { CaptureDeps, CaptureState, ChoiceExtractionRequest, ModelCallLedger } from "../../taste-capture/types.js";
 import { agentEntry, toTranscript, typedEntry } from "./fixtures.js";
@@ -115,6 +116,33 @@ describe("runCaptureStep: opt-in", () => {
     runCaptureStep(buildDeps());
 
     expect(capturedTexts()).toEqual(["said after"]);
+  });
+
+  it("stamps the state's root on every write and a position only when its offset moves", () => {
+    optIn();
+    expect(readState()).toMatchObject({ createdAt: at(0), updatedAt: at(0) });
+
+    const transcriptPath = writeTranscript("app", "s1", [typedEntry("no drafts", at(1))]);
+    clockMs = OPT_IN_MS + 20 * MINUTE_MS;
+    runCaptureStep(buildDeps());
+
+    expect(readState()).toMatchObject({ createdAt: at(0), updatedAt: at(20) });
+    expect(readState().transcripts[transcriptPath].updatedAt).toBe(at(20));
+    const ledger = JSON.parse(readFileSync(resolveCapturePaths(dataDir).modelCallLedgerPath, "utf-8")) as ModelCallLedger;
+    expect(ledger).toMatchObject({ createdAt: at(20), updatedAt: at(20) });
+
+    clockMs = OPT_IN_MS + 40 * MINUTE_MS;
+    runCaptureStep(buildDeps());
+    expect(readState().transcripts[transcriptPath].updatedAt).toBe(at(20));
+  });
+
+  it("reads a state saved before states carried times with its opt-in as its creation time", () => {
+    const statePath = resolveCapturePaths(dataDir).statePath;
+    mkdirSync(join(dataDir, "taste", "capture"), { recursive: true });
+    writeFileSync(statePath, JSON.stringify({ captureSince: at(0), transcripts: {} }));
+    utimesSync(statePath, new Date(OPT_IN_MS + 5 * MINUTE_MS), new Date(OPT_IN_MS + 5 * MINUTE_MS));
+
+    expect(readCaptureState(statePath)).toMatchObject({ createdAt: at(0), updatedAt: at(5) });
   });
 
   it("forgets the opt-in time and positions once capture is turned off, keeping the day's call count", () => {

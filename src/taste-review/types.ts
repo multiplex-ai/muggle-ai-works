@@ -5,6 +5,7 @@
 
 import type { PreferenceValue } from "../../packages/mcps/src/shared/preferences-types.js";
 import type { TasteDiscipline } from "../../packages/mcps/src/shared/taste-profile/types.js";
+import type { StateFileTimes } from "../taste-capture/types.js";
 import type { CommandRunner } from "../watch/types.js";
 
 /** Code host a repository lives on. */
@@ -159,7 +160,7 @@ export interface HostBackoff {
 }
 
 /** What collection carries between ticks. Never holds comment text. */
-export interface ReviewState {
+export interface ReviewState extends StateFileTimes {
   /** ISO-8601 time of the opt-in; absent while collection is off. */
   collectSince?: string;
   repositories: ReviewRepository[];

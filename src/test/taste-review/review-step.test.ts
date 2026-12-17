@@ -113,6 +113,16 @@ describe("runReviewStep: opt-in", () => {
     expect(judgeComments).not.toHaveBeenCalled();
   });
 
+  it("creates its state at the opt-in and stamps every later write", () => {
+    tick();
+    const optInAt = new Date(OPT_IN_MS).toISOString();
+    expect(readState()).toMatchObject({ collectSince: optInAt, createdAt: optInAt });
+
+    clockMs += HOUR_MS;
+    tick();
+    expect(readState()).toMatchObject({ createdAt: optInAt, updatedAt: new Date(clockMs).toISOString() });
+  });
+
   it("deletes its state when switched off and keeps what was collected", () => {
     host.lineComments = [lineComment(1, "rename d", WRITTEN_AT)];
     tick();

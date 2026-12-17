@@ -8,7 +8,7 @@ import { appendTasteSignal } from "../../packages/mcps/src/shared/taste-profile/
 import { TasteSignalKind } from "../../packages/mcps/src/shared/taste-profile/types.js";
 import { withFileLock } from "../guardrails/store/fileLock.js";
 import { resolveCapturePaths } from "./capture-paths.js";
-import { readCaptureState, writeCaptureState } from "./capture-state.js";
+import { readCaptureState, stampTranscriptPosition, writeCaptureState } from "./capture-state.js";
 import { validateExtractedChoices } from "./choice-validation.js";
 import {
   CAPTURE_STEP_TIME_LIMIT_MS,
@@ -33,12 +33,12 @@ function isCaptureOn(deps: CaptureDeps): boolean {
 }
 
 // A later opt-in must start from its own time, so turning capture off drops the earlier one and every position.
-function forgetOptIn(paths: CapturePaths): void {
+function forgetOptIn(paths: CapturePaths, nowMs: number): void {
   if (!existsSync(paths.statePath)) return;
   withFileLock(paths.lockPath, 0, () => {
     const { captureSince, transcripts, ...keptState } = readCaptureState(paths.statePath);
     if (captureSince === undefined && Object.keys(transcripts).length === 0) return;
-    writeCaptureState(paths.statePath, { ...keptState, transcripts: {} });
+    writeCaptureState(paths.statePath, { ...keptState, transcripts: {} }, new Date(nowMs).toISOString());
   });
 }
 
@@ -48,9 +48,9 @@ function isOptInStanding(paths: CapturePaths, captureState: CaptureState): boole
 }
 
 // False once the opt-in this pass runs under is gone: writing the state back would revive it.
-function saveIfOptInStands(paths: CapturePaths, captureState: CaptureState): boolean {
+function saveIfOptInStands(paths: CapturePaths, captureState: CaptureState, writtenAt: string): boolean {
   if (!isOptInStanding(paths, captureState)) return false;
-  writeCaptureState(paths.statePath, captureState);
+  writeCaptureState(paths.statePath, captureState, writtenAt);
   return true;
 }
 
@@ -143,8 +143,9 @@ function captureUnreadTurns(deps: CaptureDeps, paths: CapturePaths, captureState
       }
     }
 
-    captureState.transcripts[transcriptPath] = nextPosition;
-    if (!saveIfOptInStands(paths, captureState)) return;
+    const readAt = new Date(deps.nowMs()).toISOString();
+    captureState.transcripts[transcriptPath] = stampTranscriptPosition(nextPosition, position, readAt);
+    if (!saveIfOptInStands(paths, captureState, readAt)) return;
   }
 }
 
@@ -152,7 +153,7 @@ function captureUnderLock(deps: CaptureDeps, paths: CapturePaths): void {
   const captureState = readCaptureState(paths.statePath);
   const nowIso = new Date(deps.nowMs()).toISOString();
   if (captureState.captureSince === undefined) {
-    writeCaptureState(paths.statePath, { ...captureState, captureSince: nowIso, transcripts: {} });
+    writeCaptureState(paths.statePath, { ...captureState, captureSince: nowIso, transcripts: {} }, nowIso);
     return;
   }
   if (deps.isUsageNearLimit(deps.nowMs())) return;
@@ -172,7 +173,7 @@ function captureUnderLock(deps: CaptureDeps, paths: CapturePaths): void {
 export function runCaptureStep(deps: CaptureDeps): void {
   const paths = resolveCapturePaths(deps.dataDir);
   if (!isCaptureOn(deps)) {
-    forgetOptIn(paths);
+    forgetOptIn(paths, deps.nowMs());
     return;
   }
   mkdirSync(paths.runDir, { recursive: true });

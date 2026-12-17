@@ -25,6 +25,7 @@ import {
   setLocalTasteProfileSections,
 } from "../shared/taste-profile/taste-profile-service.js";
 import { readTasteProfile } from "../shared/taste-profile/taste-profile-store.js";
+import { resolveTasteSectionTimes } from "../shared/taste-profile/taste-record-times.js";
 import {
   countRepeatCorrectionsByDay,
   isCorrectiveTasteSignal,
@@ -394,10 +395,13 @@ describe("convergence", () => {
         retire([], [{ preferenceId: "tp_ffffffffffff", intoPreferenceId: "tp_eeeeeeeeeeee" }]),
       );
 
-      expect(listTasteApplications(dataDir).map((application) => application.preferenceId)).toEqual(["tp_eeeeeeeeeeee"]);
-      expect(readLocalJoinedTasteProfile(dataDir).userSection?.preferences[0].absorbed).toEqual([
-        { id: "tp_ffffffffffff", statement: "Pluralize table names" },
+      const survivor = readLocalJoinedTasteProfile(dataDir).userSection?.preferences[0];
+      const [rekeyedApplication] = listTasteApplications(dataDir);
+      expect(rekeyedApplication.preferenceId).toBe("tp_eeeeeeeeeeee");
+      expect(survivor?.absorbed).toEqual([
+        { id: "tp_ffffffffffff", statement: "Pluralize table names", absorbedAt: survivor?.updatedAt },
       ]);
+      expect(rekeyedApplication.updatedAt).toBe(survivor?.updatedAt);
     });
 
     it("leaves context entries outside the allowance: a section of long evidence and examples fits on rule and scope", () => {
@@ -430,7 +434,7 @@ describe("preference identity", () => {
     expect(createTastePreferenceId(preference, new Set([firstId]))).not.toBe(firstId);
   });
 
-  it("keeps present ids, replaces duplicate and malformed ones, and stamps a missing first-seen with the last-seen time", () => {
+  it("keeps present ids, replaces duplicate and malformed ones, and leaves times to the time resolver", () => {
     const section = buildSection([
       buildPreference("a", { id: "tp_aaaaaaaaaaaa" }),
       buildPreference("b", { id: "tp_aaaaaaaaaaaa" }),
@@ -444,20 +448,16 @@ describe("preference identity", () => {
     expect(identifiedIds[0]).toBe("tp_aaaaaaaaaaaa");
     expect(new Set(identifiedIds).size).toBe(4);
     identifiedIds.forEach((preferenceId) => expect(preferenceId).toMatch(/^tp_[0-9a-f]{12}$/));
-    expect(identifiedSection.preferences[0].firstSeenAt).toBe("2026-11-20T00:00:00.000Z");
+    expect(identifiedSection.preferences[0].firstSeenAt).toBeUndefined();
     expect(identifiedSection.preferences[3].firstSeenAt).toBe(FIRST_SEEN_AT);
     expect(isSectionIdentityResolved(section)).toBe(false);
     expect(isSectionIdentityResolved(identifiedSection)).toBe(true);
   });
 
-  it("stamps a missing first-seen with the section's distilledAt when the last-seen time is later", () => {
-    const section = buildSection([buildPreference("a", { lastSeenAt: "2026-12-20T00:00:00.000Z" })]);
-
-    expect(resolveSectionPreferenceIdentity(section).preferences[0].firstSeenAt).toBe(section.distilledAt);
-  });
-
   it("counts a legacy preference's corrections given after its last support at the build, not from the build", () => {
-    const legacySection = resolveSectionPreferenceIdentity(buildSection([buildPreference("Legacy lesson")]));
+    const legacySection = resolveTasteSectionTimes(resolveSectionPreferenceIdentity(buildSection([buildPreference("Legacy lesson")])), {}, {
+      readAt: "2026-12-16T00:00:00.000Z",
+    }).tasteSection;
     const rebuiltPreference = buildPreference("Legacy lesson", {
       evidence: [buildEvidence("2026-12-02T00:00:00.000Z")],
       lastSeenAt: "2026-12-02T00:00:00.000Z",

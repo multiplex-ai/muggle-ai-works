@@ -206,13 +206,15 @@ export function describeTasteWriteRefusal(writePlan: ITasteProfileWritePlan): IT
 
 /**
  * Store a planned write: rows and context entries together, then clear the record of a build that did not fit, move
- * each merged id's effect records to its survivor, and re-render `profile.md`.
+ * each merged id's effect records to its survivor, and re-render `profile.md`. Every time the write stamps, and each
+ * rekeyed application's `updatedAt`, is the same instant.
  * @param writePlan - A plan from {@link planLocalTasteProfileWrite} with no refusal.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The rows and entries as written.
  */
 export function commitLocalTasteProfileWrite(writePlan: ITasteProfileWritePlan, dataDirOverride?: string): ITasteStoredProfile {
-  const writtenTaste = writeTasteProfileSections(writePlan.foldResult.foldedSections, dataDirOverride);
+  const writtenAt = new Date().toISOString();
+  const writtenTaste = writeTasteProfileSections(writePlan.foldResult.foldedSections, dataDirOverride, writtenAt);
   clearTasteBuildOverflow(dataDirOverride);
   rekeyTasteEffectRecords(
     new Map(
@@ -220,6 +222,7 @@ export function commitLocalTasteProfileWrite(writePlan: ITasteProfileWritePlan, 
         convergence.absorbed.map((absorbedPreference): [string, string] => [absorbedPreference.id, convergence.survivorId]),
       ),
     ),
+    writtenAt,
     dataDirOverride,
   );
   renderTasteProfileViewFile(writtenTaste, dataDirOverride);
@@ -306,18 +309,20 @@ export function recordLocalTasteComparison(
 /**
  * Record every section of an uploaded screened profile, then re-render `profile.md`.
  * @param screenedProfile - The screened profile the backend accepted.
- * @param uploadedAt - ISO-8601 upload time.
+ * @param uploadedAt - ISO-8601 upload time on this machine, for a section the backend returned no receipt time for.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @param heldBackDisciplines - Disciplines whose preferences the backend refused and were not sent.
+ * @param serverUploadedAtBySection - The backend's receipt time per section, keyed by `user` or project id.
  */
 export function recordTasteProfileUploadAndRender(
   screenedProfile: ITasteProfile<ITasteUploadedPreference>,
   uploadedAt: string,
   dataDirOverride?: string,
   heldBackDisciplines: readonly TasteDiscipline[] = [],
+  serverUploadedAtBySection: Readonly<Record<string, string>> = {},
 ): void {
   recordTasteSectionUploads(
-    buildTasteSectionUploadStates(screenedProfile, uploadedAt, heldBackDisciplines),
+    buildTasteSectionUploadStates(screenedProfile, uploadedAt, heldBackDisciplines, serverUploadedAtBySection),
     dataDirOverride,
   );
   renderTasteProfileViewFile(readStoredTaste(dataDirOverride), dataDirOverride);

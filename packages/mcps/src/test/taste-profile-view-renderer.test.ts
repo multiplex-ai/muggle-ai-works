@@ -8,6 +8,7 @@ import {
   TasteDiscipline,
   TasteSectionUploadStatus,
   TasteSignalKind,
+  TasteTimeSource,
   type ITasteJoinedPreference,
   type ITasteSection,
 } from "../shared/taste-profile/types.js";
@@ -92,6 +93,37 @@ describe("renderTasteProfileView", () => {
     const linePositions = lineOrder.map((line) => viewText.indexOf(line));
     expect(linePositions.every((position) => position >= 0)).toBe(true);
     expect([...linePositions].sort((left, right) => left - right)).toEqual(linePositions);
+  });
+
+  it("shows the profile's, each section's and each row's times, estimated ones with their source, examples and merges with theirs", () => {
+    const timedPreference: ITasteJoinedPreference = {
+      ...buildPreference("save: bottom-right", TasteDiscipline.WebUi),
+      firstSeenAt: "2026-10-20T00:00:00.000Z",
+      createdAtSource: TasteTimeSource.Signal,
+      updatedAt: "2026-11-02T00:00:00.000Z",
+      examples: { follows: "[Cancel] [Save]", breaks: "[Save] [Cancel]", writtenAt: "2026-11-02T00:00:00.000Z" },
+      absorbed: [{ id: "tp_000000000002", statement: "Primary button on the right", absorbedAt: "2026-11-02T00:00:00.000Z" }],
+    };
+
+    const viewText = renderTasteProfileView(
+      {
+        createdAt: "2026-10-01T00:00:00.000Z",
+        updatedAt: "2026-11-02T00:00:00.000Z",
+        userSection: { ...buildSection([timedPreference]), createdAt: "2026-10-20T00:00:00.000Z", updatedAt: "2026-11-02T00:00:00.000Z" },
+        projectSections: {},
+      },
+      { user: { status: TasteSectionUploadStatus.MatchesUploadedCopy, uploadedAt: "2026-11-03T00:00:00.000Z" } },
+    );
+
+    expect(viewText).toContain("Profile created: 2026-10-01T00:00:00.000Z · updated: 2026-11-02T00:00:00.000Z");
+    expect(viewText).toContain(
+      "Created: 2026-10-20T00:00:00.000Z · Updated: 2026-11-02T00:00:00.000Z · Distilled: 2026-11-02T00:00:00.000Z · Last uploaded: 2026-11-03T00:00:00.000Z",
+    );
+    expect(viewText).toContain(
+      "- Created: 2026-10-20T00:00:00.000Z (estimated from the oldest supporting signal) · Updated: 2026-11-02T00:00:00.000Z · Last seen: 2026-11-01T00:00:00.000Z",
+    );
+    expect(viewText).toContain("- Examples written: 2026-11-02T00:00:00.000Z");
+    expect(viewText).toContain("  - tp_000000000002: Primary button on the right (merged 2026-11-02T00:00:00.000Z)");
   });
 
   it("shows a preference's examples under it, and no example lines when it has none", () => {

@@ -25,7 +25,7 @@ Text:
 
 ## 3. Confirm
 
-`AskUserQuestion`:
+The question tool:
 
 > "Delete this feedback?"
 > - **Delete** — proceed

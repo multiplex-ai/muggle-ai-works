@@ -53,7 +53,7 @@ Then print, once:
 
 ```
 ✓ Saved this stack as your prepare plan — next run can skip the questions.
-  (Disable with `/muggle-preferences reusePreparePlan`.)
+  (Disable with `muggle-preferences reusePreparePlan`.)
 ```
 
 If this run short-circuited via [reuse-plan](./reuse-plan.md), don't rewrite — but **do** refresh `updated`, any `command` re-derived during validation, any legacy `dir` normalized by [resolve-sources](./resolve-sources.md#legacy-plan-entries), and an adopted entry's key. Skip the announcement on the refresh path.

@@ -38,7 +38,7 @@ The validation subset, detected values as defaults, with the same intent as the 
 - Test-user credentials — pre-flight item 8
 - Re-auth Muggle Test MCP — pre-flight item 10
 
-An interactive caller with no PR in play asks them in one `AskUserQuestion`. A caller with a PR in play — a watch being seeded, a cycle — never asks in the session ([`never-block.md`](never-block.md)): it takes what detection settles and puts what remains in one decision comment on the PR.
+An interactive caller with no PR in play asks them in one question-tool call. A caller with a PR in play — a watch being seeded, a cycle — never asks in the session ([`never-block.md`](never-block.md)): it takes what detection settles and puts what remains in one decision comment on the PR.
 
 The chosen **validation strategy is the standing decision for every cycle** — no per-tick re-prompt. It subsumes the [`autoE2ETest`](../muggle-preferences/preference-gates/autoE2ETest.md) gate (pre-flight item 13), meaningless in a loop: `local-e2e` runs Stage 6 each cycle; `unit-only` / `skip` stands down. The gate's `always` default makes `local-e2e` the default when a dev server is detected.
 

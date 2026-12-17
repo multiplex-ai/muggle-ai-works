@@ -1,10 +1,10 @@
-# `/muggle-do` in the background
+# `muggle-do` in the background
 
 `muggle-do`'s side of [`../_shared/background-run.md`](../_shared/background-run.md). The gate fires after input routing for the forward pipeline (mode 7) and a resume (mode 4.5). Every watcher-dispatched mode runs in the session. Only `always` dispatches the agent below: a cycle never asks, so `ask` and `never` both run it in the session ([gate](../muggle-preferences/preference-gates/autoRunInBackground.md#under-ask)).
 
 ## Dispatch
 
-Dispatch `subagent_type: "muggle:do-runner"` (bare `do-runner` where the plugin namespace is absent), [`plugin/agents/do-runner.md`](../../agents/do-runner.md). Beyond the shared brief:
+Dispatch the `do-runner` agent (namespaced `muggle:do-runner`), [`plugin/agents/do-runner.md`](../../agents/do-runner.md). Beyond the shared brief:
 
 - The mode: `forward` or `resume`.
 - `Slug: <slug>` and `Branch: <branch>` on lines of their own. A resume copies both from the slot's `state.md`; a forward run derives them as pre-flight would (`users/<user>/<slug>`). The session's Stop gates read the `Branch:` line to set the agent's PRs aside until its report lands.

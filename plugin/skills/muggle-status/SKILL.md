@@ -8,7 +8,7 @@ description: "Check the health of the user's Muggle AI installation and diagnose
 
 > Telemetry first step: see [`_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-status"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 Run a full health check and report results.
 
@@ -39,7 +39,7 @@ Gates run per `preference-gates/README.md`.
 5. **CLI version** — gate `checkForUpdates` (per `preference-gates/README.md`):
    - `always` → run the check below.
    - `never` → render the row as `[skip]  check disabled by preference`.
-   - `ask` → run Picker 1 from `preference-gates/checkForUpdates.md` via `AskUserQuestion`; map the answer back to one of the actions above.
+   - `ask` → run Picker 1 from `preference-gates/checkForUpdates.md` via the question tool; map the answer back to one of the actions above.
 
    When the check runs: capture installed (`muggle --version`) and latest (`npm view @muggleai/works version`). Compare with `sort -V`; flag as out-of-date only when latest is strictly greater.
 
@@ -54,7 +54,7 @@ MCP server     [pass/fail]  responsive, auth state
 Authentication [pass/fail]  user, expiry
 CLI version    [pass/warn]  installed → latest
 
-[All systems operational / Issues found — run /muggle:muggle-repair to fix.]
+[All systems operational / Issues found — run muggle-repair to fix.]
 ```
 
-Use pass/fail indicators for each check; the release ring uses `[pass]` on production and `[note]` elsewhere, never `[fail]`. When the ring is not production, state it in the closing line too, so it is not lost in a table the reader skims. If any check fails, tell the user to run `/muggle:muggle-repair`. If the CLI version check warns (installed < latest), tell the user to run `/muggle:muggle-upgrade`.
+Use pass/fail indicators for each check; the release ring uses `[pass]` on production and `[note]` elsewhere, never `[fail]`. When the ring is not production, state it in the closing line too, so it is not lost in a table the reader skims. If any check fails, tell the user to run `muggle-repair`. If the CLI version check warns (installed < latest), tell the user to run `muggle-upgrade`.

@@ -2,7 +2,7 @@
 
 The procedure for the **auto-track mode** of `muggle-pr-followup` — invoked when the skill is dispatched with **no arguments**. Routing is in [`SKILL.md`](SKILL.md#routing).
 
-Auto-track discovers the PRs you pushed or opened during this Claude Code session — across **any repo** — and starts one **poll-only watcher** per PR. The watcher only watches: it seeds nothing about E2E. Running and posting E2E is `/muggle-do`'s job; a watcher with no validation context yields a `SKIPPED` E2E verdict when `/muggle-do` runs.
+Auto-track discovers the PRs you pushed or opened during this session — across **any repo** — and starts one **poll-only watcher** per PR. The watcher only watches: it seeds nothing about E2E. Running and posting E2E is `muggle-do`'s job; a watcher with no validation context yields a `SKIPPED` E2E verdict when `muggle-do` runs.
 
 ## Turn preamble
 
@@ -18,7 +18,7 @@ Auto-track discovers the PRs you pushed or opened during this Claude Code sessio
 
 ### Step 0 — Reconcile existing slots
 
-Run [`reconcile.md`](reconcile.md) first. A no-arg invocation is the natural moment to finalize any slot whose PR merged or closed while its watcher was down — an expired `/loop` cron or an ended session leaves termination un-run (see reconcile's rationale). Then continue discovering new PRs below.
+Run [`reconcile.md`](reconcile.md) first. A no-arg invocation is the natural moment to finalize any slot whose PR merged or closed while its watcher was down — an expired scheduled job or an ended session leaves termination un-run (see reconcile's rationale). Then continue discovering new PRs below.
 
 **Reconcile here can only recover, never widen.** It re-arms watchers this session already owns and finalizes terminal slots; a slot owned by another session is reported and left alone. That boundary matters most at this call site: auto-track is invoked with no arguments, so the user named no PR, and a sweep that adopted every open slot on disk would turn "track what I pushed" into "watch everything on this machine". Whatever the sweep reports as orphaned is **not** a candidate for Step 1 — this session did not push those.
 
@@ -39,18 +39,18 @@ Collect each candidate's canonical URL (`https://github.com/<owner>/<repo>/pull/
 
 ### Step 3 — Picker (uncertain only)
 
-Build a candidate list from the Step 1 URLs, plus — if the current working directory is a git repo — `gh pr list --author @me --state open --json number,title,url,headRefName` for that repo. Present an `AskUserQuestion` **multi-select** picker of the candidates (PR number + title + repo).
+Build a candidate list from the Step 1 URLs, plus — if the current working directory is a git repo — `gh pr list --author @me --state open --json number,title,url,headRefName` for that repo. Present a question-tool **multi-select** picker of the candidates (PR number + title + repo).
 
 - Empty selection → exit with a one-line note (`No PRs selected; nothing to track.`). Write nothing.
 - One or more selected → use them as the track list and go to Step 4.
 
-While this session already watches an open PR, no picker: print the candidates, each with `/muggle-pr-followup <pr-url>` to track it, and end the turn without a question ([`../_shared/never-block.md`](../_shared/never-block.md)).
+While this session already watches an open PR, no picker: print the candidates, each with `muggle-pr-followup <pr-url>` to track it, and end the turn without a question ([`../_shared/never-block.md`](../_shared/never-block.md)).
 
 ### Step 4 — Seed one poll-only watcher per PR
 
 For each PR URL in the track list, run the [`bootstrap.md`](bootstrap.md) procedure with these auto-track overrides:
 
-- **Skip Step 3 (verify working tree).** The PR's checkout need not be the current tree. If you know which directory it was pushed from, record `Working tree: <path>` in `state.md`; else omit it — `/muggle-do` resolves the tree when it runs.
+- **Skip Step 3 (verify working tree).** The PR's checkout need not be the current tree. If you know which directory it was pushed from, record `Working tree: <path>` in `state.md`; else omit it — `muggle-do` resolves the tree when it runs.
 - **Skip Step 6.5 (E2E validation context).** The watcher owns no E2E concern; do **not** write a `## Pre-flight answers` block.
 - **Existing slot → skip silently** (never the slot-conflict abort); add it to the *skipped* list.
 - **`caller = "auto-track"`** in the bootstrap telemetry event.

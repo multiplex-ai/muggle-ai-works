@@ -12,7 +12,7 @@ mandatoryStages:
 
 > Telemetry first step: see [`_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-test"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 A router skill that detects code changes, resolves impacted test cases, executes them locally or remotely, reads the cloud results from the Muggle AI dashboard (local runs are published by the studio during execution; remote runs publish cloud-side), and posts E2E acceptance summaries to the PR. The user can invoke this at any moment, in any state.
 
@@ -32,12 +32,12 @@ Reach for these when the user is weighing Muggle Test against hand-written specs
 
 ## UX Guidelines — Minimize Typing
 
-**Every selection-based question MUST use the `AskUserQuestion` tool** (or the platform's equivalent structured selection tool). Never ask the user to "reply with a number" in a plain text message — always present clickable options.
+**Every selection-based question MUST use the question tool**. Never ask the user to "reply with a number" in a plain text message — always present clickable options.
 
-- **Selections** (project, use case, test case, mode, approval): Use `AskUserQuestion` with labeled options the user can click.
-- **Multi-select** (use cases, test cases): Use `AskUserQuestion` with `allow_multiple: true`.
+- **Selections** (project, use case, test case, mode, approval): Use the question tool with labeled options the user can click.
+- **Multi-select** (use cases, test cases): Use the question tool with `allow_multiple: true`.
 - **Free-text inputs** (URLs, descriptions): Only use plain text prompts when there is no finite set of options. Even then, offer a detected/default value when possible.
-- **Batch related questions**: If two questions are independent, present them together in a single `AskUserQuestion` call rather than asking sequentially.
+- **Batch related questions**: If two questions are independent, present them together in a single question-tool call rather than asking sequentially.
 - **Parallelize job-creation calls**: Whenever you're kicking off N independent cloud jobs — creating multiple use cases, generating/creating multiple test cases, fetching details for multiple test cases, starting multiple remote workflows, publishing multiple local runs, or fetching per-step screenshots for multiple runs — issue all N tool calls in a single message so they run in parallel. Never loop them sequentially unless there is a real ordering constraint (e.g. a prerequisite whose outcome a later case needs).
 
 ## Test Case Design: One Atomic Behavior Per Test Case
@@ -106,7 +106,7 @@ Only proceed after selection.
 Gate `autoDetectChanges` (per `preference-gates/README.md`):
 - `always` → run the scan and proceed to analysis below.
 - `never` → ask "What would you like to test?" then jump to Step 3.
-- `ask` → run Picker 1 from `preference-gates/autoDetectChanges.md` via `AskUserQuestion`; map the answer back to one of the actions above.
+- `ask` → run Picker 1 from `preference-gates/autoDetectChanges.md` via the question tool; map the answer back to one of the actions above.
 
 ### Analysis (when scan is enabled)
 
@@ -139,7 +139,7 @@ If no changes detected (clean tree), tell the user and ask what they want to tes
 2. **Valid OR expired** (any stored identity) → gate `autoLogin` (per `preference-gates/README.md`). An expired token is NOT a reason to silently re-login the same account — surface the switch choice:
    - `always` → reuse if valid; if expired, re-login the **same** account (`muggle-remote-auth-login`, then `muggle-remote-auth-poll`).
    - `never` → `muggle-remote-auth-login` with `forceNewSession: true`, then `muggle-remote-auth-poll`.
-   - `ask` → run Picker 1 from `preference-gates/autoLogin.md` via `AskUserQuestion`; map the answer back to one of the actions above.
+   - `ask` → run Picker 1 from `preference-gates/autoLogin.md` via the question tool; map the answer back to one of the actions above.
 3. **Absent** (no stored identity) → the account decides the route. An address that already has an
    account signs in: `muggle-remote-auth-login`, then `muggle-remote-auth-poll`. With no account yet,
    open one directly with `muggle-remote-auth-register` (email and password) — it stores the key and
@@ -186,7 +186,7 @@ If nothing looks like a confident match, fall back to asking the user which use 
 
 ### 5c: Present the shortlist for confirmation
 
-Use `AskUserQuestion` with `allow_multiple: true`:
+Use the question tool with `allow_multiple: true`:
 
 Prompt: "These use cases look most relevant to your changes — confirm which to test:"
 
@@ -195,7 +195,7 @@ Prompt: "These use cases look most relevant to your changes — confirm which to
 - Include "Create new use case" at the end
 
 ### 5d: If user picks "Pick a different use case"
-Re-present the full list from 5a via `AskUserQuestion` with `allow_multiple: true`, then continue.
+Re-present the full list from 5a via the question tool with `allow_multiple: true`, then continue.
 
 ### 5e: If user chooses "Create new use case"
 1. Ask the user to describe the use case(s) in plain English — they may want more than one
@@ -219,7 +219,7 @@ If nothing looks like a confident match, fall back to offering to run all test c
 
 ### 6c: Present the shortlist for confirmation
 
-Use `AskUserQuestion` with `allow_multiple: true`:
+Use the question tool with `allow_multiple: true`:
 
 Prompt: "These test cases look most relevant — confirm which to run:"
 
@@ -238,7 +238,7 @@ Prompt: "These test cases look most relevant — confirm which to run:"
 
 ### 6e: Confirm final selection
 
-Use `AskUserQuestion` to confirm: "You selected [N] test case(s): [list titles]. Ready to proceed?"
+Use the question tool to confirm: "You selected [N] test case(s): [list titles]. Ready to proceed?"
 - Option 1: "Yes, run them"
 - Option 2: "No, let me re-select"
 
@@ -250,7 +250,7 @@ For each selected test case, decide whether the run should be a **replay** of an
 
 Per test case, fire one `muggle-local-telemetry-event-emit` with `eventType: "pre-execution-classification"` capturing the picked mode, the rule that fired, and the matched changed-file paths.
 
-Then show the per-case decision in one `AskUserQuestion`:
+Then show the per-case decision in one question-tool call:
 
 > "Here's how I plan to run each test case — replay reuses the saved script, regen rebuilds it from scratch:
 > - [REPLAY] Login with valid creds — selectors look unchanged
@@ -259,7 +259,7 @@ Then show the per-case decision in one `AskUserQuestion`:
 >
 > Options: "Looks good — proceed", "Override one or more", "Cancel"
 
-If the user picks "Override one or more", let them flip the mode for any test case via a second multi-select `AskUserQuestion`. Emit a follow-up `pre-execution-classification` event with `userAction` set whenever the user overrides.
+If the user picks "Override one or more", let them flip the mode for any test case via a second multi-select question-tool call. Emit a follow-up `pre-execution-classification` event with `userAction` set whenever the user overrides.
 
 ## Step 7: Execute
 
@@ -320,14 +320,14 @@ Once a PR exists for this work, offer to keep watching its review thread.
    - Seed the `muggle-pr-followup` session slot and dispatch its loop per the stage-8 seeding in [`../do/open-prs/forward.md`](../do/open-prs/forward.md) (default slug `<repo>-pr<number>`).
    - Additionally write `state.md`'s `## Pre-flight answers` block from the context resolved this run — validation strategy, local URL, project, credentials, auth, working tree — per [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md#persisted-fields). Strategy = `local-e2e` (local run), `staging-replay` (remote), or `unit-only`/`skip` if no E2E ran.
 
-The `/mprfollowup` shortcut starts the same watcher manually at any time.
+The `mprfollowup` shortcut starts the same watcher manually at any time.
 
 ## Step 10: Offer feedback on a clean pass
 
 Failures already got a guaranteed feedback-&-rerun offer in Step 7C's debug path — don't re-ask for them here.
 
-This step is only for a run that **passed** but the user flags as off (a misclick, wrong element, a summary that doesn't match intent). When that happens, use `AskUserQuestion`:
-- **Yes — give feedback** → invoke the `muggle-feedback` skill via the `Skill` tool, passing the run's `runId` (local) or `testScriptId` (remote) as anchor context so the submit flow opens with the correct script already loaded.
+This step is only for a run that **passed** but the user flags as off (a misclick, wrong element, a summary that doesn't match intent). When that happens, use the question tool:
+- **Yes — give feedback** → invoke the `muggle-feedback` skill, passing the run's `runId` (local) or `testScriptId` (remote) as anchor context so the submit flow opens with the correct script already loaded.
 - **No — skip**
 
 Skip silently if nothing looked off.
@@ -340,7 +340,7 @@ Each rule below is covered in-step above; these are the ones this skill most oft
 - **Every failure routes through the debug path** — no failed run is summarized-and-dropped. Step 7C → [`_shared/debug-failed-run.md`](../_shared/debug-failed-run.md) is mandatory, "give feedback & rerun" is always offered, and "skip" is never the default.
 - **Confirm intent before acting** — local vs remote; never guess the localhost/preview URL.
 - **PR URLs run in a dedicated worktree** — never switch the user's main checkout; pass that worktree as `cwd`.
-- **Every selection uses `AskUserQuestion`** — never ask the user to type a number; the user picks the project (never auto-select).
+- **Every selection uses the question tool** — never ask the user to type a number; the user picks the project (never auto-select).
 - **Parallelize independent jobs**; the work session holding the machine's local-run lock runs every ready case at once, and the execute tools hold other sessions back.
 - **Read cloud refs off the run result** (the studio published during execution) and delegate PR posting to `muggle-pr-visual-walkthrough` — never inline the walkthrough or call `gh pr comment` here.
 - **Results reach the PR, pass or fail** — Step 7C's debug path never terminates the run; Step 9 posts every run. A Stop gate holds the turn open while an acceptance run has no walkthrough on its PR, so a result that genuinely shouldn't be posted needs `echo "MUGGLE_WALKTHROUGH_SKIP: <reason>"` rather than silence.

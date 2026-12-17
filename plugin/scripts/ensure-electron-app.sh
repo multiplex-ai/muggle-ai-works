@@ -199,17 +199,17 @@ session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ON
 
 # --- Host notes ---
 # Codex runs this hook from its own manifest, which stamps MUGGLE_HOOK_HOST. The
-# skills name Claude Code tools, and the CLAUDE_PLUGIN_ROOT their commands use is
-# one Codex sets for hooks but never in the agent's own shell, so the agent is
-# told both before it opens a skill.
+# skills name tools by host-neutral terms, and the CLAUDE_PLUGIN_ROOT their
+# commands use is one Codex sets for hooks but never in the agent's own shell, so
+# the agent is told both before it opens a skill.
 host_notes=""
 if [ "${MUGGLE_HOOK_HOST:-}" = "codex" ] && [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
   host_notes="
 
-Muggle Test is running inside Codex, and its skills were written for Claude Code. Before following a Muggle skill, read ${CLAUDE_PLUGIN_ROOT}/skills/_shared/host-tool-equivalents.md. In short:
-- A Muggle slash command such as /muggle:muggle-test or /muggle-do is the skill \$muggle:muggle-test or \$muggle:muggle-do.
+Muggle Test is running inside Codex, and its skills name tools and commands by host-neutral terms. Before following a Muggle skill, read ${CLAUDE_PLUGIN_ROOT}/skills/_shared/host-tool-equivalents.md, which maps each term to Codex's. In short:
+- A skill name shown for the user to type, such as muggle-test or muggle-do, is the skill \$muggle:muggle-test or \$muggle:muggle-do.
 - CLAUDE_PLUGIN_ROOT is not set in your shell. Where a skill runs \"\${CLAUDE_PLUGIN_ROOT}/scripts/...\", set it at the start of that same command: CLAUDE_PLUGIN_ROOT='${CLAUDE_PLUGIN_ROOT}'; ...
-- Where a skill says AskUserQuestion, ask in your reply with numbered options and wait for the answer, or use request_user_input where it is offered."
+- Where a skill says the question tool, use request_user_input where it is offered, or ask in your reply with numbered options and wait for the answer."
 fi
 
 # Line breaks are real ones throughout: escape_for_json encodes them, and a

@@ -82,7 +82,7 @@ Process dispositions in order — `retry`, then `regenerate`, then `repair-test`
 
 One decision comment on the PR — never an in-session question ([`../_shared/never-block.md`](../_shared/never-block.md)) — listing each unrepairable failure with its bucket, failing step, and dashboard link. Its options are these four exact values:
 
-1. **`repair`** — fix it anyway. The user's direction comes as `/muggle other: repair <direction>`; a bare pick repairs toward the diagnosis Step 1 recorded. The loop treats it as a `repair` disposition and re-enters Step 3.
+1. **`repair`** — fix it anyway. The user's direction comes as `muggle other: repair <direction>`; a bare pick repairs toward the diagnosis Step 1 recorded. The loop treats it as a `repair` disposition and re-enters Step 3.
 2. **`feedback`** — invoke `muggle-feedback` for the run, then re-execute in regen mode. The right answer for `agent-course`.
 3. **`waive`** — record `E2E waived: <test case ids> — <the user's words, or "waived on the PR by <login>">` in `state.md`, retitle the PR `[E2E FAILING]`, and clear to Stage 8. Only the user's own pick waives. The walkthrough check stays red on the posted run; merging past it is the user's call.
 4. **`stop`** — leave the PR open and unwatched; the user takes it from there.
@@ -113,7 +113,7 @@ Entered from fix-ci, fix-ci's escalation ([`fix-ci.md`](fix-ci.md) Step 6) stand
 
 ### Resuming on the answer
 
-The watcher reads the answer from the PR and dispatches `/muggle-do decision e2e-<sha> choice=<n|other: text> blocks=e2e-decision on <pr-url> slug=<slug>` ([`input-routing.md`](input-routing.md)). Run the chosen option over the listed cases, remove the `## E2E decision` block, and respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md) on every exit but `stop`. An answer whose decision id matches no `## E2E decision` block is stale — the head moved, or the answer already ran: do nothing but respawn.
+The watcher reads the answer from the PR and dispatches `muggle-do decision e2e-<sha> choice=<n|other: text> blocks=e2e-decision on <pr-url> slug=<slug>` ([`input-routing.md`](input-routing.md)). Run the chosen option over the listed cases, remove the `## E2E decision` block, and respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md) on every exit but `stop`. An answer whose decision id matches no `## E2E decision` block is stale — the head moved, or the answer already ran: do nothing but respawn.
 
 An answer the user volunteers in the session, unasked, is the fallback channel: act on it the same way. Never prompt for one.
 

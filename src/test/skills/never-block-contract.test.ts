@@ -3,8 +3,8 @@
  *
  * Pins the never-block rule: once a muggle-do cycle or a PR watcher is in play,
  * the session never asks. A choice only the user can make is a decision comment
- * on the PR, and no step of the cycle or the watcher instructs an
- * `AskUserQuestion`.
+ * on the PR, and no step of the cycle or the watcher instructs a
+ * question-tool call.
  */
 
 import { describe, it, expect } from "vitest";
@@ -17,7 +17,9 @@ const SKILLS_DIR = path.resolve(__dirname, "../../../plugin/skills");
 const NEVER_BLOCK_PATH = path.join(SKILLS_DIR, "_shared", "never-block.md");
 const NEVER_BLOCK_LINK = "[`../_shared/never-block.md`](../_shared/never-block.md)";
 const NEVER_ASK_DIRS = [path.join(SKILLS_DIR, "do"), path.join(SKILLS_DIR, "muggle-pr-followup")];
-const ASK_TOOL = "AskUserQuestion";
+const ASK_TOOL = "question tool";
+// "a question-tool call" names the same tool; scan it under the one spelling.
+const ASK_TOOL_HYPHENATED = /question-tool/g;
 const NEGATION_BEFORE_MENTION = /\b(no|never|nothing|not|without)\b/i;
 const AUTO_TRACK_PATH = path.join(SKILLS_DIR, "muggle-pr-followup", "auto-track.md");
 
@@ -39,6 +41,7 @@ function markdownFilesUnder(directory: string): string[] {
  */
 function instructingMentions(filePath: string): string[] {
   return read(filePath)
+    .replace(ASK_TOOL_HYPHENATED, ASK_TOOL)
     .split("\n")
     .flatMap((line, lineIndex) => {
       const offenders: string[] = [];
@@ -64,7 +67,7 @@ describe("_shared/never-block.md — the rule", () => {
 
   it("turns a user-only choice into a decision comment and ends the turn", () => {
     expect(neverBlock).toMatch(/becomes a \*\*decision comment\*\* on the PR, posted with `muggle decision post … --blocks <directive>`/);
-    expect(neverBlock).toMatch(/No `AskUserQuestion`, no closing line that ends in `\?` or starts with `needs input:`/);
+    expect(neverBlock).toMatch(/No question tool, no closing line that ends in `\?` or starts with `needs input:`/);
     expect(neverBlock).toMatch(/An open decision blocks only its own work/);
   });
 
@@ -103,7 +106,7 @@ describe("never-block.md — linked from the skills it governs", () => {
   });
 });
 
-describe("no cycle or watcher step instructs an AskUserQuestion", () => {
+describe("no cycle or watcher step instructs a question-tool call", () => {
   const files = NEVER_ASK_DIRS.flatMap(markdownFilesUnder);
 
   it("scans a non-trivial set of files", () => {
@@ -118,6 +121,6 @@ describe("no cycle or watcher step instructs an AskUserQuestion", () => {
   it("auto-track's picker yields to printed commands while the session watches an open PR", () => {
     const autoTrack = read(AUTO_TRACK_PATH);
     expect(instructingMentions(AUTO_TRACK_PATH)).toHaveLength(1);
-    expect(autoTrack).toMatch(/While this session already watches an open PR, no picker: print the candidates, each with `\/muggle-pr-followup <pr-url>` to track it, and end the turn without a question/);
+    expect(autoTrack).toMatch(/While this session already watches an open PR, no picker: print the candidates, each with `muggle-pr-followup <pr-url>` to track it, and end the turn without a question/);
   });
 });

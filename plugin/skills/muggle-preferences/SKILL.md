@@ -8,13 +8,13 @@ description: "View, set, or reset Muggle AI preferences that control testing beh
 
 > Telemetry first step: see [`_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-preferences"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 Pick the operation, then read its op file for the procedure.
 
 | Intent | Op file |
 |---|---|
-| `/muggle-preferences <key>` or "change my `<key>` preference" | `ops/change-one.md` |
+| `muggle-preferences <key>` or "change my `<key>` preference" | `ops/change-one.md` |
 | User names key + value (e.g. "set autoLogin to always") | `ops/set.md` |
 | "show preferences" / no args | `ops/list.md` |
 | "configure muggle" / "muggle setup" / change without naming a key | `ops/configure.md` |

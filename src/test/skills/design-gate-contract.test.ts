@@ -69,7 +69,7 @@ describe("Stage 2.5 sits between Requirements and Build", () => {
 
 describe("Stage 2.5 holds the build until its design PR merges", () => {
   it("opens a ready design PR instead of asking for approval", () => {
-    expect(designPr).toMatch(/This stage calls no `AskUserQuestion`/);
+    expect(designPr).toMatch(/This stage makes no question-tool call/);
     expect(designPr).toMatch(/never a draft/);
     expect(designPr).toMatch(/Title `\[DESIGN\] <goal>`/);
     expect(designPr).toMatch(/Merging this PR approves the design and starts the build/);
@@ -121,7 +121,7 @@ describe("Stage 2.5 holds the build until its design PR merges", () => {
 describe("merging the design PR approves the design and resumes the build", () => {
   it("records the finalized line in the build slot and dispatches resume on merge", () => {
     expect(cleanupStage).toMatch(/`Design: finalized — design PR <url> merged/);
-    expect(cleanupStage).toMatch(/`\/muggle-do resume slug=<build-slug>`/);
+    expect(cleanupStage).toMatch(/invoke the `muggle-do` skill with arguments `resume slug=<build-slug>`/);
   });
 
   it("records a rejection when the design PR closes unmerged", () => {
@@ -160,9 +160,9 @@ describe("pre-flight never asks in the session", () => {
     expect(preFlightResolution).toMatch(/Never add a "confirm these defaults\?" question, in the session or on the PR/);
   });
 
-  it("calls no AskUserQuestion and ends no turn on a question", () => {
-    expect(preFlightDoc).toMatch(/Pre-flight calls no `AskUserQuestion` and ends no turn on a question/);
-    expect(preFlightNonNegotiables).toMatch(/Zero questions in the session\..*never an `AskUserQuestion`/);
+  it("calls no question tool and ends no turn on a question", () => {
+    expect(preFlightDoc).toMatch(/Pre-flight makes no question-tool call and ends no turn on a question/);
+    expect(preFlightNonNegotiables).toMatch(/Zero questions in the session\..*never a question-tool call/);
     expect(preFlightDoc).not.toMatch(/^## The consolidated questionnaire/m);
   });
 

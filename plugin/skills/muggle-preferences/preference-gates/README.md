@@ -47,14 +47,14 @@ footer when a gate fires is a bug. Two lines:
 
 ```
 ✓ <silent action from per-key file>
-  (Skipped the prompt — `<key>` is set to `<value>`. Change: `/muggle-preferences <key>`.)
+  (Skipped the prompt — `<key>` is set to `<value>`. Change: `muggle-preferences <key>`.)
 ```
 
 Concrete example (gate `autoLogin = always`):
 
 ```
 ✓ Continuing as foo@bar.com
-  (Skipped the prompt — `autoLogin` is set to `always`. Change: `/muggle-preferences autoLogin`.)
+  (Skipped the prompt — `autoLogin` is set to `always`. Change: `muggle-preferences autoLogin`.)
 ```
 
 ## Picker 2 — shared template
@@ -71,6 +71,6 @@ A few keys override this template (their per-key file says how).
 **Saved value MUST match the Picker 1 choice.** Saving the opposite of
 what the user picked is a bug.
 
-## `/muggle-preferences <key>` (re-prompt)
+## `muggle-preferences <key>` (re-prompt)
 
 Run Picker 1 only, save immediately, skip Picker 2.

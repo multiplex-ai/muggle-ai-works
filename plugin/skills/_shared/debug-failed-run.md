@@ -33,7 +33,7 @@ Show the **debug card** first: attempted steps + reasoning, the failing step's s
 
 A verdict that disagrees with its own frames is common enough to check for: if the steps say the agent saw the thing its verdict calls missing, say so instead of reporting the verdict.
 
-Then present one `AskUserQuestion` whose options are:
+Then present one question-tool call whose options are:
 
 1. **Give feedback & rerun** — always present. Invoke the `muggle-feedback` skill with this run's anchor (`runId` local / `testScriptId` remote) so the user says what should have happened, then re-execute per Step 4.
 2. **The bucket's recommended action** from §B/§C (regenerate, report bug, share defect, retry…). Label it `(Recommended)` — it is the classifier's pick.

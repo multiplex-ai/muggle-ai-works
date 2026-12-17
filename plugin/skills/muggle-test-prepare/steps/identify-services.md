@@ -10,7 +10,7 @@ When the scan found nothing (no workspace manifests, an unfamiliar layout), fall
 ls -d "$(dirname "$PWD")"/*/ | xargs -I{} basename {}
 ```
 
-Present folder names only (not contents). `AskUserQuestion` with `multiSelect: true`:
+Present folder names only (not contents). Ask with the question tool, as a multi-select question:
 
 > "Which of these need to be running for your tests?"
 

@@ -13,7 +13,7 @@ Rebase a PR's branch onto its base — whether it's merely **behind** (out of da
 ## Turn preamble
 
 ```
-**/muggle-do rebase** — rebasing <owner>/<repo>#<n> onto <base> to bring the branch up to date.
+**muggle-do rebase** — rebasing <owner>/<repo>#<n> onto <base> to bring the branch up to date.
 ```
 
 ## Input
@@ -84,12 +84,12 @@ When `catch_up_rebases` has reached [`maxCatchUpRebases`](../muggle-preferences/
 
 ### Answers
 
-Dispatched as `/muggle-do decision <id> choice=<n|other: text> blocks=rebase on <pr-url> slug=<slug>` once a Step 5 or 5a decision is answered on the PR. A Step 5 decision whose head or base tip no longer matches the PR is stale: respawn only.
+Dispatched as `muggle-do decision <id> choice=<n|other: text> blocks=rebase on <pr-url> slug=<slug>` once a Step 5 or 5a decision is answered on the PR. A Step 5 decision whose head or base tip no longer matches the PR is stale: respawn only.
 
 - `resolve` (Step 5, or `other: resolve <direction>`) — drop `rebase_key` from `conflict_escalated_keys`, set `conflict_resolve_attempts[rebase_key]` to 0 (one whole-file rewrite), then run this procedure from Step 1, resolving conflicts as `autoResolveConflicts=always` for this run only, steered by the direction when given.
 - `continue` (Step 5a) — set `catch_up_rebases` to 0 and `rebase_budget_exhausted` to `false` (one whole-file rewrite), then run this procedure from Step 1.
 - `fix-myself` — nothing to run; respawn. The watch picks up the user's push.
-- `stop` — stop the watch with `/muggle-pr-followup stop <slug>`.
+- `stop` — stop the watch with `muggle-pr-followup stop <slug>`.
 
 ### Step 6 — Telemetry
 

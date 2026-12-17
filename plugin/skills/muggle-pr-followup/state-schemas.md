@@ -32,16 +32,16 @@ A list of one entry. (Historical: the file is an array for forward-compat with t
 
 ## `owner.json`
 
-The Claude Code session that owns this slot's watch. Written when a session arms the slot ([`arm-watcher.md`](arm-watcher.md)) or deliberately takes it over ([`adopt.md`](adopt.md)); read by [`reconcile.md`](reconcile.md) to decide whether the running session may re-arm a dead watcher.
+The session that owns this slot's watch. Written when a session arms the slot ([`arm-watcher.md`](arm-watcher.md)) or deliberately takes it over ([`adopt.md`](adopt.md)); read by [`reconcile.md`](reconcile.md) to decide whether the running session may re-arm a dead watcher.
 
 ```json
 {
-  "session_id": "<claude-code-session-id>",
+  "session_id": "<session-id>",
   "claimed_at": "<ISO-8601>"
 }
 ```
 
-- `session_id`: `$CLAUDE_CODE_SESSION_ID` as the arming session observes it. It survives compaction and resume, so a session that continues its own work keeps its watchers; a genuinely new session gets a new id and therefore owns nothing it did not arm.
+- `session_id`: this session's id as the arming session observes it. It survives compaction and resume, so a session that continues its own work keeps its watchers; a genuinely new session gets a new id and therefore owns nothing it did not arm.
 - `claimed_at`: when the current owner took the slot. Rewritten on every claim, so an adopted slot records the adopting session rather than the original one.
 
 **Absent ⇒ unowned.** Slots written before this file existed carry no owner, and every recovery path reads that as *not mine*: an unowned slot is still finalized when its PR goes terminal, but never re-armed. There is no backfill — inferring an owner would guess at exactly the thing this file exists to record.
@@ -61,7 +61,7 @@ The slot's opt-in to recovery by the muggle watch service (`muggle watch`, a per
 
 Recovery requires all of: the slot is registered, the PR is open on GitHub, no loop is heard (no loop process carries the slot's `--slot` path, or the one that does prints into a session that has ended), the heartbeat is older than the re-arm hand-off, `polling.disabled` is absent, `owner.json` names an owner, and that owner is not mid-turn. A report the owner has not been woken for never holds the PR unwatched: the service sets it aside in [`watch-service.queued.out`](#watch-servicequeuedout) and starts the fresh loop, mid-turn owner or not. The service then runs `pr-watch-arm.sh` itself, detached, with `MUGGLE_PR_WATCH_LISTENER=muggle-watch` and `--owner <session_id>` from `owner.json`, so the arm claims the slot for its recorded owner rather than leaving it unowned. The loop records [`watch-listener`](#watch-listener) and writes its output to [`watch-service.out`](#watch-serviceout), and no session spends a turn on it.
 
-When that loop exits on an `EVENT` or `TERMINAL` line, or a queued report waits, the service wakes the owner with `/muggle:muggle-pr-followup <slug> <n> --wake=<event|terminal>`, naming that slot and PR. Every other slot of the same owner with a report waiting rides along as `--also=<slug>:<n>:<kind>,…`, so one wake tells the session about all of them. It resumes the owner in the background from the project dir its transcript records. A running owner is woken only as a background session idle between turns: it is stopped first, and only after a throwaway background launch confirms Claude will resume it in that workspace. The resume runs only once neither `claude agents` nor Claude's own session registry shows a process for the owner. If Claude still answers with a copy under a new id, the service stops and removes that copy and counts the wake as failed, so the agent view never gains a duplicate. An owner that is mid-turn, waiting on its user, or open in a terminal keeps the report, the service alerts once the report is overdue, and the follow-through Stop gate names the report's tick at the owner's next turn end. The service never wakes the ended owner of a merged or closed PR; it closes that slot out instead. An `EXPIRED` loop is restarted without waking anyone. The service caps loop starts and wakes per pass, caps failed wakes per owner, and holds every wake while the account sits at a usage limit.
+When that loop exits on an `EVENT` or `TERMINAL` line, or a queued report waits, the service wakes the owner with `muggle-pr-followup <slug> <n> --wake=<event|terminal>`, naming that slot and PR. Every other slot of the same owner with a report waiting rides along as `--also=<slug>:<n>:<kind>,…`, so one wake tells the session about all of them. It resumes the owner in the background from the project dir its transcript records. A running owner is woken only as a background session idle between turns: it is stopped first, and only after a throwaway background launch confirms Claude will resume it in that workspace. The resume runs only once neither `claude agents` nor Claude's own session registry shows a process for the owner. If Claude still answers with a copy under a new id, the service stops and removes that copy and counts the wake as failed, so the agent view never gains a duplicate. An owner that is mid-turn, waiting on its user, or open in a terminal keeps the report, the service alerts once the report is overdue, and the follow-through Stop gate names the report's tick at the owner's next turn end. The service never wakes the ended owner of a merged or closed PR; it closes that slot out instead. An `EXPIRED` loop is restarted without waking anyone. The service caps loop starts and wakes per pass, caps failed wakes per owner, and holds every wake while the account sits at a usage limit.
 
 **Absent ⇒ observed only.** The service still reports on the slot's watcher, CI and branch standing, but never starts its loop or wakes its owner. Slots armed before this file existed stay that way until their next arm. The file lives in the slot, so a `.stopped` rename or a `result.md` retires it with the slot.
 
@@ -75,23 +75,23 @@ The output of the last loop the muggle watch service started for the slot. Its `
 
 ## `watch-service.queued.out`
 
-Service loop reports the owner has not been woken for, set aside when the service starts a fresh loop over them, so the PR stays watched while the report waits. Each report is appended; the file's time is when the first one was reported. The owner's wake renames it, with any `watch-service.out` report, into `watch-service.delivered.out`, and a loop a session arms deletes it, as it does `watch-service.out`. While it is non-empty in a slot this session owns, the follow-through Stop gate blocks the turn end naming `/muggle:muggle-pr-followup <slug> <n> --wake=follow-through`.
+Service loop reports the owner has not been woken for, set aside when the service starts a fresh loop over them, so the PR stays watched while the report waits. Each report is appended; the file's time is when the first one was reported. The owner's wake renames it, with any `watch-service.out` report, into `watch-service.delivered.out`, and a loop a session arms deletes it, as it does `watch-service.out`. While it is non-empty in a slot this session owns, the follow-through Stop gate blocks the turn end naming `muggle-pr-followup <slug> <n> --wake=follow-through`.
 
 ## `cron.json`
 
-A durable, on-disk handle to this slot's watcher cron. Its whole reason to exist: `CronList` goes **blind to crons that outlive a session continue / compaction** (the watcher's `/loop` cron survives, but the tool can no longer enumerate it), so a teardown that can only find crons through `CronList` can never delete the orphan — it re-fires until the 7-day `/loop` expiry. A cron id recorded to disk **while the cron was still visible** stays a valid `CronDelete` target afterward. See [`record-cron-id.md`](record-cron-id.md) (who writes it) and [`cancel-cron.md`](cancel-cron.md) (who deletes by it).
+A durable, on-disk handle to this slot's watcher cron. Its whole reason to exist: in hosts whose scheduler loses sight of a job after the session is continued or compacted, the scheduler's job list goes **blind to crons that outlive a session continue / compaction** (the watcher's scheduled job survives, but the list can no longer enumerate it), so a teardown that can only find crons through the job list can never delete the orphan — it re-fires until the 7-day scheduled-job expiry. A cron id recorded to disk **while the cron was still visible** stays a valid delete target afterward. See [`record-cron-id.md`](record-cron-id.md) (who writes it) and [`cancel-cron.md`](cancel-cron.md) (who deletes by it).
 
 ```json
 {
   "cron_id": "<scheduler-id-or-null>",
-  "command": "/muggle:muggle-pr-followup <slug> <n>",
+  "command": "muggle-pr-followup <slug> <n>",
   "interval": "1m",
   "recorded_at": "<ISO-8601>"
 }
 ```
 
-- `cron_id`: the scheduler id of the live `/loop` cron for this slot. Bootstrap seeds `null` (it dispatches `/loop` as its last action and cannot yet see the id); the first tick self-records the real id per [`record-cron-id.md`](record-cron-id.md). `null` again for the one tick after `/muggle-do` respawns the watcher (a dispatch cancels the old cron and the respawn arms a new one whose id is unknown until the next tick observes it).
-- `command`: the exact two-arg dispatch, the same string [`cancel-cron.md`](cancel-cron.md) matches on as its `CronList` fallback.
+- `cron_id`: the scheduler id of the watcher's live scheduled job for this slot. Bootstrap seeds `null` (it creates the scheduled job as its last action and cannot yet see the id); the first tick self-records the real id per [`record-cron-id.md`](record-cron-id.md). `null` again for the one tick after `muggle-do` respawns the watcher (a dispatch cancels the old cron and the respawn arms a new one whose id is unknown until the next tick observes it).
+- `command`: the exact two-arg dispatch, the same string [`cancel-cron.md`](cancel-cron.md) matches on as its job-list fallback.
 - `interval`: the poll cadence — always `1m`. The watcher polls at `1m` whether or not the PR is blocked; a blocked PR reminds at `1m`, it does not back off (see [`blocked-tick.md`](blocked-tick.md) and [`contract.md`](contract.md) Steps 2.5 / 7). Recorded for teardown/forensics.
 
 ## `last_seen.json`
@@ -155,17 +155,17 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
 - `lastBodyReviewId`: narrow watermark for **body-only** reviews (a submitted review carrying no line comments). The watcher dispatches a body-only review only when `id > lastBodyReviewId`. Line-comment threads do **not** use it — they are dispatched from live thread state (unresolved + not outdated + newest comment unmarked by the loop), so there is no cursor that can pin past them. Bootstrap sets it to the highest existing submitted review id with `--forward-only`, else `0`. The cursor keeps its name under GitLab, where it holds the highest note / discussion id.
 - `lastConversationCommentId` (GitHub only): narrow watermark for **conversation comments** — top-level PR comments on the Conversation tab, which belong to no review and no thread. The watcher dispatches one only when `id > lastConversationCommentId` ([`../_shared/vcs/github/conversation-comments.md`](../_shared/vcs/github/conversation-comments.md)). Issue-comment ids are their own sequence, so this never shares `lastBodyReviewId`. Bootstrap, auto-track and forward mode write it beside `lastBodyReviewId` — `0`, or the highest existing conversation comment id under `--forward-only`. An entry **without** the key predates conversation comments being watched: the tick seeds it to the highest actionable id it reads and dispatches none of them, so an upgrade never re-answers a PR's comment history.
 - `forward_stages_in_flight`: `true` while the pipeline that opened the PR still owns it. That pipeline opens the PR, seeds the slot with the flag set and arms the watch in one step, so the PR is watched and registered with the muggle watch service from the moment it exists. While it is set the tick dispatches nothing ([`contract.md`](contract.md) Step 3.5), the verdict script answers `hold-forward-stages`, and the follow-through Stop gate owes nothing for the PR. The pipeline removes the key at its handoff and runs the tick with `--wake=stage-handoff`, which dispatches whatever the hold kept back. Absent means `false`.
-- `last_pushed_sha`: most recent SHA `/muggle-do` pushed in this PR's life; `null` until the first push.
-- `idle_tick_count`: incremented each tick whose actionable set is empty. Reset to 0 on any tick that dispatches `/muggle-do`. Diagnostic only — does not gate behavior.
-- `cycles_completed`: incremented each time `/muggle-do` completes an address-reviews invocation (regardless of actionable/ambiguous/mixed).
-- `escalated_review_ids`: review ids classified as ambiguous by `/muggle-do`. The watcher excludes these from the actionable set (both body-only reviews and the threads they own) so the same ambiguous review is never re-dispatched.
-- `escalated_conversation_comment_ids`: conversation comment ids `/muggle-do` classified ambiguous. Excluded from the actionable set like `escalated_review_ids`, and either list non-empty blocks the watch with reason `reviews_escalated`.
-- `pushed_shas`: every SHA `/muggle-do` has pushed for this PR. Append-only. Used by the resolve-reminder stage to recognize threads addressed by the loop.
-- `ci_fix_attempts`: per-SHA count of fix-ci cycles `/muggle-do` has run, incremented when a cycle starts — so a cycle that only re-runs a noisy check, or escalates without a push, still counts. The watcher stops dispatching fix-ci for a SHA once its count reaches 3. Keyed by head SHA. A count of 1 or more is the only evidence that floors a red head at arm time or releases the turn-end gate.
+- `last_pushed_sha`: most recent SHA `muggle-do` pushed in this PR's life; `null` until the first push.
+- `idle_tick_count`: incremented each tick whose actionable set is empty. Reset to 0 on any tick that dispatches `muggle-do`. Diagnostic only — does not gate behavior.
+- `cycles_completed`: incremented each time `muggle-do` completes an address-reviews invocation (regardless of actionable/ambiguous/mixed).
+- `escalated_review_ids`: review ids classified as ambiguous by `muggle-do`. The watcher excludes these from the actionable set (both body-only reviews and the threads they own) so the same ambiguous review is never re-dispatched.
+- `escalated_conversation_comment_ids`: conversation comment ids `muggle-do` classified ambiguous. Excluded from the actionable set like `escalated_review_ids`, and either list non-empty blocks the watch with reason `reviews_escalated`.
+- `pushed_shas`: every SHA `muggle-do` has pushed for this PR. Append-only. Used by the resolve-reminder stage to recognize threads addressed by the loop.
+- `ci_fix_attempts`: per-SHA count of fix-ci cycles `muggle-do` has run, incremented when a cycle starts — so a cycle that only re-runs a noisy check, or escalates without a push, still counts. The watcher stops dispatching fix-ci for a SHA once its count reaches 3. Keyed by head SHA. A count of 1 or more is the only evidence that floors a red head at arm time or releases the turn-end gate.
 - `ci_escalated_shas`: head SHAs whose CI the fix-ci stage gave up on (attempts exhausted, only out-of-scope checks, or a noisy check red again after its re-run). Suppresses CI dispatch **only while `ci_fix_attempts[sha] >= 1`**; an entry with no attempt behind it is ignored and fix-ci dispatches anyway.
 - `ci_rerun_shas`: heads on which fix-ci already re-ran its non-deterministic checks once. A noisy check red again on a listed head escalates instead of re-running a second time.
-- `conflict_resolve_attempts`: count of rebase cycles `/muggle-do` has run (behind-only or conflicting — both rebase onto the base), incremented when a cycle starts. The watcher stops dispatching once a key's count reaches 2. Keyed by `rebase_key` — `"<head_sha>..<base_tip_sha>"`, the head paired with the base branch tip it was measured against. A count of 1 or more is the only evidence that floors a stale branch at arm time or releases the turn-end gate.
-- `conflict_escalated_keys`: `rebase_key`s whose rebase `/muggle-do` gave up on (attempts exhausted, or a conflict under `autoResolveConflicts=never`). Suppresses rebase dispatch **only while `conflict_resolve_attempts[key] >= 1`**; an entry with no attempt behind it is ignored and the rebase dispatches anyway.
+- `conflict_resolve_attempts`: count of rebase cycles `muggle-do` has run (behind-only or conflicting — both rebase onto the base), incremented when a cycle starts. The watcher stops dispatching once a key's count reaches 2. Keyed by `rebase_key` — `"<head_sha>..<base_tip_sha>"`, the head paired with the base branch tip it was measured against. A count of 1 or more is the only evidence that floors a stale branch at arm time or releases the turn-end gate.
+- `conflict_escalated_keys`: `rebase_key`s whose rebase `muggle-do` gave up on (attempts exhausted, or a conflict under `autoResolveConflicts=never`). Suppresses rebase dispatch **only while `conflict_resolve_attempts[key] >= 1`**; an entry with no attempt behind it is ignored and the rebase dispatches anyway.
 - `catch_up_rebases`: how many rebases this PR has been dispatched for across its whole life. A plain counter, deliberately unkeyed: the two fields above key on `rebase_key`, which changes on every base advance and so hands an active base an unlimited supply of fresh budgets. Nothing resets this one, which makes it the only cap that binds. Capped by [`../muggle-preferences/preference-gates/maxCatchUpRebases.md`](../muggle-preferences/preference-gates/maxCatchUpRebases.md) — 20 by default, `never` for unbounded. Incremented by the rebase cycle on every push, whatever the outcome.
 - `rebase_budget_exhausted`: set by the tick once `catch_up_rebases` reaches the cap, recording why the watch blocks with reason `rebase_budget_exhausted`. The verdict judges exhaustion from the counter and the cap, never from this flag, so raising the preference resumes rebases at once.
 - `e2e_decision`: the walkthrough cases a fix-ci cycle could not repair on `head_sha`, each with its failure bucket and failing step — written alongside the `ci_escalated_shas` entry when `muggle-walkthrough` is among the escalated checks. `waived: true` marks a case the user already waived. The blocked reminder reads it for a `ci_escalated` block whose `head_sha` matches ([`output-templates/blocked-reminder.md`](output-templates/blocked-reminder.md)); one naming another head is stale and ignored. The verdict script never reads it.
@@ -173,7 +173,7 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
 - `owner_offline_notice_comment_id`: the one PR comment the muggle watch service posted saying the owning session is offline and how to adopt the slot; `null` or absent when none was posted. It keeps the notice to one per PR.
 - `ci_wait`: a red head whose E2E repair a **temporary blocker** outside the repo stopped — a provider outage, an API usage limit or quota — with the blocker named in `reason` and the instant it is expected to clear in `retry_at`. Written by the fix-ci cycle that hit the blocker, alongside its `ci_escalated_shas` entry, and deleted by the cycle that resumes the repair. A temporary blocker is a wait, not a stop: once `retry_at` passes, the verdict script dispatches fix-ci on that red head past its escalation and spent budget, the loop wakes the session at that time (`CI_RETRY_AT` below), and a held block resumes ([`blocked-tick.md`](blocked-tick.md)). No prompt from anyone is needed. One naming another head is stale and ignored.
 
-The escalation sets and attempt counters are written by the `/muggle-do` cycles that ran, and only by them. The dispatch decision that reads them lives in [`../../scripts/pr-watch-verdict.mjs`](../../scripts/pr-watch-verdict.mjs) ([`contract.md`](contract.md) Step 6), not in prose.
+The escalation sets and attempt counters are written by the `muggle-do` cycles that ran, and only by them. The dispatch decision that reads them lives in [`../../scripts/pr-watch-verdict.mjs`](../../scripts/pr-watch-verdict.mjs) ([`contract.md`](contract.md) Step 6), not in prose.
 
 Both are keyed on the pair, not the head alone, because whether a branch conflicts depends on both sides. Under a head-only key, a base that moves produces a genuinely new conflict against an unchanged head — and the stale entry suppresses it permanently, because nothing can change the head while the branch sits blocked. Pairing re-arms the budget whenever either side moves. Legacy entries written before this change are bare SHAs with no `..`; readers ignore them, which un-wedges any slot they had blocked.
 
@@ -208,16 +208,16 @@ Free-form markdown. No required schema beyond a few well-known fields the caller
 - Auth status: <ok | re-authed | N/A>
 - Working tree: <path>
 
-...free-form notes added by /muggle-do and bootstrap...
+...free-form notes added by muggle-do and bootstrap...
 ```
 
 The `## Pre-flight answers` block is the **E2E validation context** consumed by `do/e2e-acceptance.md` Step 0 — seeded by bootstrap (Step 6.5) or by pre-flight's output block. Fields: [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md#persisted-fields).
 
-The watcher does **not** read or write `state.md`. Only bootstrap, `/muggle-do`, and the caller's stages touch it.
+The watcher does **not** read or write `state.md`. Only bootstrap, `muggle-do`, and the caller's stages touch it.
 
 ## `followup.log`
 
-Append-only line-per-tick log. One line per watcher tick, plus one line per `/muggle-do` invocation. Format is loose, but each line starts with an ISO-8601 timestamp:
+Append-only line-per-tick log. One line per watcher tick, plus one line per `muggle-do` invocation. Format is loose, but each line starts with an ISO-8601 timestamp:
 
 ```
 2026-05-20T12:34:56Z tick pr=154 threads=0 idle
@@ -251,7 +251,7 @@ Written exactly once when the PR's watcher exits terminally (PR merged or closed
 
 ## Not in the slot
 
-`cycle.json` and `requirements.md` are not seeded or read. `/muggle-do` reads reviews off GitHub each invocation.
+`cycle.json` and `requirements.md` are not seeded or read. `muggle-do` reads reviews off GitHub each invocation.
 
 ## `watch-heartbeat`
 
@@ -270,7 +270,7 @@ The watch loop's comparison floor — plain `KEY=VALUE` lines, one file per slot
 - `BLOCKED_CIDIGEST` — the head's `ci_digest` at the moment a block was flagged (the same signature `blocked.fingerprint.ci_digest` carries); empty whenever the watch is not blocked. Non-empty arms the loop's blocked-resume probe: while set, the loop wakes on any move of the live digest away from this value, so a block resumes on a green pass, a rerun, or an external deploy check — not only on red. Written by [`blocked-tick.md`](blocked-tick.md) when a block is flagged and cleared to empty when it resumes.
 - `CI_RETRY_AT` — `last_seen.ci_wait.retry_at` in epoch seconds when the wait names the head, empty otherwise. Every arm seeds it. Non-empty arms the loop's retry wake: once the clock passes it, the loop reports the repair as due again, because nothing on the PR moves when a provider recovers.
 - `FORWARD_HOLD` — no longer written. The hold lives only in `last_seen[<pr>].forward_stages_in_flight`, which the loop reads on every poll: while it is set the loop raises no CI-red, rebase, blocked-resume or retry wake, since the pipeline that owns the PR tests and reports its current head itself; reviews, comments, threads, terminal state and decision answers still wake. A watermark still carrying `FORWARD_HOLD="1"` was armed by an earlier release whose loop reads that copy instead, so it never sees the hold lift; [`contract.md`](contract.md) Step 7.5 re-arms it.
-- `DECISIONS` — the open decisions to watch, `<decisionId>:<commentId>` comma-joined; seeded by every arm from `last_seen.decisions`. The loop wakes with `decision answered` when one's comment gains a ticked option or a qualifying `/muggle` reply.
+- `DECISIONS` — the open decisions to watch, `<decisionId>:<commentId>` comma-joined; seeded by every arm from `last_seen.decisions`. The loop wakes with `decision answered` when one's comment gains a ticked option or a qualifying `muggle` reply.
 - `REBASE_HELD` — `1` when the PR has spent its catch-up rebase budget (`catch_up_rebases` has reached [`maxCatchUpRebases`](../muggle-preferences/preference-gates/maxCatchUpRebases.md)), empty otherwise. While set, the loop raises no rebase wake and records no rebase as due however far the base moves: the tick's verdict refuses every rebase until the owner raises the cap, so a wake would only ask for work it turns down. Every arm recomputes it, so a raised cap lifts the hold at the next re-arm.
 
 Arming never seeds `REV`, `COM` or `CONV` past feedback `last_seen.json` does not record as handled or escalated: each is capped one below the lowest unhandled body-only review, unanswered thread comment, or conversation comment the arm read, so the loop's first poll reports it ([`arm-watcher.md`](arm-watcher.md)). It caps [`watch-reported.env`](#watch-reportedenv) the same way.

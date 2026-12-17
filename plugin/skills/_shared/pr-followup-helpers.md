@@ -1,6 +1,6 @@
 # PR follow-up helpers
 
-Generic operational guidance for PR-review follow-up. Caller-agnostic — the watcher fetches reviews, the caller (today: `/muggle-do` in address-reviews mode) reads these files to classify and decide what to do.
+Generic operational guidance for PR-review follow-up. Caller-agnostic — the watcher fetches reviews, the caller (today: `muggle-do` in address-reviews mode) reads these files to classify and decide what to do.
 
 Each section is its own file — load only what the current step needs.
 

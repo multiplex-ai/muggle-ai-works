@@ -8,7 +8,7 @@ description: Update Muggle AI to the newest version on its current release lane.
 
 > Telemetry first step: see [`_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-upgrade"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 Update all Muggle AI components to the newest version **on the release lane the machine is already on**. This means **both** the `@muggleai/works` CLI on npm **and** the Electron runner the CLI manages.
 
@@ -29,7 +29,7 @@ Two lanes ship on npm, each with its own dist-tag:
 
 ## Steps
 
-1. Run `/muggle:muggle-status` checks to capture current versions.
+1. Run `muggle-status` checks to capture current versions.
 
 2. Capture the installed CLI and resolve its lane:
    - Installed CLI: `muggle --version`
@@ -49,23 +49,23 @@ Two lanes ship on npm, each with its own dist-tag:
 
 5. **Muggle Watch** — gate: [`autoInstallWatchService`](../muggle-preferences/preference-gates/autoInstallWatchService.md). The package install's postinstall already acted on `always` and `never`, so print their silent footer. On `ask`, run Picker 1; on `Install it`, run `muggle watch install` and report its last line.
 
-6. **Reload plugins** — the global npm install (step 3 or 4) runs a postinstall script that points Claude Code's `muggle-works` marketplace at the installed package, so the plugin loads from the version just installed — but Claude Code only picks up new skills/agents/hooks after a reload. With Muggle Watch installed, idle background sessions are restarted onto the new build within a few minutes; this session and other terminal sessions still need a reload by hand. Tell the user:
+6. **Reload plugins** — the global npm install (step 3 or 4) runs a postinstall script that points Claude Code's `muggle-works` marketplace at the installed package and copies the skills into Cursor's skills folder, so the plugin loads from the version just installed — but a host only picks up new skills/agents/hooks after it reloads the plugin. With Muggle Watch installed, idle background sessions are restarted onto the new build within a few minutes; this session and other terminal sessions still need a reload by hand. Tell the user, with your host's way to reload the plugin ([`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md)) in place of `<reload>`:
 
-   > Run **`/reload-plugins`** to load the updated skills, agents, and hooks.
+   > To load the updated skills, agents, and hooks: **<reload>**.
 
    Wait for the user to confirm they've reloaded before proceeding.
 
 7. **Taste collection** — gates: [`tasteChatCapture`](../muggle-preferences/preference-gates/tasteChatCapture.md) and [`tasteReviewCollection`](../muggle-preferences/preference-gates/tasteReviewCollection.md), after the reload so the preference tool knows the keys. Read `~/.muggle-ai/preferences.json`. For each key on its own, ask only when it is absent from `preferences` (or the file is): run its Picker 1 and save the choice with `muggle-local-preferences-set`, `ask` included. When a key is present, don't ask it; on `always` or `never` print its silent footer.
 
-8. Run `/muggle:muggle-status` again to confirm everything is healthy after upgrade.
+8. Run `muggle-status` again to confirm everything is healthy after upgrade.
 
 ## Output
 
 Show a before/after table for **CLI**, **Electron runner**, **MCP server**, and **Auth**, and name the lane beside the CLI version so it is visible that it did not move. Call out any version that did not change so the user understands what shipped vs what was already current.
 
-If any component upgraded, always end with the `/reload-plugins` reminder — even if the user doesn't need new features right away, stale cached skills can cause confusing behavior.
+If any component upgraded, always end with the reload-the-plugin reminder — even if the user doesn't need new features right away, stale cached skills can cause confusing behavior.
 
-If the upgrade fails at any step, report the error and suggest running `/muggle:muggle-repair`.
+If the upgrade fails at any step, report the error and suggest running `muggle-repair`.
 
 ## Preferences
 

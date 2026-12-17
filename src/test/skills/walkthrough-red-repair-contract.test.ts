@@ -96,7 +96,7 @@ describe("unrepairable walkthrough cases", () => {
   });
 
   it("resumes on the watcher's decision dispatch and treats a stale id as a no-op", () => {
-    expect(decisionStep).toMatch(/`\/muggle-do decision e2e-<sha> choice=<n\|other: text> blocks=e2e-decision on <pr-url> slug=<slug>`/);
+    expect(decisionStep).toMatch(/`muggle-do decision e2e-<sha> choice=<n\|other: text> blocks=e2e-decision on <pr-url> slug=<slug>`/);
     expect(decisionStep).toMatch(/respawn the watcher .* on every exit but `stop`/);
     expect(decisionStep).toMatch(/matches no `## E2E decision` block is stale .*do nothing but respawn/);
   });

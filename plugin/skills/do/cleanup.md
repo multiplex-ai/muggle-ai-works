@@ -1,6 +1,6 @@
 # Post-Merge Cleanup Stage
 
-Invoked by `/muggle-do` when the watcher forwards a PR's terminal state. On `merged` it deletes the Muggle test cases the change retired, then resolves the session's workspace and **delegates** teardown to the shared procedure (it does not restate the teardown steps); on `closed` (unmerged) it skips teardown. Either way it ends by suggesting the next step. Never runs while the PR is open.
+Invoked by `muggle-do` when the watcher forwards a PR's terminal state. On `merged` it deletes the Muggle test cases the change retired, then resolves the session's workspace and **delegates** teardown to the shared procedure (it does not restate the teardown steps); on `closed` (unmerged) it skips teardown. Either way it ends by suggesting the next step. Never runs while the PR is open.
 
 ## Input
 
@@ -22,7 +22,7 @@ The facts [`next-step.md`](next-step.md) reports a finished PR from. Teardown de
 
 ## Chat ledger
 
-`~/.muggle-ai/muggle-do/chats/<session-id>.json` — a JSON array of the terminal record of every PR this chat finished. It sits outside the sessions directory, so teardown never deletes it, and [`next-step.md`](next-step.md) reads it to report PRs whose slots are gone. `<session-id>` is `$CLAUDE_CODE_SESSION_ID`; unset, the chat cannot name its ledger and none is written. Rewrite the whole file per [`session-state-writes.md`](../_shared/session-state-writes.md); a record whose `pr` is already listed replaces that entry.
+`~/.muggle-ai/muggle-do/chats/<session-id>.json` — a JSON array of the terminal record of every PR this chat finished. It sits outside the sessions directory, so teardown never deletes it, and [`next-step.md`](next-step.md) reads it to report PRs whose slots are gone. `<session-id>` is this session's id; if this session's id is unavailable, the chat cannot name its ledger and none is written. Rewrite the whole file per [`session-state-writes.md`](../_shared/session-state-writes.md); a record whose `pr` is already listed replaces that entry.
 
 ## Procedure
 
@@ -45,5 +45,5 @@ Before step 5, settle the pre-flight decisions posted on it: `muggle decision re
 
 After step 7, replace the `Design: pending` line in `~/.muggle-ai/muggle-do/sessions/<build-slug>/state.md`:
 
-- `merged` → `Design: finalized — design PR <url> merged <ISO-8601 timestamp>`. The merge is the approval: dispatch `/muggle-do resume slug=<build-slug>` through the Skill tool as the stage's last action, in place of step 8.
+- `merged` → `Design: finalized — design PR <url> merged <ISO-8601 timestamp>`. The merge is the approval: invoke the `muggle-do` skill with arguments `resume slug=<build-slug>` as the stage's last action, in place of step 8.
 - `closed` → `Design: rejected — design PR <url> closed unmerged <ISO-8601 timestamp>`, then step 8.

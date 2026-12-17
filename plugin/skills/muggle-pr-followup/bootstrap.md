@@ -2,7 +2,7 @@
 
 The procedure for the **bootstrap mode** of `muggle-pr-followup` — invoked when a user dispatches the skill with a GitHub PR URL. Routing into this mode is documented in [`SKILL.md`](SKILL.md#routing).
 
-Bootstrap seeds watcher state and dispatches the first tick. The watcher itself is generic: it follows one PR's reviews, CI, and merge state whether or not E2E applies. Validation context is **optional**, resolved here once so later ticks can run E2E without prompting; bootstrap never asks in the session ([`../_shared/never-block.md`](../_shared/never-block.md)). When the PR has a testable surface, bootstrap resolves that context from detection and every later tick reads it from `state.md`; a value detection cannot settle becomes a decision comment on the PR. When there's no testable surface, or until that decision is answered, bootstrap seeds the watcher **poll-only** (no validation context), exactly like [`auto-track`](auto-track.md) — a watcher with no context yields a clean `SKIPPED` E2E verdict when `/muggle-do` runs, not a failure.
+Bootstrap seeds watcher state and dispatches the first tick. The watcher itself is generic: it follows one PR's reviews, CI, and merge state whether or not E2E applies. Validation context is **optional**, resolved here once so later ticks can run E2E without prompting; bootstrap never asks in the session ([`../_shared/never-block.md`](../_shared/never-block.md)). When the PR has a testable surface, bootstrap resolves that context from detection and every later tick reads it from `state.md`; a value detection cannot settle becomes a decision comment on the PR. When there's no testable surface, or until that decision is answered, bootstrap seeds the watcher **poll-only** (no validation context), exactly like [`auto-track`](auto-track.md) — a watcher with no context yields a clean `SKIPPED` E2E verdict when `muggle-do` runs, not a failure.
 
 ## Turn preamble
 
@@ -67,7 +67,7 @@ Detection just established why E2E does not apply, so record it on the PR before
 
 Otherwise resolve the context per that file: reuse an existing one (gated by `autoReuseValidationContext`), else take what detection settles; record Step 3's verified working tree as `Working tree`. When every field the strategy needs is settled, capture the context. When one is not — no recorded local URL, no clear project, a tenant mismatch, expired auth — seed poll-only and owe the context decision (Step 7.5). Never abort the watcher over validation.
 
-Capture any resolved fields for Step 7. Do **not** run E2E now — the first watcher tick that dispatches `/muggle-do` does that.
+Capture any resolved fields for Step 7. Do **not** run E2E now — the first watcher tick that dispatches `muggle-do` does that.
 
 ### Step 7 — Seed state files
 
@@ -79,7 +79,7 @@ Write under `~/.muggle-ai/muggle-do/sessions/<slug>/`:
 
 **`last_seen.json`** — see [`state-schemas.md`](state-schemas.md#last_seenjson). One key (`"<owner>/<repo>#<n>"`), `lastBodyReviewId` and `lastConversationCommentId` from Step 6, `last_pushed_sha: null`, `idle_tick_count: 0`, `cycles_completed: 0`, `escalated_review_ids: []`, `escalated_conversation_comment_ids: []`, `pushed_shas: []`. Omit `blocked` — the watcher starts unblocked.
 
-**`cron.json`** — see [`state-schemas.md`](state-schemas.md#cronjson). `cron_id: null` (bootstrap arms no cron; a tick running under one recorded by [`reconcile.md`](reconcile.md) self-records its id per [`record-cron-id.md`](record-cron-id.md)), `command: "/muggle:muggle-pr-followup <slug> <n>"`, `interval: "1m"`, `recorded_at: <now>`.
+**`cron.json`** — see [`state-schemas.md`](state-schemas.md#cronjson). `cron_id: null` (bootstrap arms no cron; a tick running under one recorded by [`reconcile.md`](reconcile.md) self-records its id per [`record-cron-id.md`](record-cron-id.md)), `command: "muggle-pr-followup <slug> <n>"`, `interval: "1m"`, `recorded_at: <now>`.
 
 **`state.md`** — see [`state-schemas.md`](state-schemas.md#statemd). `Bootstrapped from URL: yes`. Cache the loop-user login. If Step 6.5 resolved a validation context, append the `## Pre-flight answers` block with its fields, per [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md#persisted-fields). If it seeded poll-only, write **no** such block — a missing block is a clean E2E skip.
 
@@ -92,7 +92,7 @@ Create `iterations/` subdir (empty) for future caller use.
 Only when Step 6.5 owes one. Post it before arming, so the arm watches it:
 
 ```bash
-muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id bootstrap-context   --question "E2E context for this PR: <what detection found> — missing <fields>. How should the watcher validate it? (supply values with /muggle other: local-e2e url=<url> project=<name>)"   --option local-e2e --option staging-replay --option unit-only --option skip --default 4 --blocks bootstrap-context
+muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id bootstrap-context   --question "E2E context for this PR: <what detection found> — missing <fields>. How should the watcher validate it? (supply values with muggle other: local-e2e url=<url> project=<name>)"   --option local-e2e --option staging-replay --option unit-only --option skip --default 4 --blocks bootstrap-context
 ```
 
 The watcher runs poll-only until it is answered.

@@ -129,11 +129,11 @@ describe("taste-profile-builder contract", () => {
     expect(body).toContain("muggle-local-taste-profile-set");
     expect(body).toContain("muggle-remote-taste-profile-upload");
     expect(body).toContain("needs-input:");
-    expect(body).not.toContain("AskUserQuestion");
+    expect(body).not.toMatch(/question[ -]tool/);
   });
 
   it("is dispatched in the background so a rebuild never holds the user's session", () => {
-    expect(buildSection).toContain("run_in_background: true");
+    expect(buildSection).toContain("**in the background**");
     expect(buildSection).not.toContain("muggle-local-taste-profile-set");
   });
 });

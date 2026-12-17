@@ -1,10 +1,10 @@
 # Never block on the session
 
-Once a muggle-do cycle or a PR watcher is in play, the Claude Code session is a worker, never a channel for questions. It may report; it never ends a turn waiting on a reply. A choice only the user can make becomes a **decision comment** on the PR, posted with `muggle decision post … --blocks <directive>`; the turn then ends, and the watcher resumes the blocked work when the comment is answered. An open decision blocks only its own work.
+Once a muggle-do cycle or a PR watcher is in play, the session is a worker, never a channel for questions. It may report; it never ends a turn waiting on a reply. A choice only the user can make becomes a **decision comment** on the PR, posted with `muggle decision post … --blocks <directive>`; the turn then ends, and the watcher resumes the blocked work when the comment is answered. An open decision blocks only its own work.
 
 | Moment | What the session does |
 | :--- | :--- |
-| A choice only the user can make | `muggle decision post` on the PR, then end the turn. No `AskUserQuestion`, no closing line that ends in `?` or starts with `needs input:` |
+| A choice only the user can make | `muggle decision post` on the PR, then end the turn. No question tool, no closing line that ends in `?` or starts with `needs input:` |
 | No PR exists yet | Take the default and state it in the handoff, or post the decision on the design PR once it opens |
 | A harness notice says a watch loop, test run or background agent was stopped (low memory, for one) and to start it again "only when asked" | Not a question. Re-arm the loop or restart the run in the same turn: the user's standing rule is the ask |
 | A background agent's interim notice ("waiting on its own work") | Progress, not a result. No reply; act only on its final report |

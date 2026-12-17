@@ -24,7 +24,7 @@ Gate `autoSelectLocalHost` per `preference-gates/README.md` + `preference-gates/
 Gate `showElectronBrowser` (per `preference-gates/README.md`). Resolve once; apply same `showUi` to every test case.
 - `always` → omit `showUi` (defaults visible).
 - `never` → pass `showUi: false`.
-- `ask` → run Picker 1 from `preference-gates/showElectronBrowser.md` via `AskUserQuestion`; map the answer back to one of the actions above.
+- `ask` → run Picker 1 from `preference-gates/showElectronBrowser.md` via the question tool; map the answer back to one of the actions above.
 
 ## Local environment readiness
 

@@ -32,7 +32,7 @@ Every run's result carries its record: `runSettingsId` is the run result's `clou
 
 ## PR progress
 
-When `cwd`'s branch has a PR, its reviewers see the batch move. Before the batch's first execute call — prerequisite generations included — post the test cases about to run, in run order, as a background shell command (`run_in_background: true`, or a trailing `&`), so nothing waits on it:
+When `cwd`'s branch has a PR, its reviewers see the batch move. Before the batch's first execute call — prerequisite generations included — post the test cases about to run, in run order, as a background shell command (or with a trailing `&`), so nothing waits on it:
 
 ```bash
 echo '[{"testCaseId":"<id>","title":"<title>"}]' | muggle e2e-plan --cwd "<cwd>"

@@ -42,7 +42,7 @@ The agent knows only its brief. Pass every value itself, never a pointer to the 
 - `wallTimeBudgetSec`.
 - The absolute path of [`e2e-acceptance.md`](e2e-acceptance.md) as the stage to execute — plus [`wave-e2e.md`](wave-e2e.md) for a wave — with the rules in the two sections below.
 
-Dispatch it as `subagent_type: "muggle:acceptance-tester"` (bare `acceptance-tester` where the plugin namespace is absent), in the background. A harness with no background agents runs every change's Stage 6 inline, one after another.
+Dispatch the `acceptance-tester` agent (namespaced `muggle:acceptance-tester`) in the background. A harness with no background agents runs every change's Stage 6 inline, one after another.
 
 While the agent runs, the main session leaves it alone. A queue position or a "waiting" notice from it is not a result and not a fault: never stop the agent, dispatch another, or run that change's Stage 6 inline because of one. Only a final report, or an agent that ended without one (below), changes what the session does.
 

@@ -177,10 +177,10 @@ describe("pr-followup cron-id lifecycle wiring", () => {
     expect(bootstrap).toMatch(/cron\.json/);
   });
 
-  it("cancel-cron deletes by the recorded id before falling back to CronList", () => {
+  it("cancel-cron deletes by the recorded id before falling back to the scheduler's job list", () => {
     expect(cancelCron).toMatch(/cron_id/);
-    expect(cancelCron).toMatch(/CronList/);
-    // The recorded-id lookup must be documented ahead of the CronList fallback.
+    expect(cancelCron).toMatch(/List the scheduler's jobs/);
+    // The recorded-id lookup must be documented ahead of the job-list fallback.
     expect(cancelCron.indexOf("cron_id")).toBeLessThan(
       cancelCron.indexOf("fallback"),
     );
@@ -188,8 +188,8 @@ describe("pr-followup cron-id lifecycle wiring", () => {
 
   it("reconcile sweeps orphaned crons whose slot is gone or terminal", () => {
     expect(reconcile).toMatch(/orphan/i);
-    expect(reconcile).toMatch(/CronDelete/);
-    expect(reconcile).toMatch(/CronList/);
+    expect(reconcile).toMatch(/delete it through the host's scheduler/);
+    expect(reconcile).toMatch(/List the scheduler's jobs/);
   });
 });
 

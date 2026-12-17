@@ -1,6 +1,6 @@
 # GitLab CLI Recipes
 
-Reusable `glab` / `git` snippets used by `muggle-pr-followup` (watcher + bootstrap) and `/muggle-do` (address-reviews + open-prs), mirroring the `gh` set for GitLab merge requests. Each recipe is one file — load only what you need.
+Reusable `glab` / `git` snippets used by `muggle-pr-followup` (watcher + bootstrap) and `muggle-do` (address-reviews + open-prs), mirroring the `gh` set for GitLab merge requests. Each recipe is one file — load only what you need.
 
 Skills assume a working `glab auth status`. Auth errors surface verbatim from `glab`.
 

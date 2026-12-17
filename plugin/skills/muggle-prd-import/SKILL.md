@@ -8,7 +8,7 @@ description: "Import a PRD or requirements doc into Muggle: it proposes use case
 
 > Telemetry first step: see [`../_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-prd-import"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 One request imports one or more PRD files into a project. Muggle reads each file and proposes a use case per feature it describes; the import adds nothing to the project and writes no test case. The user picks which proposals to add, and adding them writes their test cases as one batch. Rerunning is safe: a file already imported into the project is never imported twice, and its proposals still waiting are offered again.
 
@@ -104,5 +104,5 @@ Links come from the `dashboardUrl` the tools return, already resolved against th
 - Per file: **Imported**, **Already imported**, **Not processed**, **Failed** or **Skipped**, with the reason for every outcome but Imported, and how many use cases it proposed and skipped.
 - The use cases added, each as `<shortId> <title>`, and under it each test case as `<shortId> <title>`, with the project's test cases link; the proposals left in the candidate list.
 - The batch's `result` line as it reads, including the not-connected line when present, and the graph run started or offered.
-- Next: `/mregen` to generate the scripts the new test cases still lack, or `/mtest` to test changes against them.
+- Next: `mregen` to generate the scripts the new test cases still lack, or `mtest` to test changes against them.
 - Every `Defaulted:` and `Open:` line this run took.

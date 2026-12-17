@@ -1,6 +1,6 @@
 # Reply to a line comment (threaded)
 
-Used by `/muggle-do` per-comment inline replies.
+Used by `muggle-do` per-comment inline replies.
 
 ```bash
 body="$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/sign-body.sh" --command /muggle-do --mode loop < <draft-file>)"

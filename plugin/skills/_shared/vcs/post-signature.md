@@ -32,8 +32,8 @@ What the script emits, recorded here so a reader can recognise it. The script is
 
 `<command>` is the slash-command of the skill whose `gh` / `glab` call posts the body:
 
-- `/muggle-do` — PR/MR descriptions, per-comment thread replies, top-level reference replies, and resolve-reminders.
-- `/muggle-pr-visual-walkthrough` — a walkthrough comment the walkthrough skill posts itself (Mode A).
+- `muggle-do` — PR/MR descriptions, per-comment thread replies, top-level reference replies, and resolve-reminders.
+- `muggle-pr-visual-walkthrough` — a walkthrough comment the walkthrough skill posts itself (Mode A).
 
 Name the command that owns the post, not the one that generated the content. When the walkthrough hands its rendered block back for embedding (Mode B/C), the caller owns the post, so the caller's command is what the signature names.
 

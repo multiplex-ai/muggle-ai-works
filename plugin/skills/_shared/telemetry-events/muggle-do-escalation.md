@@ -1,6 +1,6 @@
 # `muggle-do:escalation`
 
-Zero or one per address-reviews invocation, plus zero or one per forward cycle that waives a failing E2E run or leaves its decision open. Fires when `/muggle-do` emits a terminal escalation message to the user.
+Zero or one per address-reviews invocation, plus zero or one per forward cycle that waives a failing E2E run or leaves its decision open. Fires when `muggle-do` emits a terminal escalation message to the user.
 
 ```json
 {

@@ -1,6 +1,6 @@
 # Escalation messages
 
-Emitted by `/muggle-do` in address-reviews mode. One per invocation, at most. Anchored here so wording stays consistent.
+Emitted by `muggle-do` in address-reviews mode. One per invocation, at most. Anchored here so wording stays consistent.
 
 ## Ambiguous escalation
 

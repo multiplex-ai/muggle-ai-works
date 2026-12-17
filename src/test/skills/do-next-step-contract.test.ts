@@ -74,13 +74,13 @@ describe("do/next-step.md — PRs finished earlier come from the chat ledger", (
 
 describe("do/next-step.md — scope is this chat", () => {
   it("identifies this chat's slots by owner.json against the running session id", () => {
-    expect(SCOPE).toMatch(/\$CLAUDE_CODE_SESSION_ID/);
+    expect(SCOPE).toMatch(/identified by this session's id/);
     expect(SCOPE).toMatch(/owner\.json/);
     expect(SCOPE).toMatch(/reconcile\.md/);
   });
 
-  it("narrows to the terminal slug alone when the session id is unset", () => {
-    expect(SCOPE).toMatch(/id unset, this chat's work is `<slug>` alone/i);
+  it("narrows to the terminal slug alone when the session id is unavailable", () => {
+    expect(SCOPE).toMatch(/id is unavailable, this chat's work is `<slug>` alone/i);
   });
 });
 
@@ -118,11 +118,11 @@ describe("do/next-step.md — never asks in the session", () => {
     expect(PROCEDURE).toMatch(/post the \[closing comment\]\(#closing-comment\) on `<slug>`'s PR and print its link\. The turn ends there, on no question/);
   });
 
-  it("asks nothing through AskUserQuestion or as text", () => {
-    expect(CLOSING_COMMENT).toMatch(/it asks nothing, through `AskUserQuestion` or as text/);
+  it("asks nothing through the question tool or as text", () => {
+    expect(CLOSING_COMMENT).toMatch(/it asks nothing, through the question tool or as text/);
     expect(CLOSING_COMMENT).toMatch(/The user's next message, whenever it comes, is a new instruction/);
     expect(NEXT_STEP).not.toMatch(/^## Selector$/m);
-    expect(NEXT_STEP).not.toMatch(/ask with one `AskUserQuestion`/);
+    expect(NEXT_STEP).not.toMatch(/ask with one question-tool call/);
   });
 });
 
@@ -135,10 +135,10 @@ describe("do/next-step.md — closing comment", () => {
 
   it("gives every next step the command that runs it", () => {
     expect(CLOSING_COMMENT).toMatch(/then the next steps, each with the command that runs it/);
-    expect(CLOSING_COMMENT).toMatch(/`\/muggle-do cleanup slug=<slug>`/);
-    expect(CLOSING_COMMENT).toMatch(/`\/muggle-pr-followup <pr-url> --resume`/);
-    expect(CLOSING_COMMENT).toMatch(/`\/muggle-pr-followup adopt <slug>`/);
-    expect(CLOSING_COMMENT).toMatch(/`\/muggle-do <task>` starts a fresh forward run/);
+    expect(CLOSING_COMMENT).toMatch(/`muggle-do cleanup slug=<slug>`/);
+    expect(CLOSING_COMMENT).toMatch(/`muggle-pr-followup <pr-url> --resume`/);
+    expect(CLOSING_COMMENT).toMatch(/`muggle-pr-followup adopt <slug>`/);
+    expect(CLOSING_COMMENT).toMatch(/`muggle-do <task>` starts a fresh forward run/);
   });
 
   it("offers only follow-ups the status block shows", () => {

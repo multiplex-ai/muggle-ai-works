@@ -8,13 +8,13 @@ description: Diagnose and fix a broken Muggle AI installation. Use when user typ
 
 > Telemetry first step: see [`_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-repair"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 Automatically diagnose and fix broken components.
 
 ## Steps
 
-1. Run the same checks as `/muggle:muggle-status` to identify what is broken.
+1. Run the same checks as `muggle-status` to identify what is broken.
 2. If everything passes, report: "Nothing to repair — installation looks healthy."
 3. For each failing component:
    - **Electron app missing or corrupt** — run `muggle setup --force` to re-download.

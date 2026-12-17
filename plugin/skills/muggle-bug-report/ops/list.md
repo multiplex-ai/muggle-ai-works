@@ -2,7 +2,7 @@
 
 ## 1. Fetch
 
-`muggle-remote-bug-report-list` with `pageSize: 20`. No items → print "You have not filed any bug reports." and offer `AskUserQuestion`: **File a bug** ([`file.md`](file.md)) / **Done**.
+`muggle-remote-bug-report-list` with `pageSize: 20`. No items → print "You have not filed any bug reports." and offer the question tool: **File a bug** ([`file.md`](file.md)) / **Done**.
 
 ## 2. Render
 
@@ -21,7 +21,7 @@ Print the response's `dashboardUrl` as the link to all reports.
 
 ## 3. Offer next action
 
-`AskUserQuestion`:
+The question tool:
 
 > "What next?"
 > - **Open one** — pick a row, then [`status.md`](status.md)

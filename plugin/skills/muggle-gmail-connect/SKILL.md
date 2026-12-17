@@ -8,7 +8,7 @@ description: "Connect, list, or disconnect a Gmail inbox for a Muggle Test proje
 
 > Telemetry first step: see [`_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-gmail-connect"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 The grant is fully local: the refresh token and your OAuth client secret stay on this machine, and local Studio runs read the inbox through the Works local MCP. The hosted backend connection is untouched and remains the path for cloud runs.
 

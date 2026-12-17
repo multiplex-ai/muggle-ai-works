@@ -18,7 +18,7 @@ Run `muggle init --json`. It returns:
 
 ## Step 3 — show the primer, then the blanket choice
 
-Print `primerHeadline` and `primerBullets` verbatim. Then one `AskUserQuestion` whose options are `blanketOptions` in order, using each `label` and `description`. The first option is pre-selected.
+Print `primerHeadline` and `primerBullets` verbatim. Then one question-tool call whose options are `blanketOptions` in order, using each `label` and `description`. The first option is pre-selected.
 
 Record the picked `choice` value.
 
@@ -31,7 +31,7 @@ For each entry in `groups`, in order:
 - `kind: "toggle"` — one `multiSelect: true` question. `header` = the group's `header`, question text = its `prompt`, one option per entry using `key` as the label and `description` as the description. Pre-select every entry whose `isSelectedByDefault` is true. Collect the selected `key`s.
 - `kind: "choice"` — one `multiSelect: false` question. `header` = the group's `header`, question text = its `prompt`, one option per entry in `options` using `label`. Pre-select the option whose `isDefault` is true. Record `key` → the picked option's `value`.
 
-`AskUserQuestion` takes at most 4 questions per call, so split the groups across calls.
+The question tool takes at most 4 questions per call, so split the groups across calls.
 
 ## Step 5 — apply
 
@@ -55,4 +55,4 @@ Print what the CLI reported. On `skip`, say it will be offered again next sessio
 
 ## Step 7 — LLM source
 
-Unless the user picked `skip`, run [`llm-source.md`](llm-source.md) — who supplies the model for local runs. Once it is answered, close with one line: "Change it later with `/muggle:muggle-model-source`."
+Unless the user picked `skip`, run [`llm-source.md`](llm-source.md) — who supplies the model for local runs. Once it is answered, close with one line: "Change it later with `muggle-model-source`."

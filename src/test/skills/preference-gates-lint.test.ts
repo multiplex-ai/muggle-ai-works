@@ -222,7 +222,7 @@ describe("preference-gate contract lint", () => {
     const readme = fs.readFileSync(path.join(GATES_DIR, "README.md"), "utf8");
     it("README declares the footer required on every skipped prompt", () => {
       expect(/Skipped the prompt/.test(readme)).toBe(true);
-      expect(/`\/muggle-preferences <key>`/.test(readme)).toBe(true);
+      expect(/`muggle-preferences <key>`/.test(readme)).toBe(true);
       expect(/required|mandatory/i.test(readme)).toBe(true);
     });
     for (const [key, contract] of gateContracts) {

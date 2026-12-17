@@ -1,7 +1,7 @@
 /**
  * Static lint for the muggle-pr-followup watcher's cron-cancellation wording.
  *
- * The watcher stops its per-minute cron with the `CronList`/`CronDelete` tools.
+ * The watcher stops its per-minute cron with the host scheduler's list and delete tools.
  * When the instruction reads like pseudocode an agent can wrap it in a Bash
  * call, which silently no-ops and orphans the cron (it then fires until the
  * 7-day expiry). The fix is a single `cancel-cron.md` carrying an explicit
@@ -52,9 +52,8 @@ describe("muggle-pr-followup cron-cancellation guard", () => {
   describe("the helper carries the tool-not-shell guard", () => {
     const md = fs.existsSync(helperPath) ? read(helperPath) : "";
 
-    it("names both Cron tools", () => {
-      expect(/\bCronList\b/.test(md)).toBe(true);
-      expect(/\bCronDelete\b/.test(md)).toBe(true);
+    it("names the scheduler's list and delete", () => {
+      expect(/The scheduler's list and delete/.test(md)).toBe(true);
     });
 
     it("states they are tool calls, not shell commands", () => {
@@ -75,13 +74,13 @@ describe("muggle-pr-followup cron-cancellation guard", () => {
       (f) => path.basename(f) !== HELPER,
     );
     const offenders = sites
-      .filter((f) => /\bCronDelete\b/.test(read(f)) && !read(f).includes(HELPER))
+      .filter((f) => /delete (it|that scheduled job) through the host's scheduler/.test(read(f)) && !read(f).includes(HELPER))
       .map((f) => path.relative(WATCHER_DIR, f));
 
-    it("no file mentions CronDelete without referencing cancel-cron.md", () => {
+    it("no file deletes through the scheduler without referencing cancel-cron.md", () => {
       expect(
         offenders,
-        `these files spell out CronDelete instead of deferring to ${HELPER} (re-inlining drops the tool-not-shell guard): ${offenders.join(", ")}`,
+        `these files spell out the scheduler delete instead of deferring to ${HELPER} (re-inlining drops the tool-not-shell guard): ${offenders.join(", ")}`,
       ).toEqual([]);
     });
   });

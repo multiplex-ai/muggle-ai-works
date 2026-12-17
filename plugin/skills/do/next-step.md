@@ -1,6 +1,6 @@
 # Next-Step Suggestion
 
-Closing step of a terminal `/muggle-do` turn (post-merge or post-close). Advances silently when the session still has a plan; otherwise reports where this chat's work stands and posts the next-step options as the PR's closing comment. It never asks in the session ([`../_shared/never-block.md`](../_shared/never-block.md)).
+Closing step of a terminal `muggle-do` turn (post-merge or post-close). Advances silently when the session still has a plan; otherwise reports where this chat's work stands and posts the next-step options as the PR's closing comment. It never asks in the session ([`../_shared/never-block.md`](../_shared/never-block.md)).
 
 ## Input
 
@@ -10,13 +10,13 @@ Closing step of a terminal `/muggle-do` turn (post-merge or post-close). Advance
 
 ## This chat's work
 
-"This chat" is the Claude Code session running the turn, `$CLAUDE_CODE_SESSION_ID`. Its work is `<slug>`, every PR in its [chat ledger](cleanup.md#chat-ledger) — PRs it finished, whose slots teardown may have deleted — and every slot under `~/.muggle-ai/muggle-do/sessions/` whose [`owner.json`](../muggle-pr-followup/state-schemas.md#ownerjson) records that id — the owned side of reconcile's split ([`reconcile.md`](../muggle-pr-followup/reconcile.md#step-1--enumerate-and-partition-slots)), finalized slots included. Every other slot holding a `prs.json` is another chat's work. With the id unset, this chat's work is `<slug>` alone.
+"This chat" is the session running the turn, identified by this session's id. Its work is `<slug>`, every PR in its [chat ledger](cleanup.md#chat-ledger) — PRs it finished, whose slots teardown may have deleted — and every slot under `~/.muggle-ai/muggle-do/sessions/` whose [`owner.json`](../muggle-pr-followup/state-schemas.md#ownerjson) records that id — the owned side of reconcile's split ([`reconcile.md`](../muggle-pr-followup/reconcile.md#step-1--enumerate-and-partition-slots)), finalized slots included. Every other slot holding a `prs.json` is another chat's work. If this session's id is unavailable, this chat's work is `<slug>` alone.
 
 The sessions directory holds every chat's slots, so a selector drawn from the whole directory offers work this chat never touched. Report and follow-ups cover this chat only; other chats sit behind one explicit option.
 
 ## Procedure
 
-1. Read the session plan — the current session's TodoWrite list.
+1. Read the session plan — the session task list.
 2. **Pending items remain** → do not prompt. Append `next-step: plan has <N> pending — advancing` to `followup.log` and continue to the next pending item. The user set a course; honor it.
 3. **No pending items** → print `terminalRecord`'s [audit trail](audit-trail.md) and the [status block](#status-block), then post the [closing comment](#closing-comment) on `<slug>`'s PR and print its link. The turn ends there, on no question.
 4. Append `next-step: closing comment <url>` to `followup.log`.
@@ -49,8 +49,8 @@ No other chat's slot or ledger appears in the block.
 
 One top-level comment on `<slug>`'s PR, signed with `--mode loop` per [`top-level-comment.md`](../_shared/vcs/github/top-level-comment.md) (`gitlab`: [`mr-note.md`](../_shared/vcs/gitlab/mr-note.md)): the status block first — options without it ask the user to decide blind — then the next steps, each with the command that runs it:
 
-1. **This chat's follow-ups** — up to two, each naming the status-block line it acts on. Candidates, highest first: unblock a `blocked` PR (link its open decision); **Clean up now** for `<slug>` when `teardownRan` is false (`/muggle-do cleanup slug=<slug>`, which runs [`../_shared/post-merge-cleanup.md`](../_shared/post-merge-cleanup.md) under its own safety rules); re-arm a `stopped` watcher on an open PR (`/muggle-pr-followup <pr-url> --resume`); address a `Left over` item. Anything the status block does not show is never offered — no generic suggestion, no other chat's PR.
-2. **Other chats' work** — every unfinalized slot of another chat (no `result.md`, name not ending in `.stopped`) as `<slug> → <owner>/<repo>#<n> — <title> (<state>)`, newest first, from each slot's `prs.json` and `last_seen.json`, each adoptable with `/muggle-pr-followup adopt <slug>` ([`adopt.md`](../muggle-pr-followup/adopt.md)); or `No other chat has open work.` Listing adopts nothing.
-3. **A new task** — `/muggle-do <task>` starts a fresh forward run.
+1. **This chat's follow-ups** — up to two, each naming the status-block line it acts on. Candidates, highest first: unblock a `blocked` PR (link its open decision); **Clean up now** for `<slug>` when `teardownRan` is false (`muggle-do cleanup slug=<slug>`, which runs [`../_shared/post-merge-cleanup.md`](../_shared/post-merge-cleanup.md) under its own safety rules); re-arm a `stopped` watcher on an open PR (`muggle-pr-followup <pr-url> --resume`); address a `Left over` item. Anything the status block does not show is never offered — no generic suggestion, no other chat's PR.
+2. **Other chats' work** — every unfinalized slot of another chat (no `result.md`, name not ending in `.stopped`) as `<slug> → <owner>/<repo>#<n> — <title> (<state>)`, newest first, from each slot's `prs.json` and `last_seen.json`, each adoptable with `muggle-pr-followup adopt <slug>` ([`adopt.md`](../muggle-pr-followup/adopt.md)); or `No other chat has open work.` Listing adopts nothing.
+3. **A new task** — `muggle-do <task>` starts a fresh forward run.
 
-The session prints the same status block and the comment's link, and may summarize; it asks nothing, through `AskUserQuestion` or as text. The user's next message, whenever it comes, is a new instruction.
+The session prints the same status block and the comment's link, and may summarize; it asks nothing, through the question tool or as text. The user's next message, whenever it comes, is a new instruction.

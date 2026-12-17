@@ -7,7 +7,7 @@ description: "Bring existing tests INTO Muggle Test — Playwright, Cypress, Ghe
 
 > Telemetry first step: see [`_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-test-import"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 This skill migrates existing test artifacts into Muggle Test. It reads your source files,
 structures them into use cases and test cases, gets your approval, then creates everything
@@ -59,7 +59,7 @@ The extraction strategy depends on the file type. Choose the right path before r
 
 A PRD, product spec, design or requirements document is imported by
 [`muggle-prd-import`](../muggle-prd-import/SKILL.md), which runs Muggle's native PRD workflow
-end to end. After Steps 4–5 resolved the project, invoke it via the Skill tool with those files'
+end to end. After Steps 4–5 resolved the project, invoke it with those files'
 paths and the project's id, and include its report in Step 7's summary. Do not read, encode or
 upload the documents here. Every other file continues below.
 
@@ -109,7 +109,7 @@ Found 3 use cases with 8 test cases:
    ✦ [HIGH]   Checkout fails with invalid payment info
 ```
 
-Use `AskUserQuestion` to confirm:
+Use the question tool to confirm:
 - "Looks good — proceed with import"
 - "I want to make changes first"
 
@@ -125,7 +125,7 @@ Call `muggle-remote-auth-status` first.
 If **already authenticated** → gate `autoLogin` (per `preference-gates/README.md`):
 - `always` → skip to Step 5.
 - `never` → `muggle-remote-auth-login` with `forceNewSession: true`, then `muggle-remote-auth-poll`.
-- `ask` → run Picker 1 from `preference-gates/autoLogin.md` via `AskUserQuestion`; map the answer back to one of the actions above.
+- `ask` → run Picker 1 from `preference-gates/autoLogin.md` via the question tool; map the answer back to one of the actions above.
 
 If **not authenticated**:
 1. Tell the user a browser window is about to open.
@@ -149,7 +149,7 @@ Gate `autoSelectProject` (per `preference-gates/README.md`). Cache: `Muggle Test
 ### Logic
 
 1. Call `muggle-remote-project-list` (only when not satisfied by the `always` cache).
-2. Use `AskUserQuestion` to present all projects as clickable options. Include the project URL in each label. Always include a "Create new project" option at the end.
+2. Use the question tool to present all projects as clickable options. Include the project URL in each label. Always include a "Create new project" option at the end.
 
    Prompt: `"Pick the project to import into:"`
 
@@ -224,7 +224,7 @@ Failed items:
 
 Proceed with the <N> successful items, or cancel to review?
 ```
-Use `AskUserQuestion` with options "Proceed with successful items" / "Cancel import". Only continue
+Use the question tool with options "Proceed with successful items" / "Cancel import". Only continue
 if the user chooses to proceed.
 
 If you need to abort an in-flight job, call `muggle-remote-bulk-preview-job-cancel` — the
@@ -335,7 +335,7 @@ Imported: 3 use cases · 8 test cases
   2. Shopping Cart  (3 test cases)
   3. Checkout  (2 test cases)
 
-Next step: run /muggle:do to generate executable browser test scripts for these test cases.
+Next step: run muggle:do to generate executable browser test scripts for these test cases.
 ```
 
 ### Step 8 — Optional follow-up suggestions
@@ -349,13 +349,13 @@ The query is: "from the use cases already in this project, which ones are *not* 
 Gate `suggestRelatedUseCases` (per `preference-gates/README.md`):
 - `always` → run the query below.
 - `never` → skip.
-- `ask` → run Picker 1 from `preference-gates/suggestRelatedUseCases.md` via `AskUserQuestion`; map the answer back to one of the actions above.
+- `ask` → run Picker 1 from `preference-gates/suggestRelatedUseCases.md` via the question tool; map the answer back to one of the actions above.
 
 When running the query:
 1. Call `muggle-remote-use-case-list` for the project.
 2. Filter out any use case whose `useCaseId` is in the set you just imported in Step 6 (Pass 1).
 3. Rank the remainder by semantic relevance to the imported titles/descriptions (substring overlap, shared keywords — best-effort, no LLM call needed).
-4. Present the top 3-5 via `AskUserQuestion` with `allow_multiple: true`. Label each with `<title> — <one-line description>`.
+4. Present the top 3-5 via the question tool with `allow_multiple: true`. Label each with `<title> — <one-line description>`.
 5. For any the user selects, prompt to add follow-up test cases (treat each as a Pass 2 invocation: `muggle-remote-test-case-bulk-preview-submit` → poll → persist via `muggle-remote-test-case-create`).
 6. If the filtered list is empty (the import covers everything in the project), say so and skip.
 
@@ -366,11 +366,11 @@ For each use case the user just created, surface other test cases already attach
 Gate `suggestRelatedTestCases` (per `preference-gates/README.md`):
 - `always` → run the query below.
 - `never` → skip.
-- `ask` → run Picker 1 from `preference-gates/suggestRelatedTestCases.md` via `AskUserQuestion`; map the answer back to one of the actions above.
+- `ask` → run Picker 1 from `preference-gates/suggestRelatedTestCases.md` via the question tool; map the answer back to one of the actions above.
 
 When running the query, for each use case in the import:
 1. Call `muggle-remote-test-case-list-by-use-case` with that `useCaseId`.
 2. Filter out any test case you just created in Pass 2 of Step 6.
-3. Present the remainder via `AskUserQuestion` with `allow_multiple: true`, labeled `[<priority>] <title> — <goal>`.
+3. Present the remainder via the question tool with `allow_multiple: true`, labeled `[<priority>] <title> — <goal>`.
 4. For any the user selects: nothing to create (they already exist) — just confirm to the user that those tests are now part of their Muggle Test project alongside the imported ones.
 5. If a use case has no extra test cases, skip it silently.

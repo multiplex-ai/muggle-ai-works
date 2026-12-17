@@ -178,7 +178,7 @@ describe("the fold the builder writes through", () => {
 describe("the Compare op and its agent", () => {
   it("runs only on request, in the background, through the pinned comparer", () => {
     expect(COMPARE_OP).toContain("never starts on its own");
-    expect(COMPARE_OP).toContain("run_in_background: true");
+    expect(COMPARE_OP).toContain("**in the background**");
     expect(COMPARE_OP).toContain("muggle:taste-effect-comparer");
   });
 

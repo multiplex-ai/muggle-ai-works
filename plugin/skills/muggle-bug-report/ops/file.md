@@ -6,16 +6,16 @@ Take what the user already said from the prompt or arguments; ask only for what 
 
 - **Title** — one line. Draft it from their description and let them edit.
 - **What happened** — the description, in their words.
-- **Severity** — `AskUserQuestion`: **Blocker** (can't continue) / **Major** (works around it with effort) / **Minor** (cosmetic or small). Wire values: `blocker`, `major`, `minor`.
-- **Steps / expected / actual** — `AskUserQuestion`: **Add steps, expected and actual** / **Skip**. When added, collect each as free text.
-- **Screenshots** — `AskUserQuestion`: **Attach screenshots** / **No screenshots**. When attaching, collect absolute file paths.
+- **Severity** — the question tool: **Blocker** (can't continue) / **Major** (works around it with effort) / **Minor** (cosmetic or small). Wire values: `blocker`, `major`, `minor`.
+- **Steps / expected / actual** — the question tool: **Add steps, expected and actual** / **Skip**. When added, collect each as free text.
+- **Screenshots** — the question tool: **Attach screenshots** / **No screenshots**. When attaching, collect absolute file paths.
 
 ## 2. Route a script-step report to feedback
 
-If the report is about one generated test script or one of its steps doing the wrong thing (clicked the wrong element, step N failed, wrong text typed), `AskUserQuestion`:
+If the report is about one generated test script or one of its steps doing the wrong thing (clicked the wrong element, step N failed, wrong text typed), the question tool:
 
 > "This sounds like script feedback, which regenerates the script. Which do you want?"
-> - **Script feedback** — invoke the `muggle-feedback` skill via the Skill tool with the user's description as `args`, then stop.
+> - **Script feedback** — invoke the `muggle-feedback` skill with the user's description as its arguments, then stop.
 > - **Bug report anyway**
 
 Anything else — a command or tool error, a hang, a crash, a dashboard or billing problem — continues here.
@@ -40,7 +40,7 @@ Included with your report:
 
 ## 4. Confirm
 
-`AskUserQuestion`:
+The question tool:
 
 > "File this bug report?"
 > - **File it**
@@ -53,7 +53,7 @@ Call `muggle-remote-bug-report-create` with `title`, `description`, `severity`, 
 
 | Error | Response |
 |---|---|
-| A screenshot refused (`INVALID_ARGUMENT`) | Print the message; `AskUserQuestion`: **Fix the path** / **File without it** |
+| A screenshot refused (`INVALID_ARGUMENT`) | Print the message; the question tool: **Fix the path** / **File without it** |
 | `bug_report_rate_limited` (429) | "You have filed 10 reports in the last hour. Try again later." Stop. |
 | `UNAUTHORIZED` | Hand off to `muggle-login`, then retry once |
 | Anything else | Print it verbatim; nothing was filed |

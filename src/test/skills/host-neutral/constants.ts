@@ -30,7 +30,7 @@ export const HOST_SPECIFIC_TOKENS: HostSpecificToken[] = [
   { label: "session id variable", pattern: /CLAUDE_CODE_SESSION_ID|CODEX_SESSION_ID/, neutralTerm: "this session's id" },
   { label: "agent dispatch tool", pattern: /subagent_type|\bAgent`? tool|spawn_agent/, neutralTerm: "dispatch the `<agent>` agent" },
   { label: "background flag", pattern: /run_in_background/, neutralTerm: "in the background" },
-  { label: "scheduler tool", pattern: /\bCron(?:Create|List|Delete)\b|(?<![\w.\/-])\/loop\b/, neutralTerm: "the host's scheduler" },
+  { label: "scheduler tool", pattern: /\bCron(?:Create|List|Delete)\b|(?<![\w./-])\/loop\b/, neutralTerm: "the host's scheduler" },
   { label: "plugin reload command", pattern: /\/reload-plugins/, neutralTerm: "reload the plugin" },
   { label: "shell tool name", pattern: /`Bash` tool|\bMonitor` tool/, neutralTerm: "a shell command" },
 ];

@@ -21,7 +21,7 @@ const SUPPORT_BODY = "SUPPORT_FILE_MARKER";
  * prompt — the harness denies the Read tool, so a skill under eval cannot open
  * anything else. If that ever stops holding, this test fails and the workflow's
  * scope rule has to widen with it. The Codex harness (no shell, every other tool
- * denied) is held to the same contract; its one addition is the AskUserQuestion
+ * denied) is held to the same contract; its one addition is the question-tool
  * row of the skills' host-tool-equivalents table, which its scope rule covers.
  * Other gate contracts may reach it — every change under preference-gates/
  * already runs the full suite.
@@ -48,7 +48,7 @@ describe.each(PROMPT_BUILDERS)("the gate prompt under $host is built from the sk
     mkdirSync(join(skillsDir, "_shared"), { recursive: true });
     writeFileSync(
       join(skillsDir, "_shared", "host-tool-equivalents.md"),
-      "| `AskUserQuestion` | Clickable options | QUESTION_RULE_MARKER |\n",
+      "| The question tool | `AskUserQuestion` | QUESTION_RULE_MARKER |\n",
     );
 
     options = {

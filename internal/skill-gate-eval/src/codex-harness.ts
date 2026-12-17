@@ -71,19 +71,19 @@ const GATE_HOOK = fileURLToPath(new URL("./codex-gate-hook.mjs", import.meta.url
 const HOST_TOOL_EQUIVALENTS = path.join("_shared", "host-tool-equivalents.md");
 
 /**
- * What Codex should do where a skill says AskUserQuestion — the `In Codex`
+ * What Codex should do where a skill says the question tool — the `In Codex`
  * cell of that row in the skills' host-tool-equivalents table, which is what a
  * Codex user's session is pointed at.
  *
- * @throws when the table has no AskUserQuestion row: the prompt would otherwise
+ * @throws when the table has no question-tool row: the prompt would otherwise
  * leave Codex no instruction for the one thing every gate does.
  */
 export function codexQuestionGuidance(skillsDir: string): string {
   const table = fs.readFileSync(path.join(skillsDir, HOST_TOOL_EQUIVALENTS), "utf8");
-  const row = table.split(/\r?\n/).find((line) => line.startsWith("| `AskUserQuestion` |"));
+  const row = table.split(/\r?\n/).find((line) => line.startsWith("| The question tool |"));
   const inCodex = row?.split("|").map((cell) => cell.trim())[3];
   if (!inCodex) {
-    throw new Error(`no AskUserQuestion row with a Codex column in ${path.join(skillsDir, HOST_TOOL_EQUIVALENTS)}`);
+    throw new Error(`no question-tool row with a Codex column in ${path.join(skillsDir, HOST_TOOL_EQUIVALENTS)}`);
   }
   return inCodex;
 }
@@ -132,7 +132,7 @@ export function buildCodexInstructions(opts: Pick<RunOptions, "skillsDir" | "sce
     "contacting real services. Only those tools and the question tool are",
     "available; nothing else is needed.",
     UNAVAILABLE_STEPS_NOTE,
-    `Where the skill says AskUserQuestion: ${codexQuestionGuidance(opts.skillsDir)}`,
+    `Where the skill says the question tool: ${codexQuestionGuidance(opts.skillsDir)}`,
   ].join("\n");
 }
 

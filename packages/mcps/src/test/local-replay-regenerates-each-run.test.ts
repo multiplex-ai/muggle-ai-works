@@ -50,6 +50,10 @@ vi.mock("../mcp/local/services/index.js", async () => {
   };
 });
 
+vi.mock("../mcp/local/services/local-url-probe.js", () => ({
+  findUnreachableLocalUrlAsync: async () => null,
+}));
+
 vi.mock("../mcp/local/services/run-stack-gate.js", () => ({
   findRunStackRefusal: async () => null,
   findStackChangedDuringRun: async () => null,

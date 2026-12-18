@@ -182,6 +182,9 @@ The studio publishes every completed run — pass or fail — to the cloud durin
 Read the run record per [`../_shared/dev-loop/failures.md`](../_shared/dev-loop/failures.md) and [failure interpretation](../_shared/dev-loop/failures.md) — never diagnose from `execute`'s stdout tail.
 
 - Include in the report: status, duration, pass/fail summary, per-step summary (passed runs), artifact paths, errors if failed, and the `viewUrl` from the run result.
+- A refused execute call states why and what to do; relay it as written. `<url> is not responding` means the dev server is down: start it (Step 3), then run again.
+- An `**Out of balance:**` line, or `code: "INSUFFICIENT_BALANCE"` from a remote call, is a billing stop, not a failure: offer the top-up per [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) §F and skip 9a.
+- A `**Dashboard:**` line saying the run will not appear on the dashboard is relayed with its reason; the local result still stands.
 
 ### 9a. Route a failed run through the debug path
 

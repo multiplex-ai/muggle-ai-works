@@ -1,9 +1,22 @@
-// Node surfaces a Windows Application Control block (Smart App Control / WDAC refusing to
-// launch the unsigned binary) as a bare `spawn UNKNOWN` with no stderr — undiagnosable
-// unless we translate it into the cause and the way out.
+import { RUNNER_FAILURE_NEXT_STEP } from "./runner-exit-message-constants.js";
+
+/**
+ * The error message stored for a Studio that could not be started, with the way out.
+ *
+ * Node surfaces a Windows Application Control block (Smart App Control / WDAC refusing to launch the unsigned binary)
+ * as a bare `spawn UNKNOWN` with no stderr — undiagnosable unless translated into the cause and the way out. Any other
+ * spawn failure gets the log path and the retry-then-report step.
+ *
+ * @param params.error - The spawn error.
+ * @param params.electronAppPath - The Studio binary that was spawned.
+ * @param params.logsDir - The run's directory the failure is logged in.
+ * @param params.platform - The OS; the running one unless a test passes its own.
+ * @returns The message; its first line is the headline.
+ */
 export function describeElectronSpawnFailure(params: {
   error: NodeJS.ErrnoException;
   electronAppPath: string;
+  logsDir: string;
   platform?: NodeJS.Platform;
 }): string {
   const base = `Failed to start electron-app: ${params.error.message}`;
@@ -11,7 +24,7 @@ export function describeElectronSpawnFailure(params: {
   const blockedByAppControl =
     platform === "win32" && (params.error.code === "UNKNOWN" || params.error.code === "EPERM");
   if (!blockedByAppControl) {
-    return base;
+    return [base, `  Binary: ${params.electronAppPath}`, `  Logs: ${params.logsDir}`, RUNNER_FAILURE_NEXT_STEP].join("\n");
   }
   return [
     base,

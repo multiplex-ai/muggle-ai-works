@@ -13,6 +13,7 @@ import {
   saveApiKeyData,
 } from "./api-key.js";
 import { getLogger } from "./logger.js";
+import { AUTH_LOGIN_TOOL_NAME, AUTH_POLL_TOOL_NAME } from "./recovery-tool-name-constants.js";
 import { openBrowserUrl } from "./open-browser.js";
 import type {
   IAuth0Config,
@@ -453,8 +454,8 @@ export function toolRequiresAuth(toolName: string): boolean {
   const noAuthTools = [
     // Auth tools (remote tools that don't require prior auth)
     "muggle-remote-auth-status",
-    "muggle-remote-auth-login",
-    "muggle-remote-auth-poll",
+    AUTH_LOGIN_TOOL_NAME,
+    AUTH_POLL_TOOL_NAME,
     "muggle-remote-auth-logout",
     // Public catalog read
     "muggle-remote-pricing-get",

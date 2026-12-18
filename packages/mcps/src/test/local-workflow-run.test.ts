@@ -85,12 +85,12 @@ describe("startLocalWorkflowRunAsync", () => {
       headers: {},
     });
 
-    const cloudWorkflowRunId = await startLocalWorkflowRunAsync({
+    const recordStart = await startLocalWorkflowRunAsync({
       createRequest: CREATE_REQUEST,
       correlationId: CORRELATION_ID,
     });
 
-    expect(cloudWorkflowRunId).toBe(CLOUD_WORKFLOW_RUN_ID);
+    expect(recordStart).toEqual({ cloudWorkflowRunId: CLOUD_WORKFLOW_RUN_ID });
     expect(upstream.execute).toHaveBeenCalledWith(
       {
         method: "POST",
@@ -103,20 +103,20 @@ describe("startLocalWorkflowRunAsync", () => {
     );
   });
 
-  it("returns undefined when the backend refuses or cannot be reached", async () => {
+  it("returns why the record could not be created when the backend refuses or cannot be reached", async () => {
     upstream.execute.mockRejectedValueOnce(new Error("Upstream connection error: ECONNREFUSED"));
 
     await expect(
       startLocalWorkflowRunAsync({ createRequest: CREATE_REQUEST, correlationId: CORRELATION_ID }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ dashboardRecordFailure: "Upstream connection error: ECONNREFUSED" });
   });
 
-  it("returns undefined when the response names no run", async () => {
+  it("returns why the record could not be created when the response names no run", async () => {
     upstream.execute.mockResolvedValueOnce({ statusCode: 201, data: {}, headers: {} });
 
     await expect(
       startLocalWorkflowRunAsync({ createRequest: CREATE_REQUEST, correlationId: CORRELATION_ID }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ dashboardRecordFailure: "The response named no workflowRunId" });
   });
 });
 

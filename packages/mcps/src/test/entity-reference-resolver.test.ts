@@ -293,6 +293,7 @@ describe("executeQaTool with a short ID", () => {
     expect(toolResult.isError).toBe(true);
     expect(JSON.parse(toolResult.content)).toEqual({
       error: McpErrorCode.INVALID_ARGUMENT,
+      code: McpErrorCode.INVALID_ARGUMENT,
       message: "UC-7 is a use case, not a test case",
     });
     expect(executeUpstreamCall).toHaveBeenCalledTimes(1);
@@ -304,6 +305,7 @@ describe("executeQaTool with a short ID", () => {
     expect(toolResult.isError).toBe(true);
     expect(JSON.parse(toolResult.content)).toEqual({
       error: McpErrorCode.INVALID_ARGUMENT,
+      code: McpErrorCode.INVALID_ARGUMENT,
       message: "Resolving TC-42 needs projectId",
     });
     expect(executeUpstreamCall).not.toHaveBeenCalled();

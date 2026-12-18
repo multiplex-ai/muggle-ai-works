@@ -43,3 +43,11 @@ export interface IStudioExitOutcome {
   /** Set when the MCP asked the run to stop. */
   stopReason?: RunStopReasonEnum;
 }
+
+/** The outcome of creating a local run's cloud record. */
+export interface ILocalWorkflowRunStart {
+  /** The record's workflow run id; absent when it could not be created. */
+  cloudWorkflowRunId?: string;
+  /** Why the record could not be created; absent when it was. */
+  dashboardRecordFailure?: string;
+}

@@ -19,6 +19,7 @@ const harness = vi.hoisted(() => ({
   spawnedArgs: [] as string[][],
   spawnedChildren: [] as unknown[],
   upstreamExecute: vi.fn() as Mock,
+  updateRunResult: vi.fn() as Mock,
 }));
 
 vi.mock("../shared/config.js", () => ({
@@ -70,7 +71,7 @@ vi.mock("../mcp/local/services/index.js", () => ({
   getRunResultStorageService: () => ({
     createRunResult: () => ({ id: RUN_ID }),
     createTestScript: () => ({ id: "local-ts-1" }),
-    updateRunResult: vi.fn(),
+    updateRunResult: (...updateArgs: unknown[]) => harness.updateRunResult(...updateArgs),
     updateTestScript: vi.fn(),
   }),
   getStorageService: () => ({ getSessionsDir: () => path.join(harness.dataDir, "sessions") }),
@@ -154,6 +155,7 @@ beforeEach(async () => {
   );
   harness.spawnedArgs = [];
   harness.spawnedChildren = [];
+  harness.updateRunResult = vi.fn();
   harness.upstreamExecute = vi.fn(async (upstreamCall: { path: string }) =>
     upstreamCall.path === LOCAL_WORKFLOW_RUN_PATH
       ? { statusCode: 201, data: { workflowRunId: CLOUD_WORKFLOW_RUN_ID, shortId: "R-1" }, headers: {} }
@@ -176,6 +178,7 @@ describe.each([
 
     expect(spawnedActionParams.cloudWorkflowRunId).toBe(CLOUD_WORKFLOW_RUN_ID);
     expect(spawnedActionParams.workflowRunId).toBe(RUN_ID);
+    expect(harness.updateRunResult).not.toHaveBeenCalledWith(RUN_ID, expect.objectContaining({ dashboardRecordFailure: expect.anything() }));
     expect(upstreamPaths()).toEqual([
       LOCAL_WORKFLOW_RUN_PATH,
       `/v1/protected/workflowRun/${CLOUD_WORKFLOW_RUN_ID}/local/conclude`,
@@ -195,5 +198,9 @@ describe.each([
     expect(spawnedActionParams.workflowRunId).toBe(RUN_ID);
     expect(runOutcome.status).toBe("failed");
     expect(upstreamPaths()).toEqual([LOCAL_WORKFLOW_RUN_PATH]);
+    // The run report reads this to say the run will not appear on the dashboard, and why.
+    expect(harness.updateRunResult).toHaveBeenCalledWith(RUN_ID, {
+      dashboardRecordFailure: "Upstream connection error: ECONNREFUSED",
+    });
   });
 });

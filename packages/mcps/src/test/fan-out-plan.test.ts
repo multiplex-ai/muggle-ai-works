@@ -119,7 +119,7 @@ describe("muggle-remote-fan-out-plan", () => {
     );
     const { isError, output } = await runPlanTool(LOCAL_PLAN_INPUT);
     expect(isError).toBe(true);
-    expect(output).toEqual({ error: "NOT_FOUND", message: "Test case not found" });
+    expect(output).toEqual({ error: "NOT_FOUND", code: "NOT_FOUND", message: "Test case not found" });
   });
 
   it("requires the lane, since a record belongs to one", () => {

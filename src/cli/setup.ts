@@ -40,6 +40,7 @@ import { extractZipArchive } from "../../scripts/zip-archive-extract.mjs";
 import { currentHostPathEnvironment } from "../../packages/mcps/src/shared/hosts/host-catalog.js";
 import { HostId } from "../../packages/mcps/src/shared/hosts/types.js";
 import { formatHostConfigResult, installHosts } from "./host.js";
+import { formatSetupFailureNextStep, writeSetupFailureLog } from "./setup-failure-log.js";
 import {
   discardStudioStagingDir,
   getStudioStagingDir,
@@ -366,6 +367,18 @@ export async function setupCommand(options: ISetupOptions): Promise<void> {
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`Failed to download Electron app: ${errorMessage}`);
     logger.error("Setup failed", { error: errorMessage });
+    let logPath: string | undefined;
+    try {
+      logPath = writeSetupFailureLog({
+        dataDir: getDataDir(),
+        failure: error,
+        version: version,
+        downloadUrl: downloadUrl,
+      });
+    } catch (logWriteError) {
+      logger.warn("Could not write the setup failure log", { error: String(logWriteError) });
+    }
+    console.error(formatSetupFailureNextStep(logPath));
     process.exit(1);
   }
 }

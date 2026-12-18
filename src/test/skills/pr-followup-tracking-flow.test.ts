@@ -98,7 +98,7 @@ describe("Step 1 — init tracking on a PR (bootstrap)", () => {
 
   it("dispatches the first watcher as the last action of the turn", () => {
     // Interval is out of scope here; anchor on the dispatch shape, not the cadence.
-    expect(bootstrap).toMatch(/\/muggle:muggle-pr-followup <slug> <n>/);
+    expect(bootstrap).toMatch(/muggle-pr-followup <slug> <n>/);
     expect(bootstrap).toMatch(/last action/i);
   });
 
@@ -177,7 +177,7 @@ describe("Step 3 — decide whether to trigger /muggle-do (watcher triggers; und
     );
     expect(dispatchStep).toMatch(/actionable set is non-empty.*dispatch/i);
     expect(dispatchStep).toMatch(
-      /\/muggle-do address reviews .* on <pr-url> slug=<slug>/,
+      /muggle-do address reviews .* on <pr-url> slug=<slug>/,
     );
   });
 
@@ -265,7 +265,7 @@ describe("Step 4 — after addressing, reply per comment", () => {
     expect(decisionStep).toMatch(/`preflight` — nothing to dispatch/);
     expect(decisionStep).toMatch(/`bootstrap-context` — the watcher's own/);
     expect(decisionStep).toMatch(/\(`e2e-decision`, `fix-ci`, `rebase`, `replies`\) — the first one dispatches, and the tick ends there/);
-    expect(decisionStep).toMatch(/\/muggle-do decision <id> choice=<choice> blocks=<directive> on <pr-url> slug=<slug>/);
+    expect(decisionStep).toMatch(/muggle-do decision <id> choice=<choice> blocks=<directive> on <pr-url> slug=<slug>/);
     expect(decisionStep).toMatch(/cancel its cron exactly as in Step 4/);
   });
 });
@@ -341,7 +341,7 @@ describe("Init states — the tracker seeds correctly across bootstrap variants"
     expect(contextStep).toMatch(/seed poll-only and owe the context decision \(Step 7\.5\)/);
     expect(contextStep).toMatch(/Never abort the watcher over validation/);
     expect(bootstrap).toMatch(/missing block is a clean E2E skip/i);
-    expect(bootstrap).not.toMatch(/AskUserQuestion/);
+    expect(bootstrap).not.toMatch(/question[ -]tool/);
   });
 
   it("an unsettled context becomes a bootstrap-context decision posted before arming", () => {
@@ -424,14 +424,14 @@ describe("Edge case — race conditions (no overlap, no lost update, no orphan)"
     expect(contract).toMatch(/exactly one cron ever/i);
   });
 
-  it("every tick self-records the cron id so a CronList-blind orphan stays deletable", () => {
+  it("every tick self-records the cron id so a job-list-blind orphan stays deletable", () => {
     const guard = contract.slice(
       contract.indexOf("### Step 0"),
       contract.indexOf("### Step 1"),
     );
     expect(guard).toMatch(/record-cron-id\.md/);
     expect(guard).toMatch(/every tick/i);
-    expect(guard).toMatch(/blinds `?CronList`?/i);
+    expect(guard).toMatch(/blinds the job list/i);
   });
 
   it("session JSON is a whole-file atomic write, never a partial Edit (no torn/dropped update)", () => {

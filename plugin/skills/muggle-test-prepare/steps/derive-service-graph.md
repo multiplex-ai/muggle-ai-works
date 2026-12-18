@@ -6,7 +6,7 @@ Applies only to a [learning run](./replay-or-learn.md). A replay never scans.
 
 ## Ask before reading anything
 
-Nothing is read until the user says where. `AskUserQuestion`:
+Nothing is read until the user says where. Ask with the question tool:
 
 > "To work out your services, I can scan the code — or you can just tell me. Which?"
 

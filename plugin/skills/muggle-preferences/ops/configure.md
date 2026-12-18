@@ -1,6 +1,6 @@
 # Configure (interactive picker)
 
-Use whenever the user wants to change preferences without naming a specific key. Drives selections through `AskUserQuestion` so they toggle with the keyboard instead of typing key names.
+Use whenever the user wants to change preferences without naming a specific key. Drives selections through the question tool so they toggle with the keyboard instead of typing key names.
 
 ## Step 1 — show current state
 
@@ -8,7 +8,7 @@ Print the preference table per `ops/list.md` so the user sees what's set today.
 
 ## Step 2 — usage instructions
 
-Print verbatim before calling `AskUserQuestion`:
+Print verbatim before calling the question tool:
 
 ```
 How to use this picker:
@@ -21,7 +21,7 @@ Anything you don't toggle keeps its current value. After this picker
 you can tell me which (if any) should instead be set to `never`.
 ```
 
-## Step 3 — call AskUserQuestion
+## Step 3 — call the question tool
 
 For each option: label = key name, description = first paragraph of `preference-gates/<key>.md`. Multi-select question text = `Which of these should auto-proceed (set to "always")?`; selected = `always`.
 
@@ -45,7 +45,7 @@ For each option: label = key name, description = first paragraph of `preference-
 - `multiSelect: false`, `header: "PR watcher"` — `watcherLifetime`. Options: `Retire after 1 day` (`1d`), `Retire after 7 days` (`7d` — default), `Never retire` (`never`).
 - `multiSelect: false`, `header: "Rebase budget"` — `maxCatchUpRebases`. Options: `Stop after 20 rebases` (`20` — default), `Stop after 10` (`10`), `Stop after 50` (`50`), `Never stop` (`never`).
 
-`AskUserQuestion` accepts up to 4 questions per call — split across calls.
+The question tool accepts up to 4 questions per call — split across calls.
 
 ## Step 4 — apply selections
 

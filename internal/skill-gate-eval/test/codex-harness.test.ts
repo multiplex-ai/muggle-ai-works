@@ -252,11 +252,11 @@ describe("the Codex home and prompt", () => {
     expect(codexQuestionGuidance(SKILLS_DIR)).toMatch(/^`request_user_input` where Codex offers it\./);
   });
 
-  it("refuses a skills tree whose table has no AskUserQuestion row", () => {
+  it("refuses a skills tree whose table has no question-tool row", () => {
     const skillsDir = mkdtempSync(join(tmpdir(), "codex-gate-skills-"));
     mkdirSync(join(skillsDir, "_shared"));
     writeFileSync(join(skillsDir, "_shared", "host-tool-equivalents.md"), "| `TodoWrite` | list | `update_plan` |\n");
-    expect(() => codexQuestionGuidance(skillsDir)).toThrow(/no AskUserQuestion row/);
+    expect(() => codexQuestionGuidance(skillsDir)).toThrow(/no question-tool row/);
   });
 
   it("owns the Codex home it writes, and never overwrites someone's own", () => {

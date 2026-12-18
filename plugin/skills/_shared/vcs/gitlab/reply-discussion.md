@@ -1,6 +1,6 @@
 # Reply to a discussion (threaded)
 
-Used by `/muggle-do` per-comment inline replies. A threaded reply is a new note appended to an existing discussion.
+Used by `muggle-do` per-comment inline replies. A threaded reply is a new note appended to an existing discussion.
 
 ```bash
 body="$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/sign-body.sh" --command /muggle-do --mode loop < <draft-file>)"

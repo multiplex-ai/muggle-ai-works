@@ -1,14 +1,14 @@
 ---
 name: muggle-bug-report
 model: haiku
-description: "Use when the user wants to report a bug in Muggle AI itself (a muggle command or tool erroring, a run hanging, a dashboard or billing problem), or to list, check (BUG-4821) or reply to their bug reports. Not for bugs in the user's own app, nor a generated test script step that misbehaved (muggle-feedback). Triggers on /muggle-bug-report, report a muggle bug."
+description: "Use when the user wants to report a bug in Muggle AI itself (a muggle command or tool erroring, a run hanging, a dashboard or billing problem), or to list, check (BUG-4821) or reply to their bug reports. Not for bugs in the user's own app, nor a generated test script step that misbehaved (muggle-feedback). Triggers on muggle-bug-report, report a muggle bug."
 ---
 
 # Muggle Bug Report
 
 > Telemetry first step: see [`_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-bug-report"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 Files a bug about Muggle AI to the Muggle team and follows it: every report gets a short id (`BUG-4821`), a ticket page on the dashboard, and in-app updates as the team works it.
 
@@ -21,7 +21,7 @@ Files a bug about Muggle AI to the Muggle team and follows it: every report gets
 | "status BUG-4821" / "what happened to my report" | [`ops/status.md`](ops/status.md) |
 | "reply to BUG-4821" / "answer their question" | [`ops/reply.md`](ops/reply.md) |
 
-If intent is ambiguous, use `AskUserQuestion` once with **File a bug / List my reports / Check one / Reply** — never ask the user to type a clarification.
+If intent is ambiguous, use the question tool once with **File a bug / List my reports / Check one / Reply** — never ask the user to type a clarification.
 
 ## Constraints (all ops)
 

@@ -1,21 +1,21 @@
 # Resolve-Reminder Stage
 
-A `/muggle-do` stage that runs in **address-reviews mode only**, near the end of each review round. Scans every unresolved comment thread on the PR, classifies them by the loop signature, and posts ONE top-level PR comment listing the threads the loop has addressed that are still unresolved with no newer human reply.
+A `muggle-do` stage that runs in **address-reviews mode only**, near the end of each review round. Scans every unresolved comment thread on the PR, classifies them by the loop signature, and posts ONE top-level PR comment listing the threads the loop has addressed that are still unresolved with no newer human reply.
 
-Runs once per `/muggle-do` address-reviews invocation (one review round):
+Runs once per `muggle-do` address-reviews invocation (one review round):
 
 - Runs every round, whether or not this round pushed — it nudges **all** still-unresolved loop-addressed threads, not only ones touched by this push.
 - Posts a comment only when at least one such thread exists; otherwise silent.
 - Does not run in the forward pipeline (a fresh PR has no review threads to remind about).
 
-## Turn preamble (inline within `/muggle-do` cycle)
+## Turn preamble (inline within `muggle-do` cycle)
 
-This stage does not print a turn preamble — it runs inside `/muggle-do`'s address-reviews cycle, immediately after per-comment replies and before respawning the watcher.
+This stage does not print a turn preamble — it runs inside `muggle-do`'s address-reviews cycle, immediately after per-comment replies and before respawning the watcher.
 
 ## Inputs
 
 - The current PR (URL, owner, repo, number) from the session's `prs.json`. On `gitlab`, the project ref and MR iid.
-- `last_seen.pushed_shas[]` from `last_seen.json` — the list of every SHA `/muggle-do` has pushed for this PR.
+- `last_seen.pushed_shas[]` from `last_seen.json` — the list of every SHA `muggle-do` has pushed for this PR.
 - The loop user's login (cached in `state.md` under `Loop user:`) — re-resolve when missing, `github` per [`../_shared/vcs/github/loop-user-identity.md`](../_shared/vcs/github/loop-user-identity.md), `gitlab` per [`../_shared/vcs/gitlab/loop-user-identity.md`](../_shared/vcs/gitlab/loop-user-identity.md).
 
 Resolve the provider once per [`../_shared/vcs/detect-vcs.md`](../_shared/vcs/detect-vcs.md).

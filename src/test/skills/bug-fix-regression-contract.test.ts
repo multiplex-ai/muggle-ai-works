@@ -161,9 +161,9 @@ describe("recurring run offer", () => {
 
   it("offers the schedule and the CI check without blocking an unattended cycle", () => {
     expect(recurringRunStep).toContain("`muggle-remote-recommend-schedule`");
-    expect(recurringRunStep).toContain("`/muggle-ci-install`");
+    expect(recurringRunStep).toContain("`muggle-ci-install`");
     expect(recurringRunStep).toMatch(/nothing here asks, installs, or waits/);
-    expect(recurringRunStep).not.toContain("AskUserQuestion");
+    expect(recurringRunStep).not.toMatch(/question[ -]tool/);
   });
 
   it("respects a declined CI check", () => {

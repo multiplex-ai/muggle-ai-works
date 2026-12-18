@@ -7,7 +7,7 @@
 Every decision in this doc follows the same shape:
 
 1. **Classify** — pick a bucket from a fixed taxonomy based on the available signals.
-2. **Suggest** — present the bucket-specific suggestion to the user via `AskUserQuestion`.
+2. **Suggest** — present the bucket-specific suggestion to the user via the question tool.
 3. **User decides** — the user always makes the final call. Never auto-act.
 4. **Emit telemetry** — record `(aiClassification, aiSuggestion, userAction, signals)` via `muggle-local-telemetry-event-emit` so the rules can be refined later from real data.
 
@@ -137,7 +137,7 @@ If signals span multiple buckets, pick the most specific one and list all signal
 
 ### Suggestions per bucket
 
-Present via `AskUserQuestion`. The first option is the AI's recommendation (label it `(Recommended)`); always include the others so the user can redirect. **Always include "Skip — just report" so the user can opt out without committing to anything.**
+Present via the question tool. The first option is the AI's recommendation (label it `(Recommended)`); always include the others so the user can redirect. **Always include "Skip — just report" so the user can opt out without committing to anything.**
 
 | Bucket | Recommended suggestion | Other options |
 |---|---|---|
@@ -151,7 +151,7 @@ Present via `AskUserQuestion`. The first option is the AI's recommendation (labe
 When the user picks "share / file ticket" on a `product-defect`:
 
 1. Build a one-paragraph summary: test case title, failing step, expected-vs-actual, screenshot path, run id.
-2. Ask `AskUserQuestion`: where to share?
+2. Ask with the question tool: where to share?
    - Email — open `mailto:` with the summary pre-filled.
    - SMS — copy the summary to clipboard, instruct user to paste.
    - File ticket — if `gh` is available and there's a repo, offer `gh issue create` with the summary as the body; otherwise copy summary and instruct user.
@@ -221,7 +221,7 @@ Order:
 ### Initial signal heuristics
 
 - **transient**: `network-error`, `llm-rate-limit`, `single-tool-call-error`, run had partial progress then died.
-- An `llm-rate-limit` while `muggle llm-source --show` reports a source other than Muggle AI credit is the user's own provider's usage limit or quota. Besides the bucket's suggestion, say once per session that `/muggle:muggle-model-source` switches the source, Muggle AI credit included.
+- An `llm-rate-limit` while `muggle llm-source --show` reports a source other than Muggle AI credit is the user's own provider's usage limit or quota. Besides the bucket's suggestion, say once per session that `muggle-model-source` switches the source, Muggle AI credit included.
 - **infra**: `electron-mcp-handler-crash`, `internal-validation-error`, `pipeline-stuck`, identical failure repeated more than twice.
 - **agent-course**: `goal_not_achievable` with summary mentioning the agent picked a different element, looped on a modal, kept trying the same wrong action; many steps but no real progress.
 - **product-uxux**: server 5xx in step screenshots, "page not found" reached repeatedly, expected element provably absent (visible in screenshot), product clearly broken in the artifact log.
@@ -229,7 +229,7 @@ Order:
 
 ### Suggestions per bucket
 
-Present via `AskUserQuestion`. **Always show the run summary first** so the user has context, then offer the bucket's recommended action plus alternatives.
+Present via the question tool. **Always show the run summary first** so the user has context, then offer the bucket's recommended action plus alternatives.
 
 | Bucket | Recommended suggestion | Other options |
 |---|---|---|
@@ -271,4 +271,4 @@ Same two-event pattern as section B, with `eventType` values `regen-failure-clas
 
 - **Quantitative thresholds** beyond rule A.3 (30-day drift). Bucket signal lists above are an initial best guess; once telemetry has data, the user will refine which signals reliably indicate which bucket.
 - **Auto-retry**. There is no "if X then automatically rerun" path anywhere. The user decides every time — that's the whole point of the contract.
-- **Cross-bucket fallbacks**. If the AI mis-classifies, the user picks a different option from the AskUserQuestion list; the AI does not retry classification.
+- **Cross-bucket fallbacks**. If the AI mis-classifies, the user picks a different option from the question-tool options; the AI does not retry classification.

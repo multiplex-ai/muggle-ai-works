@@ -7,7 +7,7 @@ description: "Perform a real action on a website or web app from a plain-English
 
 > Telemetry first step: see [`_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-do-task"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 Runs a browser automation task described in plain English. Finds or creates the necessary Muggle Test entities automatically, then executes locally with mutation-driven step prediction.
 
@@ -97,7 +97,7 @@ Filter for scripts where `status` equals `ACTIVE` or `PUBLISHED`. If all returne
    - `interactive`: `true` — the person is in this chat; whenever the call returns at a wait, follow [`_shared/run-handover.md`](../_shared/run-handover.md): show Muggle Works' request, wait for the host's form when Works opened one, otherwise ask here; for an account, card or payment show Works' instructions and link and never ask for the values in chat
 
 3. Tell the user:
-> Script generation is running in the Muggle Test window. Once complete, run `/muggle-do "<original prompt>"` again to execute the task.
+> Script generation is running in the Muggle Test window. Once complete, run `muggle-do "<original prompt>"` again to execute the task.
 
 Do not proceed further.
 
@@ -138,7 +138,7 @@ If Phase 1 generation or Phase 2 replay returns `failed` or any non-passing term
 Steps:
 1. Read the run via `muggle-local-run-result-get` and extract signals per the heuristics in the shared doc.
 2. Emit `regen-failure-classified` or `replay-failure-classified` via `muggle-local-telemetry-event-emit` **before** asking the user.
-3. Present the recommended action via `AskUserQuestion` with the alternatives the shared doc lists for that bucket.
+3. Present the recommended action via the question tool with the alternatives the shared doc lists for that bucket.
 4. After the user picks, emit the matching `*-resolved` event with `userAction`.
 
-If the user picks `muggle-feedback` from any bucket's options, invoke the `muggle-feedback` skill via the `Skill` tool with the `runId`. Skip silently on clean success.
+If the user picks `muggle-feedback` from any bucket's options, invoke the `muggle-feedback` skill with the `runId`. Skip silently on clean success.

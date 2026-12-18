@@ -25,7 +25,7 @@ Finalize the change's design before any code. Stage 3 never edits a file until `
 
 ## Design PR
 
-The design is approved by merging a PR that carries it, never by a prompt. This stage calls no `AskUserQuestion`.
+The design is approved by merging a PR that carries it, never by a prompt. This stage makes no question-tool call.
 
 1. **Write the spec** to `~/.muggle-ai/muggle-do/sessions/<slug>/design.md`, using superpowers' design step to reach it and the user's [code taste](../_shared/code-taste.md) in its decisions. Sections: approach, what changes where (components and files), decisions with the alternative each one rejected, what is out of scope. Every decision is made and stated — no open options handed back.
 2. **Place it.** The doc's home is the location the project's agent instructions (`CLAUDE.md`, `AGENTS.md`) name for design docs — which may be another repo — else `docs/designs/<slug>.md` in the change's repo. Create a worktree of the home repo from `origin/<default branch>` per [`../_shared/use-worktrees.md`](../_shared/use-worktrees.md), on branch `<Branch from state.md>-design`, copy the spec to the home path, and commit it as `docs(design): <goal>`.

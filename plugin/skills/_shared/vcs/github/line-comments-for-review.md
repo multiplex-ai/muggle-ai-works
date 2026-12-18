@@ -1,6 +1,6 @@
 # Line comments for a specific review
 
-For per-comment reply routing in `/muggle-do`.
+For per-comment reply routing in `muggle-do`.
 
 ```bash
 gh api repos/<owner>/<repo>/pulls/<n>/comments --paginate \

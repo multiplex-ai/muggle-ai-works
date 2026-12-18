@@ -17,7 +17,7 @@ You are resolving every decision the muggle-do dev cycle needs — task scope, r
 
 **Never ask what has a sensible default.** Branch name, PR target, a detected local URL, the top-matching project, the worktree, and syncing onto the base are taken silently from their defaults and preference gates, then listed in the handoff line, where the user overrides by replying. A decision comment earns its place only when no default fits or a wrong guess costs more than the round trip — and even then the cycle proceeds on the default until the answer lands.
 
-**Non-negotiable:** Pre-flight calls no `AskUserQuestion` and ends no turn on a question. Detect what you can silently, take every default, and carry the genuine decisions to the design PR.
+**Non-negotiable:** Pre-flight makes no question-tool call and ends no turn on a question. Detect what you can silently, take every default, and carry the genuine decisions to the design PR.
 
 ## Turn preamble
 
@@ -66,10 +66,10 @@ Resolve each item below from detection and its default. Mark an item **open** on
    - **Staging replay** — for changes already deployed to a preview URL.
    - **Unit tests only** — skip browser E2E, acceptable for pure refactors or backend-only changes. Deliverable checks on video, image, audio, data, research, or email artifacts still run.
    - **Skip validation** — explicit opt-out; the PR title gets `[UNVERIFIED]`. Only the user's own answer picks it.
-5. **Local URL** — only if validation is Local E2E and no dev server was detected; a detected one is taken silently. Default to the URL `muggle-test-prepare` records when Stage 6 starts the stack; open, answered with `/muggle other: <url>`.
+5. **Local URL** — only if validation is Local E2E and no dev server was detected; a detected one is taken silently. Default to the URL `muggle-test-prepare` records when Stage 6 starts the stack; open, answered with `muggle other: <url>`.
 6. **Backend reachable?** — never open. A failed health probe is recorded under `## Blockers`; Stage 6's readiness check starts the backend through `muggle-test-prepare` and re-probes.
 7. **Muggle Test project** — a clear top match is taken silently. Several plausible → default to the top match; open, listing them plus "Create new". None → default to creating one.
-8. **Test-user credentials** — only if validation is Local E2E AND the Auth0 tenant in the repo differs from the tenant the managed secrets were created under. Default to reusing the existing secrets (a tenant failure surfaces in Stage 6); open, with "Reuse existing secrets" / "Create new secrets for this tenant (`/muggle other: <email> <secret name>`)" / "Switch to staging replay".
+8. **Test-user credentials** — only if validation is Local E2E AND the Auth0 tenant in the repo differs from the tenant the managed secrets were created under. Default to reusing the existing secrets (a tenant failure surfaces in Stage 6); open, with "Reuse existing secrets" / "Create new secrets for this tenant (`muggle other: <email> <secret name>`)" / "Switch to staging replay".
 9. **PR target branch** — never asked: the repo's default branch.
 10. **Re-auth Muggle Test MCP** — never open. Missing or expired auth starts the login; its verification URL goes in the handoff, and Stage 6's auth check holds the run until it completes.
 11. **Worktree for this change** — gate: [`autoUseWorktree`](../muggle-preferences/preference-gates/autoUseWorktree.md). `ask` → default to a dedicated worktree (per [`../_shared/use-worktrees.md`](../_shared/use-worktrees.md)); never open.
@@ -131,7 +131,7 @@ Return control to the muggle-do driver with a one-line summary naming the defaul
 
 ## Non-negotiables
 
-- Zero questions in the session. A genuine decision is an open item for the design PR, never an `AskUserQuestion`.
+- Zero questions in the session. A genuine decision is an open item for the design PR, never a question-tool call.
 - Silent detection **must** run before any item is resolved — never open a decision on a value you can detect.
 - Every detected value is a default, not a lock — the user overrides it by replying to the handoff line.
 - Missing `state.md` or `iterations/001.md` at the end of this stage is a stage failure. Several changes → one session directory each, all written before Stage 2 starts on the first.

@@ -8,7 +8,7 @@ description: "Set up a Muggle project for a site: create or reuse it, scan the s
 
 > Telemetry first step: see [`../_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-project-create"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 One request ends with a project for the site's address, its user flows found, the core ones approved, tests being written for them, and this repo pointed at the project. Every step is safe to rerun: a second run finds the same project and scan and continues from where the first stopped.
 
@@ -53,7 +53,7 @@ A conflict reading `Project [<name>] already exists for <url>` means the lookup 
 
 ### 6. Scan
 
-Skip this step for a local-only address, and say why: the cloud scan cannot reach the user's machine; testing one flow locally (`/mtestlocal`) works there.
+Skip this step for a local-only address, and say why: the cloud scan cannot reach the user's machine; testing one flow locally (`mtestlocal`) works there.
 
 For a reused project, call `muggle-remote-use-case-list`. A project that already has use cases is **not rescanned**: report how many it holds and skip to step 9.
 
@@ -83,12 +83,12 @@ Approving a flow starts writing its tests on its own: the backend runs one test 
 
 ### 9. Point the repo at the project
 
-Call `muggle-local-last-project-set` with the working directory, the project id, its URL and its name, so `/mtest`, `/mtestlocal` and `/mdo` use the project without asking.
+Call `muggle-local-last-project-set` with the working directory, the project id, its URL and its name, so `mtest`, `mtestlocal` and `mdo` use the project without asking.
 
 ### 10. Report
 
 - The project — name, address, and whether it was created or reused — with its dashboard link.
 - What the scan found, the flows approved, and that their tests are being written; or why nothing was scanned or approved.
 - For an app behind a sign-in: add its login on the project page, so the tests can get past it.
-- Next: `/mtest` to test changes against the project once its tests are written, or `/mregen` to generate any scripts still missing.
+- Next: `mtest` to test changes against the project once its tests are written, or `mregen` to generate any scripts still missing.
 - Every `Defaulted:` line this run took.

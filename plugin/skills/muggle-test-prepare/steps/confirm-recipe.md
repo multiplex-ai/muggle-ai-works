@@ -31,7 +31,7 @@ Prepared your environment. Here's what it took:
 Remember this as your prepare recipe, so future runs just do it?
 ```
 
-`AskUserQuestion`:
+Ask with the question tool:
 
 - `Remember it` — `Future E2E runs prepare this way without asking.`
 - `Don't remember` — `Prepare from scratch again next time.`

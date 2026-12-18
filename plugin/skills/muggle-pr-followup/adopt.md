@@ -2,14 +2,14 @@
 
 The procedure for the **adopt mode** of `muggle-pr-followup` — the user's deliberate takeover of a watcher slot owned by a session that is gone. Routing is in [`SKILL.md`](SKILL.md#routing).
 
-Adoption is the only way a slot changes hands. [`reconcile.md`](reconcile.md) re-arms watchers this session already owns and refuses everything else; this file is the door it refuses through. Both exist because a watcher polls a PR in order to hand review work to `/muggle-do` **inside the owning session** — the session that carries the design decisions, the reviewer's phrasing, and the reasoning behind the branch. A session adopting a PR takes that job on without any of it, so the user has to say so.
+Adoption is the only way a slot changes hands. [`reconcile.md`](reconcile.md) re-arms watchers this session already owns and refuses everything else; this file is the door it refuses through. Both exist because a watcher polls a PR in order to hand review work to `muggle-do` **inside the owning session** — the session that carries the design decisions, the reviewer's phrasing, and the reasoning behind the branch. A session adopting a PR takes that job on without any of it, so the user has to say so.
 
 ## Input
 
 `$ARGUMENTS` is `adopt`, optionally followed by a `<slug>`.
 
 - **`adopt <slug>`** — take that slot.
-- **`adopt`** alone — list the adoptable slots and stop. It is a query, not a prompt: print the list and end the turn, with no `AskUserQuestion` and no arming. The user picks by running the command again with a slug.
+- **`adopt`** alone — list the adoptable slots and stop. It is a query, not a prompt: print the list and end the turn, with no question-tool call and no arming. The user picks by running the command again with a slug.
 
 ## Procedure
 
@@ -42,7 +42,7 @@ This is a statement, not a gate — the user asked. It exists because the failur
 
 ### Step 4 — Claim and arm
 
-Write `owner.json` ([`state-schemas.md`](state-schemas.md#ownerjson)) with `session_id` from `$CLAUDE_CODE_SESSION_ID` and `claimed_at` now, overwriting any previous owner. If `$CLAUDE_CODE_SESSION_ID` is unset, stop with `cannot adopt: no session id to record` — an unidentifiable owner leaves the slot recoverable by nobody.
+Write `owner.json` ([`state-schemas.md`](state-schemas.md#ownerjson)) with `session_id` from this session's id and `claimed_at` now, overwriting any previous owner. If this session's id is unavailable, stop with `cannot adopt: no session id to record` — an unidentifiable owner leaves the slot recoverable by nobody.
 
 Then arm per [`arm-watcher.md`](arm-watcher.md): one drain tick, then the background loop. The drain is what makes the adoption honest — it acts on everything outstanding now, rather than resuming from a watermark seeded against a wave the original session read and this one never saw.
 

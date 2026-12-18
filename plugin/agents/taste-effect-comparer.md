@@ -34,7 +34,7 @@ For each chosen preference, build up to 3 situations from its own signals: a sig
 
 ## Arms
 
-Each situation runs twice, through the preference's consumer, as two subagents (Agent tool, `general-purpose`, model `sonnet`) given the same task:
+Each situation runs twice, through the preference's consumer, as two general-purpose subagents (model `sonnet`) given the same task:
 
 | Discipline | Consumer | Output |
 | :-- | :-- | :-- |
@@ -52,7 +52,7 @@ Each situation runs twice, through the preference's consumer, as two subagents (
 
 ## Blind judge
 
-Per situation, one more subagent (Agent tool, `general-purpose`, model `sonnet`) gets the preference's `statement`, `appliesWhen` and its context entry's `examples`, and the two outputs labelled `A` and `B`. Decide by a coin flip, per situation, which arm is `A`; keep the mapping to yourself and never pass it, nor the words "profile", "taste" or "arm", to the judge. The judge returns, for each label, `follows`, `breaks` or `not applicable`, with one sentence of reason.
+Per situation, one more general-purpose subagent (model `sonnet`) gets the preference's `statement`, `appliesWhen` and its context entry's `examples`, and the two outputs labelled `A` and `B`. Decide by a coin flip, per situation, which arm is `A`; keep the mapping to yourself and never pass it, nor the words "profile", "taste" or "arm", to the judge. The judge returns, for each label, `follows`, `breaks` or `not applicable`, with one sentence of reason.
 
 A situation counts toward the preference's result only when the judge found it applicable to both outputs.
 

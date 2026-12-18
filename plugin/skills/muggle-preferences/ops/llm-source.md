@@ -12,7 +12,7 @@ Run `muggle llm-source --json`. It returns `header`, `prompt`, `scopeNote`, `opt
 
 ## Step 2 — ask
 
-One `AskUserQuestion`: `header` = `header`, question text = `prompt` followed by `scopeNote`, one option per entry in `options` using `label` and `description`. Pre-select the option whose `source` equals `current.source`.
+One question-tool call: `header` = `header`, question text = `prompt` followed by `scopeNote`, one option per entry in `options` using `label` and `description`. Pre-select the option whose `source` equals `current.source`.
 
 ## Step 3 — apply
 

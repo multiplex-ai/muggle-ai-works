@@ -1,6 +1,6 @@
 # GitHub CLI Recipes
 
-Reusable `gh` / `git` snippets used by `muggle-pr-followup` (watcher + bootstrap) and `/muggle-do` (address-reviews + open-prs). Each recipe is one file — load only what you need.
+Reusable `gh` / `git` snippets used by `muggle-pr-followup` (watcher + bootstrap) and `muggle-do` (address-reviews + open-prs). Each recipe is one file — load only what you need.
 
 Skills assume a working `gh auth status`. Auth errors surface verbatim from `gh`.
 
@@ -13,7 +13,7 @@ Skills assume a working `gh auth status`. Auth errors surface verbatim from `gh`
 | [`pr-checks`](github/pr-checks.md) | Check-run rollup for the head SHA — watcher's CI poll. |
 | [`ci-rollup`](common/ci-rollup.md) | Tool-agnostic CI poll — dispatches to `pr-checks` / `mr-pipeline`, folds into red/pending/green. |
 | [`branch-standing`](common/branch-standing.md) | Tool-agnostic conflict + out-of-date detection — dispatches to `pr-metadata` / `mr-metadata`. |
-| [`line-comments-for-review`](github/line-comments-for-review.md) | Pull a review's line comments — `/muggle-do` per-comment routing. |
+| [`line-comments-for-review`](github/line-comments-for-review.md) | Pull a review's line comments — `muggle-do` per-comment routing. |
 | [`unresolved-threads`](github/unresolved-threads.md) | GraphQL unresolved-thread state — watcher's dispatch trigger + resolve-reminder. |
 | [`conversation-comments`](github/conversation-comments.md) | Top-level PR comments (Conversation tab) — watcher's dispatch trigger + address-reviews work set. |
 | [`reply-line-comment`](github/reply-line-comment.md) | POST a threaded reply on a line comment. |

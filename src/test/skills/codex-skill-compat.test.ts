@@ -119,13 +119,13 @@ describe("alias skills under Codex", () => {
     );
   });
 
-  it.each(ALIASES)("%s says how to reach its skill in a host with no Skill tool", (alias) => {
-    expect(skillMarkdown(alias)).toMatch(/no Skill tool \(Codex\), open `\.\.\/[a-z-]+\/SKILL\.md`/);
+  it.each(ALIASES)("%s says how to reach its skill in a host with no skill-invocation tool", (alias) => {
+    expect(skillMarkdown(alias)).toMatch(/no skill-invocation tool, open `\.\.\/[a-z-]+\/SKILL\.md`/);
   });
 });
 
 describe("canonical skills under Codex", () => {
-  it.each(CANONICAL_SKILLS)("%s points a non-Claude host at the tool equivalents", (skillName) => {
+  it.each(CANONICAL_SKILLS)("%s points every host at the tool equivalents", (skillName) => {
     expect(skillMarkdown(skillName)).toContain("](../_shared/host-tool-equivalents.md)");
   });
 });

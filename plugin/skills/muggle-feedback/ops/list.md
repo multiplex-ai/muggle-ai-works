@@ -6,11 +6,11 @@ Show feedback the user has filed. The user usually wants feedback on a specific 
 
 Read `muggle-local-last-project-get`. If set, use it.
 
-If unset: `muggle-remote-project-list` and pick via `AskUserQuestion` (top 5 by recency, plus "Show full list"). Persist with `muggle-local-last-project-set`.
+If unset: `muggle-remote-project-list` and pick via the question tool (top 5 by recency, plus "Show full list"). Persist with `muggle-local-last-project-set`.
 
 ## 2. Pick a narrowing scope
 
-Ask once via `AskUserQuestion` — the list tool accepts at most one narrowing filter:
+Ask once via the question tool — the list tool accepts at most one narrowing filter:
 
 > "What feedback do you want to see?"
 > - **A specific test case** (most common)
@@ -22,9 +22,9 @@ If the user came from a chained skill or from a recent run, default to the match
 
 ## 3. Resolve the filter id
 
-- **Test case** → `muggle-remote-test-case-list` with `projectId`, `AskUserQuestion`. Pass picked id as `testCaseId`.
-- **Test script** → first pick a test case (as above), then `muggle-remote-test-script-list` with `testCaseId`, `AskUserQuestion`. Pass as `testScriptId`.
-- **Use case** → `muggle-remote-use-case-list` with `projectId`, `AskUserQuestion`. Pass as `useCaseId`.
+- **Test case** → `muggle-remote-test-case-list` with `projectId`, the question tool. Pass picked id as `testCaseId`.
+- **Test script** → first pick a test case (as above), then `muggle-remote-test-script-list` with `testCaseId`, the question tool. Pass as `testScriptId`.
+- **Use case** → `muggle-remote-use-case-list` with `projectId`, the question tool. Pass as `useCaseId`.
 - **All in project** → no narrowing param.
 
 Use relevance-first filtering on each picker: top 3-5 most relevant to the user's stated goal, plus "Show full list".
@@ -33,7 +33,7 @@ Use relevance-first filtering on each picker: top 3-5 most relevant to the user'
 
 `muggle-remote-user-feedback-list` with `projectId` and at most one of `actionScriptId` / `testScriptId` / `testCaseId` / `useCaseId`.
 
-If the response has zero entries, print "No feedback yet for `<scope description>`." and offer `AskUserQuestion` with **Submit new feedback / Done**.
+If the response has zero entries, print "No feedback yet for `<scope description>`." and offer the question tool with **Submit new feedback / Done**.
 
 ## 5. Render
 
@@ -50,7 +50,7 @@ Markdown table sorted by `createdAt` (newest first):
 
 ## 6. Offer next action
 
-`AskUserQuestion`:
+The question tool:
 
 > "What next?"
 > - **View detail** — pick an entry, print full `feedbackText`, full ids, target, `outcome.state` with the test cases it names (`regeneratedTestCaseIds` in the cloud, `localRegenerationTestCaseIds` waiting for a local run), dashboard link if available.

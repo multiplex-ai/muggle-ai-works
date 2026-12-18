@@ -193,7 +193,7 @@ describe("pr-followup session-start reconcile nudge", () => {
     // moves a slot between sessions.
     it("reconcile.md re-arms only what the running session owns, and never adopts", () => {
       expect(reconcile).toMatch(/Never adopts/i);
-      expect(reconcile).toMatch(/\$CLAUDE_CODE_SESSION_ID/);
+      expect(reconcile).toMatch(/Read this session's id once/);
       expect(reconcile).toMatch(/foreign/i);
       expect(reconcile).toMatch(/adopt\.md/);
     });

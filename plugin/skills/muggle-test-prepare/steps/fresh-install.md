@@ -10,8 +10,8 @@ Detect stack by indicator file, decide if install is missing/stale, run automati
 | `requirements.txt` | pip | `requirements.txt` newer than `.venv/pyvenv.cfg` (or `.venv/` missing) | `pip install -r requirements.txt` |
 | `Gemfile` | Bundler | `Gemfile.lock` newer than `vendor/bundle/` mtime | `bundle install` |
 | `composer.json` | Composer | `composer.lock` newer than `vendor/autoload.php` | `composer install --no-interaction` |
-| `pom.xml` | Maven | always (heavy — opt-in via `AskUserQuestion`) | `mvn -DskipTests install` |
-| `build.gradle*` | Gradle | always (heavy — opt-in via `AskUserQuestion`) | `gradle build -x test` |
+| `pom.xml` | Maven | always (heavy — opt-in via the question tool) | `mvn -DskipTests install` |
+| `build.gradle*` | Gradle | always (heavy — opt-in via the question tool) | `gradle build -x test` |
 | `go.mod` | Go | skip — `go run`/`go build` handle deps |  |
 | `Cargo.toml` | Rust | skip — `cargo run`/`cargo build` handle deps |  |
 

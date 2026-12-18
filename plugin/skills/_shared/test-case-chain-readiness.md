@@ -27,7 +27,7 @@ Run once the target `testCaseId` is chosen and the local URL + services are conf
 
 ## When an ancestor's generation fails
 
-If an ancestor's generation does not reach `passed` (read it via `muggle-local-run-result-get`, never the execute stdout tail), the target's prerequisite state is missing. **Halt the chain** and surface which ancestor failed and why, then ask via `AskUserQuestion`:
+If an ancestor's generation does not reach `passed` (read it via `muggle-local-run-result-get`, never the execute stdout tail), the target's prerequisite state is missing. **Halt the chain** and surface which ancestor failed and why, then ask via the question tool:
 
 - **Stop** — don't run the target; the chain is broken.
 - **Proceed anyway** — run the target without the prerequisite (likely to fail; only if the user judges the state already exists).

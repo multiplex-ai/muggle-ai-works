@@ -40,7 +40,7 @@ On the [reuse-plan](./reuse-plan.md) short-circuit path this stage is skipped al
 
 ## Capture
 
-Print the resolved service list first so the user answers against concrete names, then ask one `AskUserQuestion`, multi-select:
+Print the resolved service list first so the user answers against concrete names, then ask one question-tool call, multi-select:
 
 > "Anything Muggle should know about running these locally?"
 

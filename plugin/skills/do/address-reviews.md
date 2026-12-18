@@ -7,12 +7,12 @@ mandatoryStages:
 
 # Address-Reviews Orchestrator
 
-The entry procedure for `/muggle-do`'s **address-reviews** mode — invoked by the watcher loop ([`../muggle-pr-followup/contract.md`](../muggle-pr-followup/contract.md)) when new submitted reviews or PR conversation comments land on a PR. Orchestrates the cycle: read reviews → classify → execute work on actionables → escalate ambiguous → push and refresh PR → reply per comment → resolve-reminder → respawn watcher.
+The entry procedure for `muggle-do`'s **address-reviews** mode — invoked by the watcher loop ([`../muggle-pr-followup/contract.md`](../muggle-pr-followup/contract.md)) when new submitted reviews or PR conversation comments land on a PR. Orchestrates the cycle: read reviews → classify → execute work on actionables → escalate ambiguous → push and refresh PR → reply per comment → resolve-reminder → respawn watcher.
 
 ## Turn preamble
 
 ```
-**/muggle-do address-reviews** — handling <count> review(s) on <owner>/<repo>#<n>.
+**muggle-do address-reviews** — handling <count> review(s) on <owner>/<repo>#<n>.
 ```
 
 ## Input
@@ -165,7 +165,7 @@ Do **not** push, do **not** post replies, do **not** run resolve-reminder. The c
 
 ## Invariants
 
-- One `/muggle-do` invocation = at most one push and one resolve-reminder, regardless of how many reviews are in the batch.
+- One `muggle-do` invocation = at most one push and one resolve-reminder, regardless of how many reviews are in the batch.
 - Every input review id ends up either handled (its thread answered with a loop-marked reply, or — for a body-only review — folded into `lastBodyReviewId`) or in `escalated_review_ids` (skipped) — never both, never neither.
 - Every conversation comment in the batch ends up answered by exactly one loop-marked top-level comment, informational, or in `escalated_conversation_comment_ids` — and below `lastConversationCommentId` only once one of those holds.
 - The watcher is respawned exactly when the PR is still open at the end of the cycle.

@@ -9,9 +9,9 @@ mandatoryStages:
 
 > Telemetry first step: see [`../_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle-do"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
-Runs an autonomous dev cycle from requirements to PR. **Fire and review:** the user describes the task and walks away; every decision only they can make waits for them on the PR as a decision comment. The [muggle-pr-followup](../muggle-pr-followup/SKILL.md) watcher invokes `/muggle-do` again with the *address-reviews* directive when new reviews land.
+Runs an autonomous dev cycle from requirements to PR. **Fire and review:** the user describes the task and walks away; every decision only they can make waits for them on the PR as a decision comment. The [muggle-pr-followup](../muggle-pr-followup/SKILL.md) watcher invokes `muggle-do` again with the *address-reviews* directive when new reviews land.
 
 ## Forward pipeline (fresh feature)
 
@@ -48,7 +48,7 @@ The pipeline table lists **pointers, not summaries**. Open each stage's file and
 **Bootstrap before any code, in order:**
 1. Emit telemetry — [`../_shared/telemetry-emit.md`](../_shared/telemetry-emit.md), `skillName: "muggle-do"`.
 2. Create `~/.muggle-ai/muggle-do/sessions/<slug>/` with `state.md` + `iterations/001.md` (pre-flight owns this; do it even when running unattended).
-3. `TodoWrite` one item per stage 1–8, Stages 2.5, 5.5 and 7.5 included — these stages are the checklist; never swap in your own decomposition. Several changes → one set of stage items per change.
+3. Add to the session task list one item per stage 1–8, Stages 2.5, 5.5 and 7.5 included — these stages are the checklist; never swap in your own decomposition. Several changes → one set of stage items per change.
 
 **Per stage:** read the file → execute it → append one marker line to `iterations/<NNN>.md`, always in the form `Stage <N> done — <evidence>`, citing the evidence that file requires (jest exit code, E2E verdict + `runId`, screenshot path). The marker is the stage's last line, written after its notes, and carries the evidence itself: nothing between `done` and `—`, never a pointer such as `Stage 4 done (see below) —`. A stage is done only when its evidence is written, never on recollection.
 
@@ -83,7 +83,7 @@ When invoked with the directive (PR URL + slug + review ids), routes to [`../do/
 
 ## Input routing
 
-`/muggle-do` serves one interactive mode (the forward pipeline, from a fresh task) and four programmatic modes the watcher dispatches (address-reviews, fix-ci, rebase, post-merge cleanup). Resolve `$ARGUMENTS` to a mode per [`../do/input-routing.md`](../do/input-routing.md) before doing anything else.
+`muggle-do` serves one interactive mode (the forward pipeline, from a fresh task) and four programmatic modes the watcher dispatches (address-reviews, fix-ci, rebase, post-merge cleanup). Resolve `$ARGUMENTS` to a mode per [`../do/input-routing.md`](../do/input-routing.md) before doing anything else.
 
 ## Preferences
 
@@ -107,12 +107,12 @@ When invoked with the directive (PR URL + slug + review ids), routes to [`../do/
 | `state.md` | Stage 1 or bootstrap |
 | `iterations/<NNN>.md` | Every stage |
 | `requirements.md` | Stage 2 (forward only) |
-| `prs.json`, `last_seen.json`, `followup.log` | Stage 7 / watcher / `/muggle-do` |
+| `prs.json`, `last_seen.json`, `followup.log` | Stage 7 / watcher / `muggle-do` |
 | `result.md` | Stage 5.5 (seeded), terminal tick (finalized) |
 
 ## Guardrails
 
-- **The session never asks** ([`../_shared/never-block.md`](../_shared/never-block.md)). Every user decision — pre-flight's open items, Stage 7.5's E2E choice, a fix-ci or rebase escalation — is a decision comment on the PR (`muggle decision post`), and the watcher resumes the blocked work when it is answered. The user approves a design by merging its design PR, which resumes the cycle at Stage 3 (`/muggle-do resume slug=<slug>`).
+- **The session never asks** ([`../_shared/never-block.md`](../_shared/never-block.md)). Every user decision — pre-flight's open items, Stage 7.5's E2E choice, a fix-ci or rebase escalation — is a decision comment on the PR (`muggle decision post`), and the watcher resumes the blocked work when it is answered. The user approves a design by merging its design PR, which resumes the cycle at Stage 3 (`muggle-do resume slug=<slug>`).
 - No code before a finalized design: Stage 3 starts only after Stage 2.5 records `Design: finalized` in `state.md`.
 - Same stage failing 3× → escalate.
 - Each route's entry file declares the stage files every run of that route opens, and a Stop gate holds the turn until they are read. A turn that ends before its route's last stage — a readiness halt, an escalation, a pause for a background run — records why with `echo "MUGGLE_STAGE_SKIP: <reason>"`.

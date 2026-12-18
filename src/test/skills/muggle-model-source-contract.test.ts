@@ -20,7 +20,7 @@ const FAILURE_MODE_HANDLING = path.join(SKILLS_DIR, "_shared", "failure-mode-han
 const ROUTING_ENTRANCES = path.join(REPO_ROOT, "internal", "skill-routing-eval", "entrances.md");
 const CLI_REGISTRATION = path.join(REPO_ROOT, "packages", "commands", "src", "cli", "run-cli.ts");
 
-const SKILL_SLASH_COMMAND = "`/muggle:muggle-model-source`";
+const SKILL_SLASH_COMMAND = "`muggle-model-source`";
 
 function read(filePath: string): string {
   return fs.readFileSync(filePath, "utf8").replace(/\r\n/g, "\n");

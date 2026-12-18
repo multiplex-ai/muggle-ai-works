@@ -1,6 +1,6 @@
 # Scope (what are you testing?)
 
-`AskUserQuestion`:
+Ask with the question tool:
 
 > "What are you testing locally?"
 

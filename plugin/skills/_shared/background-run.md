@@ -12,7 +12,7 @@ Questions to the user, PR descriptions and comments, PR watchers, and any step t
 
 ## Dispatch
 
-- Dispatch the skill's execution agent with `run_in_background: true`.
+- Dispatch the skill's execution agent in the background.
 - The brief carries every value the agent needs, written out, never a pointer to the conversation: the user's own words for the task, the answers already given, the resolved `Muggle Test Preferences` line, and the procedure file to run.
 - Tell the user in one line that the run continues in the background and they will be notified, then end the turn.
 

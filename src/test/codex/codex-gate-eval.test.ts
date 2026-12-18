@@ -91,7 +91,7 @@ describe.skipIf(!CODEX_BIN)("the skill-gate eval's Codex harness in a real Codex
     expect(instructions).toContain("# Preference gate contract — preference-gates/showElectronBrowser.md");
     expect(instructions).toContain(GATE_QUESTION);
     expect(instructions).toContain("Muggle Test Preferences: showElectronBrowser=ask autoLogin=always");
-    expect(instructions).toContain("Where the skill says AskUserQuestion: `request_user_input` where Codex offers it.");
+    expect(instructions).toContain("Where the skill says the question tool: `request_user_input` where Codex offers it.");
     const toolNames = (requests[0].tools ?? []).map((tool) => tool.name);
     expect(toolNames).toContain("mcp__muggle");
     expect(toolNames).toContain("request_user_input");

@@ -38,7 +38,7 @@ Add "(N screenshots)" to an entry that has them.
 
 When the status is **Needs info**, say the team is waiting on the user's answer.
 
-`AskUserQuestion`:
+The question tool:
 
 > "What next?"
 > - **Reply** — [`reply.md`](reply.md) with this `bugReportId`

@@ -27,17 +27,17 @@ If this skill was invoked by another skill (`muggle-test`, `muggle-test-feature-
 If no `runId` was passed but the user is plausibly continuing from a recent test:
 
 1. `muggle-local-list-sessions` and pick sessions completed in the last 10 minutes for the current project.
-2. If exactly one fresh session exists, offer it as the default via `AskUserQuestion` ("Feedback on the run from <X> minutes ago?" with **Yes / Pick a different run**).
-3. If multiple, present the top 3 via `AskUserQuestion` (most recent first).
+2. If exactly one fresh session exists, offer it as the default via the question tool ("Feedback on the run from <X> minutes ago?" with **Yes / Pick a different run**).
+3. If multiple, present the top 3 via the question tool (most recent first).
 4. Once picked, resolve `cloudActionScriptId` from the run result (legacy upload fallback above).
 
 If neither chained nor recent fits, fall through to 1c.
 
 ### 1c. Picker (project → test case → run)
 
-1. **Project.** Read `muggle-local-last-project-get`. If set, use it. Else `muggle-remote-project-list` with `AskUserQuestion` (top 5 by recency, plus "Show full list"). Persist the pick with `muggle-local-last-project-set`.
-2. **Test case.** `muggle-remote-test-case-list` with `projectId`, then `AskUserQuestion`. Top 5 by recency plus "Show full list". Rank by relevance if the user mentioned anything specific.
-3. **Run / script.** `muggle-remote-test-script-list` with `testCaseId`. Show via `AskUserQuestion` with: name + status + updatedAt. Top 5 by recency.
+1. **Project.** Read `muggle-local-last-project-get`. If set, use it. Else `muggle-remote-project-list` with the question tool (top 5 by recency, plus "Show full list"). Persist the pick with `muggle-local-last-project-set`.
+2. **Test case.** `muggle-remote-test-case-list` with `projectId`, then the question tool. Top 5 by recency plus "Show full list". Rank by relevance if the user mentioned anything specific.
+3. **Run / script.** `muggle-remote-test-script-list` with `testCaseId`. Show via the question tool with: name + status + updatedAt. Top 5 by recency.
 4. `muggle-remote-test-script-get` on the picked one → note `actionScriptId`.
 
 ## 2. Render the script for review
@@ -60,7 +60,7 @@ Print:
 
 ### 3a. Pick the scope (entity type)
 
-Use `AskUserQuestion` to scope which targets:
+Use the question tool to scope which targets:
 
 > "Where is the problem?"
 > - One specific step
@@ -70,10 +70,10 @@ Use `AskUserQuestion` to scope which targets:
 
 ### 3b. Pick the step(s) — clickable picker
 
-When 3a includes any step-level scope, present the rendered steps as a **clickable `AskUserQuestion` picker** — never as a typed number.
+When 3a includes any step-level scope, present the rendered steps as a **clickable question-tool picker** — never as a typed number.
 
 - **Option format** — Label: `Step <n>: <action label> on <element text or id>` (≤80 chars). Description: the step's `briefExplanation` (≤120 chars).
-- **Multi-select** — `multiSelect: true` for "Multiple steps" or "Multiple steps and the whole outcome"; `multiSelect: false` for "One specific step".
+- **Multi-select** — a multi-select question for "Multiple steps" or "Multiple steps and the whole outcome"; a single-select question for "One specific step".
 - **Long scripts (>10 steps)** — rank by keyword overlap with the user's prompt (label or briefExplanation); fall back to the first 10 if no match. Append **"Show all steps"** as a final option that re-asks with the full list — never silently truncate.
 
 For each selected step, prompt in plain text:
@@ -94,7 +94,7 @@ Validate each paragraph is non-empty (re-prompt if blank). Build an in-memory li
 ]
 ```
 
-Before submitting, re-confirm the full set with the user via `AskUserQuestion`:
+Before submitting, re-confirm the full set with the user via the question tool:
 
 > "Submit these <N> feedback entries?" — **Submit / Edit / Cancel**.
 
@@ -138,7 +138,7 @@ When this skill was invoked from a failed run's **Give feedback & rerun** option
 Resolve once:
 
 - `cwd` — the PR-branch worktree if one exists, else the repo root, else the current directory.
-- `showUi` — gate `showElectronBrowser` (per `preference-gates/README.md`): `always` → omit `showUi`; `never` → pass `showUi: false`; `ask` → ask via `AskUserQuestion`, then map the answer the same way.
+- `showUi` — gate `showElectronBrowser` (per `preference-gates/README.md`): `always` → omit `showUi`; `never` → pass `showUi: false`; `ask` → ask via the question tool, then map the answer the same way.
 
 Then, one test case at a time, in **Local** order:
 
@@ -146,7 +146,7 @@ Then, one test case at a time, in **Local** order:
    1. `muggle-remote-test-script-list` with `projectId`, `testCaseId` and `runEnvironmentType: "local"` → the newest script's `url`.
    2. For the feedback target, the `url` of the action script rendered in §2.
    3. `muggle-local-last-host-get`.
-   4. `AskUserQuestion`, offering the test case's `url`, with **Skip this test case** as the last option.
+   4. The question tool, offering the test case's `url`, with **Skip this test case** as the last option.
 2. **Reachability** — probe `localUrl` once, as [`dev-server-readiness.md`](../../_shared/dev-server-readiness.md) Stage 1 does but with a single attempt. No response means this test case cannot run.
 3. **Run** — the `regen` mode of [`run.md`](../../_shared/dev-loop/run.md), Records included, with `timeoutMs: 900000`. Leave the test case as it is and pass no `mutations`: every generation loads the project's saved feedback itself, which is how this feedback reaches the run.
 4. **Result** — read it per [`failures.md`](../../_shared/dev-loop/failures.md). A passing run: keep its `runId` and `viewUrl`. A non-passing run goes through [`debug-failed-run.md`](../../_shared/debug-failed-run.md) before the next test case. A `Run refused` result launched nothing: follow `run.md`'s rule for it once; a second refusal means this test case cannot run.
@@ -167,8 +167,8 @@ Read the titles with `muggle-remote-test-case-get`, then print each line below t
 - A passing local run → "Regenerated locally: <title> — <viewUrl>"
 - A non-passing local run → "Local regeneration failed: <title> — run <runId>: <one-line diagnosis>"
 - A test case dropped for the caller's rerun → "Left for the rerun: <title>"
-- **Not run** → "Not regenerated: <title> — <reason>. Your feedback is saved and reaches the next generation. To regenerate it now, <start the site at `localUrl`, or connect to the network that reaches it>, then run `/muggle-test-feature-local`, pick this test case and choose **Generate new script**."
-- An entry still `analyzing` → "Still analyzing, so similar test cases may follow. Check later with `/muggle-feedback`."
+- **Not run** → "Not regenerated: <title> — <reason>. Your feedback is saved and reaches the next generation. To regenerate it now, <start the site at `localUrl`, or connect to the network that reaches it>, then run `muggle-test-feature-local`, pick this test case and choose **Generate new script**."
+- An entry still `analyzing` → "Still analyzing, so similar test cases may follow. Check later with `muggle-feedback`."
 - An entry `failed` → "The analysis failed, so similar test cases were not checked."
 - **Cloud** and **Local** both empty, and no entry `analyzing` or `failed` → "No test case needed regenerating. Your feedback is kept as guidance for future generations."
 

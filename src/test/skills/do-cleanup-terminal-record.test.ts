@@ -84,7 +84,7 @@ describe("do/cleanup.md — chat ledger", () => {
   });
 
   it("names the ledger by the running session id, and writes none without one", () => {
-    expect(CHAT_LEDGER).toMatch(/`<session-id>` is `\$CLAUDE_CODE_SESSION_ID`; unset, the chat cannot name its ledger and none is written/);
+    expect(CHAT_LEDGER).toMatch(/`<session-id>` is this session's id; if this session's id is unavailable, the chat cannot name its ledger and none is written/);
   });
 
   it("rewrites the whole file and replaces a PR's earlier entry", () => {

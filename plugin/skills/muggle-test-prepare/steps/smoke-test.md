@@ -14,7 +14,7 @@ Use the primitives in `dev-server-readiness.md`. Don't re-implement.
 
 **Consult the recipe first.** When a recorded resolution matches this signal on this service, apply it without asking, per [record-resolution](./record-resolution.md). The user already answered this question once.
 
-Otherwise show the concrete signal (HTTP code, sniff hit, or log line) and `AskUserQuestion`:
+Otherwise show the concrete signal (HTTP code, sniff hit, or log line) and ask with the question tool:
 
 > "**<service-name>** isn't healthy: `<signal>`. How do you want to proceed?"
 

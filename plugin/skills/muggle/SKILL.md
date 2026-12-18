@@ -1,14 +1,14 @@
 ---
 name: muggle
 model: haiku
-description: "Muggle AI command router and menu: the entry point for any question about what Muggle itself offers. Opens an interactive pick-list of Muggle Test commands and launches the one the user chooses, so it is the right first step whenever someone asks what Muggle can do or what commands, options, features or choices it has; asks to list Muggle's commands, all of them or just those for one area (testing, PRs, scripts, config, checking on things); wants a rundown, overview or walkthrough of Muggle; is new to Muggle or unsure where to start; or types \"muggle\" or \"/muggle\" alone. Also use when they name a broad area but are unsure which Muggle command applies and ask to see the options. Invoke it instead of summarizing Muggle's skills yourself - the pick-list turns the answer into the next action. Not for a request that already names one concrete task - that goes straight to the matching muggle skill."
+description: "Muggle AI command router and menu: the entry point for any question about what Muggle itself offers. Opens an interactive pick-list of Muggle Test commands and launches the one the user chooses, so it is the right first step whenever someone asks what Muggle can do or what commands, options, features or choices it has; asks to list Muggle's commands, all of them or just those for one area (testing, PRs, scripts, config, checking on things); wants a rundown, overview or walkthrough of Muggle; is new to Muggle or unsure where to start; or types \"muggle\" or \"muggle\" alone. Also use when they name a broad area but are unsure which Muggle command applies and ask to see the options. Invoke it instead of summarizing Muggle's skills yourself - the pick-list turns the answer into the next action. Not for a request that already names one concrete task - that goes straight to the matching muggle skill."
 ---
 
 # Muggle Test
 
 > Telemetry first step: see [`_shared/telemetry-emit.md`](../_shared/telemetry-emit.md). Use `skillName: "muggle"`.
 
-> Running outside Claude Code (in Codex, for one)? Read [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) first — it maps the tools and paths this skill names to your host's.
+> Tool and command names here are host-neutral: [`../_shared/host-tool-equivalents.md`](../_shared/host-tool-equivalents.md) maps each to Claude Code, Codex and any other host.
 
 Use this as the top-level Muggle Test command router.
 
@@ -22,7 +22,7 @@ If the user types "muggle" with no subcommand and you want to surface a contextu
 
 ## Menu
 
-When user asks for "muggle" with no specific subcommand, use `AskUserQuestion` to present these four options:
+When user asks for "muggle" with no specific subcommand, use the question tool to present these four options:
 
 - "Test a feature — run E2E acceptance tests locally or remotely" → `muggle-test-feature-local` (local) or `muggle-test` (remote/change-driven)
 - "Build something — implement a feature with E2E acceptance tests and a visual PR" → `muggle-do`
@@ -58,4 +58,4 @@ If the user intent clearly matches one command, route directly — no menu neede
 - set up a local model from scratch/install Ollama for muggle/run Claude Code and muggle on my GPU/muggle local setup → `muggle-local-setup`
 - model source/use a local model/Ollama/my Claude subscription/my own Anthropic key/which model → `muggle-model-source`
 
-If intent is ambiguous, use `AskUserQuestion` with the most likely options rather than asking the user to type a clarification.
+If intent is ambiguous, use the question tool with the most likely options rather than asking the user to type a clarification.

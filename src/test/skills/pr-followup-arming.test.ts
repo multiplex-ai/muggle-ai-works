@@ -56,8 +56,8 @@ describe("pr-followup arming wiring", () => {
   // A Monitor stops reading after 30 minutes, so a watch under one costs a model
   // turn per PR every half hour to re-arm, quiet PR or not.
   it("runs the loop as a background shell, never under a Monitor", () => {
-    expect(armWatcher).toMatch(/run_in_background: true/);
-    expect(armWatcher).toMatch(/never `Monitor`/);
+    expect(armWatcher).toMatch(/\*\*background shell command\*\*/);
+    expect(armWatcher).toMatch(/never under a monitor/);
   });
 
   // Wake turns run the cycle inline in the owning session — a subagent only

@@ -831,12 +831,12 @@ describe("upload of custom disciplines", () => {
     expect(uploadResult.message).toContain("Code, Email and custom-discipline taste");
   });
 
-  it("sends no definitions field when there are none", async () => {
+  it("sends an empty definitions list when there are none, so a deleted last definition leaves the server too", async () => {
     setLocalTasteProfileSections({ userSection: buildSection("Use kebab-case routes") }, dataDir);
 
     await upload(false);
 
-    expect(upstreamPut.mock.calls[0][0].body).not.toHaveProperty("customDisciplines");
+    expect(upstreamPut.mock.calls[0][0].body.customDisciplines).toEqual([]);
   });
 
   it("holds back a custom discipline a backend refuses and names it", async () => {

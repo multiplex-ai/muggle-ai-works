@@ -28,9 +28,9 @@ export enum TasteProfileUploadOutcome {
   HeldShrink = "held-shrink",
 }
 
-/** The PUT body: the sections, and the custom discipline definitions when there are any. */
+/** The PUT body: the sections, and every custom discipline definition on the machine, an empty list when there are none. */
 export interface ITasteProfileUploadBody extends ITasteProfileSectionUpdate<ITasteUploadedPreference> {
-  customDisciplines?: ITasteCustomDiscipline[];
+  customDisciplines: ITasteCustomDiscipline[];
 }
 
 /** What the backend accepted from one upload. */

@@ -196,9 +196,10 @@ async function putTasteProfileAsync(
   let sentProfile = screenedProfile;
   let sizeFallbackIndex = 0;
   for (;;) {
+    // Sent even when empty, so deleting the last custom discipline also removes its definition from the server.
     const sectionUpdate: ITasteProfileUploadBody = {
       ...toSectionUpdate(sentProfile),
-      ...(screenedDisciplines.length === 0 ? {} : { customDisciplines: [...screenedDisciplines] }),
+      customDisciplines: [...screenedDisciplines],
     };
     try {
       const upstreamResponse = await getPromptServiceClient().execute(
@@ -283,7 +284,7 @@ function describeUploadMessage(
  * section's preferences or supporting signals against the server copy is held, unless the user confirmed it; a server
  * preference a sent row absorbed counts as carried on. A backend that still counts evidence and examples against the
  * allowance gets one excerpt per row, then no examples. A successful upload records each section's upload state and
- * re-renders `profile.md`. The custom discipline definitions go with the sections, screened as preferences are; a
+ * re-renders `profile.md`. Every custom discipline definition goes with the sections, screened as preferences are; a
  * server preference in a custom discipline deleted here counts as confirmed by the deletion, so it never holds the
  * upload. A backend that does not accept a later discipline (Code, Email) or a custom one gets everything else, and
  * `heldBackDisciplines` names what stayed.

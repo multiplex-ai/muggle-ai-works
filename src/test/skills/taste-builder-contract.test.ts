@@ -28,6 +28,7 @@ const BUILDER = fs.readFileSync(path.join(PLUGIN_DIR, "agents", "taste-profile-b
 const COMPARER = fs.readFileSync(path.join(PLUGIN_DIR, "agents", "taste-effect-comparer.md"), "utf8");
 const SKILL = fs.readFileSync(path.join(PLUGIN_DIR, "skills", "muggle-taste-profile", "SKILL.md"), "utf8");
 const CODE_TASTE = fs.readFileSync(path.join(PLUGIN_DIR, "skills", "_shared", "code-taste.md"), "utf8");
+const CUSTOM_DISCIPLINE_TASTE = fs.readFileSync(path.join(PLUGIN_DIR, "skills", "_shared", "custom-discipline-taste.md"), "utf8");
 const EMAIL_FLOW = fs.readFileSync(
   path.join(PLUGIN_DIR, "skills", "_shared", "deliverable-categories", "email.md"),
   "utf8",
@@ -36,6 +37,7 @@ const EMAIL_RULE_HOOK = fs.readFileSync(path.join(PLUGIN_DIR, "scripts", "ensure
 
 const COMPARE_OP = sectionBody(SKILL, /^## Compare$/m);
 const VIEW_OP = sectionBody(SKILL, /^## View$/m);
+const DISCIPLINES_OP = sectionBody(SKILL, /^## Disciplines$/m);
 const EMAIL_TASTE_SECTION = sectionBody(EMAIL_FLOW, /^## Taste$/m);
 
 describe("parser sanity: refuse to pass vacuously", () => {
@@ -217,6 +219,12 @@ describe("consumers record what they applied", () => {
     expect(CODE_TASTE).toContain('consumer: "CodingAgent"');
   });
 
+  it("an agent doing a custom discipline's work reads it plus General and records Applied", () => {
+    expect(CUSTOM_DISCIPLINE_TASTE).toContain('disciplines: ["<its td_ id>"]');
+    expect(CUSTOM_DISCIPLINE_TASTE).toContain('consumer: "CodingAgent"');
+    expect(EMAIL_RULE_HOOK).toContain("muggle-local-taste-application-record (consumer CodingAgent, outcome Applied)");
+  });
+
   it("every email drafted records Applied through the session rule", () => {
     expect(EMAIL_RULE_HOOK).toContain("muggle-local-taste-application-record (consumer EmailDrafting, outcome Applied)");
   });
@@ -228,5 +236,19 @@ describe("consumers record what they applied", () => {
       expect(EMAIL_TASTE_SECTION).toContain(outcome);
     }
     expect(EMAIL_TASTE_SECTION).toContain("A violated preference makes the verdict `FAIL`");
+  });
+});
+
+describe("custom disciplines", () => {
+  it("the builder files and re-files taste under defined custom disciplines only", () => {
+    expect(BUILDER).toContain("customDisciplines");
+    expect(BUILDER).toContain("re-file each stored preference about its work under its `id`");
+    expect(BUILDER).toContain("`UNKNOWN_DISCIPLINE`");
+  });
+
+  it("the skill lists, creates, renames and deletes them", () => {
+    for (const toolName of ["list", "create", "rename", "delete"]) {
+      expect(DISCIPLINES_OP).toContain(`muggle-local-taste-discipline-${toolName}`);
+    }
   });
 });

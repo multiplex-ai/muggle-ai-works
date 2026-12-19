@@ -68,6 +68,59 @@ export enum TasteDiscipline {
   General = "General",
 }
 
+/**
+ * A preference's or signal's discipline: a built-in value, or a custom discipline's identifier (`td_` plus 12 lowercase
+ * hex characters) the user defined.
+ */
+export type TasteDisciplineId = TasteDiscipline | string;
+
+/** A discipline the user defined for a kind of work no built-in covers; kept on the machine and sent with each upload. */
+export interface ITasteCustomDiscipline {
+  /** `td_` plus 12 lowercase hex characters, generated at creation and fixed for life. */
+  id: string;
+  /** What the user calls the work, such as "Slide decks"; unique among every discipline's name, ignoring case. */
+  name: string;
+  /** What the work is about; classification files a signal under the discipline when it is mainly about this. */
+  coversLine: string;
+  /** ISO-8601 time the discipline was created. */
+  createdAt: string;
+  /** ISO-8601 time its name or covers line last changed. */
+  updatedAt: string;
+}
+
+/** The custom disciplines file, with its own times. */
+export interface ITasteCustomDisciplineFile extends ITasteFileTimes {
+  customDisciplines: ITasteCustomDiscipline[];
+}
+
+/** What a rename changes of a custom discipline; a field left out stays. */
+export interface ITasteCustomDisciplineEdit {
+  name?: string;
+  coversLine?: string;
+}
+
+/** Why a custom discipline change was refused; nothing is stored when it is. */
+export enum TasteCustomDisciplineRefusalReason {
+  /** The name matches a built-in or another custom discipline's name, ignoring case. */
+  DuplicateName = "duplicate-name",
+  /** No custom discipline has the given identifier. */
+  UnknownDiscipline = "unknown-discipline",
+}
+
+/**
+ * The outcome of creating, renaming or deleting a custom discipline.
+ *
+ * Output shape: `{ customDiscipline: { id: "td_4f1c2a9b7e03", name: "Slide decks", coversLine: "…", createdAt, updatedAt } }`
+ * or `{ refusalReason: "duplicate-name", message: "…" }`
+ */
+export interface ITasteCustomDisciplineChange {
+  customDiscipline?: ITasteCustomDiscipline;
+  refusalReason?: TasteCustomDisciplineRefusalReason;
+  message?: string;
+  /** Preferences a delete removed from the local profile. */
+  removedPreferenceCount?: number;
+}
+
 /** Where an estimated creation time came from, for a record stored before records carried one. Local only. */
 export enum TasteTimeSource {
   /** The oldest supporting signal's recorded time. */
@@ -88,7 +141,7 @@ export interface ITasteSignal {
   id?: string;
   kind: TasteSignalKind;
   /** Discipline of the work the signal came from; a signal without one counts as WebUi. */
-  discipline?: TasteDiscipline;
+  discipline?: TasteDisciplineId;
   /** The user's own words, or the approved goal and criteria. */
   text: string;
   /** Muggle Test project the signal belongs to; absent for a user-wide signal. */
@@ -174,7 +227,7 @@ export interface ITastePreferenceRow {
   appliesWhen: string;
   category: TasteCategory;
   /** Discipline the preference belongs to; a stored preference without one reads as WebUi. */
-  discipline: TasteDiscipline;
+  discipline: TasteDisciplineId;
   /** Number of signals supporting the preference; at least 1. */
   signalCount: number;
   /** ISO-8601 time the newest supporting signal was seen. */
@@ -256,7 +309,7 @@ export interface ITasteUploadedPreference {
   evidence: ITasteEvidence[];
   examples?: ITastePreferenceExamples;
   category: TasteCategory;
-  discipline: TasteDiscipline;
+  discipline: TasteDisciplineId;
   signalCount: number;
   lastSeenAt: string;
   /** ISO-8601 time the preference first appeared in the local profile. */
@@ -434,16 +487,20 @@ export interface ITasteRowWordingFault {
 /**
  * What a write would store, before it is stored: the folded sections and everything that refuses them.
  *
- * Output shape: `{ foldResult: { foldedSections, convergences, refusals }, wordingFaults: [], overBudgetSections: [] }`
+ * Output shape: `{ foldResult: { foldedSections, convergences, refusals }, unknownDisciplineIds: [], wordingFaults: [], overBudgetSections: [] }`
  */
 export interface ITasteProfileWritePlan {
   foldResult: ITasteProfileFoldResult;
+  /** Custom discipline identifiers written rows name that no definition holds. */
+  unknownDisciplineIds: string[];
   wordingFaults: ITasteRowWordingFault[];
   overBudgetSections: ITasteSectionBudgetViolation[];
 }
 
 /** Why the profile set tool wrote nothing. */
 export enum TasteProfileWriteError {
+  /** A written row names a custom discipline no definition holds. */
+  UnknownDiscipline = "UNKNOWN_DISCIPLINE",
   /** A merge or a new row was refused; see the refusals. */
   FoldRefused = "FOLD_REFUSED",
   /** A written row misses the wording bar. */
@@ -461,6 +518,7 @@ export interface ITasteProfileWriteRefusal {
   error: TasteProfileWriteError;
   message: string;
   refusals?: ITasteFoldRefusal[];
+  unknownDisciplineIds?: string[];
   wordingFaults?: ITasteRowWordingFault[];
   overBudgetSections?: ITasteSectionBudgetViolation[];
 }
@@ -526,6 +584,16 @@ export interface ITasteSectionScreenResult {
 }
 
 /**
+ * Custom discipline definitions screened before upload: names and covers lines redacted and masked as preferences are.
+ *
+ * Output shape: `{ screenedDisciplines: [{ id: "td_4f1c2a9b7e03", name: "Slide decks", coversLine: "…", createdAt, updatedAt }], redactionCount: 0 }`
+ */
+export interface ITasteCustomDisciplineScreenResult {
+  screenedDisciplines: ITasteCustomDiscipline[];
+  redactionCount: number;
+}
+
+/**
  * Result of screening a profile before upload.
  *
  * Output shape: `{ screenedProfile: { userSection, projectSections }, redactionCount: 2, keptLocalPreferenceCount: 3, keptLocalChatPreferenceCount: 1 }`
@@ -564,7 +632,7 @@ export interface ITasteSectionUploadState {
   /** Hash of the screened section's preferences as uploaded. */
   screenedSectionHash: string;
   /** Disciplines whose preferences were left out because the backend does not accept them. */
-  heldBackDisciplines?: TasteDiscipline[];
+  heldBackDisciplines?: TasteDisciplineId[];
 }
 
 /** Upload state per section, keyed by `user` for the user-wide section or by project id. */
@@ -596,11 +664,13 @@ export interface ITasteSectionUploadReport {
 /**
  * The local profile with each section's upload status and where its readable copy lives.
  *
- * Output shape: `{ tasteProfile: { userSection, projectSections }, sectionUploadReports: { user: { status: "never-uploaded" } }, effectSummary: { windowDays: 14, ... }, viewPath: "/home/u/.muggle-ai/taste/profile.md" }`
+ * Output shape: `{ tasteProfile: { userSection, projectSections }, customDisciplines: [{ id: "td_4f1c2a9b7e03", name: "Slide decks", ... }], sectionUploadReports: { user: { status: "never-uploaded" } }, effectSummary: { windowDays: 14, ... }, viewPath: "/home/u/.muggle-ai/taste/profile.md" }`
  */
 export interface ITasteProfileOverview {
   tasteProfile: ITasteProfile;
   tasteContext: ITasteProfileContext;
+  /** The user's custom disciplines, in name order. */
+  customDisciplines: ITasteCustomDiscipline[];
   sectionUploadReports: Record<string, ITasteSectionUploadReport>;
   /** Applications, repeat corrections and the last comparison, per preference and overall. */
   effectSummary: ITasteEffectSummary;

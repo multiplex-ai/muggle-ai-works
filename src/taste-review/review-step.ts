@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, rmSync } from "fs";
 import { PreferenceValue } from "../../packages/mcps/src/shared/preferences-types.js";
 import { getTasteReviewStatePath } from "../../packages/mcps/src/shared/taste-profile/taste-paths.js";
+import { readTasteCustomDisciplineFile } from "../../packages/mcps/src/shared/taste-profile/taste-custom-discipline-store.js";
 import {
   appendTasteSignal,
   listJournaledReviewCommentKeys,
@@ -149,10 +150,13 @@ function judgeBatch(
   // Counted before the call, so a tick killed mid-call still spends it.
   tick.modelCallCount += 1;
   recordModelCall(tick.paths.modelCallLedgerPath, tick.deps.nowMs());
+  // Read at the moment of judging, so a discipline defined mid-session classifies from its first comment.
+  const customDisciplines = readTasteCustomDisciplineFile(tick.deps.dataDir).customDisciplines;
   const rawJudgements = tick.deps.judgeComments({
     candidates: batch,
     runDir: tick.paths.runDir,
     timeoutMs: Math.min(MODEL_CALL_TIMEOUT_MS, timeLeftMs),
+    customDisciplines: customDisciplines,
   });
   // The user may have turned collection off while the model was reading.
   if (!isOptInStanding(tick)) return undefined;
@@ -161,7 +165,9 @@ function judgeBatch(
     tick.skippedStreamKeys.add(due.streamKey);
     return { progress: markBatchFailed(progress, batch), isBatchSettled: false };
   }
-  for (const judged of validateCommentJudgements(rawJudgements, batch)) journalComment(tick, due.repository, judged);
+  for (const judged of validateCommentJudgements(rawJudgements, batch, customDisciplines)) {
+    journalComment(tick, due.repository, judged);
+  }
   return { progress: markJudged(progress, batch), isBatchSettled: true };
 }
 

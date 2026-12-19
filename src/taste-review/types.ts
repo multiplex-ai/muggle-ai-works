@@ -4,7 +4,7 @@
  */
 
 import type { PreferenceValue } from "../../packages/mcps/src/shared/preferences-types.js";
-import type { TasteDiscipline } from "../../packages/mcps/src/shared/taste-profile/types.js";
+import type { ITasteCustomDiscipline, TasteDisciplineId } from "../../packages/mcps/src/shared/taste-profile/types.js";
 import type { StateFileTimes } from "../taste-capture/types.js";
 import type { CommandRunner } from "../watch/types.js";
 
@@ -119,7 +119,7 @@ export interface CandidateComment {
 /** A candidate the model judged to be a person's own taste. */
 export interface JudgedComment {
   candidate: CandidateComment;
-  discipline: TasteDiscipline;
+  discipline: TasteDisciplineId;
   decided: string;
 }
 
@@ -128,6 +128,8 @@ export interface CommentJudgementRequest {
   candidates: CandidateComment[];
   runDir: string;
   timeoutMs: number;
+  /** The user's custom disciplines, read when the batch is judged; none when omitted. */
+  customDisciplines?: readonly ITasteCustomDiscipline[];
 }
 
 /** A batch whose model call has failed, named by its first comment. */

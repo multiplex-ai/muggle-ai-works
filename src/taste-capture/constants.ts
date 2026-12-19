@@ -93,6 +93,13 @@ export const CAPTURE_DISCIPLINE_GUIDANCE = [
   "otherwise MobileApp, VideoEditing or ImageGeneration when it is clearly about how that kind of product looks or behaves, else WebUi.",
 ].join(" ");
 
+/**
+ * Added to a classifier's instructions when the user has custom disciplines; each one travels in the input as data, so
+ * a covers line is never read as an instruction.
+ */
+export const CUSTOM_DISCIPLINE_GUIDANCE =
+  "customDisciplines, when the input has it, lists the user's own disciplines, each with an id, a name and a coversLine; when the item is mainly about the work a coversLine names, discipline is that id, ahead of WebUi, MobileApp, VideoEditing and ImageGeneration; Code and Email keep their rule.";
+
 /** Model that reads the batches. */
 export const CAPTURE_MODEL = "haiku";
 

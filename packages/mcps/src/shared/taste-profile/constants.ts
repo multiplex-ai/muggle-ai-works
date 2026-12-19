@@ -114,6 +114,24 @@ export const TASTE_DISCIPLINE_LABELS: Readonly<Record<TasteDiscipline, string>> 
   [TasteDiscipline.General]: "General",
 };
 
+/** Prefix of every custom discipline identifier. */
+export const TASTE_CUSTOM_DISCIPLINE_ID_PREFIX = "td_";
+
+/** Lowercase hex characters after the prefix of a custom discipline identifier. */
+export const TASTE_CUSTOM_DISCIPLINE_ID_HEX_LENGTH = 12;
+
+/** A well-formed custom discipline identifier: the prefix, then 12 lowercase hex characters. */
+export const TASTE_CUSTOM_DISCIPLINE_ID_PATTERN = /^td_[0-9a-f]{12}$/;
+
+/** Most characters a custom discipline's name may hold. */
+export const TASTE_CUSTOM_DISCIPLINE_NAME_MAX_CHARACTERS = 32;
+
+/** Most characters a custom discipline's covers line may hold. */
+export const TASTE_CUSTOM_DISCIPLINE_COVERS_LINE_MAX_CHARACTERS = 200;
+
+/** Custom disciplines file name, beside the profile. */
+export const TASTE_CUSTOM_DISCIPLINES_FILE_NAME = "disciplines.json";
+
 /** Disciplines added after the first release; a backend older than one of them refuses its preferences. */
 export const TASTE_LATER_DISCIPLINES: readonly TasteDiscipline[] = [TasteDiscipline.Code, TasteDiscipline.Email];
 

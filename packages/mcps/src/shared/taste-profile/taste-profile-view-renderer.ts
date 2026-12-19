@@ -5,16 +5,17 @@
 import type { ITasteEffectSummary, ITastePreferenceEffect } from "./effect/types.js";
 import {
   TASTE_ALLOWANCE_LABELS,
-  TASTE_DISCIPLINE_LABELS,
   TASTE_SECTION_CHARACTER_BUDGET,
   TASTE_SECTION_UPLOAD_STATUS_LABELS,
   TASTE_TIME_SOURCE_LABELS,
   TASTE_USER_SECTION_NAME,
 } from "./constants.js";
+import { listTasteDisciplineHeadings, sortTasteCustomDisciplines } from "./taste-custom-discipline.js";
 import { listNamedTasteSections } from "./taste-named-sections.js";
 import {
   TasteSectionUploadStatus,
   type ITasteBuildOverflow,
+  type ITasteCustomDiscipline,
   type ITasteEvidence,
   type ITasteJoinedPreference,
   type ITasteProfile,
@@ -170,11 +171,27 @@ function renderEffectSummary(effectSummary: ITasteEffectSummary): string[] {
   ];
 }
 
+function renderCustomDisciplines(customDisciplines: readonly ITasteCustomDiscipline[]): string[] {
+  return [
+    "## Custom disciplines",
+    "",
+    ...sortTasteCustomDisciplines(customDisciplines).map(
+      (customDiscipline) =>
+        `- ${toSingleLine(customDiscipline.name)} (${customDiscipline.id}): ${toSingleLine(customDiscipline.coversLine)} — ${joinTimes([
+          ["created", customDiscipline.createdAt],
+          ["updated", customDiscipline.updatedAt],
+        ])}`,
+    ),
+    "",
+  ];
+}
+
 function renderSection(
   sectionName: string,
   tasteSection: ITasteSection<ITasteJoinedPreference>,
   uploadReport: ITasteSectionUploadReport | undefined,
   effectSummary: ITasteEffectSummary | undefined,
+  customDisciplines: readonly ITasteCustomDiscipline[],
 ): string[] {
   const sectionHeading = sectionName === TASTE_USER_SECTION_NAME ? "User-wide" : `Project ${sectionName}`;
   const sectionLines = [`## ${sectionHeading}`, "", renderSectionTimesLine(tasteSection, uploadReport), ""];
@@ -182,7 +199,11 @@ function renderSection(
     return [...sectionLines, "No preferences.", ""];
   }
 
-  for (const [discipline, disciplineLabel] of Object.entries(TASTE_DISCIPLINE_LABELS)) {
+  const disciplineHeadings = listTasteDisciplineHeadings(
+    customDisciplines,
+    tasteSection.preferences.map((preference) => preference.discipline),
+  );
+  for (const [discipline, disciplineLabel] of disciplineHeadings) {
     const disciplinePreferences = tasteSection.preferences.filter((preference) => preference.discipline === discipline);
     if (disciplinePreferences.length === 0) {
       continue;
@@ -196,9 +217,10 @@ function renderSection(
 }
 
 /**
- * Markdown view of the profile: when the profile was created and last changed, a note on the last build that did not
- * fit when one is given, the effect summary when one is given, then the user-wide section, then each project section;
- * inside each, rows grouped by discipline with their id, scope, subject, category, support, created, updated and
+ * Markdown view of the profile: when the profile was created and last changed, each custom discipline with its covers
+ * line when there are any, a note on the last build that did not fit when one is given, the effect summary when one is
+ * given, then the user-wide section, then each project section; inside each, rows grouped by discipline (the built-ins,
+ * then custom disciplines by name, then General) with their id, scope, subject, category, support, created, updated and
  * last-seen times and effect, then their context entry beneath: context, examples with their written time, evidence
  * and the rules merged into them with each merge's time, under a line giving the section's created, updated,
  * distilled and last uploaded times and whether the local copy still matches the upload. An estimated creation time
@@ -207,6 +229,7 @@ function renderSection(
  * @param uploadReports - Upload status keyed by `user` or project id.
  * @param effectSummary - Applications, repeat corrections and the last comparison; omitted, the view shows no effect.
  * @param buildOverflow - The last build that could not fit; omitted when the last build fit.
+ * @param customDisciplines - The user's custom disciplines; none by default.
  * @returns The markdown document.
  */
 export function renderTasteProfileView(
@@ -214,6 +237,7 @@ export function renderTasteProfileView(
   uploadReports: Record<string, ITasteSectionUploadReport>,
   effectSummary?: ITasteEffectSummary,
   buildOverflow?: ITasteBuildOverflow,
+  customDisciplines: readonly ITasteCustomDiscipline[] = [],
 ): string {
   const viewLines = [
     "# Muggle taste profile",
@@ -229,6 +253,7 @@ export function renderTasteProfileView(
           ])}`,
           "",
         ]),
+    ...(customDisciplines.length === 0 ? [] : renderCustomDisciplines(customDisciplines)),
     ...(buildOverflow === undefined ? [] : renderBuildOverflow(buildOverflow)),
   ];
   const namedSections = listNamedTasteSections(tasteProfile);
@@ -238,7 +263,7 @@ export function renderTasteProfileView(
     viewLines.push(...renderEffectSummary(effectSummary));
   }
   for (const [sectionName, tasteSection] of namedSections) {
-    viewLines.push(...renderSection(sectionName, tasteSection, uploadReports[sectionName], effectSummary));
+    viewLines.push(...renderSection(sectionName, tasteSection, uploadReports[sectionName], effectSummary, customDisciplines));
   }
   return `${viewLines.join("\n").trimEnd()}\n`;
 }

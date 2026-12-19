@@ -3,12 +3,13 @@
  */
 
 import type {
+  ITasteCustomDiscipline,
   ITasteProfile,
   ITasteProfileSectionUpdate,
   ITasteSectionBudgetViolation,
   ITasteSectionShrink,
   ITasteUploadedPreference,
-  TasteDiscipline,
+  TasteDisciplineId,
 } from "../../../shared/taste-profile/types.js";
 
 /** What happened to one upload attempt. */
@@ -27,11 +28,16 @@ export enum TasteProfileUploadOutcome {
   HeldShrink = "held-shrink",
 }
 
+/** The PUT body: the sections, and every custom discipline definition on the machine, an empty list when there are none. */
+export interface ITasteProfileUploadBody extends ITasteProfileSectionUpdate<ITasteUploadedPreference> {
+  customDisciplines: ITasteCustomDiscipline[];
+}
+
 /** What the backend accepted from one upload. */
 export interface ITasteProfilePutOutcome {
-  sentSections: ITasteProfileSectionUpdate<ITasteUploadedPreference>;
+  sentSections: ITasteProfileUploadBody;
   /** Disciplines the backend refused; the rest was sent without their preferences. */
-  heldBackDisciplines: TasteDiscipline[];
+  heldBackDisciplines: TasteDisciplineId[];
   remoteProfile: unknown;
 }
 
@@ -56,7 +62,7 @@ export interface ITasteProfileUploadResult {
   /** Spans redacted by the screen; present once the profile was screened. */
   redactionCount?: number;
   /** Disciplines whose taste stayed on this machine because the backend does not accept them yet. */
-  heldBackDisciplines?: TasteDiscipline[];
+  heldBackDisciplines?: TasteDisciplineId[];
   hasUploadedUserSection?: boolean;
   uploadedProjectIds?: string[];
   overBudgetSections?: ITasteSectionBudgetViolation[];

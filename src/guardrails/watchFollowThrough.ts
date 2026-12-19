@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from "fs";
+import { readdirSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { isCiHeadAttempted, isRebaseBudgetExhausted, isRebaseKeyAttempted } from "../pr-watch/attempts.js";
@@ -9,7 +9,6 @@ import {
   MUGGLE_DO_SESSIONS_PATH_SEGMENTS,
   OWNER_FILE_NAME,
   PRS_FILE_NAME,
-  RESULT_FILE_NAME,
   WATCH_DUE_FILE_NAME,
   WATCH_WATERMARK_COMMENT_FIELD,
   WATCH_WATERMARK_FILE_NAME,
@@ -26,6 +25,7 @@ import {
 import type { LastSeenPrEntry, SlotPrRecord, WatchDueRecord, WatchPreferences } from "../pr-watch/types.js";
 import { resolveUnhandledFeedback } from "../pr-watch/unhandledFeedback.js";
 import { userAuthoredTextsContaining } from "../transcript/userTurns.js";
+import { isSlotFinalized } from "./slotFinalized.js";
 import {
   STOPPED_SLOT_SUFFIX,
   TERMINAL_SLOT_PR_STATES,
@@ -106,7 +106,7 @@ export function owedWorkInSlot(
   const undeliveredWakeLine = undeliveredWakeLineIn(slotPath);
   if (!dueRecord && undeliveredWakeLine === undefined) return [];
   if (readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id !== sessionId) return [];
-  if (existsSync(join(slotPath, RESULT_FILE_NAME))) return [];
+  if (isSlotFinalized(slotPath)) return [];
   const slotPr = readSlotPr(slotPath);
   const prUrl = slotPr?.url;
   const prNumber = slotPr?.number;

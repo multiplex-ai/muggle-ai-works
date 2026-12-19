@@ -21,8 +21,11 @@ try {
 
 const daysAgo = (n: number): Date => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
 
-function seedFile(path: string, ageDays: number): void {
-  writeFileSync(path, "x");
+const OPEN_PRS_JSON = '[{"url":"https://github.com/o/r/pull/1","state":"open"}]';
+const FINALIZED_RESULT_MARKDOWN = "# Result\n\n**Final state:** merged\n";
+
+function seedFile(path: string, ageDays: number, content = "x"): void {
+  writeFileSync(path, content);
   const t = daysAgo(ageDays);
   utimesSync(path, t, t);
 }
@@ -40,18 +43,22 @@ describe.skipIf(!hasBash)("gc-state.sh", () => {
     seedFile(oldJson, 20);
     seedFile(freshJson, 1);
 
-    // Finalized + old → pruned. Finalized + fresh → kept. Open + old → kept.
+    // Finalized + old → pruned. Finalized + fresh → kept. Open + old → kept, a seeded result.md included.
     const termOld = join(sessions, "terminal-old");
     const termFresh = join(sessions, "terminal-fresh");
     const openOld = join(sessions, "open-old");
-    for (const [dir, age, finalized] of [
-      [termOld, 40, true],
-      [termFresh, 1, true],
-      [openOld, 40, false],
+    const seededOpenOld = join(sessions, "seeded-open-old");
+    const closedOutOld = join(sessions, "closed-out-old");
+    for (const [dir, age, prsJson, resultMarkdown] of [
+      [termOld, 40, OPEN_PRS_JSON, FINALIZED_RESULT_MARKDOWN],
+      [termFresh, 1, OPEN_PRS_JSON, FINALIZED_RESULT_MARKDOWN],
+      [openOld, 40, OPEN_PRS_JSON, undefined],
+      [seededOpenOld, 40, OPEN_PRS_JSON, "# Result\n\n**Final state:** open\n"],
+      [closedOutOld, 40, '[{"url":"https://github.com/o/r/pull/2","state":"closed"}]', "# Result\n"],
     ] as const) {
       mkdirSync(dir, { recursive: true });
-      seedFile(join(dir, "prs.json"), age);
-      if (finalized) seedFile(join(dir, "result.md"), age);
+      seedFile(join(dir, "prs.json"), age, prsJson);
+      if (resultMarkdown !== undefined) seedFile(join(dir, "result.md"), age, resultMarkdown);
     }
 
     execFileSync("bash", [scriptPath], {
@@ -64,6 +71,8 @@ describe.skipIf(!hasBash)("gc-state.sh", () => {
     expect(existsSync(termOld)).toBe(false);
     expect(existsSync(termFresh)).toBe(true);
     expect(existsSync(openOld)).toBe(true);
+    expect(existsSync(seededOpenOld)).toBe(true);
+    expect(existsSync(closedOutOld)).toBe(false);
   }, 30_000);
 
   it("never prunes the running session's guardrails file, however old", () => {

@@ -82,6 +82,7 @@ var FILE_PRINTING_PROGRAMS = [
 var MAX_WATCH_BLOCKS = 3;
 var WATCH_HEARTBEAT_STALE_MS = 15 * 6e4;
 var TERMINAL_SLOT_PR_STATES = ["merged", "closed"];
+var RESULT_FINAL_STATE_LINE = /^\*\*Final state:\*\*[ \t]*([A-Za-z]+)/m;
 var STOPPED_SLOT_SUFFIX = ".stopped";
 var WATCH_HOLD_PHRASE_PREFIX = "HOLD WATCH #";
 var WATCH_HOLD_INSTRUCTION = /HOLD WATCH #(\d+)\b/g;
@@ -1176,6 +1177,11 @@ function undeliveredWakeLineIn(slotPath) {
   }
   return void 0;
 }
+function isSlotFinalized(slotPath) {
+  const finalStateMatch = RESULT_FINAL_STATE_LINE.exec(readSlotText(join(slotPath, RESULT_FILE_NAME)));
+  if (!finalStateMatch) return false;
+  return TERMINAL_SLOT_PR_STATES.includes(finalStateMatch[1].toLowerCase());
+}
 
 // src/guardrails/watchArmed.ts
 var WATCH_SKIP_MARKER = /^\s*echo\s+["']?MUGGLE_WATCH_SKIP\b/;
@@ -1221,7 +1227,7 @@ function findUnwatchedHandledPrs(handledUrls, sessionsDirOverride) {
     if (typeof slotUrl !== "string" || !handledUrls.includes(slotUrl)) continue;
     const evidence = {
       isStopped: slug.endsWith(STOPPED_SLOT_SUFFIX),
-      isFinalized: existsSync(join(slotPath, RESULT_FILE_NAME)),
+      isFinalized: isSlotFinalized(slotPath),
       recordedPrState: typeof slotPr?.state === "string" ? slotPr.state : void 0,
       heartbeatMtimeMs: readHeartbeatMtimeMs(slotPath)
     };
@@ -1663,7 +1669,7 @@ function owedWorkInSlot(slotPath, slug, sessionId2, preferences) {
   const undeliveredWakeLine = undeliveredWakeLineIn(slotPath);
   if (!dueRecord && undeliveredWakeLine === void 0) return [];
   if (readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id !== sessionId2) return [];
-  if (existsSync(join(slotPath, RESULT_FILE_NAME))) return [];
+  if (isSlotFinalized(slotPath)) return [];
   const slotPr = readSlotPr(slotPath);
   const prUrl = slotPr?.url;
   const prNumber = slotPr?.number;
@@ -2287,7 +2293,7 @@ function listLiveSlotPaths(sessionsDir) {
   } catch {
     return [];
   }
-  return slugs.filter((slug) => !slug.endsWith(STOPPED_SLOT_SUFFIX)).map((slug) => join(sessionsDir, slug)).filter((slotPath) => !existsSync(join(slotPath, RESULT_FILE_NAME)));
+  return slugs.filter((slug) => !slug.endsWith(STOPPED_SLOT_SUFFIX)).map((slug) => join(sessionsDir, slug)).filter((slotPath) => !isSlotFinalized(slotPath));
 }
 function findActiveMuggleSlots(sessionId2, cwd, nowMs = Date.now(), sessionsDirOverride) {
   const sessionsDir = join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);

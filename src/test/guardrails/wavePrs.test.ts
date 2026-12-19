@@ -83,7 +83,7 @@ describe("findWavePrUrls", () => {
   it("ignores a stopped or finalized wave slot", () => {
     const sessionsDir = sessionsDirWith({
       "checkout.stopped": { "state.md": WAVE_STATE },
-      "checkout-done": { "state.md": WAVE_STATE, "result.md": "done" },
+      "checkout-done": { "state.md": WAVE_STATE, "result.md": "# Result\n\n**Final state:** merged\n" },
     });
     expect(findWavePrUrls(WEB_TREE, gitOnly, sessionsDir)).toEqual([]);
   });

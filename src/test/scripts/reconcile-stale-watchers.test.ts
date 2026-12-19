@@ -26,6 +26,7 @@ interface SlotFixture {
   slug: string;
   ownerSessionId?: string;
   isFinalized?: boolean;
+  seededResultMarkdown?: string;
   isRegistered?: boolean;
 }
 
@@ -45,7 +46,10 @@ function seedSessionsDir(slots: SlotFixture[]): string {
       );
     }
     if (slot.isFinalized === true) {
-      writeFileSync(join(slotDir, "result.md"), "# done");
+      writeFileSync(join(slotDir, "result.md"), "# Result\n\n**Final state:** merged\n");
+    }
+    if (slot.seededResultMarkdown !== undefined) {
+      writeFileSync(join(slotDir, "result.md"), slot.seededResultMarkdown);
     }
     if (slot.isRegistered === true) {
       writeFileSync(join(slotDir, "watch-registration.json"), "{}");
@@ -135,6 +139,15 @@ describe.skipIf(!hasBash)("reconcile-stale-watchers.sh", () => {
 
     expect(nudge).toContain("1 open watcher owned by this session");
     expect(nudge).toBe(runHook(home, OWNING_SESSION_ID));
+  }, 30_000);
+
+  it("counts a slot whose result.md was only seeded at PR open", () => {
+    const home = seedSessionsDir([
+      { slug: "seeded-pr1", ownerSessionId: OWNING_SESSION_ID, seededResultMarkdown: "# Result\n\n**PR:** https://github.com/o/r/pull/1\n" },
+      { slug: "seeded-pr2", ownerSessionId: OWNING_SESSION_ID, seededResultMarkdown: "# Result\n\n**Final state:** open\n" },
+    ]);
+
+    expect(runHook(home, OWNING_SESSION_ID)).toContain("2 open watchers owned by this session");
   }, 30_000);
 
   it("ignores finalized slots and stays silent when nothing is open", () => {

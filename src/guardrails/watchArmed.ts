@@ -1,10 +1,11 @@
-import { existsSync, readdirSync, statSync } from "fs";
+import { readdirSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { defaultGhRunner, parsePrUrl } from "../pr-walkthrough/gh.js";
-import { MUGGLE_DO_SESSIONS_PATH_SEGMENTS, OWNER_FILE_NAME, RESULT_FILE_NAME } from "../pr-watch/constants.js";
+import { MUGGLE_DO_SESSIONS_PATH_SEGMENTS, OWNER_FILE_NAME } from "../pr-watch/constants.js";
 import { readJsonRecord, readSlotPr } from "../pr-watch/slotFiles.js";
 import type { GhRunner } from "../pr-walkthrough/types.js";
+import { isSlotFinalized } from "./slotFinalized.js";
 import {
   MAX_WATCH_BLOCKS,
   STOPPED_SLOT_SUFFIX,
@@ -89,7 +90,7 @@ export function ownsOpenWatchSlot(sessionId: string, sessionsDirOverride?: strin
     if (typeof slotPr?.url !== "string") return false;
     return !isTerminalSlot({
       isStopped: slug.endsWith(STOPPED_SLOT_SUFFIX),
-      isFinalized: existsSync(join(slotPath, RESULT_FILE_NAME)),
+      isFinalized: isSlotFinalized(slotPath),
       recordedPrState: typeof slotPr.state === "string" ? slotPr.state : undefined,
     });
   });
@@ -140,7 +141,7 @@ export function findUnwatchedHandledPrs(
     if (typeof slotUrl !== "string" || !handledUrls.includes(slotUrl)) continue;
     const evidence: WatchSlotEvidence = {
       isStopped: slug.endsWith(STOPPED_SLOT_SUFFIX),
-      isFinalized: existsSync(join(slotPath, RESULT_FILE_NAME)),
+      isFinalized: isSlotFinalized(slotPath),
       recordedPrState: typeof slotPr?.state === "string" ? slotPr.state : undefined,
       heartbeatMtimeMs: readHeartbeatMtimeMs(slotPath),
     };

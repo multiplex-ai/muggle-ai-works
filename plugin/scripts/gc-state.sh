@@ -17,12 +17,37 @@ set -uo pipefail
 #   guardrails/claims/<event>-<tool call>   one per guarded tool call that started
 #       Node. Only the launches Claude Code starts together for that one call ever
 #       read it, so a claim an hour old is dead.
-#   muggle-do/sessions/<slug>/  a PR-follow-up slot. Pruned only once finalized
-#       (result.md present — the terminal marker); an OPEN slot, a PR watched for
-#       any length of time, has no result.md and is never touched.
+#   muggle-do/sessions/<slug>/  a PR-follow-up slot. Pruned only once finalized:
+#       result.md records its PR merged or closed, or prs.json records every PR
+#       terminal. An OPEN slot, a PR watched for any length of time, is never
+#       touched, even though muggle-do seeds its result.md when the PR opens.
 #
 # Age tests use `find -mmin/-mtime` (portable across GNU and BSD) rather than
 # `date -r`, whose file-mtime meaning is GNU-only.
+
+hook_dir="${BASH_SOURCE[0]%/*}"
+[ "$hook_dir" = "${BASH_SOURCE[0]}" ] && hook_dir=.
+. "${hook_dir}/guardrail-lib.sh"
+
+# Whether prs.json records a state for every PR and each is merged or closed.
+prs_json_is_terminal() {
+    local prs_text=""
+    local state_pattern='"state"[[:space:]]*:[[:space:]]*"([^"]*)"'
+    local is_terminal=1
+    [ -f "$1/prs.json" ] || return 1
+    IFS= read -r -d '' prs_text <"$1/prs.json" || true
+    shopt -s nocasematch
+    while [[ $prs_text =~ $state_pattern ]]; do
+        if [[ ${BASH_REMATCH[1]} != merged && ${BASH_REMATCH[1]} != closed ]]; then
+            is_terminal=1
+            break
+        fi
+        is_terminal=0
+        prs_text="${prs_text#*"${BASH_REMATCH[0]}"}"
+    done
+    shopt -u nocasematch
+    return "$is_terminal"
+}
 
 home="${HOME}"
 guardrails_dir="${home}/.muggle-ai/guardrails"
@@ -63,6 +88,7 @@ if [ -d "$sessions_dir" ]; then
     for slot in "$sessions_dir"/*/; do
         [ -d "$slot" ] || continue
         [ -f "${slot}result.md" ] || continue
+        guardrail_slot_is_finalized "${slot%/}" || prs_json_is_terminal "${slot%/}" || continue
         if [ -n "$(find "${slot}result.md" -mtime "+${slot_ttl_days}" 2>/dev/null)" ]; then
             rm -rf "$slot" 2>/dev/null || true
         fi

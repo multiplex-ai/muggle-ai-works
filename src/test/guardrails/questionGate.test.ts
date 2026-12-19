@@ -41,7 +41,7 @@ describe("findActiveMuggleSlots", () => {
     const sessionsDir = createSessionsDir();
     writeSlot(sessionsDir, "foreign", { "owner.json": ownedBy("other"), "prs.json": prsWith("open") });
     writeSlot(sessionsDir, "merged", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsWith("merged"), "state.md": "Stage 8 done" });
-    writeSlot(sessionsDir, "finalized", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsWith("open"), "result.md": "done" });
+    writeSlot(sessionsDir, "finalized", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsWith("open"), "result.md": "# Result\n\n**Final state:** merged\n" });
     writeSlot(sessionsDir, "parked.stopped", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsWith("open") });
     expect(findActiveMuggleSlots(SESSION_ID, undefined, NOW_MS, sessionsDir)).toEqual([]);
   });

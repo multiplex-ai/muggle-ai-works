@@ -13,7 +13,15 @@ import {
   removeSlotRegistration,
   writeSlotRegistration,
 } from "../../watch/watch-slots.js";
-import { makeTempDir, openPrEntry, scriptedRunner, succeeded, writeSlot } from "./fixtures.js";
+import {
+  FINALIZED_RESULT_MARKDOWN,
+  makeTempDir,
+  openPrEntry,
+  scriptedRunner,
+  SEEDED_RESULT_MARKDOWN,
+  succeeded,
+  writeSlot,
+} from "./fixtures.js";
 
 describe("readOpenWatchSlots", () => {
   it("returns only slots that still owe a watch on an open GitHub PR", () => {
@@ -62,6 +70,22 @@ describe("readOpenWatchSlots", () => {
       serviceLoopReport: { kind: ServiceLoopReportKind.Event, reportLines: ["EVENT pr=1 new thread comment id=7"] },
     });
     expect(slots.find((slot) => slot.slug === "session")).toMatchObject({ isHeardByService: false, serviceLoopReport: undefined });
+  });
+
+  it("keeps a slot whose result.md was only seeded at PR open", () => {
+    const slotsDir = join(makeTempDir("slots"), "sessions");
+    writeSlot(slotsDir, "seeded", { prsJson: [openPrEntry("o/r", 1)], resultMarkdown: SEEDED_RESULT_MARKDOWN });
+    writeSlot(slotsDir, "seeded-open", { prsJson: [openPrEntry("o/r", 2)], resultMarkdown: `${SEEDED_RESULT_MARKDOWN}**Final state:** open\n` });
+    expect(readOpenWatchSlots(slotsDir).map((slot) => slot.slug).sort()).toEqual(["seeded", "seeded-open"]);
+  });
+
+  it("drops a slot once prs.json or result.md records its PR terminal", () => {
+    const slotsDir = join(makeTempDir("slots"), "sessions");
+    writeSlot(slotsDir, "merged-in-prs", { prsJson: [{ ...openPrEntry("o/r", 1), state: "merged" }], resultMarkdown: SEEDED_RESULT_MARKDOWN });
+    const { state: _recordedState, ...statelessEntry } = openPrEntry("o/r", 2);
+    writeSlot(slotsDir, "merged-in-result", { prsJson: [statelessEntry], resultMarkdown: FINALIZED_RESULT_MARKDOWN });
+    writeSlot(slotsDir, "closed-in-result", { prsJson: [statelessEntry], resultMarkdown: "# Result\n\n**Final state:** Closed\n" });
+    expect(readOpenWatchSlots(slotsDir)).toEqual([]);
   });
 
   it("reads a missing sessions dir as no slots", () => {

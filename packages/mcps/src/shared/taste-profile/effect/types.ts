@@ -2,7 +2,7 @@
  * Shapes for taste effect: which preferences consumers applied, what came of it, and comparison results. Local only.
  */
 
-import type { TasteDiscipline } from "../types.js";
+import type { TasteDisciplineId } from "../types.js";
 
 /** Who read taste and applied it to a piece of work. Values match the shared contract. */
 export enum TasteConsumer {
@@ -65,7 +65,7 @@ export interface ITasteApplicationRecordResult {
 /** One preference's result in one comparison run: how often each arm followed it across its situations. */
 export interface ITasteComparisonResult {
   preferenceId: string;
-  discipline: TasteDiscipline;
+  discipline: TasteDisciplineId;
   /** Situations the judge found the preference applicable to. */
   situationCount: number;
   /** Situations where the output made with the profile followed it. */

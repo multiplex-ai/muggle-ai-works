@@ -38,6 +38,8 @@ import { PreferenceKey, PreferenceValue } from "../shared/preferences-types.js";
 import { TASTE_REDACTION_MARKER, TASTE_SECTION_CHARACTER_BUDGET } from "../shared/taste-profile/constants.js";
 import { getTasteProfileViewPath } from "../shared/taste-profile/taste-paths.js";
 import {
+  createLocalTasteCustomDiscipline,
+  deleteLocalTasteCustomDiscipline,
   getLocalTasteProfileOverview,
   readLocalJoinedTasteProfile,
   readLocalTasteProfile,
@@ -786,5 +788,91 @@ describe("preferences that stay on the machine", () => {
 
       expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("changed-since-upload");
     });
+  });
+});
+
+describe("upload of custom disciplines", () => {
+  const SLIDE_DECKS_COVERS = "presentation slides: layout, text density, chart style";
+
+  function buildCustomSection(disciplineId: string): ITasteSection<ITasteJoinedPreference> {
+    const webSection = buildSection("Use kebab-case routes");
+    return {
+      ...webSection,
+      preferences: [
+        ...webSection.preferences,
+        { ...webSection.preferences[0], statement: "Slides: one idea each", discipline: disciplineId, subject: TasteSubject.Product },
+      ],
+    };
+  }
+
+  function defineSlideDecks(): string {
+    return createLocalTasteCustomDiscipline("Slide decks", SLIDE_DECKS_COVERS, dataDir).customDiscipline!.id;
+  }
+
+  beforeEach(() => {
+    setUploadPreference(PreferenceValue.Always);
+  });
+
+  it("sends the definitions, screened, beside the sections and their preferences", async () => {
+    const disciplineId = createLocalTasteCustomDiscipline("Decks for ops@example.com", SLIDE_DECKS_COVERS, dataDir).customDiscipline!.id;
+    setLocalTasteProfileSections({ userSection: buildCustomSection(disciplineId) }, dataDir);
+
+    const uploadResult = await upload(false);
+
+    const sentBody = upstreamPut.mock.calls[0][0].body;
+    expect(sentBody.customDisciplines).toHaveLength(1);
+    expect(sentBody.customDisciplines[0]).toMatchObject({ id: disciplineId, name: `Decks for ${TASTE_REDACTION_MARKER}`, coversLine: SLIDE_DECKS_COVERS });
+    expect(sentBody.customDisciplines[0].createdAt).toBeDefined();
+    expect(sentBody.customDisciplines[0].updatedAt).toBeDefined();
+    expect(sentBody.userSection.preferences.map((preference: { discipline: string }) => preference.discipline)).toEqual([
+      TasteDiscipline.WebUi,
+      disciplineId,
+    ]);
+    expect(uploadResult.message).toContain("Code, Email and custom-discipline taste");
+  });
+
+  it("sends no definitions field when there are none", async () => {
+    setLocalTasteProfileSections({ userSection: buildSection("Use kebab-case routes") }, dataDir);
+
+    await upload(false);
+
+    expect(upstreamPut.mock.calls[0][0].body).not.toHaveProperty("customDisciplines");
+  });
+
+  it("holds back a custom discipline a backend refuses and names it", async () => {
+    const disciplineId = defineSlideDecks();
+    setLocalTasteProfileSections({ userSection: buildCustomSection(disciplineId) }, dataDir);
+    upstreamPut.mockRejectedValueOnce(buildRefusal("userSection.preferences.1.discipline: Invalid enum value"));
+
+    const uploadResult = await upload(false);
+
+    expect(upstreamPut).toHaveBeenCalledTimes(2);
+    expect(upstreamPut.mock.calls[1][0].body.userSection.preferences).toHaveLength(1);
+    expect(uploadResult.heldBackDisciplines).toEqual([disciplineId]);
+    expect(uploadResult.message).toContain("without Slide decks taste");
+    expect(readTasteUploadState(dataDir).user.heldBackDisciplines).toEqual([disciplineId]);
+  });
+
+  it("lets a deletion remove the discipline's server preferences without the shrink guard holding the upload", async () => {
+    const disciplineId = defineSlideDecks();
+    setLocalTasteProfileSections({ userSection: buildSection("Use kebab-case routes") }, dataDir);
+    serverProfileData = {
+      userSection: {
+        distilledAt: "2026-12-10T00:00:00.000Z",
+        preferences: [
+          buildServerPreference("Use kebab-case routes", 3),
+          { statement: "Slides: one idea each", signalCount: 4, discipline: disciplineId },
+          { statement: "Charts: label every axis", signalCount: 4, discipline: disciplineId },
+        ],
+      },
+      projectSections: {},
+    };
+
+    expect((await upload(false)).outcome).toBe(TasteProfileUploadOutcome.HeldShrink);
+    deleteLocalTasteCustomDiscipline(disciplineId, dataDir);
+    const uploadResult = await upload(false);
+
+    expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.Uploaded);
+    expect(upstreamPut).toHaveBeenCalledTimes(1);
   });
 });

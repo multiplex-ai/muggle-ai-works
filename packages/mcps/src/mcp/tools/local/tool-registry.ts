@@ -45,6 +45,10 @@ import {
   TasteProfileClearInputSchema,
   TasteApplicationRecordInputSchema,
   TasteComparisonRecordInputSchema,
+  TasteDisciplineCreateInputSchema,
+  TasteDisciplineDeleteInputSchema,
+  TasteDisciplineListInputSchema,
+  TasteDisciplineRenameInputSchema,
   GmailGrantAccessTokenInputSchema,
   FailureEventType,
   WorkflowEventType,
@@ -74,10 +78,19 @@ import {
   GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME,
   TASTE_APPLICATION_RECORD_TOOL_NAME,
   TASTE_COMPARISON_RECORD_TOOL_NAME,
+  TASTE_DISCIPLINE_CREATE_TOOL_NAME,
+  TASTE_DISCIPLINE_DELETE_TOOL_NAME,
+  TASTE_DISCIPLINE_LIST_TOOL_NAME,
+  TASTE_DISCIPLINE_RENAME_TOOL_NAME,
 } from "./tool-name-constants.js";
 import {
   appendTasteSignal,
   clearLocalTasteProfile,
+  createLocalTasteCustomDiscipline,
+  deleteLocalTasteCustomDiscipline,
+  editLocalTasteCustomDiscipline,
+  isKnownTasteDiscipline,
+  listLocalTasteCustomDisciplines,
   deleteTasteSignalsOfKind,
   countSectionCharacters,
   filterTasteProfileByDisciplines,
@@ -97,6 +110,7 @@ import {
   TASTE_COMPARISON_REPORTS_DIR_NAME,
   TASTE_COMPARISON_SITUATION_CEILING,
   TASTE_CONTEXT_FILE_NAME,
+  TASTE_CUSTOM_DISCIPLINES_FILE_NAME,
   TASTE_DIR_NAME,
   TASTE_EFFECT_DIR_NAME,
   TASTE_PROFILE_FILE_NAME,
@@ -107,9 +121,10 @@ import {
   TASTE_ROW_VAGUE_TERMS,
   TASTE_SECTION_CHARACTER_BUDGET,
   TASTE_SIGNAL_JOURNAL_FILE_NAME,
-  TasteDiscipline,
   TasteProfileWriteError,
+  type ITasteCustomDisciplineChange,
   type ITasteProfileOverview,
+  type TasteDisciplineId,
 } from "../../../shared/taste-profile/index.js";
 import {
   cancelExecution,
@@ -1020,18 +1035,20 @@ const TASTE_JOURNAL_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}
 const TASTE_PROFILE_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_PROFILE_FILE_NAME}`;
 const TASTE_PROFILE_VIEW_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_PROFILE_VIEW_FILE_NAME}`;
 const TASTE_CONTEXT_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_CONTEXT_FILE_NAME}`;
+const TASTE_CUSTOM_DISCIPLINES_DISPLAY_PATH = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_CUSTOM_DISCIPLINES_FILE_NAME}`;
 const TASTE_COMPARISON_REPORTS_DISPLAY_DIR = `${MUGGLE_HOME_DISPLAY_DIR}/${TASTE_DIR_NAME}/${TASTE_EFFECT_DIR_NAME}/${TASTE_COMPARISON_REPORTS_DIR_NAME}`;
 
 // Character counts cover the stored sections, however the returned profile is narrowed.
 function describeTasteProfile(
   tasteProfileOverview: ITasteProfileOverview,
-  disciplines?: TasteDiscipline[],
+  disciplines?: TasteDisciplineId[],
 ): Record<string, unknown> {
   const tasteProfile = tasteProfileOverview.tasteProfile;
   return {
     path: getTasteProfilePath(),
     contextPath: getTasteContextPath(),
     viewPath: tasteProfileOverview.viewPath,
+    customDisciplines: tasteProfileOverview.customDisciplines,
     sectionUploadStatus: tasteProfileOverview.sectionUploadReports,
     effectSummary: tasteProfileOverview.effectSummary,
     ...(tasteProfileOverview.buildOverflow === undefined ? {} : { buildOverflow: tasteProfileOverview.buildOverflow }),
@@ -1053,7 +1070,7 @@ const tasteSignalAppendTool: ILocalMcpTool = {
     `Append one taste signal to the local, append-only journal (${TASTE_JOURNAL_DISPLAY_PATH}). ` +
     "Call it when a Muggle flow sees the user's taste: a review comment a muggle-do cycle addressed (kind ReviewComment, with its classification), " +
     "E2E feedback the user submitted (E2eFeedback), or the goal and criteria of a request the user approved (ApprovedRequest). " +
-    "Pass the discipline of what the signal is about: Code for how code is written, structured or reviewed, Email for an email the user or their product sends, the product's discipline for how it looks or behaves. " +
+    "Pass the discipline of what the signal is about: Code for how code is written, structured or reviewed, Email for an email the user or their product sends, a custom discipline's td_ id for work its covers line names, the product's discipline for how it looks or behaves. " +
     "The journal never leaves the machine; /muggle-taste-profile distills it into the profile, and only the short screened excerpts it picks as evidence are uploaded.",
   inputSchema: TasteSignalAppendInputSchema,
   execute: async (ctx) => {
@@ -1061,6 +1078,12 @@ const tasteSignalAppendTool: ILocalMcpTool = {
     logger.info("Executing muggle-local-taste-signal-append");
 
     const input = TasteSignalAppendInputSchema.parse(ctx.input);
+    if (input.discipline !== undefined && !isKnownTasteDiscipline(input.discipline, listLocalTasteCustomDisciplines())) {
+      return {
+        content: `No custom discipline has the id ${input.discipline}; nothing was recorded. List them with ${TASTE_DISCIPLINE_LIST_TOOL_NAME}.`,
+        isError: true,
+      };
+    }
     const appendedSignal = appendTasteSignal({
       kind: input.kind,
       discipline: input.discipline,
@@ -1129,9 +1152,9 @@ const tasteProfileGetTool: ILocalMcpTool = {
   name: "muggle-local-taste-profile-get",
   description:
     `Get the local taste profile's rows (${TASTE_PROFILE_DISPLAY_PATH}) with each section's character counts of rules and scopes (statement + appliesWhen) against the budget. ` +
-    'Pass disciplines to read only those plus General, e.g. ["Code"] before writing or reviewing code, ["Email"] before drafting or reviewing an email. ' +
+    'Pass disciplines to read only those plus General, e.g. ["Code"] before writing or reviewing code, ["Email"] before drafting or reviewing an email, a custom discipline\'s td_ id before work its covers line names. ' +
     `A row is terse; when it alone does not settle whether or how it applies, pass its id in contextPreferenceIds for its context entry from ${TASTE_CONTEXT_DISPLAY_PATH} (context, examples { follows, breaks }, evidence, signalRefs, absorbed), and isSignalsIncluded for the journaled signals behind it. ` +
-    "Returns JSON { path, contextPath, viewPath (readable profile.md), sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|matches-uploaded-copy-except-held-back|changed-since-upload, uploadedAt } }, " +
+    "Returns JSON { path, contextPath, viewPath (readable profile.md), customDisciplines: [{ id, name, coversLine, createdAt, updatedAt }], sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|matches-uploaded-copy-except-held-back|changed-since-upload, uploadedAt } }, " +
     "effectSummary: { windowDays, appliedPreferenceCount, heldCount, violatedCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparison: { comparedAt, reportPath, overallDifference }, " +
     "preferenceEffects: { <preferenceId>: { applicationCount, heldCount, violatedCount, repeatCorrectionCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparisonDifference, isNotTakingHold, isDeadWeight } } }, " +
     "buildOverflow (the last build that could not fit, when it still stands), characterBudget (per allowance), userSectionCharacters: { Code, OtherDisciplines }, projectSectionCharacters: { <projectId>: { Code, OtherDisciplines } }, " +
@@ -1169,7 +1192,7 @@ const tasteProfileSetTool: ILocalMcpTool = {
     "A stored preference the write leaves out is kept, and one it repeats (same id, or same discipline and statement) keeps its id and never loses support: the larger signalCount, the newest evidence of both, every signal reference, the earlier firstSeenAt, per day the stored repeat corrections plus those among the new evidence, or the write's own count when larger; omitted context, examples and evidence keep the stored ones. " +
     "Name in retiredPreferenceIds the stored preferences deleted by the user or overturned by newer signals. Name in mergedPreferences each stored preference converged into another { preferenceId, intoPreferenceId }: the survivor keeps its id (the older one), wording and scope, sums signalCount and repeat corrections, unites signal references, keeps the newest 3 evidence and lists the absorbed id and rule; a merge across discipline, subject or chat backing is refused. " +
     `Each preference is a row: id (keep the stored one; omit for a new preference), subject (Product, Writing or WayOfWorking), statement (the rule in keyword form, at most ${TASTE_ROW_STATEMENT_MAX_WORDS} words), appliesWhen (its scope in keyword form, at most ${TASTE_ROW_SCOPE_MAX_WORDS} words), category, ` +
-    "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, Email, or General only when its signals span two or more disciplines other than Code), " +
+    "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, Email, a defined custom discipline's td_ id, or General only when its signals span two or more disciplines other than Code; an undefined td_ id is refused with UNKNOWN_DISCIPLINE), " +
     "signalCount (supporting signals, the stored count plus new ones; a merge survivor's own count, the merge adds the absorbed one) and lastSeenAt (ISO-8601 time of the newest one), repeatCorrectionsByDay (corrective signals given after firstSeenAt, per UTC day); " +
     `and its context entry: context (the situation it was drawn from, prose), 1–3 evidence entries, newest first, each { kind, excerpt (the user's own words, at most ${TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS} characters, screened before upload), sourceRef, recordedAt } copied from the journal and required on a new preference, ` +
     "signalRefs { kind, recordedAt, signalId (the journal's id, when the signal has one) } for every signal folded in, and examples { follows, breaks }: one short instance that follows it and one that breaks it, screened before upload. " +
@@ -1239,6 +1262,83 @@ const tasteProfileClearTool: ILocalMcpTool = {
         : "Cleared the local taste profile.",
       isError: false,
     };
+  },
+};
+
+function describeCustomDisciplineChange(disciplineChange: ITasteCustomDisciplineChange): { content: string; isError: boolean } {
+  return { content: JSON.stringify(disciplineChange, null, 2), isError: disciplineChange.refusalReason !== undefined };
+}
+
+const tasteDisciplineListTool: ILocalMcpTool = {
+  name: TASTE_DISCIPLINE_LIST_TOOL_NAME,
+  description:
+    `List the user's custom taste disciplines (${TASTE_CUSTOM_DISCIPLINES_DISPLAY_PATH}): kinds of work no built-in discipline covers, such as slide decks. ` +
+    "Returns JSON { customDisciplines: [{ id (td_ plus 12 hex), name, coversLine, createdAt, updatedAt }] } in name order. " +
+    "A signal mainly about the work a covers line names takes that id as its discipline; Code and Email keep their own rule.",
+  inputSchema: TasteDisciplineListInputSchema,
+  execute: async (ctx) => {
+    const logger = createChildLogger(ctx.correlationId);
+    logger.info(`Executing ${TASTE_DISCIPLINE_LIST_TOOL_NAME}`);
+
+    TasteDisciplineListInputSchema.parse(ctx.input);
+    return {
+      content: JSON.stringify({ customDisciplines: listLocalTasteCustomDisciplines() }, null, 2),
+      isError: false,
+    };
+  },
+};
+
+const tasteDisciplineCreateTool: ILocalMcpTool = {
+  name: TASTE_DISCIPLINE_CREATE_TOOL_NAME,
+  description:
+    `Define a custom taste discipline in ${TASTE_CUSTOM_DISCIPLINES_DISPLAY_PATH} from a name and a covers line saying what the work is about. ` +
+    "It gets a fixed td_ id; from then on capture, review collection and builds file taste about that work under it, and the next build re-files existing taste about it. " +
+    "A name matching a built-in or custom discipline's name, ignoring case, is refused with duplicate-name and nothing is stored. Starts no build. " +
+    `Returns JSON { customDiscipline } or { refusalReason, message }. Re-renders ${TASTE_PROFILE_VIEW_DISPLAY_PATH}.`,
+  inputSchema: TasteDisciplineCreateInputSchema,
+  execute: async (ctx) => {
+    const logger = createChildLogger(ctx.correlationId);
+    logger.info(`Executing ${TASTE_DISCIPLINE_CREATE_TOOL_NAME}`);
+
+    const input = TasteDisciplineCreateInputSchema.parse(ctx.input);
+    return describeCustomDisciplineChange(createLocalTasteCustomDiscipline(input.name, input.coversLine));
+  },
+};
+
+const tasteDisciplineRenameTool: ILocalMcpTool = {
+  name: TASTE_DISCIPLINE_RENAME_TOOL_NAME,
+  description:
+    "Rename a custom taste discipline, give it a new covers line, or both. Its td_ id, preferences and upload state stay. " +
+    "A new name matching another discipline's, ignoring case, is refused with duplicate-name; an unknown id with unknown-discipline. " +
+    `Returns JSON { customDiscipline } or { refusalReason, message }. Re-renders ${TASTE_PROFILE_VIEW_DISPLAY_PATH}.`,
+  inputSchema: TasteDisciplineRenameInputSchema,
+  execute: async (ctx) => {
+    const logger = createChildLogger(ctx.correlationId);
+    logger.info(`Executing ${TASTE_DISCIPLINE_RENAME_TOOL_NAME}`);
+
+    const input = TasteDisciplineRenameInputSchema.parse(ctx.input);
+    return describeCustomDisciplineChange(
+      editLocalTasteCustomDiscipline(input.disciplineId, {
+        ...(input.name === undefined ? {} : { name: input.name }),
+        ...(input.coversLine === undefined ? {} : { coversLine: input.coversLine }),
+      }),
+    );
+  },
+};
+
+const tasteDisciplineDeleteTool: ILocalMcpTool = {
+  name: TASTE_DISCIPLINE_DELETE_TOOL_NAME,
+  description:
+    `Delete a custom taste discipline: its preferences leave ${TASTE_PROFILE_DISPLAY_PATH} and ${TASTE_CONTEXT_DISPLAY_PATH} in every section, then the definition goes. ` +
+    "Call it only after the user confirmed. Signals keep their tag and the next build files them by what they are about; the next upload removes the preferences from the server without the shrink guard holding it. " +
+    `Returns JSON { customDiscipline, removedPreferenceCount } or { refusalReason, message }. Re-renders ${TASTE_PROFILE_VIEW_DISPLAY_PATH}.`,
+  inputSchema: TasteDisciplineDeleteInputSchema,
+  execute: async (ctx) => {
+    const logger = createChildLogger(ctx.correlationId);
+    logger.info(`Executing ${TASTE_DISCIPLINE_DELETE_TOOL_NAME}`);
+
+    const input = TasteDisciplineDeleteInputSchema.parse(ctx.input);
+    return describeCustomDisciplineChange(deleteLocalTasteCustomDiscipline(input.disciplineId));
   },
 };
 
@@ -1417,6 +1517,10 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   tasteProfileClearTool,
   tasteApplicationRecordTool,
   tasteComparisonRecordTool,
+  tasteDisciplineListTool,
+  tasteDisciplineCreateTool,
+  tasteDisciplineRenameTool,
+  tasteDisciplineDeleteTool,
   // Agent-blind secret entry and the local safe; no tool takes or returns a value
   secretEntryRequestTool,
   runHandoverRespondTool,

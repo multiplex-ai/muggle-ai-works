@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync } from "fs";
 import { PreferenceValue } from "../../packages/mcps/src/shared/preferences-types.js";
 import { appendTasteSignal } from "../../packages/mcps/src/shared/taste-profile/taste-signal-journal.js";
+import { readTasteCustomDisciplineFile } from "../../packages/mcps/src/shared/taste-profile/taste-custom-discipline-store.js";
 import { TasteSignalKind } from "../../packages/mcps/src/shared/taste-profile/types.js";
 import { withFileLock } from "../guardrails/store/fileLock.js";
 import { resolveCapturePaths } from "./capture-paths.js";
@@ -125,10 +126,13 @@ function captureUnreadTurns(deps: CaptureDeps, paths: CapturePaths, captureState
       tickModelCalls += 1;
       if (!isOptInStanding(paths, captureState)) return;
       recordModelCall(paths.modelCallLedgerPath, deps.nowMs());
+      // Read at the moment of classifying, so a discipline defined mid-session classifies from its first signal.
+      const customDisciplines = readTasteCustomDisciplineFile(deps.dataDir).customDisciplines;
       const rawChoices = deps.extractChoices({
         turns: batch.turns,
         runDir: paths.runDir,
         timeoutMs: Math.min(MODEL_CALL_TIMEOUT_MS, timeLeftMs),
+        customDisciplines: customDisciplines,
       });
       // The user may have turned capture off while the model was reading.
       if (!isCaptureOn(deps) || !isOptInStanding(paths, captureState)) return;
@@ -136,7 +140,7 @@ function captureUnreadTurns(deps: CaptureDeps, paths: CapturePaths, captureState
       if (rawChoices === undefined) {
         nextPosition = positionAfterFailedCall(position, batch);
       } else {
-        const choices = validateExtractedChoices(rawChoices, batch.turns);
+        const choices = validateExtractedChoices(rawChoices, batch.turns, customDisciplines);
         for (const choice of choices) journalChoice(deps, choice);
         if (choices.length > 0) captureState.lastCaptureAt = new Date(deps.nowMs()).toISOString();
         nextPosition = { offsetBytes: batch.nextOffset };

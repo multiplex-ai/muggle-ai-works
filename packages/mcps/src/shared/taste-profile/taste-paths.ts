@@ -10,6 +10,7 @@ import {
   TASTE_CAPTURE_DIR_NAME,
   TASTE_CAPTURE_STATE_FILE_NAME,
   TASTE_CONTEXT_FILE_NAME,
+  TASTE_CUSTOM_DISCIPLINES_FILE_NAME,
   TASTE_DIR_NAME,
   TASTE_PROFILE_FILE_NAME,
   TASTE_PROFILE_SPLIT_BACKUP_FILE_EXTENSION,
@@ -122,4 +123,13 @@ export function getTasteProfileViewPath(dataDirOverride?: string): string {
  */
 export function getTasteUploadStatePath(dataDirOverride?: string): string {
   return path.join(getTasteDir(dataDirOverride), TASTE_UPLOAD_STATE_FILE_NAME);
+}
+
+/**
+ * Path of the user's custom discipline definitions.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns `~/.muggle-ai/taste/disciplines.json`.
+ */
+export function getTasteCustomDisciplinesPath(dataDirOverride?: string): string {
+  return path.join(getTasteDir(dataDirOverride), TASTE_CUSTOM_DISCIPLINES_FILE_NAME);
 }

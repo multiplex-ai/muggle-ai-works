@@ -13,27 +13,31 @@ import {
   findNamedSectionContext,
   isIsoTime,
   isTasteChatUploadAllowed,
+  isTasteCustomDisciplineId,
   isTasteProfileEmpty,
+  listLocalTasteCustomDisciplines,
   listNamedTasteSections,
   readLocalJoinedTasteProfile,
   readStoredTaste,
   recordTasteProfileUploadAndRender,
   removeProfileDisciplinePreferences,
+  resolveTasteDisciplineLabel,
   resolveTasteProfileUploadDecision,
+  screenTasteCustomDisciplines,
   screenTasteProfile,
-  TASTE_DISCIPLINE_LABELS,
   TASTE_LATER_DISCIPLINES,
   TASTE_LEGACY_SIZE_FALLBACK_STEPS,
   TASTE_SECTION_CHARACTER_BUDGET,
   TASTE_UPLOAD_SHRINK_THRESHOLD,
   TasteProfileUploadDecision,
   type ITasteAbsorbedPreference,
+  type ITasteCustomDiscipline,
   type ITasteLegacySizeFallbackStep,
   type ITasteProfile,
   type ITasteProfileSectionUpdate,
   type ITasteSection,
   type ITasteUploadedPreference,
-  type TasteDiscipline,
+  type TasteDisciplineId,
 } from "../../../shared/taste-profile/index.js";
 import { GatewayError } from "../../e2e/types.js";
 import { getPromptServiceClient } from "../../e2e/upstream-client.js";
@@ -45,6 +49,7 @@ import {
 import {
   TasteProfileUploadOutcome,
   type ITasteProfilePutOutcome,
+  type ITasteProfileUploadBody,
   type ITasteProfileUploadRequest,
   type ITasteProfileUploadResult,
 } from "./taste-profile-upload-types.js";
@@ -118,10 +123,11 @@ async function getServerTasteProfileAsync(correlationId: string): Promise<ITaste
 }
 
 // The backend names only the first invalid field, so the refused discipline is read off the preference it points at.
+// A later built-in or a custom discipline is held back; any other refusal is a real error.
 function findRefusedLaterDiscipline(
   error: unknown,
   sentProfile: ITasteProfile<ITasteUploadedPreference>,
-): TasteDiscipline | undefined {
+): TasteDisciplineId | undefined {
   if (!(error instanceof GatewayError) || error.statusCode !== TASTE_PROFILE_INVALID_STATUS_CODE) {
     return undefined;
   }
@@ -133,9 +139,10 @@ function findRefusedLaterDiscipline(
   const refusedSection =
     refusedProjectId === undefined ? sentProfile.userSection : sentProfile.projectSections[refusedProjectId];
   const refusedDiscipline = refusedSection?.preferences[Number(refusedPreferenceIndex)]?.discipline;
-  return refusedDiscipline !== undefined && TASTE_LATER_DISCIPLINES.includes(refusedDiscipline)
-    ? refusedDiscipline
-    : undefined;
+  const isHeldBackable =
+    refusedDiscipline !== undefined &&
+    ((TASTE_LATER_DISCIPLINES as readonly string[]).includes(refusedDiscipline) || isTasteCustomDisciplineId(refusedDiscipline));
+  return isHeldBackable ? refusedDiscipline : undefined;
 }
 
 function isRefusedForSize(error: unknown): boolean {
@@ -181,14 +188,18 @@ function reduceUploadedProfile(
 // once per discipline it refuses; one that refuses for size gets each smaller fallback in turn.
 async function putTasteProfileAsync(
   screenedProfile: ITasteProfile<ITasteUploadedPreference>,
+  screenedDisciplines: readonly ITasteCustomDiscipline[],
   correlationId: string,
 ): Promise<ITasteProfilePutOutcome> {
   const credentials = await getCallerCredentialsAsync();
-  const heldBackDisciplines: TasteDiscipline[] = [];
+  const heldBackDisciplines: TasteDisciplineId[] = [];
   let sentProfile = screenedProfile;
   let sizeFallbackIndex = 0;
   for (;;) {
-    const sectionUpdate = toSectionUpdate(sentProfile);
+    const sectionUpdate: ITasteProfileUploadBody = {
+      ...toSectionUpdate(sentProfile),
+      ...(screenedDisciplines.length === 0 ? {} : { customDisciplines: [...screenedDisciplines] }),
+    };
     try {
       const upstreamResponse = await getPromptServiceClient().execute(
         { method: "PUT", path: TASTE_PROFILE_PATH, body: sectionUpdate },
@@ -231,11 +242,37 @@ function listAbsorbedBySection(
   );
 }
 
-function describeUploadMessage(heldBackDisciplines: readonly TasteDiscipline[]): string {
+// A server preference in a custom discipline the user deleted here leaves by their own request, so it never holds the upload.
+function removeDeletedCustomDisciplines(
+  serverProfile: ITasteProfile<ITasteUploadedPreference>,
+  customDisciplines: readonly ITasteCustomDiscipline[],
+): ITasteProfile<ITasteUploadedPreference> {
+  const definedIds = new Set(customDisciplines.map((customDiscipline) => customDiscipline.id));
+  const deletedIds = [
+    ...new Set(
+      listNamedTasteSections(serverProfile).flatMap(([, serverSection]) =>
+        serverSection.preferences
+          .map((serverPreference) => serverPreference.discipline)
+          .filter(
+            (disciplineId) => typeof disciplineId === "string" && isTasteCustomDisciplineId(disciplineId) && !definedIds.has(disciplineId),
+          ),
+      ),
+    ),
+  ];
+  return deletedIds.length === 0 ? serverProfile : removeProfileDisciplinePreferences(serverProfile, deletedIds);
+}
+
+function describeUploadMessage(
+  heldBackDisciplines: readonly TasteDisciplineId[],
+  customDisciplines: readonly ITasteCustomDiscipline[],
+): string {
   if (heldBackDisciplines.length === 0) {
-    return "Uploaded the screened taste profile. Muggle Test runs now use its product taste as guidance; Code and Email taste are stored with it but never served to runs.";
+    const withheldLabels = customDisciplines.length === 0 ? "Code and Email" : "Code, Email and custom-discipline";
+    return `Uploaded the screened taste profile. Muggle Test runs now use its product taste as guidance; ${withheldLabels} taste are stored with it but never served to runs.`;
   }
-  const heldBackLabels = heldBackDisciplines.map((discipline) => TASTE_DISCIPLINE_LABELS[discipline]).join(" and ");
+  const heldBackLabels = heldBackDisciplines
+    .map((discipline) => resolveTasteDisciplineLabel(discipline, customDisciplines))
+    .join(" and ");
   return `Uploaded the screened taste profile without ${heldBackLabels} taste: the server does not accept it yet, so it stayed on this machine. Muggle Test runs use the rest as guidance.`;
 }
 
@@ -246,7 +283,9 @@ function describeUploadMessage(heldBackDisciplines: readonly TasteDiscipline[]):
  * section's preferences or supporting signals against the server copy is held, unless the user confirmed it; a server
  * preference a sent row absorbed counts as carried on. A backend that still counts evidence and examples against the
  * allowance gets one excerpt per row, then no examples. A successful upload records each section's upload state and
- * re-renders `profile.md`. A backend that does not accept a later discipline (Code, Email) gets everything else, and
+ * re-renders `profile.md`. The custom discipline definitions go with the sections, screened as preferences are; a
+ * server preference in a custom discipline deleted here counts as confirmed by the deletion, so it never holds the
+ * upload. A backend that does not accept a later discipline (Code, Email) or a custom one gets everything else, and
  * `heldBackDisciplines` names what stayed.
  * @param uploadRequest - Consent for this upload, the correlation id, and an optional data dir.
  * @returns The outcome; only `uploaded` means anything left the machine.
@@ -279,6 +318,8 @@ export async function uploadTasteProfileAsync(
     localProfile,
     isTasteChatUploadAllowed(resolvedPreferences[PreferenceKey.TasteChatUpload]),
   );
+  const customDisciplines = listLocalTasteCustomDisciplines(uploadRequest.dataDirOverride);
+  const disciplineScreen = screenTasteCustomDisciplines(customDisciplines);
   if (uploadDecision === TasteProfileUploadDecision.NeedsConsent) {
     return {
       outcome: TasteProfileUploadOutcome.NeedsConsent,
@@ -301,7 +342,10 @@ export async function uploadTasteProfileAsync(
   }
 
   if (uploadRequest.hasUserConfirmedShrink !== true) {
-    const serverProfile = await getServerTasteProfileAsync(uploadRequest.correlationId);
+    const serverProfile = removeDeletedCustomDisciplines(
+      await getServerTasteProfileAsync(uploadRequest.correlationId),
+      customDisciplines,
+    );
     const shrunkSections = findShrunkTasteSections(
       screenResult.screenedProfile,
       serverProfile,
@@ -319,7 +363,11 @@ export async function uploadTasteProfileAsync(
     }
   }
 
-  const putOutcome = await putTasteProfileAsync(screenResult.screenedProfile, uploadRequest.correlationId);
+  const putOutcome = await putTasteProfileAsync(
+    screenResult.screenedProfile,
+    disciplineScreen.screenedDisciplines,
+    uploadRequest.correlationId,
+  );
   recordTasteProfileUploadAndRender(
     screenResult.screenedProfile,
     new Date().toISOString(),
@@ -330,8 +378,8 @@ export async function uploadTasteProfileAsync(
 
   return {
     outcome: TasteProfileUploadOutcome.Uploaded,
-    message: describeUploadMessage(putOutcome.heldBackDisciplines),
-    redactionCount: screenResult.redactionCount,
+    message: describeUploadMessage(putOutcome.heldBackDisciplines, customDisciplines),
+    redactionCount: screenResult.redactionCount + disciplineScreen.redactionCount,
     keptLocalPreferenceCount: screenResult.keptLocalPreferenceCount,
     keptLocalChatPreferenceCount: screenResult.keptLocalChatPreferenceCount,
     heldBackDisciplines: putOutcome.heldBackDisciplines,

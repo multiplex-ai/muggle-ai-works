@@ -160,7 +160,7 @@ describe("findUnwatchedHandledPrs", () => {
   });
 
   it("accepts a terminal slot — finalized, or merged per prs.json — with no heartbeat", () => {
-    seedSlot("done", "https://x/pull/5", { "result.md": "# merged" });
+    seedSlot("done", "https://x/pull/5", { "result.md": "# Result\n\n**Final state:** merged\n" });
     seedSlot("merged", "https://x/pull/6", {}, "merged");
     expect(findUnwatchedHandledPrs(["https://x/pull/5", "https://x/pull/6"], sessions)).toEqual([]);
   });
@@ -231,7 +231,7 @@ describe("ownsOpenWatchSlot", () => {
   });
 
   it("is false for an owned slot that is finalized or records its PR merged or closed", () => {
-    seedSlot("finalized", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsJson("OPEN"), "result.md": "# merged" });
+    seedSlot("finalized", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsJson("OPEN"), "result.md": "# Result\n\n**Final state:** merged\n" });
     seedSlot("merged", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsJson("MERGED") });
     seedSlot("closed", { "owner.json": ownedBy(SESSION_ID), "prs.json": prsJson("closed") });
     expect(ownsOpenWatchSlot(SESSION_ID, sessions)).toBe(false);

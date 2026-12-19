@@ -19,7 +19,7 @@ Slot path is `~/.muggle-ai/muggle-do/sessions/<slug>/`. Refuse, one line each, w
 
 - **The dir is missing** — `no slot for <slug>; pass a PR URL to start one`.
 - **The name ends in `.stopped`** — `<slug> was stopped by its owner; rename it back to adopt it`. Adoption is not a way around [`stop.md`](stop.md): the rename is the owner's kill switch, and honoring it here keeps that switch meaning one thing everywhere.
-- **`result.md` exists** — `<slug> is finalized (<state>); nothing to watch`.
+- **`result.md` records `**Final state:** merged` or `closed`** — `<slug> is finalized (<state>); nothing to watch`.
 - **This session already owns it** — `<slug> is already owned by this session`, then run [`reconcile.md`](reconcile.md) scoped to that slug so a dead poller still gets recovered. Adopting what you own is a no-op, not an error.
 
 With no slug, list every adoptable slot — open, not `.stopped`, owned by another session or none — as `<slug> → <owner>/<repo>#<n> (owner: <session-id | none>)`, then stop.

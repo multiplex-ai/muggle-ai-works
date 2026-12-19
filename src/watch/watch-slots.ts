@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "fs";
 import { basename, dirname, join } from "path";
 import { STOPPED_SLOT_SUFFIX, TERMINAL_SLOT_PR_STATES } from "../guardrails/constants.js";
+import { isSlotFinalized } from "../guardrails/slotFinalized.js";
 import { parsePrUrl } from "../pr-walkthrough/gh.js";
 import { LAST_SEEN_FILE_NAME } from "../pr-watch/constants.js";
 import { readSlotText } from "../pr-watch/slotFiles.js";
@@ -68,8 +69,9 @@ function heartbeatMtimeMsOf(slotDir: string): number | undefined {
 }
 
 /**
- * Every slot that still owes a watch: not stopped by its owner, not finalized,
- * and holding at least one open GitHub PR.
+ * Every slot that still owes a watch: not stopped by its owner, not finalized
+ * (a `result.md` recording its PR merged or closed; one seeded at PR open does
+ * not count), and holding at least one GitHub PR `prs.json` does not record terminal.
  *
  * Output shape: `[{ slug: "csv-export", slotDir: "…/sessions/csv-export", ownerSessionId: "b34c…", isRegistered: true, openPrs: [{ repo: "o/r", number: 7, url: "…" }] }]`
  */
@@ -84,7 +86,7 @@ export function readOpenWatchSlots(slotsDir: string): WatchSlotRecord[] {
   for (const slug of slugs) {
     if (slug.endsWith(STOPPED_SLOT_SUFFIX)) continue;
     const slotDir = join(slotsDir, slug);
-    if (existsSync(join(slotDir, "result.md"))) continue;
+    if (isSlotFinalized(slotDir)) continue;
     const openPrs = openGithubPrsOf(readJsonFile(join(slotDir, "prs.json")));
     if (openPrs.length === 0) continue;
     const owner = readJsonFile(join(slotDir, "owner.json")) as { session_id?: unknown } | undefined;

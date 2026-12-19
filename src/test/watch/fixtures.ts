@@ -46,6 +46,12 @@ export function makeWatchPaths(root: string): WatchPaths {
   };
 }
 
+/** A `result.md` as a watcher's terminal tick writes it. */
+export const FINALIZED_RESULT_MARKDOWN = "# Result — done\n\n**PR:** https://github.com/o/r/pull/4\n**Final state:** merged\n";
+
+/** A `result.md` as muggle-do seeds it when the PR opens, before any terminal state. */
+export const SEEDED_RESULT_MARKDOWN = "# Result — seeded\n\n**PR:** https://github.com/o/r/pull/1\n";
+
 /** Write a PR-watch slot dir with the files its options name; returns the slot dir. */
 export function writeSlot(
   slotsDir: string,
@@ -56,6 +62,7 @@ export function writeSlot(
     heartbeatMtimeMs?: number;
     isRegistered?: boolean;
     isFinalized?: boolean;
+    resultMarkdown?: string;
     lastSeen?: unknown;
     followupLog?: string;
   },
@@ -74,7 +81,8 @@ export function writeSlot(
   if (slotFiles.isRegistered) {
     writeFileSync(join(slotDir, "watch-registration.json"), JSON.stringify({ registered_at: "2026-10-24T00:00:00Z", registered_by: "test" }));
   }
-  if (slotFiles.isFinalized) writeFileSync(join(slotDir, "result.md"), "done\n");
+  if (slotFiles.isFinalized) writeFileSync(join(slotDir, "result.md"), FINALIZED_RESULT_MARKDOWN);
+  if (slotFiles.resultMarkdown !== undefined) writeFileSync(join(slotDir, "result.md"), slotFiles.resultMarkdown);
   if (slotFiles.lastSeen !== undefined) writeFileSync(join(slotDir, "last_seen.json"), JSON.stringify(slotFiles.lastSeen));
   if (slotFiles.followupLog !== undefined) writeFileSync(join(slotDir, "followup.log"), slotFiles.followupLog);
   return slotDir;

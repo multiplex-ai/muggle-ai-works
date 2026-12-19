@@ -1,8 +1,9 @@
-import { existsSync, readdirSync, statSync } from "fs";
+import { readdirSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
-import { MUGGLE_DO_SESSIONS_PATH_SEGMENTS, OWNER_FILE_NAME, RESULT_FILE_NAME } from "../pr-watch/constants.js";
+import { MUGGLE_DO_SESSIONS_PATH_SEGMENTS, OWNER_FILE_NAME } from "../pr-watch/constants.js";
 import { readJsonRecord, readSlotPr, readSlotText } from "../pr-watch/slotFiles.js";
+import { isSlotFinalized } from "./slotFinalized.js";
 import {
   ABSOLUTE_PATH_IN_TEXT,
   FORWARD_CYCLE_ACTIVE_WINDOW_MS,
@@ -86,7 +87,7 @@ export function listLiveSlotPaths(sessionsDir: string): string[] {
   return slugs
     .filter((slug) => !slug.endsWith(STOPPED_SLOT_SUFFIX))
     .map((slug) => join(sessionsDir, slug))
-    .filter((slotPath) => !existsSync(join(slotPath, RESULT_FILE_NAME)));
+    .filter((slotPath) => !isSlotFinalized(slotPath));
 }
 
 /**

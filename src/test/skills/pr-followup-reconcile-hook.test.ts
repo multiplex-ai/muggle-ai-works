@@ -84,9 +84,9 @@ describe("pr-followup session-start reconcile nudge", () => {
       expect(script).toMatch(/muggle-do\/sessions/);
     });
 
-    it("keys an open slot on prs.json present and result.md absent", () => {
+    it("keys an open slot on prs.json present and the slot not finalized", () => {
       expect(script).toMatch(/-f\s+[^\n]*prs\.json/);
-      expect(script).toMatch(/!\s*-f\s+[^\n]*result\.md/);
+      expect(script).toMatch(/guardrail_slot_is_finalized\s+[^\n]*&&\s*continue/);
     });
 
     it("emits nothing unless this session owns an open slot — the exit precedes any context emission", () => {

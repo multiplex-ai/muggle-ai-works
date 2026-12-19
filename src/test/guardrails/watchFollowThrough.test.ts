@@ -189,7 +189,7 @@ describe("slots that owe this session nothing", () => {
 
   it("a finalized slot, and a slot whose PR went terminal", () => {
     const { sessionsDir, slotPath } = seedSlot({ rebaseDueKey: KEY });
-    writeFileSync(join(slotPath, "result.md"), "# Result");
+    writeFileSync(join(slotPath, "result.md"), "# Result\n\n**Final state:** merged\n");
     expect(findOwedWatchWork(SESSION, always, sessionsDir)).toEqual([]);
     expect(owedIn({ rebaseDueKey: KEY, prState: "merged" })).toEqual([]);
   });

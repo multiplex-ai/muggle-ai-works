@@ -151,6 +151,20 @@ guardrail_state_has() {
   [[ $GUARDRAIL_STATE == *"$1"* ]]
 }
 
+# Whether a slot's result.md records its PR merged or closed — slotFinalized.ts's rule. muggle-do seeds result.md
+# when the PR opens, so a file with no Final state line, or a non-terminal one, leaves the slot live.
+guardrail_slot_is_finalized() {
+  local result_text=""
+  [[ -f $1/result.md ]] || return 1
+  IFS= read -r -d '' result_text <"$1/result.md" || true
+  local final_state_pattern=$'(^|\n)\\*\\*Final state:\\*\\*[ \t]*(merged|closed)([^A-Za-z]|$)'
+  local is_finalized=1
+  shopt -s nocasematch
+  [[ $result_text =~ $final_state_pattern ]] && is_finalized=0
+  shopt -u nocasematch
+  return "$is_finalized"
+}
+
 # Whether a muggle-do slot could be active for this event: one neither stopped nor finalized whose owner.json names
 # the session, or whose slug names a directory on the hook's cwd (a cycle's worktree carries its slot's name). Looser
 # than muggleSlotActivity.ts, which guardrails.mjs then applies to state.md, prs.json and the stage logs.
@@ -165,7 +179,8 @@ guardrail_has_slot_candidate() {
   local slot_dir slug owner_json
   for slot_dir in "$sessions_dir"/*/; do
     slot_dir="${slot_dir%/}"
-    [[ $slot_dir == *.stopped || -f $slot_dir/result.md ]] && continue
+    [[ $slot_dir == *.stopped ]] && continue
+    guardrail_slot_is_finalized "$slot_dir" && continue
     slug="${slot_dir##*/}"
     [[ -n $cwd && "$cwd/" == *"/$slug/"* ]] && return 0
     [[ -n $session_id && -f $slot_dir/owner.json ]] || continue

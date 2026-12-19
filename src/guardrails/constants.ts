@@ -103,6 +103,12 @@ export const WATCH_HEARTBEAT_STALE_MS = 15 * 60_000;
 /** The `prs.json` states a watcher records once its PR reaches an end state, after which no watch is owed. */
 export const TERMINAL_SLOT_PR_STATES = ["merged", "closed"] as const;
 
+/**
+ * The `**Final state:** <state>` line of a slot's `result.md`, capturing the state. muggle-do seeds `result.md` when
+ * the PR opens, so only a terminal value here finalizes the slot.
+ */
+export const RESULT_FINAL_STATE_LINE = /^\*\*Final state:\*\*[ \t]*([A-Za-z]+)/m;
+
 /** The suffix the owner's stop renames a slot dir to; nothing may revive a slot carrying it. */
 export const STOPPED_SLOT_SUFFIX = ".stopped";
 

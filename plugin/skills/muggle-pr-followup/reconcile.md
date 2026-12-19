@@ -32,7 +32,7 @@ The cost is real and accepted: a PR whose owning session is gone stops being add
 
 ### Step 1 — Enumerate and partition slots
 
-List `~/.muggle-ai/muggle-do/sessions/*/` dirs that contain a `prs.json`. Skip any that already have a `result.md` — those are finalized — and any whose dir name ends in `.stopped` — the owner killed those per [`stop.md`](stop.md), and no recovery path may revive them (a `.stopped` dir still holds a `prs.json`, so this name check is the only thing standing between the owner's stop and a resurrected watcher). Scope to a single `<slug>` if the arg gave one.
+List `~/.muggle-ai/muggle-do/sessions/*/` dirs that contain a `prs.json`. Skip any whose `result.md` records `**Final state:** merged` or `closed` — those are finalized; a `result.md` seeded when the PR opened does not count — and any whose dir name ends in `.stopped` — the owner killed those per [`stop.md`](stop.md), and no recovery path may revive them (a `.stopped` dir still holds a `prs.json`, so this name check is the only thing standing between the owner's stop and a resurrected watcher). Scope to a single `<slug>` if the arg gave one.
 
 Read this session's id once, then split what remains on each slot's [`owner.json`](state-schemas.md#ownerjson):
 
@@ -55,12 +55,12 @@ Slots still `open` are carried to Step 3.6, which re-arms the **owned** ones who
 
 ### Step 3.5 — Sweep orphaned crons
 
-Step 3 kills the cron of every slot it finalized this run. This step catches the crons **finalize can't reach through a slot** — a watcher cron whose session slot was deleted out from under it, or one already-finalized (`result.md` present, skipped in Step 1) whose cron outlived the finalize. Both keep polling a dead or absent PR until the 7-day scheduled-job expiry.
+Step 3 kills the cron of every slot it finalized this run. This step catches the crons **finalize can't reach through a slot** — a watcher cron whose session slot was deleted out from under it, or one already-finalized (skipped in Step 1) whose cron outlived the finalize. Both keep polling a dead or absent PR until the 7-day scheduled-job expiry.
 
 List the scheduler's jobs. For every job whose command ends with `muggle-pr-followup <slug> <n>`:
 
 - **No session slot for `<slug>`** (`~/.muggle-ai/muggle-do/sessions/<slug>/` is gone) → delete it through the host's scheduler. The slot it belonged to was removed; the cron is a pure orphan.
-- **Slot present and terminal** (`result.md` exists, or `prs.json[0].state` is `merged`/`closed`) → delete it through the host's scheduler. A straggler the finalize missed.
+- **Slot present and terminal** (`result.md` records a terminal `**Final state:**`, or `prs.json[0].state` is `merged`/`closed`) → delete it through the host's scheduler. A straggler the finalize missed.
 - **Slot present and open** → leave it. A live watcher.
 
 This reaches only crons the scheduler's job list still enumerates. A cron that both survived a compaction (invisible to the job list) **and** lost its slot (recorded id gone with it) is beyond either mechanism — see the residual note below.
@@ -91,7 +91,7 @@ List them once, as fact. Do **not** offer to adopt, pick a likely candidate, or 
 
 ## Invariants
 
-- **Idempotent.** A slot with `result.md` is never re-finalized; a still-ticking open slot is never re-armed; once everything terminal is swept and every open watcher is live, re-running is a no-op.
+- **Idempotent.** A finalized slot is never re-finalized; a still-ticking open slot is never re-armed; once everything terminal is swept and every open watcher is live, re-running is a no-op.
 - **Recover, don't seed.** Reconcile finalizes terminal slots, sweeps orphan crons, and re-arms an open slot whose watcher went silent (a dropped respawn — Step 3.6). It never arms a PR that was never watched — seeding a first watcher is [`auto-track.md`](auto-track.md)'s / bootstrap's job.
 - **Never adopts.** No path through this sweep re-arms a slot another session owns, or writes `owner.json` for a slot it did not already own. Running reconcile in a brand-new session re-arms exactly nothing, and running it a hundred times never widens what that session watches. Ownership changes only through [`adopt.md`](adopt.md), on the user's explicit instruction.
 - **Per-slot isolation.** One slot's `gh` failure never blocks finalizing the others.

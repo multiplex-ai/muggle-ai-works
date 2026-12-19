@@ -56,8 +56,9 @@ if guardrail_payload_field session_id; then
     current_session_id="$GUARDRAIL_FIELD_VALUE"
 fi
 
-# A slot is an open watcher iff it has prs.json (a tracked PR) and no result.md
-# (not yet finalized). A *.stopped dir is the owner's kill switch — it keeps its
+# A slot is an open watcher iff it has prs.json (a tracked PR) and is not
+# finalized: no result.md recording its PR merged or closed. A result.md seeded
+# when the PR opened does not finalize it. A *.stopped dir is the owner's kill switch — it keeps its
 # prs.json, so the name check is the only thing that distinguishes a slot the
 # owner deliberately killed from one awaiting recovery. Counting those reports
 # stopped watchers back as work.
@@ -69,7 +70,7 @@ if [ -d "$sessions_dir" ]; then
         [ -d "$slot" ] || continue
         case "$slot" in *.stopped/) continue ;; esac
         [ -f "${slot}prs.json" ] || continue
-        [ ! -f "${slot}result.md" ] || continue
+        guardrail_slot_is_finalized "${slot%/}" && continue
         [ ! -f "${slot}watch-registration.json" ] || continue
 
         slot_owner=""

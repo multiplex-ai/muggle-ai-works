@@ -32,7 +32,6 @@ import {
 } from "./action-script-builders.js";
 import { runStudioUnderLocalWorkflowRunAsync, startLocalWorkflowRunAsync } from "./local-workflow-run.js";
 import {
-  describeStoppedRun,
   removeStopRequestFileAsync,
   requestGracefulStopAsync,
   resolveStoppedRunStatus,
@@ -73,6 +72,7 @@ import { ensureMcpTempDirAsync } from "./mcp-temp-dir.js";
 import { cleanupRunInteractionAsync, prepareRunInteractionAsync } from "./run-answer/run-interaction.js";
 import { SAFE_ENTRY_STEP_MARKER } from "./run-answer/run-answer-constants.js";
 import { describeElectronSpawnFailure } from "./spawn-failure-message.js";
+import { describeRunnerExit } from "./runner-exit-message.js";
 import { resolveEffectiveFreshSession } from "./fresh-session.js";
 import { readStudioBuildAsync } from "./studio-build.js";
 import type { ILocalExecutionContext } from "./run-result-storage-service.js";
@@ -600,16 +600,17 @@ async function stopExecutionGracefullyAsync(params: {
 }
 
 /** The error message stored for an execution that failed or was stopped. */
-function describeElectronFailure(params: { executionResult: IElectronExecutionResult; timeoutMs: number }): string {
-  const { executionResult } = params;
-  let headline = `Electron exited with code ${executionResult.exitCode}.`;
-  if (executionResult.stopReason !== undefined) {
-    headline = describeStoppedRun({ reason: executionResult.stopReason, timeoutMs: params.timeoutMs });
-  } else if (executionResult.exitCode === 0) {
-    // A clean, unstopped exit fails only when Studio quit before writing its generated script.
-    headline = "Studio exited (code 0) before writing a generated script — was the window closed?";
-  }
-  return `${headline}\nSTDOUT:\n${executionResult.stdout}\nSTDERR:\n${executionResult.stderr}`;
+function describeElectronFailure(params: {
+  runId: string;
+  executionResult: IElectronExecutionResult;
+  timeoutMs: number;
+}): string {
+  return describeRunnerExit({
+    exitCode: params.executionResult.exitCode,
+    stopReason: params.executionResult.stopReason,
+    timeoutMs: params.timeoutMs,
+    logsDir: path.join(getStorageService().getSessionsDir(), params.runId),
+  });
 }
 
 /** The stored status of an execution that failed or was stopped. */
@@ -789,14 +790,20 @@ async function executeElectronAppAsync(params: {
     }
 
     child.on("error", (error) => {
-      finalize({
-        ok: false,
-        payload: new Error(
-          describeElectronSpawnFailure({
-            error: error as NodeJS.ErrnoException,
-            electronAppPath: electronAppPath,
-          }),
-        ),
+      const spawnFailureMessage = describeElectronSpawnFailure({
+        error: error as NodeJS.ErrnoException,
+        electronAppPath: electronAppPath,
+        logsDir: path.join(getStorageService().getSessionsDir(), params.runId),
+      });
+      // Settled at once: a failed spawn can also emit "close", which must not win with a bare exit code.
+      finalize({ ok: false, payload: new Error(spawnFailureMessage) });
+      // The message points at the run's logs; a spawn that failed has written none of its own.
+      writeExecutionLogs({
+        runId: params.runId,
+        stdout: processInfo.capturedStdout,
+        stderr: `${processInfo.capturedStderr}${spawnFailureMessage}\n`,
+      }).catch((logWriteError: unknown) => {
+        logger.warn("Could not write the spawn failure to the run's logs", { error: String(logWriteError) });
       });
     });
 
@@ -983,10 +990,13 @@ async function runTestGenerationLocked(params: {
       userHandoverTimeoutSeconds: params.userHandoverTimeoutSeconds,
       runInteractionParams: runInteraction.actionParams,
     });
-    const cloudWorkflowRunId = await startLocalWorkflowRunAsync({
+    const { cloudWorkflowRunId, dashboardRecordFailure } = await startLocalWorkflowRunAsync({
       createRequest: buildGenerationLocalWorkflowRunRequest(testCase),
       correlationId: runId,
     });
+    if (dashboardRecordFailure !== undefined) {
+      storage.updateRunResult(runId, { dashboardRecordFailure: dashboardRecordFailure });
+    }
 
     // Write temp files
     const inputFilePath = await writeTempFile({
@@ -1061,7 +1071,7 @@ async function runTestGenerationLocked(params: {
       );
 
       if (executionResult.exitCode !== 0 || executionResult.stopReason !== undefined || !hasGeneratedScript) {
-        const failureMessage = describeElectronFailure({ executionResult: executionResult, timeoutMs: timeoutMs });
+        const failureMessage = describeElectronFailure({ runId: runId, executionResult: executionResult, timeoutMs: timeoutMs });
 
         const sessionsDir = getStorageService().getSessionsDir();
         const artifactsDir = path.join(sessionsDir, runId);
@@ -1315,10 +1325,13 @@ async function runReplayLocked(params: {
       userHandoverTimeoutSeconds: params.userHandoverTimeoutSeconds,
       runInteractionParams: runInteraction.actionParams,
     });
-    const cloudWorkflowRunId = await startLocalWorkflowRunAsync({
+    const { cloudWorkflowRunId, dashboardRecordFailure } = await startLocalWorkflowRunAsync({
       createRequest: buildReplayLocalWorkflowRunRequest(testScript),
       correlationId: runId,
     });
+    if (dashboardRecordFailure !== undefined) {
+      storage.updateRunResult(runId, { dashboardRecordFailure: dashboardRecordFailure });
+    }
 
     // Write temp files
     const inputFilePath = await writeTempFile({
@@ -1383,7 +1396,7 @@ async function runReplayLocked(params: {
       });
 
       if (executionResult.exitCode !== 0 || executionResult.stopReason !== undefined) {
-        const failureMessage = describeElectronFailure({ executionResult: executionResult, timeoutMs: timeoutMs });
+        const failureMessage = describeElectronFailure({ runId: runId, executionResult: executionResult, timeoutMs: timeoutMs });
         const artifactsDir = path.join(getStorageService().getSessionsDir(), runId);
         // The studio publishes a failed replay too; without its refs the run's viewUrl is lost.
         const failedReplayStudioResult = await readCloudRefsFile(inputFilePath);
@@ -1552,7 +1565,7 @@ async function runWebsiteScanLocked(params: {
         runId: runId,
         exit: WebsiteScanExitEnum.Failed,
         durationMs: durationMs,
-        failureMessage: describeElectronFailure({ executionResult: executionResult, timeoutMs: params.timeoutMs }),
+        failureMessage: describeElectronFailure({ runId: runId, executionResult: executionResult, timeoutMs: params.timeoutMs }),
       };
     }
     return { runId: runId, exit: WebsiteScanExitEnum.Completed, durationMs: durationMs, failureMessage: null };

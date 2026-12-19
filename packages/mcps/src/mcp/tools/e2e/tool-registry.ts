@@ -5,6 +5,13 @@
 import { z } from "zod";
 
 import { getCallerCredentialsAsync } from "../../../shared/auth.js";
+import {
+  AUTH_LOGIN_TOOL_NAME,
+  AUTH_POLL_TOOL_NAME,
+  BUG_REPORT_CREATE_TOOL_NAME,
+  WALLET_PACKAGE_LIST_TOOL_NAME,
+  WALLET_TOPUP_TOOL_NAME,
+} from "../../../shared/recovery-tool-name-constants.js";
 import { getConfig } from "../../../shared/config.js";
 import { buildDashboardUrl, DashboardPage, withDashboardUrl } from "../../../shared/dashboard-link/index.js";
 import { createChildLogger } from "../../../shared/logger.js";
@@ -20,6 +27,9 @@ import { PRODUCT_CATALOG_PATH } from "../../e2e/upstream-client-constants.js";
 import { getAuthService } from "../../local/services/index.js";
 import { DeviceCodePollStatus } from "../../local/types/index.js";
 import { resolveEntityReferencesAsync } from "./entity-reference-resolver.js";
+import { buildGatewayErrorToolOutput } from "./gateway-error-output.js";
+import { mapRunResponseWithFailureGuidance } from "./failure-cause.js";
+import { assertSignInCanContinue } from "./sign-in-poll-outcome.js";
 import {
   REPLAY_WORKFLOW_RUNTIME_ID_REFERENCE_FIELD,
   TEST_CASE_ID_REFERENCE_FIELD,
@@ -946,6 +956,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-workflow-start-website-scan",
     description: "Scan a website to automatically discover testable user flows and UI interactions. Crawls the site and identifies use cases like signup, login, search, checkout, form submissions, and navigation patterns. Use this when setting up E2E acceptance testing for a site without predefined test cases.",
     inputSchema: schemas.WorkflowStartWebsiteScanInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowStartWebsiteScanInputSchema>;
       return {
@@ -979,6 +990,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-workflow-get-website-scan-latest-run",
     description: "Get the latest run status for a website scan workflow runtime.",
     inputSchema: schemas.WorkflowGetLatestRunInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowGetLatestRunInputSchema>;
       return {
@@ -991,6 +1003,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-workflow-start-test-case-detection",
     description: "Start a test case detection workflow to generate test cases from use cases.",
     inputSchema: schemas.WorkflowStartTestCaseDetectionInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowStartTestCaseDetectionInputSchema>;
       return {
@@ -1025,6 +1038,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-wf-get-tc-detect-latest-run",
     description: "Get the latest run status for a test case detection workflow runtime.",
     inputSchema: schemas.WorkflowGetLatestRunInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowGetLatestRunInputSchema>;
       return {
@@ -1038,6 +1052,7 @@ const workflowTools: IQaToolDefinition[] = [
     description:
       "Get the latest run status for a test case detection batch workflow runtime, the one muggle-remote-use-case-candidates-approve returns as testCaseDetectionBatchWorkflowRuntimeId. Its result names the use cases that failed and whether the new test cases were connected to the test state graph.",
     inputSchema: schemas.WorkflowGetLatestRunInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowGetLatestRunInputSchema>;
       return {
@@ -1050,6 +1065,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-workflow-start-test-script-generation",
     description: `Start a test script generation workflow. It records at one of the test case's runSettings records, whose resolutions muggle-remote-test-case-display-resolutions-update sets; pass runSettingsId to pick the record. ${TEST_CASE_LIMIT_GUIDANCE}`,
     inputSchema: schemas.WorkflowStartTestScriptGenerationInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     dashboardLink: linkToInputScriptDetails,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowStartTestScriptGenerationInputSchema>;
@@ -1078,6 +1094,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-workflow-start-test-script-generation-bulk",
     description: "Start a bulk test script generation workflow to generate scripts for multiple test cases in a single request.",
     inputSchema: schemas.WorkflowStartTestScriptGenerationBulkInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     dashboardLink: linkToInputProjectPage(DashboardPage.Scripts),
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowStartTestScriptGenerationBulkInputSchema>;
@@ -1098,6 +1115,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-wf-get-ts-gen-latest-run",
     description: "Get the latest run status for a test script generation workflow runtime.",
     inputSchema: schemas.WorkflowGetLatestRunInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowGetLatestRunInputSchema>;
       return {
@@ -1122,6 +1140,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-workflow-start-test-script-replay",
     description: "Start a test script replay workflow to execute a single test script.",
     inputSchema: schemas.WorkflowStartTestScriptReplayInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     entityReferenceFields: [USE_CASE_ID_REFERENCE_FIELD, TEST_CASE_ID_REFERENCE_FIELD, TEST_SCRIPT_ID_REFERENCE_FIELD],
     dashboardLink: linkToInputScriptDetails,
     mapToUpstream: (input) => {
@@ -1145,6 +1164,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-wf-get-ts-replay-latest-run",
     description: "Get the latest run status for a test script replay workflow runtime. A replay short ID such as R-2051 resolves to that replay's workflow runtime, and the tool returns that runtime's latest run.",
     inputSchema: schemas.WorkflowGetReplayLatestRunInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     entityReferenceFields: [REPLAY_WORKFLOW_RUNTIME_ID_REFERENCE_FIELD],
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowGetReplayLatestRunInputSchema>;
@@ -1158,6 +1178,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-workflow-start-test-script-replay-bulk",
     description: "Start a bulk test script replay workflow to execute multiple test scripts.",
     inputSchema: schemas.WorkflowStartTestScriptReplayBulkInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     dashboardLink: linkToInputProjectPage(DashboardPage.Runs),
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowStartTestScriptReplayBulkInputSchema>;
@@ -1197,6 +1218,7 @@ const workflowTools: IQaToolDefinition[] = [
     name: "muggle-remote-wf-get-ts-replay-bulk-latest-run",
     description: "Get the latest run status for a bulk test script replay workflow runtime.",
     inputSchema: schemas.WorkflowGetLatestRunInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.WorkflowGetLatestRunInputSchema>;
       return {
@@ -1621,6 +1643,7 @@ const prdFileTools: IQaToolDefinition[] = [
     description:
       "Start a PRD file processing workflow. It proposes use cases as candidates in the project's discovery memory, each with useCase.sourceMetadata.prdFileId set to the returned prdFile.id; it creates no use case. Approve the chosen candidates with muggle-remote-use-case-candidates-approve.",
     inputSchema: schemas.PrdFileProcessStartInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.PrdFileProcessStartInputSchema>;
       return {
@@ -1643,6 +1666,7 @@ const prdFileTools: IQaToolDefinition[] = [
     name: "muggle-remote-wf-get-prd-process-latest-run",
     description: "Get the latest run status of a PRD file processing workflow.",
     inputSchema: schemas.PrdFileProcessLatestRunInputSchema,
+    mapFromUpstream: mapRunResponseWithFailureGuidance,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.PrdFileProcessLatestRunInputSchema>;
       return {
@@ -1669,7 +1693,7 @@ const pricingTools: IQaToolDefinition[] = [
 
 const walletTools: IQaToolDefinition[] = [
   {
-    name: "muggle-remote-wallet-package-list",
+    name: WALLET_PACKAGE_LIST_TOOL_NAME,
     description:
       "List the token packages the signed-in user can buy, with the packageId muggle-remote-wallet-topup and " +
       "muggle-remote-wallet-auto-topup-update take. Response shape: { packages: [{ packageId, name, description, tokens, price, currency }], tokenPriceUsdPerMillion }.",
@@ -1678,7 +1702,7 @@ const walletTools: IQaToolDefinition[] = [
     mapFromUpstream: mapWalletPackageList,
   },
   {
-    name: "muggle-remote-wallet-topup",
+    name: WALLET_TOPUP_TOOL_NAME,
     description:
       "Create a Stripe checkout session to purchase a token package. Get packageId from muggle-remote-wallet-package-list.",
     inputSchema: schemas.WalletTopUpInputSchema,
@@ -2124,7 +2148,7 @@ const tasteProfileTools: IQaToolDefinition[] = [
 
 const bugReportTools: IQaToolDefinition[] = [
   {
-    name: "muggle-remote-bug-report-create",
+    name: BUG_REPORT_CREATE_TOOL_NAME,
     description:
       "File a bug report about Muggle AI itself (the harness, a run, the dashboard, billing) for the Muggle team. Takes title, description, severity and optional steps / expected / actual, screenshotPaths read from this machine (images only, at most 5, 5 MB each) and clientContext from muggle-local-bug-report-context-get; secret-looking context values are dropped before sending. Not for a generated test script that did the wrong thing: that is muggle-remote-user-feedback-create. Returns the report with its bugReportId and shortId (e.g. BUG-4821) plus dashboardUrl to the ticket. Ten reports per hour per user.",
     inputSchema: schemas.BugReportCreateInputSchema,
@@ -2217,7 +2241,7 @@ const authTools: IQaToolDefinition[] = [
     },
   },
   {
-    name: "muggle-remote-auth-login",
+    name: AUTH_LOGIN_TOOL_NAME,
     description: "Start authentication with the Muggle Test service. Opens a browser-based login flow and waits for confirmation by default. If login is still pending after the wait timeout, use muggle-remote-auth-poll to finish authentication.",
     inputSchema: schemas.AuthLoginInputSchema,
     requiresAuth: false,
@@ -2258,6 +2282,7 @@ const authTools: IQaToolDefinition[] = [
           message: "Login successful. You are now authenticated.",
         };
       }
+      assertSignInCanContinue(pollResult);
 
       return {
         status: pollResult.status,
@@ -2266,7 +2291,7 @@ const authTools: IQaToolDefinition[] = [
     },
   },
   {
-    name: "muggle-remote-auth-poll",
+    name: AUTH_POLL_TOOL_NAME,
     description: "Poll for login completion after starting the login flow with muggle-remote-auth-login. Call this after the user completes authentication in their browser.",
     inputSchema: schemas.AuthPollInputSchema,
     requiresAuth: false,
@@ -2296,6 +2321,7 @@ const authTools: IQaToolDefinition[] = [
           message: "Login complete. You are now authenticated.",
         };
       }
+      assertSignInCanContinue(devicePollOutcome);
 
       return {
         status: devicePollOutcome.status,
@@ -2972,7 +2998,7 @@ export async function executeQaTool(
         message: error.message,
       });
       return {
-        content: JSON.stringify({ error: error.code, message: error.message }),
+        content: JSON.stringify(buildGatewayErrorToolOutput(error)),
         isError: true,
       };
     }

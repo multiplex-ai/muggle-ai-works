@@ -12,6 +12,8 @@ export enum DeviceCodePollStatus {
   Complete = "complete",
   /** The device code has expired. */
   Expired = "expired",
+  /** The user denied the sign-in in the browser. */
+  Denied = "denied",
   /** An error occurred during polling. */
   Error = "error",
 }

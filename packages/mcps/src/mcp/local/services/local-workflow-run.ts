@@ -9,6 +9,7 @@ import type {
   ILocalWorkflowRunConcludeRequest,
   ILocalWorkflowRunCreateRequest,
   ILocalWorkflowRunCreateResponse,
+  ILocalWorkflowRunStart,
   IStudioExitOutcome,
 } from "./local-workflow-run-types.js";
 
@@ -30,15 +31,16 @@ async function executeLocalWorkflowRunCallAsync<TResponse>(params: {
 
 /**
  * Creates the `RUNNING` cloud record a local run publishes its live steps to.
- * Best-effort: signed out, offline or refused, the run goes ahead without one.
+ * Best-effort: signed out, offline or refused, the run goes ahead without one, and the reason is returned so the
+ * user is told the run will not appear on the dashboard.
  * @param params.createRequest - The record's project, test case, scripts and workflow type.
  * @param params.correlationId - Correlation id sent with the call.
- * @returns The record's workflow run id, or undefined when it could not be created.
+ * @returns The record's workflow run id, or why it could not be created.
  */
 export async function startLocalWorkflowRunAsync(params: {
   createRequest: ILocalWorkflowRunCreateRequest;
   correlationId: string;
-}): Promise<string | undefined> {
+}): Promise<ILocalWorkflowRunStart> {
   try {
     const createResponse = await executeLocalWorkflowRunCallAsync<ILocalWorkflowRunCreateResponse>({
       upstreamCall: {
@@ -57,14 +59,14 @@ export async function startLocalWorkflowRunAsync(params: {
       cloudWorkflowRunId: createResponse.workflowRunId,
       shortId: createResponse.shortId,
     });
-    return createResponse.workflowRunId;
+    return { cloudWorkflowRunId: createResponse.workflowRunId };
   } catch (error) {
     getLogger().warn("Could not create the cloud run record of a local run; it runs without live steps", {
       correlationId: params.correlationId,
       testCaseId: params.createRequest.testCaseId,
       error: describeError(error),
     });
-    return undefined;
+    return { dashboardRecordFailure: describeError(error).split("\n")[0] };
   }
 }
 

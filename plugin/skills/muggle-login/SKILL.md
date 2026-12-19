@@ -17,3 +17,4 @@ description: "Sign in to Muggle AI from the agent, or switch accounts. Use on mu
 1. Call `muggle-remote-auth-status`. Already signed in and no switch requested → report the account and stop.
 2. Call `muggle-remote-auth-login`, with `forceNewSession: true` when the user wants another account. Show the verification link and code it returns.
 3. Call `muggle-remote-auth-poll` until sign-in completes, then report the account.
+4. An error from either tool saying the sign-in code expired or was denied means that code can never complete: stop polling, go back to step 2 for a fresh link and code, and tell the user the earlier one is dead.

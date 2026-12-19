@@ -104,6 +104,8 @@ export interface IRunResult {
   studioReturnedResult?: unknown;
   /** The run's latest handover to the person at the computer, kept current as Studio reports it. */
   userHandover?: IRunUserHandover;
+  /** Why the run's cloud record could not be created, so the run will not appear on the dashboard; absent when it was. */
+  dashboardRecordFailure?: string;
 }
 
 /**

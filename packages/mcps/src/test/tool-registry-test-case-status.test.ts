@@ -151,6 +151,11 @@ describe("muggle-remote-test-case-update status routing", () => {
     );
 
     expect(toolResult.isError).toBe(true);
-    expect(JSON.parse(toolResult.content)).toEqual({ error: McpErrorCode.INVALID_ARGUMENT, message: backendMessage });
+    expect(JSON.parse(toolResult.content)).toEqual({
+      error: McpErrorCode.INVALID_ARGUMENT,
+      code: McpErrorCode.INVALID_ARGUMENT,
+      message: backendMessage,
+      details: { error: backendMessage, currentStatus: "DRAFT", allowedStatuses: ["ACTIVE", "ARCHIVED"] },
+    });
   });
 });

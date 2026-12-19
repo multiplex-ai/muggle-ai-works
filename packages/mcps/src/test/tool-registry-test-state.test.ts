@@ -407,7 +407,9 @@ describe("test state backend errors", () => {
     expect(toolResult.isError).toBe(true);
     expect(JSON.parse(toolResult.content)).toEqual({
       error: McpErrorCode.INVALID_ARGUMENT,
+      code: McpErrorCode.INVALID_ARGUMENT,
       message: backendMessage,
+      details: { error: backendMessage },
     });
   });
 });

@@ -17,6 +17,11 @@ import type {
   ITokenResponse,
 } from "../types/index.js";
 import { DeviceCodePollStatus } from "../types/index.js";
+import {
+  DEVICE_CODE_DENIED_MESSAGE,
+  DEVICE_CODE_EXPIRED_MESSAGE,
+  LOGIN_WAIT_TIMEOUT_MESSAGE,
+} from "./auth-service-constants.js";
 import { isStoredAuthForRuntimeTarget, extractJwtIssuer } from "./stored-auth-target.js";
 
 /** Default timeout for waiting on browser login completion. */
@@ -343,19 +348,22 @@ export class AuthService {
         };
       }
 
+      // Both codes are final: the pending code can never complete, so a later poll must start a new sign-in.
       if (errorData.error === "expired_token") {
         logger.warn("Device code expired");
+        this.clearPendingDeviceCode();
         return {
           status: DeviceCodePollStatus.Expired,
-          message: "The authorization code has expired. Please start again.",
+          message: DEVICE_CODE_EXPIRED_MESSAGE,
         };
       }
 
       if (errorData.error === "access_denied") {
         logger.warn("Access denied");
+        this.clearPendingDeviceCode();
         return {
-          status: DeviceCodePollStatus.Error,
-          message: "Access was denied by the user.",
+          status: DeviceCodePollStatus.Denied,
+          message: DEVICE_CODE_DENIED_MESSAGE,
           error: errorData.error_description ?? errorData.error,
         };
       }
@@ -412,8 +420,7 @@ export class AuthService {
 
     return {
       status: DeviceCodePollStatus.Pending,
-      message:
-        "Timed out waiting for browser login confirmation. Please finish login in your browser, then call `muggle_auth_poll` to continue.",
+      message: LOGIN_WAIT_TIMEOUT_MESSAGE,
     };
   }
 

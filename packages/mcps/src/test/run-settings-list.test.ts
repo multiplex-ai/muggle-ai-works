@@ -136,7 +136,7 @@ describe("muggle-remote-run-settings-list", () => {
     );
     const { isError, output } = await runListTool(LOCAL_LIST_INPUT);
     expect(isError).toBe(true);
-    expect(output).toEqual({ error: "NOT_FOUND", message: "Test case not found" });
+    expect(output).toEqual({ error: "NOT_FOUND", code: "NOT_FOUND", message: "Test case not found" });
   });
 
   it("reports a body without a runSettingsList as an upstream error", async () => {

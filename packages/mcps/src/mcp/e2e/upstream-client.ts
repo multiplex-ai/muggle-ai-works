@@ -13,7 +13,14 @@ import { getLogger } from "../../shared/logger.js";
 import { readReleaseManifest } from "../../shared/release_manifest.js";
 
 import { BUG_REPORTS_PATH } from "../../shared/bug-report/index.js";
-import { PUBLIC_UPSTREAM_PATHS, WORKFLOW_RUN_PREFIX } from "./upstream-client-constants.js";
+import {
+  INSUFFICIENT_BALANCE_STATUS,
+  PUBLIC_UPSTREAM_PATHS,
+  SESSION_EXPIRED_BODY_CODE,
+  SESSION_EXPIRED_MESSAGE,
+  WORKFLOW_RUN_PREFIX,
+} from "./upstream-client-constants.js";
+import { readUpstreamErrorBodyCode, readUpstreamErrorBodyMessage, readUpstreamErrorFacts } from "./upstream-error-body.js";
 import {
   GatewayError,
   ICallerCredentials,
@@ -179,6 +186,9 @@ export class PromptServiceClient {
     if (statusCode === 404) {
       return McpErrorCode.NOT_FOUND;
     }
+    if (statusCode === INSUFFICIENT_BALANCE_STATUS) {
+      return McpErrorCode.INSUFFICIENT_BALANCE;
+    }
     if (statusCode >= 400 && statusCode < 500) {
       return McpErrorCode.INVALID_ARGUMENT;
     }
@@ -192,6 +202,13 @@ export class PromptServiceClient {
    * @returns User-friendly error message.
    */
   private formatUpstreamErrorMessage(statusCode: number, data: unknown): string {
+    // A 401's `error` field is a bare status word ("Unauthorized"), so only a real message or a named reason replaces the expiry text.
+    if (statusCode === 401) {
+      const bodyMessage = readUpstreamErrorBodyMessage(data);
+      const isSessionExpired = readUpstreamErrorBodyCode(data) === SESSION_EXPIRED_BODY_CODE;
+      return isSessionExpired || bodyMessage === undefined ? SESSION_EXPIRED_MESSAGE : bodyMessage;
+    }
+
     const responseData = data as {
       error?: string;
       message?: string;
@@ -219,8 +236,6 @@ export class PromptServiceClient {
     switch (statusCode) {
       case 400:
         return "Invalid request. Please check your input parameters.";
-      case 401:
-        return "Authentication required. Please check your credentials.";
       case 403:
         return "You don't have permission to perform this action.";
       case 404:
@@ -326,11 +341,14 @@ export class PromptServiceClient {
       if (response.status >= 400) {
         const errorCode = this.mapStatusToErrorCode(response.status);
         const errorMessage = this.formatUpstreamErrorMessage(response.status, response.data);
+        // A refusal's body names its reason and facts (balance, cap, organization); a 5xx body is raw exception text.
+        const refusalFacts = response.status < 500 ? readUpstreamErrorFacts(response.data) : undefined;
 
         throw new GatewayError({
           code: errorCode,
           message: errorMessage,
           statusCode: response.status,
+          ...(refusalFacts && { details: refusalFacts }),
         });
       }
 

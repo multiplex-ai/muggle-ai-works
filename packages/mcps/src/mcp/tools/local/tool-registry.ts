@@ -132,15 +132,14 @@ import {
   runUnderStackLease,
 } from "../../local/services/run-stack-gate.js";
 import { resolveElectronBrowserVisibilityFromPreferences } from "../../local/services/electron-browser-visibility.js";
+import { findUnreachableLocalUrlAsync } from "../../local/services/local-url-probe.js";
 import {
   INTERACTIVE_MODE_TOOL_GUIDANCE,
   USER_HANDOVER_TOOL_GUIDANCE,
 } from "../../local/services/studio-user-handover-constants.js";
 import { formatElectronBrowserVisibilityLine } from "./electron-browser-visibility-line.js";
 import { formatLlmTierLine } from "./llm-tier-line.js";
-import { formatStudioVerdictLine } from "./studio-verdict-line.js";
-import { formatModelSourceCreditStopLine } from "./model-source-credit-stop-line.js";
-import { resolveLlmSourceStatus } from "../../../shared/llm-source/llm-source-service.js";
+import { formatRunOutcomeLines } from "./run-outcome-lines.js";
 import { createUserHandoverProgressListener, formatRunUserHandoverLine } from "./user-handover-line.js";
 import { formatRunCheckoutRefusal } from "./run-checkout-refusal.js";
 import { formatRunStackRefusal, formatStackChangedDuringRun } from "./run-stack-refusal.js";
@@ -322,14 +321,7 @@ const runResultGetTool: ILocalMcpTool = {
       `**ID:** ${storedRunResult.id}`,
       `**Type:** ${storedRunResult.runType}`,
       `**Status:** ${storedRunResult.status}`,
-      formatStudioVerdictLine({
-        studioReturnedResult: storedRunResult.studioReturnedResult,
-        runStatus: storedRunResult.status,
-      }),
-      formatModelSourceCreditStopLine({
-        studioReturnedResult: storedRunResult.studioReturnedResult,
-        llmSource: resolveLlmSourceStatus().source,
-      }),
+      ...formatRunOutcomeLines(storedRunResult),
       formatRunUserHandoverLine(storedRunResult),
       `**Cloud Test Case:** ${storedRunResult.cloudTestCaseId}`,
       `**Duration:** ${storedRunResult.executionTimeMs ?? 0}ms`,
@@ -516,6 +508,12 @@ const executeTestGenerationTool: ILocalMcpTool = {
       return { content: formatRunStackRefusal(stackRefusal, input.cwd), isError: true, data: stackRefusal };
     }
 
+    const unreachableTargetMessage = await findUnreachableLocalUrlAsync({ localUrl: input.localUrl });
+    if (unreachableTargetMessage) {
+      logger.warn("Test generation refused: target not responding", { localUrl: input.localUrl });
+      return { content: unreachableTargetMessage, isError: true };
+    }
+
     const servedStack = await readServedStack({ cwd: input.cwd, localUrl: input.localUrl });
     const firstRunWait = createFirstRunWaitSignal({
       isInteractive: input.interactive === true,
@@ -554,6 +552,7 @@ const executeTestGenerationTool: ILocalMcpTool = {
           `**Status:** ${generationRun.status}`,
           `**Duration:** ${generationRun.executionTimeMs}ms`,
           formatLlmTierLine(input.lightMode),
+          ...formatRunOutcomeLines(getRunResultStorageService().getRunResult(generationRun.id)),
           formatRunViewUrlLine(generationRun.id),
           ...handoverReportLines,
           formatElectronBrowserVisibilityLine(browserVisibility),
@@ -617,6 +616,12 @@ const executeReplayTool: ILocalMcpTool = {
     if (stackRefusal) {
       logger.warn("Test replay refused: service stack", { verdict: stackRefusal.verdict, cwd: input.cwd });
       return { content: formatRunStackRefusal(stackRefusal, input.cwd), isError: true, data: stackRefusal };
+    }
+
+    const unreachableTargetMessage = await findUnreachableLocalUrlAsync({ localUrl: input.localUrl });
+    if (unreachableTargetMessage) {
+      logger.warn("Test replay refused: target not responding", { localUrl: input.localUrl });
+      return { content: unreachableTargetMessage, isError: true };
     }
 
     // The backend decides which test cases cannot be replayed; such a replay request generates instead.
@@ -686,6 +691,7 @@ const executeReplayTool: ILocalMcpTool = {
             : "",
           `**Duration:** ${replayRun.executionTimeMs}ms`,
           formatLlmTierLine(input.lightMode),
+          ...formatRunOutcomeLines(getRunResultStorageService().getRunResult(replayRun.id)),
           formatRunViewUrlLine(replayRun.id),
           ...handoverReportLines,
           formatElectronBrowserVisibilityLine(browserVisibility),

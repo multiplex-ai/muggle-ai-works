@@ -30,7 +30,13 @@ The buckets in sections A–C operate **per script** (one classification per tes
 | **BLOCKED** | An infra blocker prevented any meaningful execution: Auth0 tenant rejecting test emails, dev server unreachable, MCP service down, port wouldn't bind. **Not a regression signal.** |
 | **SKIPPED** | No code under test — placeholder branch, empty diff vs. master, deliberate no-op change. |
 
-A Studio verdict `insufficient_balance` is a billing stop, not a verdict on the app: the run judged nothing. When `muggle-local-run-result-get` carries a `**Model source:**` line on such a run, relay it to the user once per session, however many runs stop for credit.
+A Studio verdict `insufficient_balance` is a billing stop, not a verdict on the app: the run judged nothing. It is not debugged and not rerun until the balance changes:
+
+- **Local run** — the execute result and `muggle-local-run-result-get` carry an `**Out of balance:**` line. Offer the user a top-up: `muggle-remote-wallet-topup` opens checkout for a package from `muggle-remote-wallet-package-list`. A `**Model source:**` line on the same run is relayed once per session, however many runs stop for credit.
+- **Remote tool refused** — the error carries `code: "INSUFFICIENT_BALANCE"` and the wallet facts in `details`. Offer the same top-up. When `details.canViewerPurchase` is `false` the wallet is an organization's the user cannot top up: tell them to ask an owner of `details.organizationName`.
+- **Project cap** — `code: "PROJECT_TOKEN_CAP_REACHED"` names `monthlyTokenCap` and `tokensUsedThisMonth` in `details`; the project owner raises the cap.
+
+A remote run whose data carries `failureGuidance` is reported from it — its `summary`, `whoFixes` and `nextAction` — never from the raw `error` string.
 
 PASS and FAIL are the only verdicts that say something about the PR itself. PARTIAL means "some coverage, some gaps." INCONCLUSIVE, BLOCKED, and SKIPPED all mean **don't draw a regression conclusion from this run** — they signal an environment, script, or input problem, not a product defect.
 
@@ -213,7 +219,7 @@ Same rule as section B: read **structured fields** from `muggle-local-run-result
 
 Order:
 
-1. `Status` + `Error` — the verdict and one-line cause. `Error: Electron exited with code 26` typically means `goal_not_achievable`.
+1. `Status`, `**Studio Verdict:**` and `Error` — the verdict and one-line cause. `Error: Studio finished the run without passing it` is Studio's exit code 26: the verdict line says why, typically `goal_not_achievable`.
 2. `muggle-local-run-steps-get` with the `runId` — the steps the agent attempted, its own explanation of each, the frame each produced, and the closing `summaryStep` verdict. Read this before trusting the verdict: a `goal_not_achievable` whose frames show the thing it calls missing is a false negative, not a defect.
 3. `stdout.log` / `stderr.log` at `artifactsDir/` — last 100 lines is usually enough; look for the final structured summary the generation agent emitted (it appears near the end as a JSON-ish block, not in the truncated execute tail).
 4. Remote regen — fetch the workflow run with `muggle-remote-wf-get-ts-gen-latest-run`; signals live in `summaryStep` and the per-step list there.

@@ -5,7 +5,12 @@
 
 import type { SpawnSyncOptionsWithStringEncoding } from "child_process";
 import type { PreferenceValue } from "../../packages/mcps/src/shared/preferences-types.js";
-import type { TasteDiscipline, TastePolarity, TasteSubject } from "../../packages/mcps/src/shared/taste-profile/types.js";
+import type {
+  ITasteCustomDiscipline,
+  TasteDisciplineId,
+  TastePolarity,
+  TasteSubject,
+} from "../../packages/mcps/src/shared/taste-profile/types.js";
 
 /**
  * When a state file was first written and last written. A file written before files carried them reads its opt-in
@@ -112,7 +117,7 @@ export interface ExtractedChoice {
   quote: string;
   polarity: TastePolarity;
   subject: TasteSubject;
-  discipline: TasteDiscipline;
+  discipline: TasteDisciplineId;
   decided: string;
   rejectedSample?: string;
 }
@@ -122,6 +127,8 @@ export interface ChoiceExtractionRequest {
   turns: ChatTurn[];
   runDir: string;
   timeoutMs: number;
+  /** The user's custom disciplines, read when the batch is classified; none when omitted. */
+  customDisciplines?: readonly ITasteCustomDiscipline[];
 }
 
 /** One tool-less question to the small model, answered as a list under `answerKey`. */

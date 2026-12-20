@@ -13,6 +13,8 @@ import {
   TASTE_REDACTION_PATTERNS,
 } from "./constants.js";
 import type {
+  ITasteCustomDiscipline,
+  ITasteCustomDisciplineScreenResult,
   ITasteJoinedPreference,
   ITastePreferenceRow,
   ITasteProfile,
@@ -185,4 +187,28 @@ export function screenTasteProfile(
     keptLocalPreferenceCount: keptLocalPreferenceCount,
     keptLocalChatPreferenceCount: keptLocalChatPreferenceCount,
   };
+}
+
+/**
+ * Screen custom discipline definitions for upload: redact and mask each name and covers line as a preference's text
+ * is. The input is not modified.
+ * @param customDisciplines - The user's definitions.
+ * @returns The screened copies and how many spans were redacted or masked.
+ */
+export function screenTasteCustomDisciplines(
+  customDisciplines: readonly ITasteCustomDiscipline[],
+): ITasteCustomDisciplineScreenResult {
+  let redactionCount = 0;
+  const screenWords = (uploadedWords: string): string => {
+    const textRedaction = redactTasteText(uploadedWords);
+    const masking = maskProfanity(textRedaction.redactedText);
+    redactionCount += textRedaction.redactionCount + masking.redactionCount;
+    return masking.redactedText;
+  };
+  const screenedDisciplines = customDisciplines.map((customDiscipline) => ({
+    ...customDiscipline,
+    name: screenWords(customDiscipline.name),
+    coversLine: screenWords(customDiscipline.coversLine),
+  }));
+  return { screenedDisciplines: screenedDisciplines, redactionCount: redactionCount };
 }

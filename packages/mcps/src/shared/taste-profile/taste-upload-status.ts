@@ -12,7 +12,7 @@ import {
   TasteSectionUploadStatus,
   type ITasteJoinedPreference,
   type ITasteProfile,
-  type TasteDiscipline,
+  type TasteDisciplineId,
   type ITasteSection,
   type ITasteSectionUploadReport,
   type ITasteSectionUploadState,
@@ -41,7 +41,7 @@ export function hashScreenedTasteSection(screenedSection: ITasteSection<ITasteUp
 export function buildTasteSectionUploadStates(
   screenedProfile: ITasteProfile<ITasteUploadedPreference>,
   uploadedAt: string,
-  heldBackDisciplines: readonly TasteDiscipline[] = [],
+  heldBackDisciplines: readonly TasteDisciplineId[] = [],
   serverUploadedAtBySection: Readonly<Record<string, string>> = {},
 ): TasteUploadState {
   return Object.fromEntries(

@@ -5,6 +5,9 @@
 import { z } from "zod";
 
 import {
+  TASTE_CUSTOM_DISCIPLINE_COVERS_LINE_MAX_CHARACTERS,
+  TASTE_CUSTOM_DISCIPLINE_ID_PATTERN,
+  TASTE_CUSTOM_DISCIPLINE_NAME_MAX_CHARACTERS,
   TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS,
   TASTE_EVIDENCE_MAX_PER_PREFERENCE,
   TASTE_EXAMPLE_MAX_CHARACTERS,
@@ -47,6 +50,11 @@ export const TasteSignalRefSchema = z.object({
 
 const preferenceIdSchema = z.string().regex(TASTE_PREFERENCE_ID_PATTERN);
 
+const customDisciplineIdSchema = z.string().regex(TASTE_CUSTOM_DISCIPLINE_ID_PATTERN);
+
+/** A built-in discipline, or a custom discipline's `td_` id. */
+export const TasteDisciplineIdSchema = z.union([z.nativeEnum(TasteDiscipline), customDisciplineIdSchema]);
+
 /** One preference a build writes: its row, with its context entry's fields beside it. */
 export const TastePreferenceSchema = z.object({
   id: preferenceIdSchema.optional().describe("Keep the stored id; omit for a new one."),
@@ -58,7 +66,7 @@ export const TastePreferenceSchema = z.object({
   signalRefs: z.array(TasteSignalRefSchema).optional(),
   examples: TastePreferenceExamplesSchema.optional(),
   category: z.nativeEnum(TasteCategory),
-  discipline: z.nativeEnum(TasteDiscipline),
+  discipline: TasteDisciplineIdSchema,
   signalCount: z.number().int().min(1),
   lastSeenAt: isoDateTimeSchema,
   firstSeenAt: isoDateTimeSchema.optional(),
@@ -84,10 +92,9 @@ export const TasteSectionSchema = z
 /** Input for muggle-local-taste-signal-append. */
 export const TasteSignalAppendInputSchema = z.object({
   kind: z.enum(TASTE_APPENDABLE_SIGNAL_KINDS).describe("Flow the signal came from."),
-  discipline: z
-    .nativeEnum(TasteDiscipline)
-    .optional()
-    .describe("What the signal is about; Code for how code is written. Omitted counts as WebUi."),
+  discipline: TasteDisciplineIdSchema.optional().describe(
+    "What the signal is about; Code for how code is written, a custom discipline's td_ id for its work. Omitted counts as WebUi.",
+  ),
   text: z.string().trim().min(1).describe("The user's own words, or the approved goal and criteria."),
   projectId: z.string().min(1).optional().describe("Muggle Test project the signal belongs to; omit when none."),
   classification: z.string().min(1).optional().describe("How the flow classified it, e.g. actionable or ambiguous."),
@@ -118,7 +125,7 @@ export type TasteSignalClearInput = z.infer<typeof TasteSignalClearInputSchema>;
 /** Input for muggle-local-taste-profile-get. */
 export const TasteProfileGetInputSchema = z.object({
   disciplines: z
-    .array(z.nativeEnum(TasteDiscipline))
+    .array(TasteDisciplineIdSchema)
     .min(1)
     .optional()
     .describe("Return only these disciplines' preferences plus General; omit for all. Never write a filtered profile back."),
@@ -184,7 +191,7 @@ export type TasteApplicationRecordInput = z.infer<typeof TasteApplicationRecordI
 export const TasteComparisonResultSchema = z
   .object({
     preferenceId: preferenceIdSchema,
-    discipline: z.nativeEnum(TasteDiscipline),
+    discipline: TasteDisciplineIdSchema,
     situationCount: z.number().int().min(1).describe("Situations the judge found it applicable to."),
     withProfileFollowedCount: z.number().int().min(0),
     withoutProfileFollowedCount: z.number().int().min(0),
@@ -204,3 +211,40 @@ export const TasteComparisonRecordInputSchema = z.object({
 });
 
 export type TasteComparisonRecordInput = z.infer<typeof TasteComparisonRecordInputSchema>;
+
+const customDisciplineNameSchema = z.string().trim().min(1).max(TASTE_CUSTOM_DISCIPLINE_NAME_MAX_CHARACTERS);
+
+const customDisciplineCoversLineSchema = z.string().trim().min(1).max(TASTE_CUSTOM_DISCIPLINE_COVERS_LINE_MAX_CHARACTERS);
+
+/** Input for muggle-local-taste-discipline-list. */
+export const TasteDisciplineListInputSchema = z.object({});
+
+export type TasteDisciplineListInput = z.infer<typeof TasteDisciplineListInputSchema>;
+
+/** Input for muggle-local-taste-discipline-create. */
+export const TasteDisciplineCreateInputSchema = z.object({
+  name: customDisciplineNameSchema.describe('What the user calls the work, e.g. "Slide decks".'),
+  coversLine: customDisciplineCoversLineSchema.describe("What the work is about, e.g. layout, text density, chart style."),
+});
+
+export type TasteDisciplineCreateInput = z.infer<typeof TasteDisciplineCreateInputSchema>;
+
+/** Input for muggle-local-taste-discipline-rename. */
+export const TasteDisciplineRenameInputSchema = z
+  .object({
+    disciplineId: customDisciplineIdSchema.describe("The custom discipline's td_ id."),
+    name: customDisciplineNameSchema.optional().describe("New name; omit to keep it."),
+    coversLine: customDisciplineCoversLineSchema.optional().describe("New covers line; omit to keep it."),
+  })
+  .refine((disciplineEdit) => disciplineEdit.name !== undefined || disciplineEdit.coversLine !== undefined, {
+    message: "Name a new name, a new covers line, or both.",
+  });
+
+export type TasteDisciplineRenameInput = z.infer<typeof TasteDisciplineRenameInputSchema>;
+
+/** Input for muggle-local-taste-discipline-delete. */
+export const TasteDisciplineDeleteInputSchema = z.object({
+  disciplineId: customDisciplineIdSchema.describe("The custom discipline's td_ id."),
+});
+
+export type TasteDisciplineDeleteInput = z.infer<typeof TasteDisciplineDeleteInputSchema>;

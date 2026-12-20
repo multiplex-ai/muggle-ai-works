@@ -4,6 +4,11 @@
 
 import { spawnSync } from "child_process";
 import { CAPTURE_MODEL, CAPTURE_OUTPUT_SCHEMA, CAPTURE_SYSTEM_PROMPT } from "./constants.js";
+import {
+  buildClassificationInput,
+  buildClassificationOutputSchema,
+  buildClassificationSystemPrompt,
+} from "./custom-discipline-classification.js";
 import type { ChoiceExtractionRequest, ModelCommandRunner, SmallModelQuery } from "./types.js";
 
 const runModelCommand: ModelCommandRunner = (executable, args, options) =>
@@ -57,14 +62,16 @@ export function extractChoicesWithClaude(
   request: ChoiceExtractionRequest,
   runCommand: ModelCommandRunner = runModelCommand,
 ): unknown[] | undefined {
+  const customDisciplines = request.customDisciplines ?? [];
   return askSmallModel(
     {
-      systemPrompt: CAPTURE_SYSTEM_PROMPT,
-      outputSchema: CAPTURE_OUTPUT_SCHEMA,
+      systemPrompt: buildClassificationSystemPrompt(CAPTURE_SYSTEM_PROMPT, customDisciplines),
+      outputSchema: buildClassificationOutputSchema(CAPTURE_OUTPUT_SCHEMA, "choices", customDisciplines),
       answerKey: "choices",
-      input: {
-        turns: request.turns.map((turn, turnIndex) => ({ turnIndex: turnIndex, said: turn.said, context: turn.context })),
-      },
+      input: buildClassificationInput(
+        { turns: request.turns.map((turn, turnIndex) => ({ turnIndex: turnIndex, said: turn.said, context: turn.context })) },
+        customDisciplines,
+      ),
       runDir: request.runDir,
       timeoutMs: request.timeoutMs,
     },

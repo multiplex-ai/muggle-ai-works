@@ -20,6 +20,8 @@ export * from "./taste-named-sections.js";
 export * from "./taste-profile-view-renderer.js";
 export * from "./taste-upload-state-store.js";
 export * from "./taste-upload-status.js";
+export * from "./taste-custom-discipline.js";
+export * from "./taste-custom-discipline-store.js";
 export * from "./taste-profile-service.js";
 export * from "./taste-preference-identity.js";
 export * from "./taste-preference-fold.js";

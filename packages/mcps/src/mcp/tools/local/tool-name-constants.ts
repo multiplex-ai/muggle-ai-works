@@ -24,3 +24,15 @@ export const TASTE_APPLICATION_RECORD_TOOL_NAME = "muggle-local-taste-applicatio
 
 /** Name of the local tool that records one taste comparison run's results. */
 export const TASTE_COMPARISON_RECORD_TOOL_NAME = "muggle-local-taste-comparison-record";
+
+/** Name of the local tool that lists the user's custom taste disciplines. */
+export const TASTE_DISCIPLINE_LIST_TOOL_NAME = "muggle-local-taste-discipline-list";
+
+/** Name of the local tool that defines a custom taste discipline. */
+export const TASTE_DISCIPLINE_CREATE_TOOL_NAME = "muggle-local-taste-discipline-create";
+
+/** Name of the local tool that renames a custom taste discipline or changes its covers line. */
+export const TASTE_DISCIPLINE_RENAME_TOOL_NAME = "muggle-local-taste-discipline-rename";
+
+/** Name of the local tool that deletes a custom taste discipline and its preferences. */
+export const TASTE_DISCIPLINE_DELETE_TOOL_NAME = "muggle-local-taste-discipline-delete";

@@ -439,8 +439,8 @@ muggle llm-source --use <source> [--base-url <url> --model <name>]  # Set it wit
 muggle local setup [--dry-run] [--yes] [--json] [--model <tag>] [--base-url <url>]  # Claude Code and Studio on a local model chosen for this machine (in an agent: /mlocalsetup)
 muggle setup [--force]        # Download or update the browser runner
 muggle upgrade [--check | --version <v>] [--force]  # Update the runner (or install a given one), then @muggleai/works on its release lane
-muggle versions               # List installed runner versions
-muggle cleanup [--dry-run] [--all] [--skills]  # Remove old versions and obsolete skills
+muggle versions               # List installed runner versions, with each one's run data
+muggle cleanup [--dry-run] [--all] [--keep-run-days <days>] [--skills]  # Remove old versions on every release lane, run data older than 7 days, obsolete skills
 muggle doctor                 # Diagnose installation problems
 
 # Local generation

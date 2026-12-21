@@ -1,5 +1,6 @@
 /**
- * Cleanup command - removes old electron-app versions and obsolete skills to free disk space.
+ * Cleanup command - removes old electron-app versions on every release lane, expired Studio run data
+ * and obsolete skills to free disk space.
  */
 
 import {
@@ -18,17 +19,30 @@ import { fileURLToPath } from "url";
 
 import {
   ElectronAppReleaseStream,
-  getActiveElectronAppReleaseStream,
   getDataDir,
   getElectronAppDir,
   getLogger,
   parseElectronAppDirName,
 } from "../../packages/mcps/src/index.js";
 import {
+  listRunningInstallDirectoryNames,
+  normalizeInstallDirectoryName,
+} from "../../scripts/running-studio-installs.mjs";
+import {
+  DEFAULT_RUN_DATA_RETENTION_DAYS,
+  KEEP_RUN_DAYS_FLAG,
+  MINIMUM_RUN_DATA_RETENTION_DAYS,
+  PREVIOUS_INSTALLS_KEPT_PER_LANE,
+} from "./cleanup-constants.js";
+import { getDirectorySize, measureDirectory } from "./cleanup-disk-usage.js";
+import { cleanupExpiredRunData, getRunDataDirectory, parseRunDataRetentionDays } from "./cleanup-run-data.js";
+import {
   ElectronAppInstallKind,
   type ICleanupOptions,
+  type IInstallCleanupOutcome,
   type IInstalledVersion,
   type IObsoleteSkill,
+  type IRunDataCleanupOutcome,
 } from "./cleanup-types.js";
 
 const logger = getLogger();
@@ -213,38 +227,6 @@ export function cleanupObsoleteSkills (options: { dryRun?: boolean } = {}): {
 }
 
 /**
- * Calculate directory size recursively.
- * @param dirPath - Path to directory.
- * @returns Size in bytes.
- */
-function getDirectorySize (dirPath: string): number {
-  let totalSize = 0;
-
-  try {
-    const entries = readdirSync(dirPath, { withFileTypes: true });
-
-    for (const entry of entries) {
-      const fullPath = path.join(dirPath, entry.name);
-
-      if (entry.isDirectory()) {
-        totalSize += getDirectorySize(fullPath);
-      } else if (entry.isFile()) {
-        try {
-          const stats = statSync(fullPath);
-          totalSize += stats.size;
-        } catch {
-          // Skip files we can't stat
-        }
-      }
-    }
-  } catch {
-    // Return 0 if we can't read the directory
-  }
-
-  return totalSize;
-}
-
-/**
  * Format bytes as human-readable string.
  * @param bytes - Size in bytes.
  * @returns Formatted string (e.g., "150 MB").
@@ -356,7 +338,7 @@ function resolveCanonicalPath (entryPath: string): string {
  * @returns Installs grouped by release stream, newest version first within each.
  *
  * Output shape: `[{ directoryName: "1.13.13-staging", version: "1.13.13", releaseStream: "staging",
- * kind: "directory", sizeBytes: 502792192, isActive: true, path: "..." }]`
+ * kind: "directory", sizeBytes: 502792192, runDataBytes: 31457280, isActive: true, path: "..." }]`
  */
 export function listInstalledVersions (): IInstalledVersion[] {
   const baseDir = getElectronAppBaseDir();
@@ -383,6 +365,9 @@ export function listInstalledVersions (): IInstalledVersion[] {
       }
 
       const isDirectory = installKind === ElectronAppInstallKind.Directory;
+      const runDataDirectory = getRunDataDirectory(versionPath);
+      const runDataBytes = isDirectory ? getDirectorySize(runDataDirectory) : 0;
+      const appBytes = isDirectory ? measureDirectory(versionPath, runDataDirectory).sizeBytes : 0;
 
       versions.push({
         directoryName: entry.name,
@@ -391,7 +376,8 @@ export function listInstalledVersions (): IInstalledVersion[] {
         path: versionPath,
         kind: installKind,
         linkTarget: isDirectory ? undefined : readLinkTarget(versionPath),
-        sizeBytes: isDirectory ? getDirectorySize(versionPath) : 0,
+        sizeBytes: appBytes + runDataBytes,
+        runDataBytes: runDataBytes,
         isActive: entry.name === activeDirectoryName,
       });
     }
@@ -434,66 +420,103 @@ function resolveLinkedDirectoryPaths (installs: IInstalledVersion[]): Set<string
 }
 
 /**
- * Remove old electron-app versions of the active release stream.
+ * Select the install directories cleanup should remove, across every release lane.
  *
- * Only real directories in the active stream are candidates. The other stream's
- * installs, every link, and any directory a live link lands on are kept: the
- * other stream's CLI launches its own runner, and deleting a link's target
- * would break whatever launches through that link — including the active one.
- * @param options - Cleanup options.
- * @returns Object with removed versions and freed bytes.
+ * Each lane keeps its newest directories besides the active install: on the active
+ * lane that is the rollback install, on another lane the install that lane's CLI
+ * launches. Links, and any directory a live link lands on, are never selected:
+ * deleting a link's target breaks whatever launches through it.
+ * @param installs - Installs from {@link listInstalledVersions}.
+ * @param isKeepingOnlyActive - Whether `--all` was passed, so no previous install is kept.
+ * @returns The directories to remove, in listing order.
  */
-export function cleanupOldVersions (options: ICleanupOptions = {}): {
-  removed: IInstalledVersion[];
-  freedBytes: number;
-} {
-  const { all = false, dryRun = false } = options;
-  const installs = listInstalledVersions();
+function selectInstallsToRemove (installs: IInstalledVersion[], isKeepingOnlyActive: boolean): IInstalledVersion[] {
   const linkedDirectoryPaths = resolveLinkedDirectoryPaths(installs);
-  const removed: IInstalledVersion[] = [];
-  let freedBytes = 0;
+  const previousInstallsKept = isKeepingOnlyActive
+    ? PREVIOUS_INSTALLS_KEPT_PER_LANE.withAll
+    : PREVIOUS_INSTALLS_KEPT_PER_LANE.byDefault;
+  const installsToRemove: IInstalledVersion[] = [];
 
-  // The active version always stays; by default one previous version stays too, for rollback.
-  const versionsToKeep = all ? 1 : 2;
-  let keptCount = 0;
-
-  for (const version of selectStreamDirectories(installs, getActiveElectronAppReleaseStream())) {
-    if (version.isActive) {
-      keptCount++;
-      continue;
+  for (const releaseStream of Object.values(ElectronAppReleaseStream)) {
+    let keptCount = 0;
+    for (const install of selectStreamDirectories(installs, releaseStream)) {
+      if (install.isActive || linkedDirectoryPaths.has(resolveCanonicalPath(install.path))) {
+        continue;
+      }
+      if (keptCount < previousInstallsKept) {
+        keptCount++;
+        continue;
+      }
+      installsToRemove.push(install);
     }
+  }
 
-    if (linkedDirectoryPaths.has(resolveCanonicalPath(version.path))) {
-      continue;
-    }
+  return installsToRemove;
+}
 
-    if (keptCount < versionsToKeep) {
-      keptCount++;
+/**
+ * Remove old electron-app installs on every release lane.
+ *
+ * The active install always stays, and by default the newest other install of each
+ * lane stays too (see {@link selectInstallsToRemove}). An install a running Studio
+ * executes from is kept, and when running processes cannot be listed no install is
+ * removed, so a run is never pulled out from under itself.
+ * @param options - Cleanup options.
+ * @param installs - Installs to choose from; listed from disk when omitted.
+ * @returns Removed installs, freed bytes, and the installs a running Studio kept.
+ */
+export function cleanupOldVersions (
+  options: ICleanupOptions = {},
+  installs: IInstalledVersion[] = listInstalledVersions(),
+): IInstallCleanupOutcome {
+  const { all = false, dryRun = false } = options;
+  const cleanupOutcome: IInstallCleanupOutcome = {
+    removed: [],
+    freedBytes: 0,
+    keptForRunningStudio: [],
+    isProcessListUnavailable: false,
+  };
+
+  const installsToRemove = selectInstallsToRemove(installs, all);
+  if (installsToRemove.length === 0) {
+    return cleanupOutcome;
+  }
+
+  const runningDirectoryNames = listRunningInstallDirectoryNames({ appDir: getElectronAppBaseDir() });
+  if (runningDirectoryNames === null) {
+    logger.warn("Could not list running processes; keeping every install");
+    cleanupOutcome.isProcessListUnavailable = true;
+    return cleanupOutcome;
+  }
+
+  for (const install of installsToRemove) {
+    if (runningDirectoryNames.has(normalizeInstallDirectoryName(install.directoryName))) {
+      cleanupOutcome.keptForRunningStudio.push(install);
       continue;
     }
 
     if (!dryRun) {
       try {
-        rmSync(version.path, { recursive: true, force: true });
+        rmSync(install.path, { recursive: true, force: true });
         logger.info("Removed old version", {
-          version: version.directoryName,
-          freedBytes: version.sizeBytes,
+          version: install.directoryName,
+          freedBytes: install.sizeBytes,
         });
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error);
         logger.error("Failed to remove version", {
-          version: version.directoryName,
+          version: install.directoryName,
           error: errorMessage,
         });
         continue;
       }
     }
 
-    removed.push(version);
-    freedBytes += version.sizeBytes;
+    cleanupOutcome.removed.push(install);
+    cleanupOutcome.freedBytes += install.sizeBytes;
   }
 
-  return { removed: removed, freedBytes: freedBytes };
+  return cleanupOutcome;
 }
 
 /**
@@ -517,15 +540,24 @@ function formatLinkTarget (install: IInstalledVersion): string {
 /**
  * Format one line of the versions listing.
  * @param install - Directory or live link.
- * @returns Line such as "v1.13.13 [staging] (active) - 479.5 MB".
+ * @returns Line such as "v1.13.13 [staging] (active) - 12.5 GB (run data 12.0 GB)".
  */
 function formatInstallListing (install: IInstalledVersion): string {
   const activeMarker = install.isActive ? " (active)" : "";
   const location =
     install.kind === ElectronAppInstallKind.Link
       ? `-> ${formatLinkTarget(install)}`
-      : `- ${formatBytes(install.sizeBytes)}`;
+      : `- ${formatBytes(install.sizeBytes)}${formatRunDataShare(install.runDataBytes)}`;
   return `${formatInstallLabel(install)}${activeMarker} ${location}`;
+}
+
+/**
+ * Format the run-data part of a size.
+ * @param runDataBytes - Bytes under `user_data/runtime`.
+ * @returns Suffix such as " (run data 12.0 GB)", or empty when there is none.
+ */
+function formatRunDataShare (runDataBytes: number): string {
+  return runDataBytes > 0 ? ` (run data ${formatBytes(runDataBytes)})` : "";
 }
 
 /**
@@ -551,9 +583,15 @@ export async function versionsCommand (): Promise<void> {
       (install) => install.kind === ElectronAppInstallKind.Directory,
     );
     const totalSize = directories.reduce((sizeSoFar, install) => sizeSoFar + install.sizeBytes, 0);
+    const totalRunDataBytes = directories.reduce((sizeSoFar, install) => sizeSoFar + install.runDataBytes, 0);
 
     console.log("");
-    console.log(`Total: ${directories.length} version(s), ${formatBytes(totalSize)}`);
+    console.log(
+      `Total: ${directories.length} version(s), ${formatBytes(totalSize)}${formatRunDataShare(totalRunDataBytes)}`,
+    );
+    if (totalRunDataBytes > 0) {
+      console.log(`Run data is the per-run folders Studio keeps; 'muggle cleanup' removes those older than ${DEFAULT_RUN_DATA_RETENTION_DAYS} days.`);
+    }
     console.log("");
   }
 
@@ -568,105 +606,202 @@ export async function versionsCommand (): Promise<void> {
 }
 
 /**
- * Execute the cleanup command.
+ * Resolve the run-data retention window from the typed flag value.
+ * @param keepRunDaysText - The `--keep-run-days` value, or undefined when the flag was not passed.
+ * @returns Whole days, or null when the value is invalid.
+ */
+function resolveRunDataRetentionDays (keepRunDaysText: string | undefined): number | null {
+  return keepRunDaysText === undefined ? DEFAULT_RUN_DATA_RETENTION_DAYS : parseRunDataRetentionDays(keepRunDaysText);
+}
+
+/**
+ * Remove old installs and print what was removed, or would be on a dry run.
+ * @param installs - Installs from {@link listInstalledVersions}.
+ * @param options - Cleanup options.
+ * @returns The install cleanup outcome.
+ */
+function runInstallCleanup (installs: IInstalledVersion[], options: ICleanupOptions): IInstallCleanupOutcome {
+  const directories = installs.filter((install) => install.kind === ElectronAppInstallKind.Directory);
+  if (directories.length === 0) {
+    console.log("No versions installed. Nothing to clean up.\n");
+    return { removed: [], freedBytes: 0, keptForRunningStudio: [], isProcessListUnavailable: false };
+  }
+
+  const activeInstall = installs.find((install) => install.isActive);
+  console.log(`Active version: ${activeInstall ? formatInstallLabel(activeInstall) : "unknown"}`);
+  if (directories.length === 1) {
+    console.log("Only one version is installed. Nothing to clean up.\n");
+    return { removed: [], freedBytes: 0, keptForRunningStudio: [], isProcessListUnavailable: false };
+  }
+  console.log(
+    options.all
+      ? "Keeping only the active install and linked installs."
+      : "Keeping the active install, the newest other install of each release lane, and linked installs.",
+  );
+  console.log("");
+
+  const installCleanupOutcome = cleanupOldVersions(options, installs);
+
+  if (installCleanupOutcome.isProcessListUnavailable) {
+    console.log("Could not list running processes, so every install is kept.\n");
+  }
+  if (installCleanupOutcome.keptForRunningStudio.length > 0) {
+    console.log("Kept, a running Studio uses it:");
+    for (const install of installCleanupOutcome.keptForRunningStudio) {
+      console.log(`  ${formatInstallLabel(install)}`);
+    }
+    console.log("");
+  }
+
+  if (installCleanupOutcome.removed.length === 0) {
+    if (options.all || installCleanupOutcome.isProcessListUnavailable) {
+      console.log("No old versions to remove.\n");
+    } else {
+      console.log("Keeping one previous version per release lane.");
+      console.log("Use --all to remove all old versions.\n");
+    }
+    return installCleanupOutcome;
+  }
+
+  console.log(options.dryRun ? "Would remove:" : "Removed:");
+  for (const install of installCleanupOutcome.removed) {
+    console.log(`  ${formatInstallLabel(install)} (${formatBytes(install.sizeBytes)})`);
+  }
+  console.log("");
+  return installCleanupOutcome;
+}
+
+/**
+ * Remove expired run folders from the installs cleanup keeps and print them, or what would go on a dry run.
+ * @param keptDirectories - Install directories that stay.
+ * @param retentionDays - Days of run data to keep.
+ * @param isDryRun - Report without deleting.
+ * @returns The run-data cleanup outcome.
+ */
+function runRunDataCleanup (
+  keptDirectories: IInstalledVersion[],
+  retentionDays: number,
+  isDryRun: boolean,
+): IRunDataCleanupOutcome {
+  const retentionLabel = retentionDays === 1 ? "1 day" : `${retentionDays} days`;
+  console.log("Studio Run Data Cleanup");
+  console.log("=======================\n");
+  console.log(
+    `Run folders older than ${retentionLabel} go from the installs kept (${KEEP_RUN_DAYS_FLAG} <days> to change).`,
+  );
+  console.log("");
+
+  const runDataCleanupOutcome = cleanupExpiredRunData({
+    installs: keptDirectories,
+    retentionDays: retentionDays,
+    isDryRun: isDryRun,
+    nowMs: Date.now(),
+  });
+
+  if (runDataCleanupOutcome.removedRunFolderCount === 0) {
+    console.log(`No run folders older than ${retentionLabel}. Nothing to clean up.\n`);
+    return runDataCleanupOutcome;
+  }
+
+  console.log(isDryRun ? "Would remove:" : "Removed:");
+  for (const installCleanup of runDataCleanupOutcome.installCleanups) {
+    console.log(
+      `  ${formatInstallLabel(installCleanup.install)}: ${installCleanup.removedRunFolders.length} run folder(s) (${formatBytes(installCleanup.freedBytes)})`,
+    );
+  }
+  console.log("");
+  return runDataCleanupOutcome;
+}
+
+/**
+ * Remove obsolete skills and print them, or what would go on a dry run.
+ * @param isDryRun - Report without deleting.
+ * @returns Removed skills and freed bytes.
+ */
+function runSkillCleanup (isDryRun: boolean): { removed: IObsoleteSkill[]; freedBytes: number } {
+  console.log("Skills Cleanup");
+  console.log("==============\n");
+
+  const obsoleteSkills = listObsoleteSkills();
+  if (obsoleteSkills.length === 0) {
+    console.log("No obsolete skills found. Nothing to clean up.\n");
+    return { removed: [], freedBytes: 0 };
+  }
+
+  console.log(`Found ${obsoleteSkills.length} obsolete skill(s):\n`);
+  const skillCleanupOutcome = cleanupObsoleteSkills({ dryRun: isDryRun });
+  console.log(isDryRun ? "Would remove:" : "Removed:");
+  for (const skill of skillCleanupOutcome.removed) {
+    console.log(`  ${skill.name} (${formatBytes(skill.sizeBytes)})`);
+  }
+  console.log("");
+  return skillCleanupOutcome;
+}
+
+/**
+ * Execute the cleanup command: old installs on every release lane, expired run data in the
+ * installs kept, and obsolete skills when asked.
  * @param options - Command options.
  */
 export async function cleanupCommand (options: ICleanupOptions): Promise<void> {
-  let totalFreedBytes = 0;
-  let totalRemovedCount = 0;
+  const retentionDays = resolveRunDataRetentionDays(options.keepRunDays);
+  if (retentionDays === null) {
+    console.error(
+      `${KEEP_RUN_DAYS_FLAG} takes a whole number of days, ${MINIMUM_RUN_DATA_RETENTION_DAYS} or more; got "${options.keepRunDays}". Nothing was deleted.`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+  const isDryRun = options.dryRun === true;
 
-  // Clean up electron app versions
   console.log("\nElectron App Cleanup");
   console.log("====================\n");
-
-  const activeReleaseStream = getActiveElectronAppReleaseStream();
-  const streamDirectories = selectStreamDirectories(listInstalledVersions(), activeReleaseStream);
-
-  if (streamDirectories.length === 0) {
-    console.log(`No ${activeReleaseStream} versions installed. Nothing to clean up.\n`);
-  } else if (streamDirectories.length === 1) {
-    console.log(`Only one ${activeReleaseStream} version is installed. Nothing to clean up.\n`);
-  } else {
-    const activeVersion = streamDirectories.find((v) => v.isActive);
-    const oldVersions = streamDirectories.filter((v) => !v.isActive);
-
-    console.log(`Active version: ${activeVersion ? formatInstallLabel(activeVersion) : "unknown"}`);
-    console.log(`Old ${activeReleaseStream} versions: ${oldVersions.length}`);
-    console.log("Other release streams and linked installs are left alone.");
-    console.log("");
-
-    if (options.dryRun) {
-      console.log("Dry run - showing what would be deleted:\n");
-    }
-
-    const versionCleanupOutcome = cleanupOldVersions(options);
-
-    if (versionCleanupOutcome.removed.length === 0) {
-      if (options.all) {
-        console.log("No old versions to remove.\n");
-      } else {
-        console.log("Keeping one previous version for rollback.");
-        console.log("Use --all to remove all old versions.\n");
-      }
-    } else {
-      console.log(options.dryRun ? "Would remove:" : "Removed:");
-
-      for (const version of versionCleanupOutcome.removed) {
-        console.log(`  ${formatInstallLabel(version)} (${formatBytes(version.sizeBytes)})`);
-      }
-
-      totalFreedBytes += versionCleanupOutcome.freedBytes;
-      totalRemovedCount += versionCleanupOutcome.removed.length;
-      console.log("");
-    }
+  if (isDryRun) {
+    console.log("Dry run - showing what would be deleted:\n");
   }
 
-  // Clean up obsolete skills if requested
-  if (options.skills) {
-    console.log("Skills Cleanup");
-    console.log("==============\n");
+  const installs = listInstalledVersions();
+  const installCleanupOutcome = runInstallCleanup(installs, options);
 
-    const obsoleteSkills = listObsoleteSkills();
+  const removedInstallPaths = new Set(installCleanupOutcome.removed.map((install) => install.path));
+  const keptDirectories = installs.filter(
+    (install) => install.kind === ElectronAppInstallKind.Directory && !removedInstallPaths.has(install.path),
+  );
+  const runDataCleanupOutcome = runRunDataCleanup(keptDirectories, retentionDays, isDryRun);
 
-    if (obsoleteSkills.length === 0) {
-      console.log("No obsolete skills found. Nothing to clean up.\n");
-    } else {
-      console.log(`Found ${obsoleteSkills.length} obsolete skill(s):\n`);
+  const skillCleanupOutcome = options.skills ? runSkillCleanup(isDryRun) : { removed: [], freedBytes: 0 };
 
-      if (options.dryRun) {
-        console.log("Dry run - showing what would be deleted:\n");
-      }
+  const totalRemovedCount =
+    installCleanupOutcome.removed.length + runDataCleanupOutcome.removedRunFolderCount + skillCleanupOutcome.removed.length;
+  const totalFreedBytes =
+    installCleanupOutcome.freedBytes + runDataCleanupOutcome.freedBytes + skillCleanupOutcome.freedBytes;
 
-      const skillResult = cleanupObsoleteSkills({ dryRun: options.dryRun });
-
-      console.log(options.dryRun ? "Would remove:" : "Removed:");
-
-      for (const skill of skillResult.removed) {
-        console.log(`  ${skill.name} (${formatBytes(skill.sizeBytes)})`);
-      }
-
-      totalFreedBytes += skillResult.freedBytes;
-      totalRemovedCount += skillResult.removed.length;
-      console.log("");
-    }
-  }
-
-  // Summary
   if (totalRemovedCount > 0) {
-    console.log(
-      `${options.dryRun ? "Would free" : "Freed"}: ${formatBytes(totalFreedBytes)} total`,
-    );
+    const freedBreakdown = [
+      `installs ${formatBytes(installCleanupOutcome.freedBytes)}`,
+      `run data ${formatBytes(runDataCleanupOutcome.freedBytes)}`,
+      ...(options.skills ? [`skills ${formatBytes(skillCleanupOutcome.freedBytes)}`] : []),
+    ].join(", ");
+    console.log(`${isDryRun ? "Would free" : "Freed"}: ${formatBytes(totalFreedBytes)} total (${freedBreakdown})`);
     console.log("");
 
-    if (options.dryRun) {
+    if (isDryRun) {
       console.log("Run without --dry-run to actually delete.\n");
     }
   }
 
   logger.info("Cleanup completed", {
     removed: totalRemovedCount,
+    removedInstalls: installCleanupOutcome.removed.length,
+    removedRunFolders: runDataCleanupOutcome.removedRunFolderCount,
+    removedSkills: skillCleanupOutcome.removed.length,
     freedBytes: totalFreedBytes,
-    dryRun: options.dryRun,
+    installFreedBytes: installCleanupOutcome.freedBytes,
+    runDataFreedBytes: runDataCleanupOutcome.freedBytes,
+    skillFreedBytes: skillCleanupOutcome.freedBytes,
+    keptForRunningStudio: installCleanupOutcome.keptForRunningStudio.map((install) => install.directoryName),
+    runDataRetentionDays: retentionDays,
+    dryRun: isDryRun,
     includeSkills: options.skills,
   });
 }

@@ -155,8 +155,9 @@ function createProgram (): Command {
 
   program
     .command("cleanup")
-    .description("Remove old electron-app versions and obsolete skills")
-    .option("--all", "Remove all old versions (default: keep one previous)")
+    .description("Remove old electron-app versions on every release lane, old run data and obsolete skills")
+    .option("--all", "Keep only the active version (default: also keep the newest other version of each release lane)")
+    .option("--keep-run-days <days>", "Days of Studio run data to keep in each kept version (default: 7)")
     .option("--dry-run", "Show what would be deleted without deleting")
     .option("--skills", "Also clean up obsolete skills from ~/.cursor/skills")
     .action(cleanupCommand);

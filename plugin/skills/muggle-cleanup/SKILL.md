@@ -12,6 +12,6 @@ description: "Remove old Muggle browser runner versions and obsolete skills. Use
 
 ## Steps
 
-1. Run `muggle cleanup --dry-run` and show what would be removed. One previous version stays for rollback; add `--all` to remove that too, and `--skills` to include obsolete skills.
+1. Run `muggle cleanup --dry-run` and show what would be removed: old versions on every release lane, and run data older than 7 days in the versions kept. The active version and the newest other version of each lane stay; add `--all` to keep only the active one, `--keep-run-days <days>` to change the run-data window, and `--skills` to include obsolete skills.
 2. Nothing to remove → say so and stop.
 3. Confirm with the question tool, then run the same command without `--dry-run` and report the space freed.

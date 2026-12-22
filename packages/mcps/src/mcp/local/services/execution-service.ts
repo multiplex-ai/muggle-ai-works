@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import * as path from "path";
 
 import { getElectronAppDir, getElectronAppVersion } from "../../../shared/config.js";
+import { resolveLocalRunAuthErrorMessage } from "../../../shared/credential-source.js";
 import { applyLlmEnvOverrides } from "../../../shared/llm-env-service.js";
 import { applySafeRefsToEnv } from "./secret-safe/resolve-secret-ref.js";
 import { getLogger } from "../../../shared/logger.js";
@@ -233,7 +234,7 @@ async function getAuthenticatedUserIdAsync(): Promise<string> {
   const authStatus = await authService.getRenewedAuthStatus();
 
   if (!authStatus.authenticated) {
-    throw new Error("Not authenticated. Please run muggle-remote-auth-login first.");
+    throw new Error(resolveLocalRunAuthErrorMessage());
   }
 
   if (!authStatus.userId) {
@@ -324,7 +325,7 @@ async function buildStudioAuthContentAsync(): Promise<{ accessToken: string; ema
   const storedAuth = authService.loadStoredAuth();
 
   if (!authStatus.authenticated || !storedAuth) {
-    throw new Error("Not authenticated. Please run muggle-remote-auth-login first.");
+    throw new Error(resolveLocalRunAuthErrorMessage());
   }
 
   if (!storedAuth.email || !storedAuth.userId) {

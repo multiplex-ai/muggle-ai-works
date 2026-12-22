@@ -15,7 +15,7 @@ import {
   describeLlmSourceStatus,
   getActiveRuntimeTarget,
   getAuthService,
-  hasApiKey,
+  resolveApiKey,
   performLogin,
   probeLocalModelImage,
   resolveLlmSourceStatus,
@@ -95,9 +95,9 @@ function writeModelfileToTempDirectory(contents: string): string {
 
 async function isSignedInToMuggle(): Promise<boolean> {
   try {
-    return (await getAuthService().getRenewedAuthStatus()).authenticated || hasApiKey();
+    return (await getAuthService().getRenewedAuthStatus()).authenticated || resolveApiKey() !== null;
   } catch {
-    return hasApiKey();
+    return resolveApiKey() !== null;
   }
 }
 

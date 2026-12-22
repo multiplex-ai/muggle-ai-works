@@ -9,9 +9,21 @@ import { getAuthService } from "../mcp/local/services/index.js";
 import { getConfig } from "./config.js";
 import {
   deleteApiKeyData,
-  getValidApiKeyData,
+  getApiKeyFilePath,
   saveApiKeyData,
 } from "./api-key.js";
+import {
+  API_KEY_REJECTED_HTTP_STATUSES,
+  API_KEY_VERIFY_PATH,
+  API_KEY_VERIFY_TIMEOUT_MS,
+} from "./credential-source-constants.js";
+import { resolveApiKey } from "./credential-source.js";
+import {
+  ApiKeyVerdict,
+  CredentialSource,
+  type IApiKeyLoginResult,
+  type IEffectiveAuthStatus,
+} from "./credential-source-types.js";
 import { getLogger } from "./logger.js";
 import { AUTH_LOGIN_TOOL_NAME, AUTH_POLL_TOOL_NAME } from "./recovery-tool-name-constants.js";
 import { openBrowserUrl } from "./open-browser.js";
@@ -395,16 +407,15 @@ export function performLogout(): void {
 
 /**
  * Get caller credentials for API requests (sync version).
- * Checks for API key first, then falls back to access token.
+ * Checks `MUGGLE_API_KEY`, then `api-key.json`, then falls back to the access token.
  * Does NOT auto-refresh - use getCallerCredentialsAsync() for that.
  * @returns Caller credentials or empty object.
  */
 export function getCallerCredentials(): ICallerCredentials {
-  // Check for explicit API key in api-key.json
-  const apiKeyData = getValidApiKeyData();
+  const resolvedApiKey = resolveApiKey();
 
-  if (apiKeyData?.apiKey) {
-    return { apiKey: apiKeyData.apiKey };
+  if (resolvedApiKey) {
+    return { apiKey: resolvedApiKey.apiKey };
   }
 
   // Fall back to access token from AuthService
@@ -421,15 +432,14 @@ export function getCallerCredentials(): ICallerCredentials {
 /**
  * Get caller credentials for API requests (async version with auto-refresh).
  * This is the preferred method - automatically refreshes expired access tokens.
- * Priority: 1) API key (if explicitly set), 2) Access token (with auto-refresh)
+ * Priority: 1) `MUGGLE_API_KEY`, 2) `api-key.json`, 3) Access token (with auto-refresh)
  * @returns Caller credentials or empty object.
  */
 export async function getCallerCredentialsAsync(): Promise<ICallerCredentials> {
-  // Check for explicit API key in api-key.json
-  const apiKeyData = getValidApiKeyData();
+  const resolvedApiKey = resolveApiKey();
 
-  if (apiKeyData?.apiKey) {
-    return { apiKey: apiKeyData.apiKey };
+  if (resolvedApiKey) {
+    return { apiKey: resolvedApiKey.apiKey };
   }
 
   // Use AuthService for access token with auto-refresh
@@ -441,6 +451,96 @@ export async function getCallerCredentialsAsync(): Promise<ICallerCredentials> {
   }
 
   return {};
+}
+
+/**
+ * Check an API key against a protected prompt-service route.
+ * @param apiKey - The API key to check.
+ * @returns Accepted, Rejected (401/403), or Unreachable for any other failure.
+ */
+export async function verifyApiKeyAsync(apiKey: string): Promise<ApiKeyVerdict> {
+  const config = getConfig();
+  const verifyUrl = `${config.e2e.promptServiceBaseUrl}${API_KEY_VERIFY_PATH}`;
+
+  try {
+    await axios.get(verifyUrl, {
+      headers: { "x-api-key": apiKey },
+      timeout: API_KEY_VERIFY_TIMEOUT_MS,
+    });
+    return ApiKeyVerdict.Accepted;
+  } catch (error) {
+    const httpStatus = error instanceof AxiosError ? error.response?.status : undefined;
+
+    if (httpStatus !== undefined && API_KEY_REJECTED_HTTP_STATUSES.includes(httpStatus)) {
+      logger.warn("[Auth] API key rejected by backend", { status: httpStatus });
+      return ApiKeyVerdict.Rejected;
+    }
+
+    logger.warn("[Auth] Could not verify API key", {
+      status: httpStatus,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return ApiKeyVerdict.Unreachable;
+  }
+}
+
+/**
+ * Resolve authentication status across `MUGGLE_API_KEY`, `api-key.json` and the OAuth session.
+ * An API key takes precedence, matching getCallerCredentials. An unreachable backend leaves an
+ * API key authenticated but unverified, so a network failure never sends a headless agent into
+ * a device-code login it cannot finish.
+ * @returns Effective status with the credential source in effect.
+ *
+ * Output shape: `{ authenticated: true, credentialSource: "api-key-env", isVerified: true, isApiKeyRejected: false }`
+ */
+export async function resolveEffectiveAuthStatusAsync(): Promise<IEffectiveAuthStatus> {
+  const oauthStatus = await getAuthService().getRenewedAuthStatus();
+  const oauthIdentity = {
+    email: oauthStatus.email,
+    userId: oauthStatus.userId,
+    expiresAt: oauthStatus.expiresAt,
+    isExpired: oauthStatus.isExpired,
+  };
+  const resolvedApiKey = resolveApiKey();
+
+  if (!resolvedApiKey) {
+    return {
+      authenticated: oauthStatus.authenticated,
+      credentialSource: oauthStatus.authenticated ? CredentialSource.OAuthSession : CredentialSource.None,
+      isVerified: oauthStatus.authenticated,
+      isApiKeyRejected: false,
+      ...oauthIdentity,
+    };
+  }
+
+  const verdict = await verifyApiKeyAsync(resolvedApiKey.apiKey);
+
+  return {
+    authenticated: verdict !== ApiKeyVerdict.Rejected,
+    credentialSource: resolvedApiKey.source,
+    isVerified: verdict === ApiKeyVerdict.Accepted,
+    isApiKeyRejected: verdict === ApiKeyVerdict.Rejected,
+    ...oauthIdentity,
+  };
+}
+
+/**
+ * Sign in with an existing API key instead of the device-code flow: no browser, no Auth0 call.
+ * The key is saved to `api-key.json` only when the backend accepts it.
+ * @param apiKey - The API key to store.
+ * @returns The backend's verdict, and the saved file's path when accepted.
+ */
+export async function performApiKeyLogin(apiKey: string): Promise<IApiKeyLoginResult> {
+  const verdict = await verifyApiKeyAsync(apiKey);
+
+  if (verdict !== ApiKeyVerdict.Accepted) {
+    return { verdict: verdict };
+  }
+
+  saveApiKeyData({ accessToken: "", expiresAt: "", apiKey: apiKey });
+  logger.info("[Auth] API key login saved");
+
+  return { verdict: verdict, apiKeyFilePath: getApiKeyFilePath() };
 }
 
 /**

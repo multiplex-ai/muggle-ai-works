@@ -195,7 +195,7 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-auth-register",
   },
   {
-    "description": "Check current authentication status. Shows if you're logged in and when your session expires.",
+    "description": "Check current authentication status: whether you're logged in, which credential is in effect (credentialSource: api-key-env, api-key-file, oauth-session) and when an OAuth session expires. An API key alone counts as logged in.",
     "name": "muggle-remote-auth-status",
   },
   {

@@ -169,9 +169,11 @@ function createProgram (): Command {
 
   program
     .command("login")
-    .description("Authenticate with Muggle AI (uses device code flow)")
+    .description("Authenticate with Muggle AI (device code flow, or an existing API key with no browser)")
     .option("--key-name <name>", "Name for the API key")
     .option("--key-expiry <expiry>", "API key expiry: 30d, 90d, 1y, never", "90d")
+    .option("--api-key <key>", "Sign in with an existing API key instead of the browser (visible in the process list; prefer --api-key-stdin)")
+    .option("--api-key-stdin", "Sign in with an existing API key read from standard input")
     .action(loginCommand);
 
   program

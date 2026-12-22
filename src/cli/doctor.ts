@@ -8,7 +8,6 @@ import { join } from "path";
 
 import {
   getActiveRuntimeTarget,
-  getAuthService,
   getBundledElectronAppVersion,
   getConfig,
   getCredentialsFilePath,
@@ -18,6 +17,8 @@ import {
   getElectronAppVersionSource,
   getLogger,
   hasApiKey,
+  MUGGLE_API_KEY_ENV_VAR,
+  resolveEffectiveAuthStatusAsync,
   resolveElectronAppExecutablePath,
 } from "../../packages/mcps/src/index.js";
 import * as fs from "fs";
@@ -450,15 +451,16 @@ async function runDiagnosticsAsync (): Promise<ICheckResult[]> {
   }
 
   // Check 3: Authentication status
-  const authService = getAuthService();
-  const authStatus = await authService.getRenewedAuthStatus();
+  const authStatus = await resolveEffectiveAuthStatusAsync();
   results.push({
     name: "Authentication",
     passed: authStatus.authenticated,
     description: authStatus.authenticated
-      ? `Authenticated as ${authStatus.email ?? "unknown"}`
+      ? `Authenticated as ${authStatus.email ?? "unknown"} (${authStatus.credentialSource})`
       : "Not authenticated",
-    suggestion: "Run 'muggle login' to authenticate",
+    suggestion: authStatus.isApiKeyRejected
+      ? `The API key was rejected; replace ${MUGGLE_API_KEY_ENV_VAR} or run 'muggle login --api-key-stdin'`
+      : `Run 'muggle login' to authenticate, or set ${MUGGLE_API_KEY_ENV_VAR} for headless use`,
   });
 
   // Check 4: API key available

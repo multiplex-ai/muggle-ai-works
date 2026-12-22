@@ -136,6 +136,7 @@ If no changes detected (clean tree), tell the user and ask what they want to tes
 ## Step 3: Authenticate
 
 1. Call `muggle-remote-auth-status`. Three states: **valid** (`authenticated: true`), **expired** (`authenticated: false` + `isExpired: true`, `email` still present), **absent** (`authenticated: false`, no `email`).
+   **API key** — `authenticated: true` with `credentialSource` `api-key-env` or `api-key-file`, as a headless agent signs in — is valid: skip the rest of this step and never start `muggle-remote-auth-login` for it. Without an `email`, local runs (`muggle-local-execute-*`) are unavailable: run in the cloud with `muggle-remote-workflow-start-*` against a reachable URL, or report that a localhost run needs `muggle login`.
 2. **Valid OR expired** (any stored identity) → gate `autoLogin` (per `preference-gates/README.md`). An expired token is NOT a reason to silently re-login the same account — surface the switch choice:
    - `always` → reuse if valid; if expired, re-login the **same** account (`muggle-remote-auth-login`, then `muggle-remote-auth-poll`).
    - `never` → `muggle-remote-auth-login` with `forceNewSession: true`, then `muggle-remote-auth-poll`.

@@ -21,7 +21,7 @@ Run the gather only when no block exists or the user chose to re-gather.
 Resolve without prompting; use as questionnaire defaults:
 
 1. Dev server + backend health — per [`dev-server-readiness.md`](dev-server-readiness.md).
-2. Muggle Test MCP auth — `muggle-remote-auth-status`.
+2. Muggle Test MCP auth — `muggle-remote-auth-status`. An API-key `credentialSource` counts as signed in; without an `email` it covers cloud runs only.
 3. Candidate projects — `muggle-remote-project-list`, ranked against the repo's dev URL and the PR title.
 4. Existing test-user secrets — `muggle-remote-secret-list` per candidate project (`managed_profile_email` / `managed_profile_password`).
 5. Auth0 tenant for local dev — grep the repo env file for `*AUTH0_DOMAIN*`.

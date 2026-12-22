@@ -144,6 +144,7 @@ export function getHelpGuidance(): string {
     "",
     `  ${colorize("Authentication:", COLORS.bold)}`,
     `    ${cmd("muggle login")}            Login to Muggle AI`,
+    `    ${cmd("muggle login --api-key-stdin")}  Sign in headlessly with an existing API key (or set MUGGLE_API_KEY)`,
     `    ${cmd("muggle logout")}           Clear stored credentials`,
     `    ${cmd("muggle status")}           Show authentication status`,
     "",

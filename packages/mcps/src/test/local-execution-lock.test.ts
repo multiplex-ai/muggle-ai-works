@@ -17,27 +17,29 @@ vi.mock("../shared/logger.js", () => ({
   }),
 }));
 
-// Waiters poll fast and a session's idle hold is short, so a test of the line's order takes milliseconds.
+// Waiters poll fast, so a test of the line's order takes milliseconds. The idle hold outlasts every test: a
+// short one could lapse before a loaded worker's next poll and reorder the line, so a test ends a session's
+// hold by ending its lease, at the point it chooses.
 vi.mock("../mcp/local/services/local-execution-lock-constants.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../mcp/local/services/local-execution-lock-constants.js")>()),
   POLL_INTERVAL_MS: 20,
-  WAITER_ABANDON_MS: 2_000,
-  SESSION_IDLE_HOLD_MS: 150,
+  SESSION_IDLE_HOLD_MS: 60 * 60_000,
 }));
 
 const HOME_ENV_VAR = os.platform() === "win32" ? "USERPROFILE" : "HOME";
 const RUN_TIMEOUT_MS = 60_000;
 const DEAD_PID = 987654321;
 const PLENTY_OF_MEMORY_BYTES = 64 * 1024 * 1024 * 1024;
-const SESSION_IDLE_HOLD_TEST_MS = 150;
 
 let tempHome: string;
 let savedHome: string | undefined;
+let endedLeaseSessionKeys: Set<string>;
 
 beforeEach(() => {
   tempHome = fs.mkdtempSync(path.join(os.tmpdir(), "muggle-lock-test-"));
   savedHome = process.env[HOME_ENV_VAR];
   process.env[HOME_ENV_VAR] = tempHome;
+  endedLeaseSessionKeys = new Set();
   vi.resetModules();
 });
 
@@ -106,7 +108,7 @@ async function acquire(cwd: string, options: IAcquireOptions = {}) {
     lookUpPullRequest: async () => options.pullRequest ?? null,
     priority: options.priority,
     resolveSessionKey: async () => normalized(options.session ?? cwd),
-    isLeaseLive: options.isLeaseLive ?? (async () => true),
+    isLeaseLive: options.isLeaseLive ?? (async (sessionKey) => !endedLeaseSessionKeys.has(sessionKey)),
     readFreeMemory: () => options.freeMemoryBytes ?? PLENTY_OF_MEMORY_BYTES,
   });
 }
@@ -130,8 +132,9 @@ async function holderCwds(): Promise<string[]> {
   return ((await readLockFile()).holders ?? []).map((holder: { cwd: string }) => holder.cwd);
 }
 
-async function waitOutIdleHold(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, SESSION_IDLE_HOLD_TEST_MS + 50));
+// From here on, other sessions' runs read this session's idle hold as ended, as once its stack lease is gone.
+function endLease(session: string): void {
+  endedLeaseSessionKeys.add(normalized(session));
 }
 
 describe("local-execution lock held by one work session", () => {
@@ -142,10 +145,9 @@ describe("local-execution lock held by one work session", () => {
     await handle.release();
     expect((await readLockFile()).sessionHold.sessionKey).toBe(normalized("/some/worktree"));
 
-    await waitOutIdleHold();
-    const nextRun = await acquire("/other/worktree");
+    endLease("/some/worktree");
+    const nextRun = await acquire("/other/worktree", { priority: StudioJobPriorityEnum.Promotion });
     await nextRun.release();
-    await waitOutIdleHold();
     await (await acquire("/other/worktree")).release();
     expect((await readLockFile()).sessionHold.sessionKey).toBe(normalized("/other/worktree"));
   });
@@ -165,10 +167,10 @@ describe("local-execution lock held by one work session", () => {
     expect(await isAcquiredWithin(otherSessionRun, 300)).toBe(false);
 
     await holdingRun.release();
-    expect(await isAcquiredWithin(otherSessionRun, SESSION_IDLE_HOLD_TEST_MS - 50)).toBe(true);
+    const otherSessionHandle = await otherSessionRun;
 
     expect(await holderCwds()).toEqual([normalized("/worktree/b")]);
-    await (await otherSessionRun).release();
+    await otherSessionHandle.release();
   });
 
   it("lets a waiting session in between the holding session's runs, ahead of its dependent run", async () => {
@@ -196,6 +198,7 @@ describe("local-execution lock held by one work session", () => {
     expect(await holderCwds()).toEqual([normalized("/wave/a"), normalized("/wave/b")]);
     await holdingRun.release();
     await nextHoldingRun.release();
+    endLease("/wave");
     await (await promotionRun).release();
   });
 
@@ -209,6 +212,7 @@ describe("local-execution lock held by one work session", () => {
     expect(await isAcquiredWithin(promotionRun, 50)).toBe(false);
 
     await internalRun.release();
+    endLease("/worktree/internal");
     await (await promotionRun).release();
   });
 
@@ -242,7 +246,6 @@ describe("local-execution lock held by one work session", () => {
     await (await acquire("/lane/a", { session: "/lane", priority: StudioJobPriorityEnum.Promotion })).release();
     const otherPromotionRun = acquire("/worktree/promotion", { priority: StudioJobPriorityEnum.Promotion });
 
-    expect(await isAcquiredWithin(otherPromotionRun, SESSION_IDLE_HOLD_TEST_MS - 50)).toBe(true);
     await (await otherPromotionRun).release();
   });
 
@@ -251,6 +254,7 @@ describe("local-execution lock held by one work session", () => {
     await holdingRun.release();
 
     const otherSessionRun = await acquire("/worktree/b", {
+      priority: StudioJobPriorityEnum.Promotion,
       isLeaseLive: async (sessionKey) => sessionKey !== normalized("/worktree/a"),
     });
 
@@ -461,6 +465,7 @@ describe("local-execution lock held by one work session", () => {
     await holder.release();
     await (await internal).release();
     await (await unnamedClass).release();
+    endLease("/worktree/unnamed");
     await (await promotion).release();
 
     expect(served).toEqual(["/worktree/internal", "/worktree/unnamed", "/worktree/promotion"]);

@@ -6,12 +6,19 @@
  * ahead; its later runs then start at once, side by side, as long as free memory holds another browser.
  * Every other session waits for the whole lock. The session keeps the lock while any of its runs
  * executes and through its idle window after the last one ends, so a dependent run starting right after
- * its producer never loses it; the hold lapses sooner when the session's lease ends.
+ * its producer keeps it unless another session waits; the hold lapses sooner when the session's lease ends.
  *
  * A run whose Studio cannot browse in a session folder of its own is exclusive: it runs alone within its
  * session. Waiting sessions are served by class, then oldest open pull request, then in the order they
  * asked; a waiter that stops polling or exits loses its place. A holder past its run's timeout and grace
  * is taken as stuck and stops counting.
+ *
+ * Holding the lock never lets a session pass a session that waits. A holding session's runs rank by
+ * class, then the order they asked, as if their checkout had no pull request, so an old pull request
+ * cannot keep the lock. Its new run queues behind another session's run that ranks ahead of it, while its
+ * executing runs go on; once they end, the waiting session is let in without waiting out the idle window,
+ * which keeps out only runs of a lower class. Class wins over arrival: a higher-class run is served ahead
+ * of a lower-class one whether it holds or waits.
  *
  * A run whose Studio waits for its login session stays a holder, so its work session keeps the lock, but
  * stops counting against the machine until Studio holds it, so a sibling run may start meanwhile. A run
@@ -29,8 +36,9 @@ import * as path from "node:path";
 import { getDataDir } from "../../../shared/data-dir.js";
 import { getLogger } from "../../../shared/logger.js";
 import { lookUpCheckoutPullRequest } from "../../../shared/queue-priority/pull-request-lookup.js";
-import { compareQueuePlaces } from "../../../shared/queue-priority/queue-priority.js";
+import { compareQueueClasses, compareQueuePlaces } from "../../../shared/queue-priority/queue-priority.js";
 import type {
+  IQueuePlace,
   PullRequestLookup,
   StudioJobPriorityEnum,
 } from "../../../shared/queue-priority/queue-priority-types.js";
@@ -257,6 +265,20 @@ function findLiveSessionHold(params: {
   return sessionHold;
 }
 
+// A session's hold carries the highest class among its runs, so it keeps out only runs below all of them.
+function resolveSessionHoldClass(
+  ownSessionHold: ILockSessionHold | undefined,
+  runPriority: StudioJobPriorityEnum | undefined,
+): StudioJobPriorityEnum | undefined {
+  if (ownSessionHold === undefined) return runPriority;
+  return compareQueueClasses(runPriority, ownSessionHold.priority) < 0 ? runPriority : ownSessionHold.priority;
+}
+
+// A session that holds the lock gives up its pull request's precedence, so an old pull request cannot keep it.
+function rankInLine(waiter: ILockWaiter, holdingSessionKeys: Set<string>): IQueuePlace {
+  return holdingSessionKeys.has(sessionKeyOf(waiter)) ? { ...waiter, pullRequest: null } : waiter;
+}
+
 function isSameWaiter(left: ILockWaiter, right: ILockWaiter): boolean {
   if (left.waiterId !== undefined || right.waiterId !== undefined) return left.waiterId === right.waiterId;
   return left.cwd === right.cwd && left.pid === right.pid;
@@ -325,9 +347,10 @@ function hasRoomForAnotherRun(params: {
 }
 
 /**
- * Whether a run may start now. Another session's run executing, or another session holding the lock,
- * keeps it out. With the lock free, a run of another session waiting ahead keeps it out too. Within its
- * own session, an exclusive run executes alone, and memory bounds the rest.
+ * Whether a run may start now. Another session's run executing, or a run of another session waiting
+ * ahead, keeps it out, whether or not the caller's session holds the lock. Another session's idle hold
+ * keeps it out only when that session's class is higher. Within its own session, an exclusive run
+ * executes alone, and memory bounds the rest.
  */
 function isRunAdmittedNow(params: {
   caller: ILockWaiter;
@@ -340,11 +363,9 @@ function isRunAdmittedNow(params: {
 }): boolean {
   const callerSessionKey = sessionKeyOf(params.caller);
   if (params.holders.some((holder) => sessionKeyOf(holder) !== callerSessionKey)) return false;
-  const isCallerSessionHolding = params.holders.length > 0 || params.liveSessionHold?.sessionKey === callerSessionKey;
-  if (!isCallerSessionHolding) {
-    if (params.liveSessionHold !== undefined) return false;
-    if (params.waitersAhead.some((waiter) => sessionKeyOf(waiter) !== callerSessionKey)) return false;
-  }
+  if (params.waitersAhead.some((waiter) => sessionKeyOf(waiter) !== callerSessionKey)) return false;
+  const otherSessionHold = params.liveSessionHold?.sessionKey === callerSessionKey ? undefined : params.liveSessionHold;
+  if (otherSessionHold !== undefined && compareQueueClasses(otherSessionHold.priority, params.caller.priority) < 0) return false;
 
   const siblingWaitersAhead = params.waitersAhead.filter((waiter) => sessionKeyOf(waiter) === callerSessionKey);
   const executingHolders = params.holders.filter((holder) => holder.isAwaitingLogin !== true);
@@ -390,7 +411,13 @@ async function tryAcquireOnce(params: {
       endedLeaseKey: params.endedLeaseKey,
       now: now,
     });
-    const waitersAhead = otherWaiters.filter((waiter) => compareQueuePlaces(waiter, caller) < 0);
+    const holdingSessionKeys = new Set([
+      ...holders.map(sessionKeyOf),
+      ...(liveSessionHold === undefined ? [] : [liveSessionHold.sessionKey]),
+    ]);
+    const compareLinePlaces = (left: ILockWaiter, right: ILockWaiter): number =>
+      compareQueuePlaces(rankInLine(left, holdingSessionKeys), rankInLine(right, holdingSessionKeys));
+    const waitersAhead = otherWaiters.filter((waiter) => compareLinePlaces(waiter, caller) < 0);
 
     if (
       isRunAdmittedNow({
@@ -412,18 +439,20 @@ async function tryAcquireOnce(params: {
         holdDeadlineAt: now + params.holdLimitMs,
         isExclusive: isExclusiveWaiter(caller),
       };
+      const ownSessionHold = liveSessionHold?.sessionKey === sessionKeyOf(caller) ? liveSessionHold : undefined;
       await commitState({
         holders: [...holders, acquiredHolder],
         waiters: otherWaiters,
         sessionHold: {
           sessionKey: sessionKeyOf(caller),
-          heldUntil: Math.max(liveSessionHold?.heldUntil ?? 0, now + SESSION_IDLE_HOLD_MS),
+          heldUntil: Math.max(ownSessionHold?.heldUntil ?? 0, now + SESSION_IDLE_HOLD_MS),
+          priority: resolveSessionHoldClass(ownSessionHold, caller.priority),
         },
       });
       return { acquired: true };
     }
 
-    const line = [...otherWaiters, caller].sort(compareQueuePlaces);
+    const line = [...otherWaiters, caller].sort(compareLinePlaces);
     const blockingState = buildState({ holders: holders, waiters: line, sessionHold: liveSessionHold });
     await writeState(blockingState);
     return {
@@ -459,7 +488,13 @@ function isOwnHolder(holder: ILockHolder, params: { holderId: string; normalized
  * Take the run out of the holders. When it was its session's last run, the session keeps the lock
  * through its idle window, so its next run starts without losing it.
  */
-async function removeHolder(params: { holderId: string; normalizedCwd: string; sessionKey: string; pid: number }): Promise<void> {
+async function removeHolder(params: {
+  holderId: string;
+  normalizedCwd: string;
+  sessionKey: string;
+  pid: number;
+  priority: StudioJobPriorityEnum | undefined;
+}): Promise<void> {
   await withModifyLock(async () => {
     const existing = await readState();
     if (existing === null) return;
@@ -477,7 +512,11 @@ async function removeHolder(params: { holderId: string; normalizedCwd: string; s
       waiters: existing.waiters ?? [],
       sessionHold:
         isOwnSessionHolding && !isSessionStillRunning
-          ? { sessionKey: params.sessionKey, heldUntil: now + SESSION_IDLE_HOLD_MS }
+          ? {
+              sessionKey: params.sessionKey,
+              heldUntil: now + SESSION_IDLE_HOLD_MS,
+              priority: resolveSessionHoldClass(existing.sessionHold, params.priority),
+            }
           : existing.sessionHold,
     });
   });
@@ -530,7 +569,11 @@ async function extendHolderDeadline(params: {
 }
 
 // Session-wait states arrive from a stream handler and release from the run's end, so each change waits for the one before.
-function createLockHandle(params: { holder: ILockHolder; sessionKey: string }): ILocalExecutionLockHandle {
+function createLockHandle(params: {
+  holder: ILockHolder;
+  sessionKey: string;
+  priority: StudioJobPriorityEnum | undefined;
+}): ILocalExecutionLockHandle {
   let holdState = LockHoldStateEnum.Holding;
   let holdDeadlineAt = params.holder.holdDeadlineAt;
   let pendingTransition: Promise<void> = Promise.resolve();
@@ -551,7 +594,7 @@ function createLockHandle(params: { holder: ILockHolder; sessionKey: string }): 
         const leavingState = holdState;
         holdState = LockHoldStateEnum.Released;
         if (leavingState === LockHoldStateEnum.Released) return;
-        await removeHolder(holderIdentity);
+        await removeHolder({ ...holderIdentity, priority: params.priority });
       }),
     yieldForSessionWait: () =>
       enqueueTransition(async () => {
@@ -577,9 +620,10 @@ function createLockHandle(params: { holder: ILockHolder; sessionKey: string }): 
 /**
  * Wait until the run may start under its work session's hold of the lock. Resolves when it may proceed.
  *
- * The run's session takes the lock when no other session holds it and none waits ahead; a run of the
- * session already holding it starts at once, while free memory holds another browser. An exclusive run
- * starts only when no sibling executes. Dead holder pids, or live ones past their deadline, stop counting.
+ * The run's session takes the lock when no other session's run executes and none waits ahead; a run of
+ * the session already holding it starts at once while free memory holds another browser, unless another
+ * session's run waits ahead of it, which then goes first. An exclusive run starts only when no sibling
+ * executes. Dead holder pids, or live ones past their deadline, stop counting.
  *
  * Logs a "waiting for ..." line every {@link WAIT_LOG_INTERVAL_MS}ms while blocked.
  *
@@ -648,6 +692,7 @@ export async function acquireLocalExecutionLock(params: {
           isExclusive: params.isExclusive,
         },
         sessionKey: sessionKey,
+        priority: params.priority,
       });
     }
 

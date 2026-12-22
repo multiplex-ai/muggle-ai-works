@@ -159,31 +159,91 @@ describe("local-execution lock held by one work session", () => {
     for (const run of runs) await run.release();
   });
 
-  it("keeps another session out while one session runs, and lets it in once that session's idle hold lapses", async () => {
+  it("keeps another session out while one session runs, and lets it in as soon as that session's runs end", async () => {
     const holdingRun = await acquire("/worktree/a");
     const otherSessionRun = acquire("/worktree/b");
     expect(await isAcquiredWithin(otherSessionRun, 300)).toBe(false);
 
     await holdingRun.release();
-    expect(await isAcquiredWithin(otherSessionRun, 50)).toBe(false);
+    expect(await isAcquiredWithin(otherSessionRun, SESSION_IDLE_HOLD_TEST_MS - 50)).toBe(true);
 
-    const otherHandle = await otherSessionRun;
     expect(await holderCwds()).toEqual([normalized("/worktree/b")]);
-    await otherHandle.release();
+    await (await otherSessionRun).release();
   });
 
-  it("keeps the lock for the session between its runs, so a dependent run starts ahead of a waiting session", async () => {
+  it("lets a waiting session in between the holding session's runs, ahead of its dependent run", async () => {
     const producerRun = await acquire("/wave/producer", { session: "/wave" });
     const otherSessionRun = acquire("/worktree/other");
     await waitForWaiters(1);
 
     await producerRun.release();
-    const dependentRun = await acquire("/wave/dependent", { session: "/wave" });
+    const dependentRun = acquire("/wave/dependent", { session: "/wave" });
+    const otherHandle = await otherSessionRun;
 
-    expect(await holderCwds()).toEqual([normalized("/wave/dependent")]);
-    expect(await isAcquiredWithin(otherSessionRun, 100)).toBe(false);
-    await dependentRun.release();
-    await (await otherSessionRun).release();
+    expect(await holderCwds()).toEqual([normalized("/worktree/other")]);
+    expect(await isAcquiredWithin(dependentRun, 100)).toBe(false);
+    await otherHandle.release();
+    await (await dependentRun).release();
+  });
+
+  it("starts the holding session's higher-class run at once, ahead of a lower-class session that waits", async () => {
+    const holdingRun = await acquire("/wave/a", { session: "/wave" });
+    const promotionRun = acquire("/worktree/promotion", { priority: StudioJobPriorityEnum.Promotion });
+    await waitForWaiters(1);
+
+    const nextHoldingRun = await acquire("/wave/b", { session: "/wave" });
+
+    expect(await holderCwds()).toEqual([normalized("/wave/a"), normalized("/wave/b")]);
+    await holdingRun.release();
+    await nextHoldingRun.release();
+    await (await promotionRun).release();
+  });
+
+  it("keeps a lower-class session out through the idle window, and lets a session of the hold's class in", async () => {
+    await (await acquire("/wave/a", { session: "/wave" })).release();
+    const promotionRun = acquire("/worktree/promotion", { priority: StudioJobPriorityEnum.Promotion });
+    expect(await isAcquiredWithin(promotionRun, 50)).toBe(false);
+
+    const internalRun = await acquire("/worktree/internal");
+    expect(await holderCwds()).toEqual([normalized("/worktree/internal")]);
+    expect(await isAcquiredWithin(promotionRun, 50)).toBe(false);
+
+    await internalRun.release();
+    await (await promotionRun).release();
+  });
+
+  it("queues a holding session's runs submitted back to back behind a session that waits, even with an older pull request", async () => {
+    const laneOptions = { session: "/lane", pullRequest: pullRequestOpenedAt(1_000) };
+    const served: string[] = [];
+    const firstLaneRun = await acquire("/lane/run-1", laneOptions);
+    const waitingSessionRun = acquire("/worktree/waiting").then((handle) => {
+      served.push("/worktree/waiting");
+      return handle;
+    });
+    await waitForWaiters(1);
+
+    const secondLaneRun = acquire("/lane/run-2", laneOptions).then((handle) => {
+      served.push("/lane/run-2");
+      return handle;
+    });
+    expect(await isAcquiredWithin(secondLaneRun, 300)).toBe(false);
+    expect(await holderCwds()).toEqual([normalized("/lane/run-1")]);
+
+    await firstLaneRun.release();
+    const waitingHandle = await waitingSessionRun;
+    expect(await isAcquiredWithin(secondLaneRun, 300)).toBe(false);
+
+    await waitingHandle.release();
+    await (await secondLaneRun).release();
+    expect(served).toEqual(["/worktree/waiting", "/lane/run-2"]);
+  });
+
+  it("lets a session of a lower-class hold's own class in through its idle window", async () => {
+    await (await acquire("/lane/a", { session: "/lane", priority: StudioJobPriorityEnum.Promotion })).release();
+    const otherPromotionRun = acquire("/worktree/promotion", { priority: StudioJobPriorityEnum.Promotion });
+
+    expect(await isAcquiredWithin(otherPromotionRun, SESSION_IDLE_HOLD_TEST_MS - 50)).toBe(true);
+    await (await otherPromotionRun).release();
   });
 
   it("frees the lock before the idle hold lapses once the holding session's lease has ended", async () => {

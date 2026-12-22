@@ -2,4 +2,4 @@
 
 export * from "./queue-priority-types.js";
 export { lookUpCheckoutPullRequest } from "./pull-request-lookup.js";
-export { compareQueuePlaces } from "./queue-priority.js";
+export { compareQueueClasses, compareQueuePlaces } from "./queue-priority.js";

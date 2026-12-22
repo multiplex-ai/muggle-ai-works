@@ -33,7 +33,7 @@ Local browser runs and every `muggle-remote-*` tool except `muggle-remote-pricin
 | Check | `muggle status` | `muggle-remote-auth-status` |
 | Existing account | `muggle login [--key-expiry 90d]` (device code in the browser) | `muggle-remote-auth-login`, then `muggle-remote-auth-poll` if still pending |
 | No account | `/muggle:muggle-register` | `muggle-remote-auth-register` (email + password, no browser; stores the API key) |
-| Headless (no browser) | Set `MUGGLE_API_KEY`, or `muggle login --api-key-stdin` | `muggle-remote-auth-status` reports `credentialSource` `api-key-env` / `api-key-file`; cloud workflows only, local runs need `muggle login` |
+| Headless (no GUI) | Set `MUGGLE_API_KEY`, or `muggle login --api-key-stdin` | `muggle-remote-auth-status` reports `credentialSource` `api-key-env` / `api-key-file`; cloud workflows only, local runs need `muggle login` |
 | Sign out | `muggle logout` | `muggle-remote-auth-logout` |
 
 Credentials live in `~/.muggle-ai/` (`oauth-session.json`, `api-key.json`). Long-lived keys: `muggle-remote-auth-api-key-*`.

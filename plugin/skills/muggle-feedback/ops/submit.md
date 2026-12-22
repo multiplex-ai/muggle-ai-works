@@ -22,7 +22,7 @@ If this skill was invoked by another skill (`muggle-test`, `muggle-test-feature-
 
 1. `muggle-local-run-result-get` with the `runId`.
 2. The result includes the test case context. The studio publishes every local run during execution, so the run result carries the cloud `cloudActionScriptId` — use it directly as the `actionScriptId`.
-3. **Legacy fallback** — if `cloudActionScriptId` is absent (a run from an older Electron build that didn't publish), upload it first via `muggle-remote-local-run-upload` (passing the `runId`'s test case context and `actionScript` payload). Use the returned cloud `actionScriptId`.
+3. **Legacy fallback** — if `cloudActionScriptId` is absent (a run from an older Electron build that didn't publish), upload it first via `muggle-remote-local-run-upload` (passing the `runId`'s test case context, `actionScript` payload and `studioReturnedResult.summaryStep` as `summaryStep`). Use the returned cloud `actionScriptId`.
 
 If no `runId` was passed but the user is plausibly continuing from a recent test:
 

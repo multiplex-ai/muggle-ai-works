@@ -11,7 +11,7 @@ A customer's coding agent (for example DrayEasy's, working tickets off a Linear 
 - `e2eScope` already holds one entry per `projectId`, and a wave already unions scope across repos (`plugin/skills/do/wave-e2e.md`).
 - Run lanes are only `local` and `remote` (`packages/mcps/src/mcp/e2e/contracts/run-environment.ts`); the lane selects credentials, not a URL.
 - A project has one `url`. Local runs swap it for `localUrl`; remote replay (`WorkflowStartTestScriptReplayInputSchema`) has no target-URL override, so a remote run always hits the URL stored on the test case.
-- The last-project cache is keyed by absolute cwd (`packages/mcps/src/shared/cwd-keyed-cache.ts`), so a fresh container never hits it. Auth reads only `~/.muggle-ai/api-key.json` / `oauth-session.json`; no env var; no CI or TTY detection.
+- The last-project cache is keyed by absolute cwd (`packages/mcps/src/shared/cwd-keyed-cache.ts`), so a fresh container never hits it. Headless API-key auth is designed separately (`docs/designs/headless-api-key-auth.md`); nothing detects CI or unattended runs.
 
 ## Goals
 
@@ -122,7 +122,7 @@ Code layout follows the repo's types / constants / logic split under a `surface-
 
 ### Unattended mode
 
-- `MUGGLE_API_KEY` is read before `api-key.json`; `MUGGLE_HOME` overrides the data dir.
+- Auth is `docs/designs/headless-api-key-auth.md`: `MUGGLE_API_KEY` beats `api-key.json` beats OAuth, and `muggle login --api-key` seeds a box. This design adds nothing to auth; a data-dir override stays out of scope there and here.
 - Unattended is true when `MUGGLE_UNATTENDED=1` or `CI` is set. No TTY check: the MCP server's stdin is the stdio transport and is never a TTY. Unattended forces `chatQuestions=never`, `showElectronBrowser=never`, and the no-project-creation rule, regardless of `preferences.json`.
 - An unresolved surface never blocks the cycle: its E2E is skipped with the reason, the PR title gets no `[UNVERIFIED]` unless every surface was unresolved.
 

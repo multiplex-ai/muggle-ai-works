@@ -35,6 +35,9 @@ export const LocalRunUploadInputSchema = z.object({
   status: z.enum(["passed", "failed"]).describe("Final local run status"),
   executionTimeMs: z.number().int().nonnegative().describe("Run duration in milliseconds"),
   errorMessage: z.string().optional().describe("Error message when status is failed"),
+  summaryStep: z.record(z.string(), z.unknown()).optional().describe(
+    "The run's summary step (its verdict and structured summary), copied verbatim from the run result's studioReturnedResult.summaryStep. The backend resolves a failed run's cause from it. Omit when the run never summarized",
+  ),
   pinnedAccount: PinnedAccountSchema.optional().describe(
     "The pinned account the run signed in as, copied from the run's actionParams. Omit when the run was not pinned",
   ),

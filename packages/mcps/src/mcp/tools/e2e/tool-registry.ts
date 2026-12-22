@@ -1294,6 +1294,7 @@ const workflowTools: IQaToolDefinition[] = [
           status: toolInput.status,
           executionTimeMs: toolInput.executionTimeMs,
           errorMessage: toolInput.errorMessage,
+          ...(toolInput.summaryStep && { summaryStep: toolInput.summaryStep }),
           ...(toolInput.pinnedAccount && { pinnedAccount: toolInput.pinnedAccount }),
           ...(toolInput.freshSession === true && { freshSession: true }),
           ...(toolInput.runSettingsId && { runSettingsId: toolInput.runSettingsId }),

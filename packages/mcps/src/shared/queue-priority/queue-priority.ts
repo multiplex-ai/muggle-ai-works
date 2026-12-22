@@ -4,7 +4,19 @@
  */
 
 import { DEFAULT_LOCAL_STUDIO_JOB_PRIORITY, STUDIO_JOB_PRIORITY_RANK } from "./queue-priority-constants.js";
-import type { IQueuePlace } from "./queue-priority-types.js";
+import type { IQueuePlace, StudioJobPriorityEnum } from "./queue-priority-types.js";
+
+/**
+ * Compare two runs' classes alone; an absent class reads as the default local class.
+ *
+ * @returns Negative when `left` is the higher class, positive when `right` is, zero when they match.
+ */
+export function compareQueueClasses(left: StudioJobPriorityEnum | undefined, right: StudioJobPriorityEnum | undefined): number {
+  return (
+    STUDIO_JOB_PRIORITY_RANK[left ?? DEFAULT_LOCAL_STUDIO_JOB_PRIORITY] -
+    STUDIO_JOB_PRIORITY_RANK[right ?? DEFAULT_LOCAL_STUDIO_JOB_PRIORITY]
+  );
+}
 
 /**
  * Compare two places in a local E2E queue. A higher class goes first, so the
@@ -17,9 +29,8 @@ import type { IQueuePlace } from "./queue-priority-types.js";
  * @returns Negative when `left` is served first, positive when `right` is.
  */
 export function compareQueuePlaces(left: IQueuePlace, right: IQueuePlace): number {
-  const leftRank = STUDIO_JOB_PRIORITY_RANK[left.priority ?? DEFAULT_LOCAL_STUDIO_JOB_PRIORITY];
-  const rightRank = STUDIO_JOB_PRIORITY_RANK[right.priority ?? DEFAULT_LOCAL_STUDIO_JOB_PRIORITY];
-  if (leftRank !== rightRank) return leftRank - rightRank;
+  const classOrder = compareQueueClasses(left.priority, right.priority);
+  if (classOrder !== 0) return classOrder;
   const leftOpenedAt = left.pullRequest?.createdAt ?? Number.POSITIVE_INFINITY;
   const rightOpenedAt = right.pullRequest?.createdAt ?? Number.POSITIVE_INFINITY;
   if (leftOpenedAt !== rightOpenedAt) return leftOpenedAt < rightOpenedAt ? -1 : 1;

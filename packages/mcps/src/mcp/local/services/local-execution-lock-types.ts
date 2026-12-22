@@ -4,7 +4,7 @@
  * logic-only.
  */
 
-import type { IQueuePlace } from "../../../shared/queue-priority/queue-priority-types.js";
+import type { IQueuePlace, StudioJobPriorityEnum } from "../../../shared/queue-priority/queue-priority-types.js";
 
 /** A run waiting for the lock. It keeps its place only while it polls and its process lives. */
 export interface ILockWaiter extends IQueuePlace {
@@ -45,12 +45,17 @@ export interface ILockHolder {
   isExclusive: boolean;
 }
 
-/** The work session the lock belongs to while none of its runs executes: between runs, until its idle window passes. */
+/**
+ * The work session the lock belongs to while none of its runs executes: between runs, until its idle window
+ * passes. The hold keeps out only runs of a lower class; a waiting run of its own class or higher is let in.
+ */
 export interface ILockSessionHold {
   /** The holding session's key. */
   sessionKey: string;
   /** When the hold lapses (ms since epoch) unless another of the session's runs starts first. */
   heldUntil: number;
+  /** The highest class among the session's runs; absent, as an older server writes it, reads as Internal. */
+  priority?: StudioJobPriorityEnum;
 }
 
 /**

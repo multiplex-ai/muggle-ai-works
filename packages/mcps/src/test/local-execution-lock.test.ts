@@ -6,6 +6,7 @@ import * as path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MODIFY_LOCK_RETRY_MS, MODIFY_LOCK_SUFFIX } from "../mcp/local/services/local-execution-lock-constants.js";
 import { type ICheckoutPullRequest, StudioJobPriorityEnum } from "../shared/queue-priority/queue-priority-types.js";
 
 vi.mock("../shared/logger.js", () => ({
@@ -19,11 +20,12 @@ vi.mock("../shared/logger.js", () => ({
 
 // Waiters poll fast, so a test of the line's order takes milliseconds. The idle hold outlasts every test: a
 // short one could lapse before a loaded worker's next poll and reorder the line, so a test ends a session's
-// hold by ending its lease, at the point it chooses.
+// hold by ending its lease, at the point it chooses. No sidecar a test holds ages into one taken as abandoned.
 vi.mock("../mcp/local/services/local-execution-lock-constants.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../mcp/local/services/local-execution-lock-constants.js")>()),
   POLL_INTERVAL_MS: 20,
   SESSION_IDLE_HOLD_MS: 60 * 60_000,
+  MODIFY_LOCK_STALE_MS: 60 * 60_000,
 }));
 
 const HOME_ENV_VAR = os.platform() === "win32" ? "USERPROFILE" : "HOME";
@@ -65,22 +67,49 @@ function normalized(cwd: string): string {
   return os.platform() === "win32" ? resolved.toLowerCase() : resolved;
 }
 
-// A waiter still polling in this process may be mid-write: the lock truncates before it writes, and only
-// its own readers wait out a write under the modify-lock. A test reading beside them retries a torn read.
-async function readLockFile() {
-  for (let attempt = 0; ; attempt += 1) {
+function modifyLockFilePath(): string {
+  return lockFilePath() + MODIFY_LOCK_SUFFIX;
+}
+
+// A waiter still polling reads the lock file and writes it back under the modify-lock sidecar, as an older
+// server does. A test touching the file beside it takes the sidecar too: a read never lands mid-write, and a
+// write never lands between a waiter's read and its write, which would put back what the test changed.
+async function withTestModifyLock<T>(useLockFile: () => T): Promise<T> {
+  fs.mkdirSync(path.dirname(lockFilePath()), { recursive: true });
+  while (true) {
     try {
-      return JSON.parse(fs.readFileSync(lockFilePath(), "utf-8"));
+      fs.writeFileSync(modifyLockFilePath(), JSON.stringify({ pid: process.pid, ts: Date.now() }), { flag: "wx" });
+      break;
     } catch (error) {
-      if (!(error instanceof SyntaxError) || attempt >= 50) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      // On Windows a sidecar the lock is still deleting refuses a new create with EPERM until it is gone.
+      const createErrorCode = (error as NodeJS.ErrnoException).code;
+      const isSidecarBusy = createErrorCode === "EEXIST" || (createErrorCode === "EPERM" && os.platform() === "win32");
+      if (!isSidecarBusy) throw error;
+      await new Promise((resolve) => setTimeout(resolve, MODIFY_LOCK_RETRY_MS));
     }
+  }
+  try {
+    return useLockFile();
+  } finally {
+    fs.unlinkSync(modifyLockFilePath());
   }
 }
 
+async function readLockFile() {
+  return await withTestModifyLock(() => JSON.parse(fs.readFileSync(lockFilePath(), "utf-8")));
+}
+
+// Stages the file while no run of this test polls, or while the test holds the sidecar itself.
 function writeLockFile(state: unknown): void {
   fs.mkdirSync(path.dirname(lockFilePath()), { recursive: true });
   fs.writeFileSync(lockFilePath(), JSON.stringify(state));
+}
+
+async function updateLockFile(update: (state: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
+  await withTestModifyLock(() => {
+    const state = JSON.parse(fs.readFileSync(lockFilePath(), "utf-8"));
+    fs.writeFileSync(lockFilePath(), JSON.stringify(update(state)));
+  });
 }
 
 function pullRequestOpenedAt(createdAt: number): ICheckoutPullRequest {
@@ -114,9 +143,7 @@ async function acquire(cwd: string, options: IAcquireOptions = {}) {
 }
 
 async function waitForWaiters(count: number): Promise<void> {
-  const deadline = Date.now() + 5_000;
   while (((await readLockFile()).waiters ?? []).length < count) {
-    if (Date.now() > deadline) throw new Error(`never saw ${count} waiters`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
@@ -336,21 +363,20 @@ describe("local-execution lock held by one work session", () => {
     const run = acquire("/worktree/a");
     expect(await isAcquiredWithin(run, 300)).toBe(false);
 
-    writeLockFile({ ...(await readLockFile()), holderCwd: "", holderPids: [] });
+    await updateLockFile((state) => ({ ...state, holderCwd: "", holderPids: [] }));
     await (await run).release();
   });
 
   it("waits out another process's half-written lock file instead of failing the run", async () => {
-    const modifyLockFilePath = lockFilePath() + ".modify";
     await loadLockModule();
     fs.mkdirSync(path.dirname(lockFilePath()), { recursive: true });
-    fs.writeFileSync(modifyLockFilePath, JSON.stringify({ pid: process.pid, ts: Date.now() }));
+    fs.writeFileSync(modifyLockFilePath(), JSON.stringify({ pid: process.pid, ts: Date.now() }));
     fs.writeFileSync(lockFilePath(), '{"holders": [');
 
     const run = acquire("/fresh/worktree");
     await new Promise((resolve) => setTimeout(resolve, 100));
     writeLockFile({ holders: [], holderCwd: "", holderPids: [], acquiredAt: 0, holdDeadlineAt: 0, waiters: [] });
-    fs.unlinkSync(modifyLockFilePath);
+    fs.unlinkSync(modifyLockFilePath());
 
     const handle = await run;
     expect(await holderCwds()).toEqual([normalized("/fresh/worktree")]);
@@ -486,7 +512,7 @@ describe("local-execution lock held by one work session", () => {
   it("keeps the waiting line when the last holder releases", async () => {
     const holder = await acquire("/worktree/a");
     const waiter = { cwd: normalized("/worktree/b"), pid: process.pid, enqueuedAt: Date.now(), lastPolledAt: Date.now() };
-    writeLockFile({ ...(await readLockFile()), waiters: [waiter] });
+    await updateLockFile((state) => ({ ...state, waiters: [waiter] }));
 
     await holder.release();
 

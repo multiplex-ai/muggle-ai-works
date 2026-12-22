@@ -4,7 +4,13 @@
 
 import { z } from "zod";
 
-import { getCallerCredentialsAsync } from "../../../shared/auth.js";
+import { getCallerCredentialsAsync, resolveEffectiveAuthStatusAsync } from "../../../shared/auth.js";
+import {
+  API_KEY_LOCAL_RUN_STATUS_NOTE,
+  API_KEY_REJECTED_STATUS_MESSAGE,
+  API_KEY_UNVERIFIED_STATUS_MESSAGE,
+} from "../../../shared/credential-source-constants.js";
+import { isApiKeyCredentialSource } from "../../../shared/credential-source.js";
 import {
   AUTH_LOGIN_TOOL_NAME,
   AUTH_POLL_TOOL_NAME,
@@ -2215,29 +2221,45 @@ const authTools: IQaToolDefinition[] = [
   },
   {
     name: "muggle-remote-auth-status",
-    description: "Check current authentication status. Shows if you're logged in and when your session expires.",
+    description: "Check current authentication status: whether you're logged in, which credential is in effect (credentialSource: api-key-env, api-key-file, oauth-session) and when an OAuth session expires. An API key alone counts as logged in.",
     inputSchema: schemas.EmptyInputSchema,
     requiresAuth: false,
     mapToUpstream: () => {
       throw new Error("LOCAL_HANDLER_ONLY");
     },
     localHandler: async () => {
-      const authService = getAuthService();
-      const status = await authService.getRenewedAuthStatus();
+      const status = await resolveEffectiveAuthStatusAsync();
+      const isApiKeySource = isApiKeyCredentialSource(status.credentialSource);
+
+      if (status.isApiKeyRejected) {
+        return {
+          authenticated: false,
+          credentialSource: status.credentialSource,
+          message: API_KEY_REJECTED_STATUS_MESSAGE,
+        };
+      }
 
       if (!status.authenticated) {
         return {
           authenticated: false,
+          credentialSource: status.credentialSource,
           message: "Not authenticated. Use muggle-remote-auth-login to authenticate.",
         };
       }
 
       return {
         authenticated: true,
+        credentialSource: status.credentialSource,
+        isVerified: status.isVerified,
         email: status.email,
         userId: status.userId,
         expiresAt: status.expiresAt,
         isExpired: status.isExpired,
+        ...(isApiKeySource && {
+          message: status.isVerified
+            ? API_KEY_LOCAL_RUN_STATUS_NOTE
+            : `${API_KEY_UNVERIFIED_STATUS_MESSAGE} ${API_KEY_LOCAL_RUN_STATUS_NOTE}`,
+        }),
       };
     },
   },

@@ -12,6 +12,7 @@
       },
       "env_vars": [
         "MUGGLE_MCP_PROMPT_SERVICE_TARGET",
+        "MUGGLE_API_KEY",
         "ELECTRON_APP_PATH",
         "ELECTRON_APP_VERSION",
         "PROMPT_SERVICE_BASE_URL",

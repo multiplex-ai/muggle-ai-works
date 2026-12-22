@@ -10,6 +10,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { buildDashboardUrl, DashboardPage } from "../../../shared/dashboard-link/index.js";
+import { resolveEffectiveAuthStatusAsync } from "../../../shared/auth.js";
+import { API_KEY_LOCAL_RUN_STATUS_NOTE } from "../../../shared/credential-source-constants.js";
+import { isApiKeyCredentialSource } from "../../../shared/credential-source.js";
 import { getLogger } from "../../../shared/logger.js";
 import type { ToolProgressReporter } from "../../../shared/types.js";
 import { TEST_CASE_LIMIT_GUIDANCE } from "../../../shared/test-case-limit-constants.js";
@@ -133,7 +136,6 @@ import {
   executeTestGeneration,
   findRegeneratingTestCaseAsync,
   findRunCheckoutRefusal,
-  getAuthService,
   REGENERATES_EACH_RUN_EXPLANATIONS,
   getStorageService,
   getRunResultStorageService,
@@ -186,9 +188,8 @@ const checkStatusTool: ILocalMcpTool = {
     const logger = createChildLogger(ctx.correlationId);
     logger.info("Executing muggle-local-check-status");
 
-    const authService = getAuthService();
     const storageService = getStorageService();
-    const authStatus = await authService.getRenewedAuthStatus();
+    const authStatus = await resolveEffectiveAuthStatusAsync();
 
     const content = [
       "## Muggle Test Local Status",
@@ -198,6 +199,8 @@ const checkStatusTool: ILocalMcpTool = {
       "",
       "### Authentication",
       `**Authenticated:** ${authStatus.authenticated ? "Yes" : "No"}`,
+      `**Credential Source:** ${authStatus.credentialSource}`,
+      isApiKeyCredentialSource(authStatus.credentialSource) ? `**Note:** ${API_KEY_LOCAL_RUN_STATUS_NOTE}` : "",
       authStatus.email ? `**Email:** ${authStatus.email}` : "",
       authStatus.expiresAt ? `**Expires:** ${authStatus.expiresAt}` : "",
     ].filter(Boolean).join("\n");

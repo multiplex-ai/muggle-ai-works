@@ -13,7 +13,6 @@ const platformState = vi.hoisted(() => ({ value: "win32", home: "/home/u" }));
 
 const mcpsMocks = vi.hoisted(() => ({
   getActiveRuntimeTarget: vi.fn(() => "production"),
-  getAuthService: vi.fn(() => ({ getRenewedAuthStatus: vi.fn(async () => ({ authenticated: true, email: "u@e.com" })) })),
   getBundledElectronAppVersion: vi.fn(() => "1.0.4"),
   getConfig: vi.fn(() => ({
     e2e: { promptServiceBaseUrl: "https://prompt" },
@@ -26,6 +25,14 @@ const mcpsMocks = vi.hoisted(() => ({
   getElectronAppVersionSource: vi.fn(() => "bundled"),
   getLogger: vi.fn(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() })),
   hasApiKey: vi.fn(() => true),
+  MUGGLE_API_KEY_ENV_VAR: "MUGGLE_API_KEY",
+  resolveEffectiveAuthStatusAsync: vi.fn(async () => ({
+    authenticated: true,
+    credentialSource: "oauth-session",
+    isVerified: true,
+    isApiKeyRejected: false,
+    email: "u@e.com",
+  })),
 }));
 
 const fsImpl = vi.hoisted(() => ({
@@ -74,9 +81,13 @@ describe("doctorCommand", () => {
     platformState.value = "win32";
     platformState.home = "/home/u";
     mcpsMocks.getElectronAppVersionSource.mockReturnValue("bundled");
-    mcpsMocks.getAuthService.mockReturnValue({
-      getRenewedAuthStatus: vi.fn(async () => ({ authenticated: true, email: "u@e.com" })),
-    } as never);
+    mcpsMocks.resolveEffectiveAuthStatusAsync.mockResolvedValue({
+      authenticated: true,
+      credentialSource: "oauth-session",
+      isVerified: true,
+      isApiKeyRejected: false,
+      email: "u@e.com",
+    });
     mcpsMocks.hasApiKey.mockReturnValue(true);
     logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
   });
@@ -175,14 +186,28 @@ describe("doctorCommand", () => {
   });
 
   it("reports not-authenticated and missing api key", async () => {
-    mcpsMocks.getAuthService.mockReturnValue({
-      getRenewedAuthStatus: vi.fn(async () => ({ authenticated: false })),
-    } as never);
+    mcpsMocks.resolveEffectiveAuthStatusAsync.mockResolvedValue({
+      authenticated: false,
+      credentialSource: "none",
+      isVerified: false,
+      isApiKeyRejected: false,
+    });
     mcpsMocks.hasApiKey.mockReturnValue(false);
     await doctorCommand();
     const out = output(logSpy);
     expect(out).toContain("Not authenticated");
     expect(out).toContain("No API key stored");
+  });
+
+  it("reports an API-key sign-in with its credential source", async () => {
+    mcpsMocks.resolveEffectiveAuthStatusAsync.mockResolvedValue({
+      authenticated: true,
+      credentialSource: "api-key-env",
+      isVerified: true,
+      isApiKeyRejected: false,
+    });
+    await doctorCommand();
+    expect(output(logSpy)).toContain("(api-key-env)");
   });
 
   it("reports a missing cursor mcp config", async () => {

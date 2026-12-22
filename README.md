@@ -323,6 +323,8 @@ grok mcp doctor muggle   # handshake OK, every Works tool discovered
 
 **Environment targeting.** Set `MUGGLE_MCP_PROMPT_SERVICE_TARGET` (`production`, `staging`, or `dev`) in the MCP server's `env` block — in Codex, export it in your shell; the plugin forwards it. Mismatching it against the account you log in with is the usual cause of `unauthorized_client`.
 
+**Headless sign-in.** An agent with no browser (CI, a sandbox, a background job) signs in with an API key instead of the device-code login. Create a key once from a signed-in session with `muggle-remote-auth-api-key-create`. Then either set `MUGGLE_API_KEY` in the agent's environment, which wins over every stored credential, or store the key with `printf '%s' "$KEY" | muggle login --api-key-stdin`, which verifies it first. `muggle status` and `muggle-remote-auth-status` then report the agent as signed in, with `credentialSource` `api-key-env` or `api-key-file`, and skills never start a browser login for it. Cloud workflows (`muggle-remote-workflow-start-*`) run with the key alone. Local browser runs still need a `muggle login` session. Under Codex, add `MUGGLE_API_KEY` to a hand-written config's `env_vars`; the plugin already forwards it.
+
 **Multi-repo cycles.** Name several repos in one `/muggle-do` request. Pre-flight decides whether they ship as a wave — one PR per repo, one E2E run against the combined stack, the same result posted to every PR — or as independent changes.
 
 **Preferences.** `/mprefs` (or `muggle init`) controls the gates — whether to use a worktree, rebase onto the base branch, run acceptance tests every cycle, open the PR automatically, and arm the watcher. Each gate takes `always`, `ask`, or `never`.
@@ -455,8 +457,10 @@ muggle checkout-freshness [--base <branch>] [--no-fetch]  # Fetch the base and c
 
 # Authentication
 muggle login [--key-name <name>] [--key-expiry 30d|90d|1y|never]
+muggle login --api-key-stdin  # Sign in with an existing API key piped on stdin; no browser
+muggle login --api-key <key>  # The same, with the key in argv (visible in the process list)
 muggle logout
-muggle status
+muggle status                 # Shows the credential source: api-key-env, api-key-file or oauth-session
 
 # Secrets
 muggle secret enter --project <id> --purpose <text> --field <name>=<description>[:masked] ...  # Type API keys, tokens or passwords into a local form; they go to the project's secrets

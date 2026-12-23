@@ -16,13 +16,13 @@ import { fileURLToPath } from "node:url";
 import * as path from "path";
 
 import { getElectronAppDir, getElectronAppVersion } from "../../../shared/config.js";
-import { resolveLocalRunAuthErrorMessage } from "../../../shared/credential-source.js";
+import { resolveLocalRunIdentityAsync } from "../../../shared/local-run-identity.js";
 import { applyLlmEnvOverrides } from "../../../shared/llm-env-service.js";
 import { applySafeRefsToEnv } from "./secret-safe/resolve-secret-ref.js";
 import { getLogger } from "../../../shared/logger.js";
 import type { PinnedAccount, TestCaseDetails, TestScriptDetails } from "../contracts/project-schemas.js";
 import type { DisplayResolution } from "../types/enums.js";
-import { getAuthService, getRunResultStorageService, getStorageService } from "./index.js";
+import { getRunResultStorageService, getStorageService } from "./index.js";
 import {
   attachCloudWorkflowRunId,
   buildGenerationActionScript,
@@ -227,21 +227,11 @@ async function readCloudRefsFile(inputFilePath: string): Promise<unknown> {
 const activeProcesses: Map<string, IInternalExecutionProcess> = new Map();
 
 /**
- * Get the authenticated user ID.
+ * Get the account id the local run belongs to.
  */
 async function getAuthenticatedUserIdAsync(): Promise<string> {
-  const authService = getAuthService();
-  const authStatus = await authService.getRenewedAuthStatus();
-
-  if (!authStatus.authenticated) {
-    throw new Error(resolveLocalRunAuthErrorMessage());
-  }
-
-  if (!authStatus.userId) {
-    throw new Error("User ID not found in auth. Please re-authenticate.");
-  }
-
-  return authStatus.userId;
+  const identity = await resolveLocalRunIdentityAsync();
+  return identity.userId;
 }
 
 /**
@@ -320,22 +310,12 @@ async function getLocalExecutionContextBaseAsync(params: {
  * Build auth content for electron-app.
  */
 async function buildStudioAuthContentAsync(): Promise<{ accessToken: string; email: string; userId: string }> {
-  const authService = getAuthService();
-  const authStatus = await authService.getRenewedAuthStatus();
-  const storedAuth = authService.loadStoredAuth();
-
-  if (!authStatus.authenticated || !storedAuth) {
-    throw new Error(resolveLocalRunAuthErrorMessage());
-  }
-
-  if (!storedAuth.email || !storedAuth.userId) {
-    throw new Error("Auth data incomplete. Please re-authenticate.");
-  }
+  const identity = await resolveLocalRunIdentityAsync();
 
   return {
-    accessToken: storedAuth.accessToken,
-    email: storedAuth.email,
-    userId: storedAuth.userId,
+    accessToken: identity.accessToken,
+    email: identity.email,
+    userId: identity.userId,
   };
 }
 

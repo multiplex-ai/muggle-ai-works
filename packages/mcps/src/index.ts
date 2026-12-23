@@ -20,6 +20,7 @@ export * from "./shared/api-key.js";
 export * from "./shared/config.js";
 export * from "./shared/auth.js";
 export * from "./shared/credential-source.js";
+export * from "./shared/local-run-identity.js";
 export * from "./shared/credential-source-constants.js";
 export * from "./shared/credential-source-types.js";
 export * from "./shared/checkout-freshness.js";

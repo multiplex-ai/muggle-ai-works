@@ -289,7 +289,7 @@ describe("statusCommand with an API key", () => {
 
     const out = logSpy.mock.calls.map((c) => String(c[0])).join("\n");
     expect(out).toContain("Credential source: api-key-env");
-    expect(out).toContain("Local browser runs need 'muggle login'");
+    expect(out).not.toContain("Local browser runs need");
   });
 
   it("explains a rejected key", async () => {

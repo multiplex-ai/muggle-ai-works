@@ -20,12 +20,8 @@ import {
   verifyApiKeyAsync,
 } from "../shared/auth.js";
 import { getActiveRuntimeTarget, getConfig, resetConfig } from "../shared/config.js";
-import {
-  API_KEY_LOCAL_RUN_UNSUPPORTED_MESSAGE,
-  LOCAL_RUN_NOT_AUTHENTICATED_MESSAGE,
-  MUGGLE_API_KEY_ENV_VAR,
-} from "../shared/credential-source-constants.js";
-import { resolveApiKey, resolveLocalRunAuthErrorMessage } from "../shared/credential-source.js";
+import { MUGGLE_API_KEY_ENV_VAR } from "../shared/credential-source-constants.js";
+import { resolveApiKey } from "../shared/credential-source.js";
 import { ApiKeyVerdict, CredentialSource } from "../shared/credential-source-types.js";
 import { resetAuthService } from "../mcp/local/services/auth-service.js";
 import { getQaToolByName } from "../mcp/tools/e2e/tool-registry.js";
@@ -248,7 +244,7 @@ describe("muggle-remote-auth-status with an API key", () => {
       credentialSource: CredentialSource.ApiKeyEnv,
       isVerified: true,
     });
-    expect(authStatus.message).toContain("muggle-remote-workflow-start-");
+    expect(authStatus.message).toBeUndefined();
   });
 
   it("reports a rejected key as not logged in", async () => {
@@ -259,17 +255,5 @@ describe("muggle-remote-auth-status with an API key", () => {
       authenticated: false,
       credentialSource: CredentialSource.ApiKeyEnv,
     });
-  });
-});
-
-describe("resolveLocalRunAuthErrorMessage", () => {
-  it("names the API-key limit when only a key is available", () => {
-    vi.stubEnv(MUGGLE_API_KEY_ENV_VAR, ENVIRONMENT_API_KEY);
-
-    expect(resolveLocalRunAuthErrorMessage()).toBe(API_KEY_LOCAL_RUN_UNSUPPORTED_MESSAGE);
-  });
-
-  it("asks for sign-in when no credential is available", () => {
-    expect(resolveLocalRunAuthErrorMessage()).toBe(LOCAL_RUN_NOT_AUTHENTICATED_MESSAGE);
   });
 });

@@ -68,7 +68,7 @@ Resolve each item below from detection and its default. Mark an item **open** on
    - **Skip validation** — explicit opt-out; the PR title gets `[UNVERIFIED]`. Only the user's own answer picks it.
 5. **Local URL** — only if validation is Local E2E and no dev server was detected; a detected one is taken silently. Default to the URL `muggle-test-prepare` records when Stage 6 starts the stack; open, answered with `muggle other: <url>`.
 6. **Backend reachable?** — never open. A failed health probe is recorded under `## Blockers`; Stage 6's readiness check starts the backend through `muggle-test-prepare` and re-probes.
-7. **Muggle Test project (provisional)** — records the candidates from detection item 6 so item 8 can check their secrets, and opens nothing. Impact analysis resolves each area against the real diff once the diff exists ([`impact-analysis.md`](impact-analysis.md#output-state--projects)). With no candidate, an attended run's provisional default is a new project; an unattended run never creates one (`MUGGLE_UNATTENDED=1` or `CI` set). Either records the `open: provisional — no candidate` line of `state.md` below.
+7. **Muggle Test project (provisional)** — records the candidates from detection item 6 so item 8 can check their secrets, and opens nothing. Impact analysis resolves each area against the real diff once the diff exists ([`impact-analysis.md`](impact-analysis.md#output-state--projects)). With no candidate, an attended run's provisional default is a new project; an unattended run never creates one (`MUGGLE_UNATTENDED=1` or `CI` set). Either records the `open: provisional — no candidate` line of `state.md` below. Ring: read `MUGGLE_RING` from the environment (`echo $MUGGLE_RING`), else the ring the ticket names, else the area's single ring, per [the rule](../_shared/decisions/project-resolution.md#rule); record it in `state.md` as `- Ring: <ring> (<source>)`.
 8. **Test-user credentials** — only if validation is Local E2E AND the Auth0 tenant in the repo differs from the tenant the managed secrets were created under. Default to reusing the existing secrets (a tenant failure surfaces in Stage 6); open, with "Reuse existing secrets" / "Create new secrets for this tenant (`muggle other: <email> <secret name>`)" / "Switch to staging replay".
 9. **PR target branch** — never asked: the repo's default branch.
 10. **Re-auth Muggle Test MCP** — never open. Missing or expired auth starts the login; its verification URL goes in the handoff, and Stage 6's auth check holds the run until it completes.
@@ -103,6 +103,7 @@ Write **`state.md`** with every resolved value, verbatim, in this format:
 - Validation: <strategy>
 - Local URL: <url or N/A>
 - Backend status: <up | down | N/A>
+- Ring: <ring> (<source>)
 - Muggle Test projects:
   - uncovered @ <ring> → <name> (<uuid>) [<url>] — provisional: <evidence>
   - uncovered @ <ring> → open: provisional — no candidate

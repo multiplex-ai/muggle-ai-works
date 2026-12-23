@@ -255,6 +255,21 @@ describe("muggle-do resolves projects per area", () => {
     expect(impactAnalysis).toContain(PROJECT_OPEN_STATE_LINE);
   });
 
+  it("pre-flight reads the ring from MUGGLE_RING and records it with its source", () => {
+    const preFlight = readSkillFile("do/pre-flight.md");
+
+    expect(preFlight).toContain("read `MUGGLE_RING` from the environment");
+    expect(preFlight).toContain("`- Ring: <ring> (<source>)`");
+    expect(preFlight).toMatch(/^- Ring: <ring> \(<source>\)$/m);
+  });
+
+  it("impact analysis takes the ring pre-flight recorded and re-reads MUGGLE_RING when missing", () => {
+    const impactAnalysis = readSkillFile("do/impact-analysis.md");
+
+    expect(impactAnalysis).toContain("use the `Ring:` pre-flight recorded");
+    expect(impactAnalysis).toContain("re-read `MUGGLE_RING` if it is missing");
+  });
+
   it("carries the url under the projectId of each e2eScope entry", () => {
     expect(readSkillFile("do/impact-analysis.md")).toMatch(/- projectId: <id>\n\s+url: <url>/);
   });

@@ -65,7 +65,7 @@ pathClassification: <areas | none>
 - **`areas`** — the diff is not empty; each area it touches is resolved below.
 - **`none`** — empty diff (placeholder branch — see standardized output below).
 
-Resolve each area the real diff touches, per [`project-resolution.md`](../_shared/decisions/project-resolution.md): the areas of the routing note whose `paths` cover a changed file, plus one `uncovered` area for the changed files no area covers. Resolve at the cycle's ring, from the changed files of this repo's `git diff --name-only <default-branch>...HEAD`. Pre-flight's lines are provisional; this stage replaces them.
+Resolve each area the real diff touches, per [`project-resolution.md`](../_shared/decisions/project-resolution.md): the areas of the routing note whose `paths` cover a changed file, plus one `uncovered` area for the changed files no area covers. Resolve at the cycle's ring: use the `Ring:` pre-flight recorded; re-read `MUGGLE_RING` if it is missing. Take the changed files from this repo's `git diff --name-only <default-branch>...HEAD`. Pre-flight's lines are provisional; this stage replaces them.
 
 Write one line per resolution under `## Pre-flight answers` in `state.md`, an unsettled area as `open:`:
 

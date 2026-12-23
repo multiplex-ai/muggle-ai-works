@@ -55,12 +55,39 @@ const REMOVED_PROJECT_WORDING = [
   "case-insensitive substring match",
 ];
 
+const PROJECTS_STATE_FIELD = "Muggle Test projects:";
+
+const PROJECT_RESOLUTION_STATE_LINE =
+  "  - <area|uncovered> @ <ring> → <name> (<uuid>) [<url>] — <evidence>";
+
+const PROJECT_OPEN_STATE_LINE = "  - <area|uncovered> @ <ring> → open: <reason>";
+
+const SINGLE_PROJECT_STATE_FIELD = "Muggle Test project: <name> (<uuid>)";
+
+const MUGGLE_DO_PROJECT_FILES = [
+  "do/pre-flight.md",
+  "do/impact-analysis.md",
+  "do/e2e-acceptance.md",
+  "muggle-pr-followup/bootstrap.md",
+  "_shared/resolve-e2e-validation-context.md",
+];
+
+const PROJECT_STATE_READER_FILES = [
+  "do/pre-flight.md",
+  "do/impact-analysis.md",
+  "_shared/resolve-e2e-validation-context.md",
+  "muggle-pr-followup/state-schemas.md",
+];
+
 // A Windows checkout holds CRLF, and the lookups below match on line boundaries.
 const read = (fileName: string): string =>
   fs.readFileSync(path.join(DECISIONS_DIR, fileName), "utf8").replace(/\r\n/g, "\n");
 
 const readSkill = (skillName: string): string =>
   fs.readFileSync(path.join(SKILLS_DIR, skillName, "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
+
+const readSkillFile = (relativePath: string): string =>
+  fs.readFileSync(path.join(SKILLS_DIR, relativePath), "utf8").replace(/\r\n/g, "\n");
 
 const decisionFileNames = (): string[] =>
   fs.readdirSync(DECISIONS_DIR).filter((fileName) => fileName.endsWith(".md") && fileName !== "README.md");
@@ -168,5 +195,78 @@ describe("interactive skills resolve projects by the shared rule", () => {
       expect(skill, skillName).toContain("Gate `autoSelectProject`");
       expect(skill, skillName).toMatch(/`ask` → project list picker with the resolved project first/);
     }
+  });
+});
+
+describe("muggle-do resolves projects per area", () => {
+  it.each(MUGGLE_DO_PROJECT_FILES)("%s links the project-resolution rule and the link resolves", (relativePath) => {
+    const linkTargets = [...readSkillFile(relativePath).matchAll(/\]\(([^)#]*project-resolution\.md)\)/g)].map(
+      (match) => match[1],
+    );
+
+    expect(linkTargets.length, relativePath).toBeGreaterThan(0);
+    for (const linkTarget of linkTargets) {
+      const resolvedTarget = path.resolve(path.dirname(path.join(SKILLS_DIR, relativePath)), linkTarget);
+
+      expect(resolvedTarget, relativePath).toBe(path.join(DECISIONS_DIR, "project-resolution.md"));
+      expect(fs.existsSync(resolvedTarget), relativePath).toBe(true);
+    }
+  });
+
+  it("pre-flight records candidates instead of ranking by semantic match", () => {
+    const preFlight = readSkillFile("do/pre-flight.md");
+
+    expect(preFlight).not.toContain("rank by semantic match");
+    expect(preFlight).not.toContain("None → default to creating one");
+    expect(preFlight).toContain("Impact analysis resolves each area against the real diff");
+    expect(preFlight).toContain("an unattended run never creates one");
+    expect(preFlight).toMatch(/attended run's provisional default is a new project/);
+  });
+
+  it("impact analysis resolves per area and drops the surface classification", () => {
+    const impactAnalysis = readSkillFile("do/impact-analysis.md");
+
+    expect(impactAnalysis).not.toContain("surface-a");
+    expect(impactAnalysis).not.toContain("surface-b");
+    expect(impactAnalysis).not.toContain("mixed");
+    expect(impactAnalysis).toContain("pathClassification: <areas | none>");
+    expect(impactAnalysis).toMatch(/^pathClassification: none$/m);
+    expect(impactAnalysis).toContain("Muggle Test projects:");
+    expect(impactAnalysis).toMatch(/Resolve each area the real diff touches/);
+  });
+
+  it.each(PROJECT_STATE_READER_FILES)("%s uses the per-area projects field in state.md", (relativePath) => {
+    const doc = readSkillFile(relativePath);
+
+    expect(doc, relativePath).toContain(PROJECTS_STATE_FIELD);
+    expect(doc, relativePath).not.toContain(SINGLE_PROJECT_STATE_FIELD);
+  });
+
+  it("impact analysis writes both line shapes of the per-area field", () => {
+    const impactAnalysis = readSkillFile("do/impact-analysis.md");
+
+    expect(impactAnalysis).toContain(PROJECT_RESOLUTION_STATE_LINE);
+    expect(impactAnalysis).toContain(PROJECT_OPEN_STATE_LINE);
+  });
+
+  it("carries the url under the projectId of each e2eScope entry", () => {
+    expect(readSkillFile("do/impact-analysis.md")).toMatch(/- projectId: <id>\n\s+url: <url>/);
+  });
+
+  it("E2E acceptance runs once per (projectId, url) entry and skips an unsettled area with its reason", () => {
+    const e2eAcceptance = readSkillFile("do/e2e-acceptance.md");
+
+    expect(e2eAcceptance).toContain("once per `(projectId, url)` entry");
+    expect(e2eAcceptance).toMatch(/reads `open:`.*skipped with that reason/);
+    expect(e2eAcceptance).toContain("muggle decision post");
+    expect(e2eAcceptance).toContain("--blocks e2e-project");
+    expect(e2eAcceptance).not.toMatch(/pathClassification` from impact-analysis and resolve/);
+  });
+
+  it("commits the routing-note entry on the change's branch once a project decision is answered", () => {
+    const e2eAcceptance = readSkillFile("do/e2e-acceptance.md");
+
+    expect(e2eAcceptance).toMatch(/commit the entry on the change's branch/);
+    expect(readSkillFile("do/input-routing.md")).toContain("`e2e-project`");
   });
 });

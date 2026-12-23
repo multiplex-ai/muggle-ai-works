@@ -45,6 +45,7 @@ const scopeSection = sectionBody(IMPACT_ANALYSIS, /^## Output state — e2eScope
 const loadScopeStep = sectionBody(E2E_ACCEPTANCE, /^### Step 2:.*$/m);
 const createCasesStep = sectionBody(E2E_ACCEPTANCE, /^### Step 3:.*$/m);
 const chainStep = sectionBody(E2E_ACCEPTANCE, /^### Step 3\.5:.*$/m);
+const routeStep = sectionBody(E2E_ACCEPTANCE, /^### Step 1\.7:.*$/m);
 const addressReviewsE2e = sectionBody(ADDRESS_REVIEWS, /^#### 4e\..*$/m);
 const definitionOfDone = sectionBody(MUGGLE_DO, /^### Definition of Done.*$/m);
 
@@ -55,6 +56,7 @@ describe("parser sanity: refuse to pass vacuously", () => {
       loadScopeStep: loadScopeStep,
       createCasesStep: createCasesStep,
       chainStep: chainStep,
+      routeStep: routeStep,
       addressReviewsE2e: addressReviewsE2e,
       definitionOfDone: definitionOfDone,
     })) {
@@ -110,6 +112,16 @@ describe("impact analysis scopes the E2E cases", () => {
   it("records the scope where later stages read it", () => {
     expect(scopeSection).toMatch(/marker in `iterations\/<NNN>\.md`/);
   });
+
+  it("scopes each resolved area as its own entry that carries the url it runs against", () => {
+    expect(scopeSection).toMatch(/^  - projectId: <id>\n    url: <url>$/m);
+    expect(scopeSection).toMatch(/one entry per resolved `\(projectId, url\)`/);
+    expect(scopeSection).toMatch(/\[`project-resolution\.md`\]\(\.\.\/_shared\/decisions\/project-resolution\.md\)/);
+  });
+
+  it("scopes no entry for an area that resolved no project", () => {
+    expect(scopeSection).toMatch(/an area whose line reads `open:` has no project and gets no entry/);
+  });
 });
 
 describe("E2E acceptance runs the scope it was handed", () => {
@@ -119,6 +131,13 @@ describe("E2E acceptance runs the scope it was handed", () => {
     );
     for (const offset of offsets) expect(offset).toBeGreaterThan(-1);
     expect([...offsets].sort((a, b) => a - b)).toEqual(offsets);
+  });
+
+  it("routes once per scope entry before loading the scope", () => {
+    expect(E2E_ACCEPTANCE.search(/^### Step 1\.7:/m)).toBeLessThan(E2E_ACCEPTANCE.search(/^### Step 2:/m));
+    expect(routeStep).toMatch(/once per `\(projectId, url\)` entry of `e2eScope`/);
+    expect(routeStep).toMatch(/Never route by a path classification/);
+    expect(routeStep).not.toMatch(/surface-a|surface-b|mixed/);
   });
 
   it("reads the scope from impact analysis rather than re-selecting", () => {

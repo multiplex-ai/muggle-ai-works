@@ -36,7 +36,7 @@ The agent knows only its brief. Pass every value itself, never a pointer to the 
 - The change's slug and absolute session directory.
 - Repo, worktree path, branch, base branch, and the head SHA under test — for a wave, one entry per member, from its `Wave members` block.
 - The change's PR URL — for a wave, every member's. Stage 5.5 opened it before this run; only an `autoCreatePR` skip leaves none. Muggle reads PR URLs from the brief to know which PR's walkthrough is waiting on this run, so leave none out and add none that belong to another change.
-- `Validation`, `localUrl`, `projectId`, and test-credential status from `state.md`.
+- `Validation`, `localUrl`, the `Muggle Test projects:` lines, and test-credential status from `state.md`.
 - The `e2eScope` from impact analysis, verbatim; a Stage 7.5 re-run passes only its affected test cases.
 - The acceptance criteria from `requirements.md`.
 - `wallTimeBudgetSec`.

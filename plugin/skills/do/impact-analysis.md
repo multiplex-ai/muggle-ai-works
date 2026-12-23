@@ -15,7 +15,7 @@ Start the turn with:
 You receive:
 - A list of repos with their local filesystem paths
 - The requirements goal, acceptance criteria, and affected repos from the requirements stage (`requirements.md`); in an address-reviews cycle, also the review-derived change items `build.md` was given
-- Pre-flight state, including `worktreePath` when a worktree was selected (see [`../_shared/use-worktrees.md`](../_shared/use-worktrees.md)), and the `## Pre-flight answers` block's `Validation` and `projectId`
+- Pre-flight state, including `worktreePath` when a worktree was selected (see [`../_shared/use-worktrees.md`](../_shared/use-worktrees.md)), and the `## Pre-flight answers` block's `Validation` and its provisional `Muggle Test projects:` lines
 
 ## Your Job
 
@@ -34,7 +34,7 @@ For each repo path provided:
 5. **Verify it's a feature branch:** The current branch must NOT be the default branch. If it is, report an error.
 6. **List changed files:** Run `git diff --name-only <default-branch>...HEAD` to find files changed on this branch relative to the default branch. If no merge base exists, fall back to `git diff --name-only HEAD`.
 7. **Get the diff:** Run `git diff <default-branch>...HEAD` for the full diff.
-8. **Classify changed paths** to drive downstream test routing — emit `pathClassification` (see "Output state — pathClassification" below).
+8. **Resolve the project per area** the diff touches — emit `pathClassification` and the `Muggle Test projects:` lines (see "Output state — projects" below).
 9. **Scope the E2E cases** — map the diff and the acceptance criteria to the impacted existing use cases and test cases and the new ones to add; emit `e2eScope` (see "Output state — e2eScope" below).
 
 ## Output
@@ -54,21 +54,30 @@ Report per repo:
 
 If NO repos have any changes, clearly state: "No changes detected in any repo."
 
-## Output state — pathClassification
+## Output state — projects
 
-Per repo, emit one additional field that the E2E acceptance stage (`do/e2e-acceptance.md` Steps 1.5 and 1.7) consumes to pick routing + project mapping without hardcoding product paths:
+Per repo, emit one `pathClassification` field that the E2E acceptance stage (`do/e2e-acceptance.md` Step 1.5) reads:
 
 ```
-pathClassification: <surface-a | surface-b | mixed | none>
+pathClassification: <areas | none>
 ```
 
-Definitions:
-- **`surface-a`** — all changed files match the repo's configured pattern set A.
-- **`surface-b`** — all changed files match the repo's configured pattern set B.
-- **`mixed`** — at least one file matches pattern set A and at least one file matches pattern set B.
+- **`areas`** — the diff is not empty; each area it touches is resolved below.
 - **`none`** — empty diff (placeholder branch — see standardized output below).
 
-Pattern sets must be treated as repo-configured routing buckets (for example, marketing-vs-app areas), not global hardcoded paths in this stage.
+Resolve each area the real diff touches, per [`project-resolution.md`](../_shared/decisions/project-resolution.md): the areas of the routing note whose `paths` cover a changed file, plus one `uncovered` area for the changed files no area covers. Resolve at the cycle's ring, from the changed files of this repo's `git diff --name-only <default-branch>...HEAD`. Pre-flight's lines are provisional; this stage replaces them.
+
+Write one line per resolution under `## Pre-flight answers` in `state.md`, an unsettled area as `open:`:
+
+```
+- Muggle Test projects:
+  - <area|uncovered> @ <ring> → <name> (<uuid>) [<url>] — <evidence>
+  - <area|uncovered> @ <ring> → open: <reason>
+```
+
+`<url>` is the address the run drives; `<evidence>` names the source that settled the pick (routing note, URL match, or existing test cases). An `open:` reason names the candidates and the default the rule gives for this situation, or that none fits. A cycle that opens no PR (`autoCreatePR` skipped) and runs unattended has no default: it writes `open:` and ends its report with the rule's `Open:` line.
+
+The decision comment itself is posted by Stage 6 once the cycle's PR exists ([`e2e-acceptance.md`](e2e-acceptance.md#step-17-route-per-resolved-area)); this stage only records the line.
 
 ### Standardized "no changes" output (placeholder branch)
 
@@ -91,13 +100,13 @@ cycleFiles: [<path>, ...]
 cycleSize: <minor | full>
 ```
 
-`minor` only when every path in `cycleFiles` is in the `NO_APP_LOGIC_CHANGE` path set defined in [`e2e-acceptance.md`](e2e-acceptance.md); otherwise `full`. The rest of this stage still runs against the default branch, so a full cycle's E2E routes from `pathClassification` as in a forward run.
+`minor` only when every path in `cycleFiles` is in the `NO_APP_LOGIC_CHANGE` path set defined in [`e2e-acceptance.md`](e2e-acceptance.md); otherwise `full`. The rest of this stage still runs against the default branch, so a full cycle's E2E routes from the resolved `Muggle Test projects:` as in a forward run.
 
 A rebase is not sized here: the tree diff from `rebase_sha` carries everything the base brought in. Its size comes from its `NO_APP_LOGIC_CHANGE` declaration after the push, which compares the PR's own patch per [`cycle-size.md`](cycle-size.md) Rebase size; a rejected declaration is the `full` that scopes E2E.
 
 ## Output state — e2eScope
 
-The case selection [`e2e-acceptance.md`](e2e-acceptance.md) runs. Stage 6 executes this scope rather than choosing its own, so the choice is made here, where the diff and the acceptance criteria are both in hand.
+The case selection [`e2e-acceptance.md`](e2e-acceptance.md) runs. Stage 6 executes this scope rather than choosing its own, so the choice is made here, where the diff and the acceptance criteria are both in hand. Each entry's project and url come from the per-area resolution above, made by [`project-resolution.md`](../_shared/decisions/project-resolution.md).
 
 Scope only when this cycle runs E2E: `Validation` is `local-e2e`, `pathClassification` is not `none`, and in a watcher cycle `cycleSize` is `full`. Otherwise emit `e2eScope: not-scoped — <the condition that failed>`.
 
@@ -107,7 +116,7 @@ The criteria are the acceptance criteria in the session's `requirements.md`, plu
 
 ### Procedure
 
-1. **List the project's cases.** `muggle-remote-use-case-list` for the project the classification routes to (single-project repos: `projectId` from `state.md`), then `muggle-remote-test-case-list-by-use-case` for every use case, all in one message. `e2eScope` holds one entry per project, so `mixed` scopes each classification's project as its own entry.
+1. **List the project's cases.** `muggle-remote-use-case-list` for each project a resolved area names in `Muggle Test projects:`, then `muggle-remote-test-case-list-by-use-case` for every use case, all in one message. `e2eScope` holds one entry per resolved `(projectId, url)`: an area whose line reads `open:` has no project and gets no entry, and areas that resolve to the same project and url share one. An impacted case goes under the entry of the area whose changed files impact it.
 2. **Impacted use cases.** A use case is impacted when its flow passes through a page, route, component, endpoint, or data flow the diff changes, or when an acceptance criterion falls inside it.
 3. **Impacted test cases.** Under each impacted use case, a test case is impacted when it exercises a changed surface or verifies a behavior a criterion touches. When in doubt, include it: an extra replay costs minutes, a missed regression ships.
 4. **Retired cases.** A test case the change makes wrong fails by design, so it is retired, never impacted. Replaying it would send Stage 7.5 to repair the product back to the old behavior.
@@ -129,6 +138,7 @@ This stage plans new cases and creates nothing. Stage 6 creates them, so a cycle
 ```
 e2eScope:
   - projectId: <id>
+    url: <url>
     impactedUseCases:
       - useCaseId: <id>
         title: <title>

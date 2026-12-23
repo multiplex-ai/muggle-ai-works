@@ -255,19 +255,22 @@ describe("muggle-do resolves projects per area", () => {
     expect(impactAnalysis).toContain(PROJECT_OPEN_STATE_LINE);
   });
 
-  it("pre-flight reads the ring from MUGGLE_RING and records it with its source", () => {
+  it("pre-flight points at the rule's ring source and records the ring or an open form", () => {
     const preFlight = readSkillFile("do/pre-flight.md");
 
-    expect(preFlight).toContain("read `MUGGLE_RING` from the environment");
-    expect(preFlight).toContain("`- Ring: <ring> (<source>)`");
-    expect(preFlight).toMatch(/^- Ring: <ring> \(<source>\)$/m);
+    expect(preFlight).toContain("](../_shared/decisions/project-resolution.md#rule)");
+    expect(preFlight).toContain("`MUGGLE_RING` (`echo $MUGGLE_RING`)");
+    expect(preFlight).toContain("`- Ring: open — <rings found>`");
+    expect(preFlight).toMatch(/^- Ring: <ring> \(<source>\) \| open — <rings found>$/m);
+    expect(preFlight).not.toMatch(/else the ring the ticket names/);
   });
 
-  it("impact analysis takes the ring pre-flight recorded and re-reads MUGGLE_RING when missing", () => {
+  it("impact analysis uses the recorded ring and resolves it per area when missing or open", () => {
     const impactAnalysis = readSkillFile("do/impact-analysis.md");
 
     expect(impactAnalysis).toContain("use the `Ring:` pre-flight recorded");
-    expect(impactAnalysis).toContain("re-read `MUGGLE_RING` if it is missing");
+    expect(impactAnalysis).toContain("when it is missing or `open`, resolve the ring per area");
+    expect(impactAnalysis).toContain("`MUGGLE_RING`");
   });
 
   it("carries the url under the projectId of each e2eScope entry", () => {

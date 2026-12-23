@@ -16,16 +16,40 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DECISIONS_DIR = path.resolve(__dirname, "../../../plugin/skills/_shared/decisions");
+const SKILLS_DIR = path.resolve(__dirname, "../../../plugin/skills");
+const DECISIONS_DIR = path.join(SKILLS_DIR, "_shared/decisions");
 
 const DECISION_HEADINGS = ["## Rule", "## Evidence", "## Ask when", "## After an answer"];
 
 const URL_MATCH_SENTENCE =
   "Two URLs match when they differ only in the letter case of scheme or host, an explicit default port (`:443`, `:80`), a trailing slash, or a `#fragment`. A different subdomain, path or query is a different address.";
 
+const INTERACTIVE_PROJECT_SKILLS = [
+  "muggle-test",
+  "muggle-test-feature-local",
+  "muggle-test-import",
+  "muggle-test-regenerate-missing",
+  "muggle-project-create",
+  "muggle-prd-import",
+  "muggle-browser-task",
+];
+
+const PROJECT_RESOLUTION_LINK = "../_shared/decisions/project-resolution.md";
+
+const REMOVED_PROJECT_WORDING = [
+  "do NOT auto-select based on repo name or URL matching",
+  "never infer from cwd, repo name, or URL guesses",
+  "(do not infer)",
+  "never auto-select from repo name, branch, or URL heuristics",
+  "case-insensitive substring match",
+];
+
 // A Windows checkout holds CRLF, and the lookups below match on line boundaries.
 const read = (fileName: string): string =>
   fs.readFileSync(path.join(DECISIONS_DIR, fileName), "utf8").replace(/\r\n/g, "\n");
+
+const readSkill = (skillName: string): string =>
+  fs.readFileSync(path.join(SKILLS_DIR, skillName, "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
 
 const decisionFileNames = (): string[] =>
   fs.readdirSync(DECISIONS_DIR).filter((fileName) => fileName.endsWith(".md") && fileName !== "README.md");
@@ -75,5 +99,38 @@ describe("project-resolution decision", () => {
 
   it("decides by evidence, not by a semantic match", () => {
     expect(rule()).not.toContain("semantic match");
+  });
+});
+
+describe("interactive skills resolve projects by the shared rule", () => {
+  it.each(INTERACTIVE_PROJECT_SKILLS)("%s links the project-resolution rule", (skillName) => {
+    expect(readSkill(skillName)).toContain(`](${PROJECT_RESOLUTION_LINK})`);
+  });
+
+  it.each(INTERACTIVE_PROJECT_SKILLS)("%s no longer carries the removed project wording", (skillName) => {
+    const skill = readSkill(skillName);
+
+    for (const removedWording of REMOVED_PROJECT_WORDING) {
+      expect(skill, removedWording).not.toContain(removedWording);
+    }
+  });
+
+  it("states the URL-match sentence only in the rule", () => {
+    const skillNames = fs
+      .readdirSync(SKILLS_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(SKILLS_DIR, entry.name, "SKILL.md")))
+      .map((entry) => entry.name);
+
+    expect(skillNames.filter((skillName) => readSkill(skillName).includes(URL_MATCH_SENTENCE))).toEqual([]);
+    expect(read("project-resolution.md")).toContain(URL_MATCH_SENTENCE);
+  });
+
+  it("keeps the autoSelectProject gate as the switch between picker and silent rule", () => {
+    for (const skillName of ["muggle-test", "muggle-test-feature-local", "muggle-test-import", "muggle-test-regenerate-missing"]) {
+      const skill = readSkill(skillName);
+
+      expect(skill, skillName).toContain("Gate `autoSelectProject`");
+      expect(skill, skillName).toMatch(/`ask` → project list picker with the resolved project first/);
+    }
   });
 });

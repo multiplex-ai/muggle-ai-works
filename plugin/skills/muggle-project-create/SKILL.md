@@ -33,7 +33,7 @@ An address whose host is `localhost`, `127.0.0.1` or `0.0.0.0` is **local-only**
 
 ### 3. Existing project
 
-Call `muggle-remote-project-list` and look for a project whose URL matches the address. Two URLs match when they differ only in the letter case of scheme or host, an explicit default port (`:443`, `:80`), a trailing slash, or a `#fragment`. A different subdomain, path or query is a different address.
+Find the existing project for the address with the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md). This skill uses it only to find a project; when none matches, step 5 creates one.
 
 A match is **reused**: never create a second project for an address. Skip to step 6.
 

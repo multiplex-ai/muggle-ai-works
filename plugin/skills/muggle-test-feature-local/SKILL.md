@@ -77,11 +77,12 @@ Gates run per `preference-gates/README.md`.
 The per-repo project cache lives in `~/.muggle-ai/last-project.json`, in the entry keyed on `<cwd>` (via the `muggle-local-last-project-get` / `muggle-local-last-project-set` MCP tools). Look for `Muggle Test Last Project: id=… url=… name="…"` in session context.
 
 Gate `autoSelectProject` (per `preference-gates/README.md`). Cache: `Muggle Test Last Project` session line.
-- `always` + cache → use cached `projectId`, skip to use case selection. No cache → fall through to `ask`.
+- `always` + cache → use cached `projectId`, skip to use case selection.
+- `always`, no cache → apply the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md) without a picker; it asks only where its own "Ask when" says to.
 - `never` → full project list; skip Picker 2.
-- `ask` → project list picker (see gate file for spec + Picker 2 override). Skip Picker 2 if "Create new project".
+- `ask` → project list picker with the resolved project first (see gate file for spec + Picker 2 override). Skip Picker 2 if "Create new project".
 
-Ask the user to pick **project**, **use case**, and **test case** (do not infer).
+Resolve the **project** per the gate above; ask the user to pick the **use case** and **test case**.
 
 - `muggle-remote-project-list`
 - `muggle-remote-use-case-list` (with `projectId`)

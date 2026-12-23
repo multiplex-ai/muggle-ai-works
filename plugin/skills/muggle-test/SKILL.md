@@ -159,15 +159,15 @@ A **project** is where all your test results, use cases, and test scripts are gr
 The per-repo cache lives in `~/.muggle-ai/last-project.json`, in the entry keyed on `<cwd>` (managed via the `muggle-local-last-project-get` / `muggle-local-last-project-set` MCP tools). Look for the `Muggle Test Last Project: id=… url=… name="…"` line in session context — if present, that's this repo's cached pick.
 
 Gate `autoSelectProject` (per `preference-gates/README.md`). Cache: `Muggle Test Last Project` session line.
-- `always` + cache → use cached `projectId`, skip to Step 5. No cache → fall through to `ask`.
+- `always` + cache → use cached `projectId`, skip to Step 5.
+- `always`, no cache → apply the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md) without a picker; it asks only where its own "Ask when" says to.
 - `never` → full project list; skip Picker 2.
-- `ask` → project list picker (see gate file for spec + Picker 2 override). Skip Picker 2 if "Create new project".
+- `ask` → project list picker with the resolved project first (see gate file for spec + Picker 2 override). Skip Picker 2 if "Create new project".
 
 ### Logic
 
-1. Resolve the chosen project per the gate above.
-2. Call `muggle-remote-project-list` only when the gate doesn't already give a `projectId` from the cache.
-3. **Wait for the user to explicitly choose** when presenting the picker — do NOT auto-select based on repo name or URL matching.
+1. Resolve the project per the gate above: the cache first, then the rule.
+2. **Wait for the user to explicitly choose** when presenting the picker; the resolved project is only its first option.
 4. **If user chooses "Create new project"**:
    - Ask for `projectName`, `description`, and the production/preview URL
    - Call `muggle-remote-project-create`
@@ -343,7 +343,7 @@ Each rule below is covered in-step above; these are the ones this skill most oft
 - **Every failure routes through the debug path** — no failed run is summarized-and-dropped. Step 7C → [`_shared/debug-failed-run.md`](../_shared/debug-failed-run.md) is mandatory, "give feedback & rerun" is always offered, and "skip" is never the default.
 - **Confirm intent before acting** — local vs remote; never guess the localhost/preview URL.
 - **PR URLs run in a dedicated worktree** — never switch the user's main checkout; pass that worktree as `cwd`.
-- **Every selection uses the question tool** — never ask the user to type a number; the user picks the project (never auto-select).
+- **Every selection uses the question tool** — never ask the user to type a number; the project comes from the cache or the project-resolution rule, and the user picks it only where the gate or the rule asks.
 - **Parallelize independent jobs**; the work session holding the machine's local-run lock runs every ready case at once, and the execute tools hold other sessions back.
 - **Read cloud refs off the run result** (the studio published during execution) and delegate PR posting to `muggle-pr-visual-walkthrough` — never inline the walkthrough or call `gh pr comment` here.
 - **Results reach the PR, pass or fail** — Step 7C's debug path never terminates the run; Step 9 posts every run. A Stop gate holds the turn open while an acceptance run has no walkthrough on its PR, so a result that genuinely shouldn't be posted needs `echo "MUGGLE_WALKTHROUGH_SKIP: <reason>"` rather than silence.

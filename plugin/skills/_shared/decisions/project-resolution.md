@@ -41,7 +41,7 @@ Several projects fit an area, or none does.
 - Carry the candidates and a default: the top candidate, or no project.
 - Continue the independent work; only this area waits on the answer.
 - Under `autoSelectProject=ask`, show the picker with the resolved project first.
-- Under `chatQuestions=ask`, ask in chat. Once a muggle-do cycle owns a PR, post a decision comment with `muggle decision post`. Otherwise take the default and write `Defaulted:` and `Open:` lines. [`../never-block.md`](../never-block.md) holds the full rule.
+- Ask through today's path: a decision comment once a muggle-do cycle owns a PR ([`never-block`](../never-block.md)); otherwise per the [`chatQuestions`](../../muggle-preferences/preference-gates/chatQuestions.md) gate: a chat question under `ask`, the default recorded as `Defaulted:` under `never`.
 - When nothing matches in an attended run, creating a new project stays an option the owner can pick.
 - Unattended runs (`MUGGLE_UNATTENDED=1` or `CI` set) never create a project and default to no project.
 

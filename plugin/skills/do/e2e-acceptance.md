@@ -106,13 +106,23 @@ A `Muggle Test projects:` line that reads `open:` is an area [`project-resolutio
 muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id project-<area>-<ring>      --question "Which Muggle Test project holds the tests for <area> at <ring>? <candidates (name, uuid, evidence) | none fits>"      --option "<name> (<uuid>)" ... [--option "create a new project"] [--default <n>] --blocks e2e-project
 ```
 
-The options and default follow the rule's situation: candidates as options with the top candidate as `--default`; with none fitting, the default is no project: an attended run offers `create a new project` as the one option, and an unattended run offers none and never creates one. Either way the owner can answer with `muggle other: <project name or uuid>`, and a decision with no default leaves the area waiting. An unsettled area with no PR to carry the decision is the rule's `Open:` stop, never a decision comment.
+The question path, its options, its default and the no-PR case follow the rule's [Ask when](../_shared/decisions/project-resolution.md#ask-when); this stage only supplies the id, the candidates as options, and `--blocks e2e-project`.
 
-When every area is unsettled, no entry runs: report `SKIPPED` without a skip code, since no code holds and the owner's answer settles the walkthrough.
+When every area is unsettled, no entry runs and there is no report to settle the walkthrough with. Declare no skip code: none holds, and the owner's answer is what settles it. The PR's walkthrough comment keeps its progress rows and its check stays red, so the open `e2e-project` decision is the only thing pending. Run `echo "MUGGLE_WALKTHROUGH_SKIP: project decision pending — <PR URL>"` so the Stop gate does not press for a walkthrough the cycle cannot yet post, write `SKIPPED` without a code to the iteration log, clear Stage 7.5 as `decision-pending`, and arm the watcher as Stage 8 does; the watcher reads the answer.
+
+When some areas are unsettled and others run, the cycle's one report covers the entries that ran and lists the rest under `skipped areas`; Stage 7 settles the walkthrough with it, and the open decisions stay pending beside it.
 
 #### Resuming on a project answer
 
-The watcher dispatches `muggle-do decision project-<area>-<ring> choice=<n|other: text> blocks=e2e-project on <pr-url> slug=<slug>` ([`input-routing.md`](input-routing.md)); a default taken after its wait arrives the same way. Apply the rule's after-an-answer step: add the answered area and ring to `.muggle-ai/routing.json` and commit the entry on the change's branch, pushed per [`../_shared/vcs/common/push-to-branch.md`](../_shared/vcs/common/push-to-branch.md). `create a new project` runs [`muggle-project-create`](../muggle-project-create/SKILL.md) for the area's URL first. Then rewrite the area's `state.md` line as a resolution naming the answer's comment as its evidence, scope that project per [`impact-analysis.md`](impact-analysis.md#output-state--e2escope), and run Steps 2 onward for the new entry alone. An answer whose id matches no `open:` line is stale: do nothing.
+Dispatch ended the watch ([`respawn-watcher.md`](respawn-watcher.md)), so every exit of this path ends in a respawn, `stop` excepted.
+
+The watcher dispatches `muggle-do decision project-<area>-<ring> choice=<n|other: text> blocks=e2e-project on <pr-url> slug=<slug>` ([`input-routing.md`](input-routing.md)); a default taken after its wait arrives the same way. An answer whose id matches no `open:` line is stale: respawn and do nothing else. Otherwise:
+
+1. Apply the rule's after-an-answer step: add the answered area and ring to `.muggle-ai/routing.json` and commit the entry on the change's branch, pushed per [`../_shared/vcs/common/push-to-branch.md`](../_shared/vcs/common/push-to-branch.md). `create a new project` runs [`muggle-project-create`](../muggle-project-create/SKILL.md) for the area's URL first.
+2. Rewrite the area's `state.md` line as a resolution naming the answer's comment as its evidence, scope that project per [`impact-analysis.md`](impact-analysis.md#output-state--e2escope), and run Steps 2 onward for the new entry alone.
+3. Add the entry's tests to the cycle's one report, read back from the Stage 6 marker in `iterations/<NNN>.md`, and settle the PR's walkthrough with it per [Stage 7](open-prs/forward.md#stage-7--report-on-the-pr).
+4. Route a failed or inconclusive entry through [`e2e-repair.md`](e2e-repair.md) before the respawn, as Stage 7.5 does.
+5. Respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md) as the last action.
 
 ### Step 2: Load the scope
 
@@ -167,7 +177,7 @@ For each test case:
 
 ## Output
 
-**E2E acceptance report:**
+**E2E acceptance report:** one per cycle, holding the tests of every `(projectId, url)` entry. Record it in this stage's marker in `iterations/<NNN>.md`, beside the scope, so a project answer's resume adds to it.
 
 **Passed:** (count)
 - (test case name):
@@ -217,8 +227,8 @@ For each test case:
 - skipped areas: `<area> @ <ring>` — `<open reason>`, ...
 
 **Metadata:**
-- projectId: `<projectId>`
-- url: `<url>` — one report per `(projectId, url)` entry
+- projectId: `<projectId>` — the first entry's; the schema takes one, and each test's `viewUrl` carries its own dashboard link
+- entries: `<projectId>` @ `<url>`, ... — every `(projectId, url)` entry this report covers
 
 **Overall:** PASS | FAIL | PARTIAL | INCONCLUSIVE | BLOCKED | SKIPPED — see [`../_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) section F for the canonical taxonomy. Deliverable entries count toward it like test cases: a `FAIL` entry fails the run, an `INCONCLUSIVE` one is a gap. A browser skip beside deliverable entries is not `SKIPPED` — the run's verdict comes from the entries that ran.
 

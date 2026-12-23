@@ -14,6 +14,7 @@ import { describe, it, expect } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sectionBody } from "./helpers/markdown-sections";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(__dirname, "../../../plugin/skills");
@@ -268,5 +269,64 @@ describe("muggle-do resolves projects per area", () => {
 
     expect(e2eAcceptance).toMatch(/commit the entry on the change's branch/);
     expect(readSkillFile("do/input-routing.md")).toContain("`e2e-project`");
+  });
+});
+
+describe("a project answer resumes the cycle", () => {
+  const e2eAcceptance = (): string => readSkillFile("do/e2e-acceptance.md");
+  const routeStep = (): string => sectionBody(e2eAcceptance(), /^### Step 1\.7:.*$/m);
+  const resumeSection = (): string => sectionBody(e2eAcceptance(), /^#### Resuming on a project answer$/m);
+
+  it("defers the question path, defaults and no-PR case to the rule instead of paraphrasing them", () => {
+    expect(routeStep()).toContain("](../_shared/decisions/project-resolution.md#ask-when)");
+    expect(routeStep()).not.toContain("An unsettled area with no PR");
+    expect(routeStep()).not.toContain("an unattended run offers none");
+  });
+
+  it("ends every exit in a respawn and treats a stale answer as respawn-only", () => {
+    expect(resumeSection()).toContain("every exit of this path ends in a respawn");
+    expect(resumeSection()).toMatch(/is stale: respawn and do nothing else/);
+    expect(resumeSection()).toMatch(/Respawn the watcher per \[`respawn-watcher\.md`\]\(respawn-watcher\.md\) as the last action/);
+  });
+
+  it("settles the walkthrough with the entry's tests and repairs its failures before the respawn", () => {
+    const section = resumeSection();
+
+    expect(section).toContain("](open-prs/forward.md#stage-7--report-on-the-pr)");
+    expect(section).toContain("[`e2e-repair.md`](e2e-repair.md)");
+    expect(section.indexOf("e2e-repair.md")).toBeLessThan(section.indexOf("Respawn the watcher"));
+    expect(section.indexOf("Stage 7")).toBeLessThan(section.indexOf("e2e-repair.md"));
+  });
+
+  it("leaves the walkthrough unsettled, with the open decision the only thing pending, when every area is unsettled", () => {
+    expect(routeStep()).toMatch(/When every area is unsettled.*Declare no skip code/);
+    expect(routeStep()).toContain("MUGGLE_WALKTHROUGH_SKIP: project decision pending");
+    expect(routeStep()).toContain("the open `e2e-project` decision is the only thing pending");
+    expect(routeStep()).toContain("`decision-pending`");
+  });
+
+  it("writes one report per cycle that lists every entry and takes the first entry's projectId", () => {
+    const report = sectionBody(e2eAcceptance(), /^## Output$/m);
+
+    expect(report).toContain("one per cycle, holding the tests of every `(projectId, url)` entry");
+    expect(report).toMatch(/projectId: `<projectId>` — the first entry's/);
+    expect(report).toMatch(/entries: `<projectId>` @ `<url>`, \.\.\./);
+    expect(report).not.toContain("one report per `(projectId, url)` entry");
+  });
+
+  it("does not treat an all-open projects field as a missing required field", () => {
+    const contextFile = readSkillFile("_shared/resolve-e2e-validation-context.md");
+
+    expect(contextFile).toContain("(`Local URL`, `Muggle Test projects:`) is a seeding bug");
+    expect(contextFile).not.toContain("a `Muggle Test projects:` line with a project");
+    expect(contextFile).toMatch(/field whose lines all read `open:` is present/);
+  });
+
+  it("bootstrap records an unsettled area as open and captures the rest", () => {
+    const bootstrap = sectionBody(readSkillFile("muggle-pr-followup/bootstrap.md"), /^### Step 6\.5 .*$/m);
+
+    expect(bootstrap).toMatch(/recorded as its `open:` line and does not block the capture/);
+    expect(bootstrap).toContain("Stage 6 posts its `e2e-project` decision");
+    expect(bootstrap).not.toMatch(/an area the rule leaves with several projects or none, a tenant mismatch/);
   });
 });

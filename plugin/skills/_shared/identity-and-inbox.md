@@ -29,7 +29,7 @@ A test case can be pinned to one account: a pair of the project's secrets, one h
 - A pinned run signs in only as that account. If the page is signed in as anyone else, it signs out first. It is not offered the managed profile's login; other project secrets stay available.
 - Pinned runs sharing an account share its browser session; runs pinned to different accounts never see each other's.
 - A pin applies from the next generation. An existing script replays as recorded, so regenerate after changing a pin.
-- Only the managed profile's inbox is readable. A flow that needs email verification for any other pinned account cannot read its mail; pin such a test to the managed profile instead. Each lane's live managed profile is offered as its own pinnable account, its email and password taken together from that lane, never matched by secret name.
+- The managed profile's inbox is always readable. Another pinned account's mail is readable only when its address is a Gmail inbox connected to the project — **Connected Gmail inboxes** in the dashboard's Project Details, or `muggle gmail connect` for local runs ([`muggle-gmail-connect`](../muggle-gmail-connect/SKILL.md)). For any other address a flow that needs its email verification cannot read the mail: connect the inbox, or pin the test to the managed profile. Each lane's live managed profile is offered as its own pinnable account, its email and password taken together from that lane, never matched by secret name.
 - A pinned secret that was deleted, or that belongs to another project, fails the run before the browser starts, naming the secret.
 
 ## Receiving SMS
@@ -47,7 +47,7 @@ Two limits follow from that, and both are worth stating plainly rather than work
 
 A `solveTotp` step derives the current authenticator code offline from the profile's stored shared secret — HMAC over the secret and the clock, so no device and no provider are involved. It waits for the next window when the current code is about to expire, rather than handing back one that dies mid-submit.
 
-The secret is captured once, at enrolment: 2FA setup screens that offer a manual key behind "can't scan the QR code?" expose it, and a `secretSave` step stores it as `managed_profile_totp_secret`. A QR image alone cannot be read, so capturing the key at enrolment is what makes the account reusable.
+The secret is captured once, at enrolment, from the 2FA setup screen: either the manual key behind "can't scan the QR code?", or the `otpauth://` QR code itself, which a `readQrCode` step decodes from the live screen. A `secretSave` step stores it as `managed_profile_totp_secret`; capturing it at enrolment is what makes the account reusable.
 
 ## CAPTCHA
 

@@ -98,7 +98,7 @@ When `last_seen[<pr>].forward_stages_in_flight` is `true` ([`state-schemas.md`](
 
 ### Step 3.6 — Decisions answered on the PR
 
-Only when `last_seen[<pr>].decisions` is present ([`state-schemas.md`](state-schemas.md#last_seenjson)). An unanswered decision blocks only its own work: Steps 4–6 still run, so reviews, rebases and CI keep moving while it waits.
+Only when `last_seen[<pr>].decisions` is present ([`state-schemas.md`](state-schemas.md#last_seenjson)). Under the Step 3.5 hold, every exit below that names Step 4 ends instead as the hold's deferral (Step 7 transient idle); Steps 4–6 do not run. An unanswered decision blocks only its own work: outside the hold, Steps 4–6 still run, so reviews, rebases and CI keep moving while it waits.
 
 1. Read the answers — this records each one in `last_seen.decisions` and posts its receipt on the PR:
    ```sh
@@ -117,7 +117,7 @@ Only when `last_seen[<pr>].decisions` is present ([`state-schemas.md`](state-sch
         muggle-do decision <id> choice=<choice> blocks=<directive> on <pr-url> slug=<slug>
         ```
      4. Emit a `tick` event with `dispatched_decision: <id>`, and exit. Reviews that waited, and any further due decision, reach the cycle's respawn drain.
-4. Nothing dispatched → Step 4, except under the Step 3.5 hold: there the tick exits as that step's transient idle, Steps 4–6 skipped.
+4. Nothing dispatched → Step 4.
 
 ### Step 4 — If the actionable set is non-empty → dispatch (reviews preempt CI)
 

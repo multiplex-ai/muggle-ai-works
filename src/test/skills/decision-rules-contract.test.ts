@@ -80,6 +80,11 @@ const PROJECT_STATE_READER_FILES = [
   "muggle-pr-followup/state-schemas.md",
 ];
 
+const HOLD_GOVERNS_STEP_3_6_CLAUSE =
+  "Under the Step 3.5 hold, every exit below that names Step 4 ends instead as the hold's deferral (Step 7 transient idle); Steps 4–6 do not run.";
+
+const STEP_FOUR_EXIT_PATTERN = /(?:→|go on to|goes on to|falls? through to|continue (?:to|with)|proceed to) Step 4\b/g;
+
 // A Windows checkout holds CRLF, and the lookups below match on line boundaries.
 const read = (fileName: string): string =>
   fs.readFileSync(path.join(DECISIONS_DIR, fileName), "utf8").replace(/\r\n/g, "\n");
@@ -330,7 +335,21 @@ describe("a project answer resumes the cycle", () => {
     const decisions = sectionBody(contract, /^### Step 3\.6 .*$/m);
 
     expect(hold).toContain("With nothing due, Step 3.6 ends as this hold's deferral, Steps 4–6 skipped, and never falls through to Step 4");
-    expect(decisions).toContain("4. Nothing dispatched → Step 4, except under the Step 3.5 hold: there the tick exits as that step's transient idle, Steps 4–6 skipped.");
+    expect(decisions).toContain(HOLD_GOVERNS_STEP_3_6_CLAUSE);
+    expect(decisions).toContain("An unanswered decision blocks only its own work: outside the hold, Steps 4–6 still run");
+  });
+
+  it("puts the hold clause ahead of every Step 3.6 exit that names Step 4", () => {
+    const decisions = sectionBody(readSkillFile("muggle-pr-followup/contract.md"), /^### Step 3\.6 .*$/m);
+    const clauseIndex = decisions.indexOf(HOLD_GOVERNS_STEP_3_6_CLAUSE);
+    const stepFourExitIndexes = [...decisions.matchAll(STEP_FOUR_EXIT_PATTERN)].map((match) => match.index ?? -1);
+
+    expect(clauseIndex).toBeGreaterThanOrEqual(0);
+    expect(stepFourExitIndexes.length).toBeGreaterThan(0);
+    for (const exitIndex of stepFourExitIndexes) {
+      expect(exitIndex).toBeGreaterThan(clauseIndex);
+    }
+    expect(decisions).not.toContain("only its own work: Steps 4–6 still run");
   });
 
   it("writes one report per cycle that lists every entry and takes the first entry's projectId", () => {

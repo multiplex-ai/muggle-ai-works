@@ -117,6 +117,13 @@ describe("project-resolution decision", () => {
     expect(askWhen).toContain("`Open:` line naming the candidates");
   });
 
+  it("scopes the question path to the situations that have a default", () => {
+    const askWhen = rule().slice(rule().indexOf("## Ask when"), rule().indexOf("## After an answer"));
+
+    expect(askWhen).toContain("Where a default exists (attended, or a muggle-do cycle that owns a PR), ask through the existing question path");
+    expect(askWhen).not.toContain("today's path");
+  });
+
   it("decides by evidence, not by a semantic match", () => {
     expect(rule()).not.toContain("semantic match");
   });
@@ -150,6 +157,8 @@ describe("interactive skills resolve projects by the shared rule", () => {
 
     expect(skill).toContain(UNATTENDED_STOP_PREFIX);
     expect(skill).toContain("candidates <name (id)>");
+    expect(skill).toMatch(/unattended run,? (?:with no PR to carry the question|.*no PR to carry the question,)/);
+    expect(skill).toContain("Inside a muggle-do cycle that owns a PR, the rule's default applies.");
   });
 
   it("keeps the autoSelectProject gate as the switch between picker and silent rule", () => {

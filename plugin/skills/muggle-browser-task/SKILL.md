@@ -32,7 +32,7 @@ Resolve the project for `localUrl` with the rule in [`../_shared/decisions/proje
 
 **If one fits:** use it. Tell the user: `Found project: <name>`.
 
-**If several fit, or none:** an unattended run stops with `Open: a Muggle project for <domain> at <localUrl> — candidates <name (id)>, …` (no candidates after the dash when none fit). An attended run asks per the rule; when none fits and the user agrees, call `muggle-remote-project-create` with:
+**If several fit, or none:** an unattended run with no PR to carry the question stops with `Open: a Muggle project for <domain> at <localUrl> — candidates <name (id)>, …` (no candidates after the dash when none fit). Inside a muggle-do cycle that owns a PR, the rule's default applies. An attended run asks per the rule; when none fits and the user agrees, call `muggle-remote-project-create` with:
 - `projectName`: `<domain>`
 - `description`: `E2E acceptance testing project for <domain>`
 - `url`: `https://<domain>`

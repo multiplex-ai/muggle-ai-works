@@ -44,7 +44,7 @@ Several projects fit an area, or none does.
   - Unattended, with no PR to carry the question: no default is taken. The run stops with an `Open:` line naming the candidates.
 - Continue the independent work; only this area waits on the answer.
 - Under `autoSelectProject=ask`, show the picker with the resolved project first.
-- Ask through today's path: a decision comment once a muggle-do cycle owns a PR ([`never-block`](../never-block.md)); otherwise per the [`chatQuestions`](../../muggle-preferences/preference-gates/chatQuestions.md) gate: a chat question under `ask`, the default recorded as `Defaulted:` under `never`.
+- Where a default exists (attended, or a muggle-do cycle that owns a PR), ask through the existing question path: a decision comment once a muggle-do cycle owns a PR ([`never-block`](../never-block.md)); otherwise per the [`chatQuestions`](../../muggle-preferences/preference-gates/chatQuestions.md) gate: a chat question under `ask`, the default recorded as `Defaulted:` under `never`.
 - When nothing matches in an attended run, creating a new project stays an option the owner can pick.
 - Unattended runs (`MUGGLE_UNATTENDED=1` or `CI` set) never create a project.
 

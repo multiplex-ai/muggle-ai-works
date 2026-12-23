@@ -108,21 +108,21 @@ muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id project
 
 The question path, its options, its default and the no-PR case follow the rule's [Ask when](../_shared/decisions/project-resolution.md#ask-when); this stage only supplies the id, the candidates as options, and `--blocks e2e-project`.
 
-When every area is unsettled, no entry runs and there is no report to settle the walkthrough with. Declare no skip code: none holds, and the owner's answer is what settles it. The PR's walkthrough comment keeps its progress rows and its check stays red, so the open `e2e-project` decision is the only thing pending. Run `echo "MUGGLE_WALKTHROUGH_SKIP: project decision pending — <PR URL>"` so the Stop gate does not press for a walkthrough the cycle cannot yet post, write `SKIPPED` without a code to the iteration log, clear Stage 7.5 as `decision-pending`, and arm the watcher as Stage 8 does; the watcher reads the answer.
+When every area is unsettled, no entry runs and there is no report to settle the walkthrough with. Declare no skip code: none holds, and the owner's answer is what settles it. The PR's walkthrough comment keeps its progress rows and its check stays red. Keep the forward hold set, as the readiness halt does: run no Stage 7, 7.5 or 8, leave `forward_stages_in_flight` set, and say so on the Stage 8 line ([`open-prs/forward.md`](open-prs/forward.md#stage-8-handoff)). The watch Stage 5.5 armed keeps polling and wakes on the answer, held or not ([`contract.md`](../muggle-pr-followup/contract.md) Step 3.5). Lifting the hold early would let the red check dispatch fix-ci, which re-enters this step, finds every area still unsettled and repeats until its budget is spent; the open `e2e-project` decision is the only thing pending. Write `SKIPPED` without a code to the iteration log and run `echo "MUGGLE_WALKTHROUGH_SKIP: project decision pending — <PR URL>"` so the Stop gate does not press for a walkthrough the cycle cannot yet post.
 
 When some areas are unsettled and others run, the cycle's one report covers the entries that ran and lists the rest under `skipped areas`; Stage 7 settles the walkthrough with it, and the open decisions stay pending beside it.
 
 #### Resuming on a project answer
 
-Dispatch ended the watch ([`respawn-watcher.md`](respawn-watcher.md)), so every exit of this path ends in a respawn, `stop` excepted.
+Dispatch ended the watch ([`respawn-watcher.md`](respawn-watcher.md)), so every exit of this path ends in a respawn, `stop` excepted; a PR that still carries `forward_stages_in_flight` leaves through the Stage 8 handoff, whose tick is that respawn.
 
-The watcher dispatches `muggle-do decision project-<area>-<ring> choice=<n|other: text> blocks=e2e-project on <pr-url> slug=<slug>` ([`input-routing.md`](input-routing.md)); a default taken after its wait arrives the same way. An answer whose id matches no `open:` line is stale: respawn and do nothing else. Otherwise:
+The watcher dispatches `muggle-do decision project-<area>-<ring> choice=<n|other: text> blocks=e2e-project on <pr-url> slug=<slug>` ([`input-routing.md`](input-routing.md)); a default taken after its wait arrives the same way. An answer whose id matches no `open:` line is stale: respawn per [`respawn-watcher.md`](respawn-watcher.md) and do nothing else. Otherwise:
 
 1. Apply the rule's after-an-answer step: add the answered area and ring to `.muggle-ai/routing.json` and commit the entry on the change's branch, pushed per [`../_shared/vcs/common/push-to-branch.md`](../_shared/vcs/common/push-to-branch.md). `create a new project` runs [`muggle-project-create`](../muggle-project-create/SKILL.md) for the area's URL first.
 2. Rewrite the area's `state.md` line as a resolution naming the answer's comment as its evidence, scope that project per [`impact-analysis.md`](impact-analysis.md#output-state--e2escope), and run Steps 2 onward for the new entry alone.
 3. Add the entry's tests to the cycle's one report, read back from the Stage 6 marker in `iterations/<NNN>.md`, and settle the PR's walkthrough with it per [Stage 7](open-prs/forward.md#stage-7--report-on-the-pr).
 4. Route a failed or inconclusive entry through [`e2e-repair.md`](e2e-repair.md) before the respawn, as Stage 7.5 does.
-5. Respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md) as the last action.
+5. As the last action, lift a forward hold that is still set and hand off per [Stage 8](open-prs/forward.md#stage-8-handoff); with no hold set, respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md).
 
 ### Step 2: Load the scope
 

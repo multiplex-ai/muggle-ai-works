@@ -285,8 +285,9 @@ describe("a project answer resumes the cycle", () => {
 
   it("ends every exit in a respawn and treats a stale answer as respawn-only", () => {
     expect(resumeSection()).toContain("every exit of this path ends in a respawn");
-    expect(resumeSection()).toMatch(/is stale: respawn and do nothing else/);
-    expect(resumeSection()).toMatch(/Respawn the watcher per \[`respawn-watcher\.md`\]\(respawn-watcher\.md\) as the last action/);
+    expect(resumeSection()).toMatch(/is stale: respawn per \[`respawn-watcher\.md`\]\(respawn-watcher\.md\) and do nothing else/);
+    expect(resumeSection()).toMatch(/As the last action, lift a forward hold that is still set and hand off per \[Stage 8\]\(open-prs\/forward\.md#stage-8-handoff\)/);
+    expect(resumeSection()).toMatch(/with no hold set, respawn the watcher per \[`respawn-watcher\.md`\]/);
   });
 
   it("settles the walkthrough with the entry's tests and repairs its failures before the respawn", () => {
@@ -294,7 +295,7 @@ describe("a project answer resumes the cycle", () => {
 
     expect(section).toContain("](open-prs/forward.md#stage-7--report-on-the-pr)");
     expect(section).toContain("[`e2e-repair.md`](e2e-repair.md)");
-    expect(section.indexOf("e2e-repair.md")).toBeLessThan(section.indexOf("Respawn the watcher"));
+    expect(section.indexOf("e2e-repair.md")).toBeLessThan(section.indexOf("As the last action"));
     expect(section.indexOf("Stage 7")).toBeLessThan(section.indexOf("e2e-repair.md"));
   });
 
@@ -302,7 +303,24 @@ describe("a project answer resumes the cycle", () => {
     expect(routeStep()).toMatch(/When every area is unsettled.*Declare no skip code/);
     expect(routeStep()).toContain("MUGGLE_WALKTHROUGH_SKIP: project decision pending");
     expect(routeStep()).toContain("the open `e2e-project` decision is the only thing pending");
-    expect(routeStep()).toContain("`decision-pending`");
+  });
+
+  it("keeps the forward hold set while every area is unsettled, so a red check cannot dispatch fix-ci", () => {
+    const allUnsettled = routeStep().match(/When every area is unsettled.*$/m)?.[0] ?? "";
+
+    expect(allUnsettled).toContain("Keep the forward hold set, as the readiness halt does");
+    expect(allUnsettled).toContain("run no Stage 7, 7.5 or 8, leave `forward_stages_in_flight` set");
+    expect(allUnsettled).toContain("](open-prs/forward.md#stage-8-handoff)");
+    expect(allUnsettled).toContain("Lifting the hold early would let the red check dispatch fix-ci");
+    expect(allUnsettled).not.toContain("arm the watcher as Stage 8 does");
+    expect(allUnsettled).not.toContain("`decision-pending`");
+    expect(readSkillFile("do/open-prs/forward.md")).toMatch(/^## Stage 8 handoff$/m);
+  });
+
+  it("lets the watcher dispatch the answer to a decision while the forward hold is set", () => {
+    const hold = sectionBody(readSkillFile("muggle-pr-followup/contract.md"), /^### Step 3\.5 .*$/m);
+
+    expect(hold).toContain("Step 3.6 still runs under the hold, and the loop wakes on one held or not");
   });
 
   it("writes one report per cycle that lists every entry and takes the first entry's projectId", () => {

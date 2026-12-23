@@ -320,7 +320,17 @@ describe("a project answer resumes the cycle", () => {
   it("lets the watcher dispatch the answer to a decision while the forward hold is set", () => {
     const hold = sectionBody(readSkillFile("muggle-pr-followup/contract.md"), /^### Step 3\.5 .*$/m);
 
-    expect(hold).toContain("Step 3.6 still runs under the hold, and the loop wakes on one held or not");
+    expect(hold).toContain("Step 3.6 still runs under the hold and dispatches a due decision of any `blocks` value");
+    expect(hold).toContain("the loop wakes on one held or not");
+  });
+
+  it("ends Step 3.6 as the hold's deferral, never Step 4, when nothing is due under the hold", () => {
+    const contract = readSkillFile("muggle-pr-followup/contract.md");
+    const hold = sectionBody(contract, /^### Step 3\.5 .*$/m);
+    const decisions = sectionBody(contract, /^### Step 3\.6 .*$/m);
+
+    expect(hold).toContain("With nothing due, Step 3.6 ends as this hold's deferral, Steps 4–6 skipped, and never falls through to Step 4");
+    expect(decisions).toContain("4. Nothing dispatched → Step 4, except under the Step 3.5 hold: there the tick exits as that step's transient idle, Steps 4–6 skipped.");
   });
 
   it("writes one report per cycle that lists every entry and takes the first entry's projectId", () => {

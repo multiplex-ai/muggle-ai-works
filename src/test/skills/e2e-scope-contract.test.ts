@@ -114,7 +114,7 @@ describe("impact analysis scopes the E2E cases", () => {
   });
 
   it("scopes each resolved area as its own entry that carries the url it runs against", () => {
-    expect(scopeSection).toMatch(/^  - projectId: <id>\n    url: <url>$/m);
+    expect(scopeSection).toMatch(/^ {2}- projectId: <id>\n {4}url: <url>$/m);
     expect(scopeSection).toMatch(/one entry per resolved `\(projectId, url\)`/);
     expect(scopeSection).toMatch(/\[`project-resolution\.md`\]\(\.\.\/_shared\/decisions\/project-resolution\.md\)/);
   });

@@ -3,11 +3,7 @@
  */
 
 import { getApiKey } from "./api-key.js";
-import {
-  API_KEY_LOCAL_RUN_UNSUPPORTED_MESSAGE,
-  LOCAL_RUN_NOT_AUTHENTICATED_MESSAGE,
-  MUGGLE_API_KEY_ENV_VAR,
-} from "./credential-source-constants.js";
+import { MUGGLE_API_KEY_ENV_VAR } from "./credential-source-constants.js";
 import { CredentialSource, type IResolvedApiKey } from "./credential-source-types.js";
 
 /**
@@ -38,12 +34,4 @@ export function resolveApiKey(): IResolvedApiKey | null {
  */
 export function isApiKeyCredentialSource(source: CredentialSource): boolean {
   return source === CredentialSource.ApiKeyEnv || source === CredentialSource.ApiKeyFile;
-}
-
-/**
- * Explain why a local run cannot start without an OAuth session.
- * @returns The API-key limit when a key resolves, else the sign-in instruction.
- */
-export function resolveLocalRunAuthErrorMessage(): string {
-  return resolveApiKey() ? API_KEY_LOCAL_RUN_UNSUPPORTED_MESSAGE : LOCAL_RUN_NOT_AUTHENTICATED_MESSAGE;
 }

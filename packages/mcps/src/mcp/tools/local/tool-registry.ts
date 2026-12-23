@@ -11,8 +11,6 @@ import * as path from "node:path";
 
 import { buildDashboardUrl, DashboardPage } from "../../../shared/dashboard-link/index.js";
 import { resolveEffectiveAuthStatusAsync } from "../../../shared/auth.js";
-import { API_KEY_LOCAL_RUN_STATUS_NOTE } from "../../../shared/credential-source-constants.js";
-import { isApiKeyCredentialSource } from "../../../shared/credential-source.js";
 import { getLogger } from "../../../shared/logger.js";
 import type { ToolProgressReporter } from "../../../shared/types.js";
 import { TEST_CASE_LIMIT_GUIDANCE } from "../../../shared/test-case-limit-constants.js";
@@ -200,7 +198,6 @@ const checkStatusTool: ILocalMcpTool = {
       "### Authentication",
       `**Authenticated:** ${authStatus.authenticated ? "Yes" : "No"}`,
       `**Credential Source:** ${authStatus.credentialSource}`,
-      isApiKeyCredentialSource(authStatus.credentialSource) ? `**Note:** ${API_KEY_LOCAL_RUN_STATUS_NOTE}` : "",
       authStatus.email ? `**Email:** ${authStatus.email}` : "",
       authStatus.expiresAt ? `**Expires:** ${authStatus.expiresAt}` : "",
     ].filter(Boolean).join("\n");

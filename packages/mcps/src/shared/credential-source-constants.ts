@@ -10,11 +10,23 @@ export const API_KEY_VERIFY_TIMEOUT_MS = 10000;
 /** HTTP statuses that mean the backend rejected the API key itself. */
 export const API_KEY_REJECTED_HTTP_STATUSES: readonly number[] = [401, 403];
 
-/** Error a local run raises when only an API key is available. */
-export const API_KEY_LOCAL_RUN_UNSUPPORTED_MESSAGE =
-  "Local browser runs need a signed-in Muggle session, and only an API key is available. " +
-  "Run the test in the cloud with the muggle-remote-workflow-start-* tools, " +
-  "or sign in with `muggle login` (or muggle-remote-auth-login) to run it locally.";
+/** Prompt-service route that names the account an API key belongs to. */
+export const LOCAL_RUN_IDENTITY_PATH = "/v1/protected/users/profile";
+
+/** Time limit for the account lookup a local run makes before the browser opens. */
+export const LOCAL_RUN_IDENTITY_TIMEOUT_MS = 15000;
+
+/** Error a local run raises when the backend rejects the API key in effect. */
+export const API_KEY_REJECTED_LOCAL_RUN_MESSAGE =
+  "The API key in effect was rejected by Muggle AI: it is invalid, revoked or expired, so the local run did not start. " +
+  "Replace MUGGLE_API_KEY or run `muggle login --api-key-stdin` with a valid key.";
+
+/** Error a local run raises when the backend cannot name the API key's account; the backend URL follows. */
+export const LOCAL_RUN_IDENTITY_UNREACHABLE_MESSAGE =
+  "The local run did not start: Muggle AI could not be reached to look up the API key's account at";
+
+/** Error a local run raises when the OAuth session lacks the user's id or email. */
+export const LOCAL_RUN_INCOMPLETE_SESSION_MESSAGE = "Auth data incomplete. Please re-authenticate.";
 
 /** Status message when the backend rejects the API key in effect. */
 export const API_KEY_REJECTED_STATUS_MESSAGE =
@@ -24,10 +36,6 @@ export const API_KEY_REJECTED_STATUS_MESSAGE =
 /** Status message when the API key could not be checked because the backend was unreachable. */
 export const API_KEY_UNVERIFIED_STATUS_MESSAGE =
   "Authenticated with an API key that could not be verified right now; Muggle AI was unreachable.";
-
-/** Note added to API-key status: local browser runs still need an OAuth session. */
-export const API_KEY_LOCAL_RUN_STATUS_NOTE =
-  "Cloud tools are available. Local browser runs (muggle-local-execute-*) need `muggle login`; use muggle-remote-workflow-start-* to run in the cloud.";
 
 /** Error a local run raises when no credential is available at all. */
 export const LOCAL_RUN_NOT_AUTHENTICATED_MESSAGE =

@@ -57,6 +57,20 @@ export interface IEffectiveAuthStatus {
 }
 
 /**
+ * The account a local run belongs to, as handed to the local browser.
+ */
+export interface ILocalRunIdentity {
+  /** Account id recorded as the run's author and its scripts' owner. */
+  userId: string;
+  /** Account email. */
+  email: string;
+  /** OAuth access token; empty under an API key, so the browser's live-update channel connects unauthenticated. */
+  accessToken: string;
+  /** Where the identity came from. */
+  credentialSource: CredentialSource;
+}
+
+/**
  * Outcome of signing in with an API key instead of the device-code flow.
  */
 export interface IApiKeyLoginResult {

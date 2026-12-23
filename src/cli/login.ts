@@ -10,7 +10,6 @@ import {
   getConfig,
   getLogger,
   hasApiKey,
-  isApiKeyCredentialSource,
   MUGGLE_API_KEY_ENV_VAR,
   performApiKeyLogin,
   performLogin,
@@ -61,8 +60,7 @@ async function loginWithApiKeyAsync (apiKey: string): Promise<void> {
   if (loginResult.verdict === ApiKeyVerdict.Accepted) {
     console.log("✓ API key verified and stored.");
     console.log(`  Saved to: ${loginResult.apiKeyFilePath}`);
-    console.log("\nYou can now use Muggle Works tools without a browser sign-in.");
-    console.log("Local browser runs still need 'muggle login'; cloud workflows work with the key alone.");
+    console.log("\nYou can now use Muggle Works tools, local browser runs included, without a browser sign-in.");
     return;
   }
 
@@ -193,10 +191,6 @@ export async function statusCommand (): Promise<void> {
     }
 
     console.log(`  API Key: ${hasStoredApiKey ? "Yes" : "No"}`);
-
-    if (isApiKeyCredentialSource(status.credentialSource) && !status.email) {
-      console.log("  Local browser runs need 'muggle login'; cloud workflows work with the key alone.");
-    }
   } else if (status.isApiKeyRejected) {
     console.log("✗ Not authenticated");
     console.log(`  The API key from ${status.credentialSource} was rejected: it is invalid, revoked or expired.`);

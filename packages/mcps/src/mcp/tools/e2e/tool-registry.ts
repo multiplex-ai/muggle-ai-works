@@ -6,7 +6,6 @@ import { z } from "zod";
 
 import { getCallerCredentialsAsync, resolveEffectiveAuthStatusAsync } from "../../../shared/auth.js";
 import {
-  API_KEY_LOCAL_RUN_STATUS_NOTE,
   API_KEY_REJECTED_STATUS_MESSAGE,
   API_KEY_UNVERIFIED_STATUS_MESSAGE,
 } from "../../../shared/credential-source-constants.js";
@@ -2255,11 +2254,7 @@ const authTools: IQaToolDefinition[] = [
         userId: status.userId,
         expiresAt: status.expiresAt,
         isExpired: status.isExpired,
-        ...(isApiKeySource && {
-          message: status.isVerified
-            ? API_KEY_LOCAL_RUN_STATUS_NOTE
-            : `${API_KEY_UNVERIFIED_STATUS_MESSAGE} ${API_KEY_LOCAL_RUN_STATUS_NOTE}`,
-        }),
+        ...(isApiKeySource && !status.isVerified && { message: API_KEY_UNVERIFIED_STATUS_MESSAGE }),
       };
     },
   },

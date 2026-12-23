@@ -6,9 +6,9 @@
 
 Resolve each area the change touches separately. One change can resolve to several projects.
 
-Before merge, runs execute locally; the ring decides which project holds the tests. A **ring** is a deployment stage of an area, such as `local`, `staging` or `production`.
+Before merge, runs execute locally; the ring decides which project holds the tests, not where the run goes. A run drives the area's local address in every ring. A **ring** is a deployment stage of an area, such as `local`, `staging` or `production`.
 
-The ring comes from the agent's environment (`MUGGLE_RING`) or the ticket. An area with a single ring uses it.
+The ring comes from the agent's environment (`MUGGLE_RING`) or the ticket. Failing both, an area with a single ring uses it, and an area with no ring entries (no routing note, or an area without `rings`) resolves at `local`. Only an area with several rings and none stated is a question, asked as under [Ask when](#ask-when) with each ring's project as a candidate.
 
 ## Evidence
 
@@ -45,9 +45,9 @@ Several projects fit an area, or none does.
 - Continue the independent work; only this area waits on the answer.
 - Under `autoSelectProject=ask`, show the picker with the resolved project first.
 - Where a default exists (attended, or a muggle-do cycle that owns a PR), ask through the existing question path: a decision comment once a muggle-do cycle owns a PR ([`never-block`](../never-block.md)); otherwise per the [`chatQuestions`](../../muggle-preferences/preference-gates/chatQuestions.md) gate: a chat question under `ask`, the default recorded as `Defaulted:` under `never`.
-- When nothing matches in an attended run, creating a new project stays an option the owner can pick.
-- Unattended runs (`MUGGLE_UNATTENDED=1` or `CI` set) never create a project.
+- Any question this rule asks may offer "create a new project", and offers it when nothing matches, in chat and in a decision comment alike.
+- Unattended runs (`MUGGLE_UNATTENDED=1` or `CI` set) never create a project unasked; the owner's own "create a new project" answer may create one in any run. A skill whose project holds only its own task, not tests (`muggle-browser-task`), creates one when none fits, in any run.
 
 ## After an answer
 
-Add the answered area and ring to `.muggle-ai/routing.json`. In muggle-do, commit the entry on the change's branch. Elsewhere, show the entry to the owner as a proposal and write nothing.
+Add the answered area and ring to `.muggle-ai/routing.json`. An answered area the note does not name yet (muggle-do's `uncovered`) is written as a named area, named for its files' shared top directory, whose `paths` are its files' directories as `<dir>/**` globs, or the file itself for a file at the repo root. In muggle-do, commit the entry on the change's branch. Elsewhere, show the entry to the owner as a proposal and write nothing.

@@ -51,7 +51,8 @@ Write to `state.md` under a `## Pre-flight answers` block:
 - `Validation: <local-e2e | staging-replay | unit-only | skip>`
 - `Local URL: <url | N/A>`
 - `Backend status: <up | down | N/A>`
-- `Muggle Test projects:` — one nested line per resolution, `  - <area|uncovered> @ <ring> → <name> (<uuid>) [<url>] — <evidence>`, or `  - <area|uncovered> @ <ring> → open: <reason>` for an unsettled area
+- `Ring: <ring> (<source>) | open — <rings found>` — the cycle's ring per [`project-resolution.md`](decisions/project-resolution.md#rule); absent, impact analysis resolves the ring per area
+- `Muggle Test projects:` — one nested line per resolution, `  - <area|uncovered> @ <ring> → <name> (<uuid>) [<url>] — <evidence>`, where `<url>` is the area's local address the run drives, or `  - <area|uncovered> @ <ring> → open: <reason>` for an unsettled area
 - `Test credentials: <existing | new | skip>` — `new` secrets are collected per [`collect-user-secret.md`](collect-user-secret.md)
 - `Auth status: <ok | re-authed | N/A>`
 - `Working tree: <path>` — the verified checkout the cycle runs against

@@ -128,9 +128,36 @@ describe("project-resolution decision", () => {
     expect(rule()).toContain(URL_MATCH_SENTENCE);
   });
 
-  it("never creates a project in an unattended run", () => {
+  it("never creates a project unasked in an unattended run, but honours the owner's create answer", () => {
     expect(rule()).toContain("MUGGLE_UNATTENDED");
-    expect(rule()).toContain("never create a project");
+    expect(rule()).toContain("never create a project unasked");
+    expect(rule()).toContain("the owner's own \"create a new project\" answer may create one in any run");
+    expect(rule()).toContain("Any question this rule asks may offer \"create a new project\"");
+  });
+
+  it("resolves an area with no ring entries at local and asks only when several rings are unstated", () => {
+    const ruleSection = sectionBody(rule(), /^## Rule$/m);
+
+    expect(ruleSection).toContain("an area with no ring entries (no routing note, or an area without `rings`) resolves at `local`");
+    expect(ruleSection).toContain("Only an area with several rings and none stated is a question");
+  });
+
+  it("lets the ring pick only the project while the run drives the local address", () => {
+    const ruleSection = sectionBody(rule(), /^## Rule$/m);
+
+    expect(ruleSection).toContain("the ring decides which project holds the tests, not where the run goes");
+    expect(ruleSection).toContain("A run drives the area's local address in every ring.");
+  });
+
+  it("records an answered uncovered area as a named area with directory paths", () => {
+    const afterAnswer = sectionBody(rule(), /^## After an answer$/m);
+
+    expect(afterAnswer).toContain("muggle-do's `uncovered`) is written as a named area");
+    expect(afterAnswer).toContain("whose `paths` are its files' directories as `<dir>/**` globs");
+  });
+
+  it("lets a skill whose project holds only its task create one when none fits", () => {
+    expect(rule()).toContain("A skill whose project holds only its own task, not tests (`muggle-browser-task`), creates one when none fits");
   });
 
   it("reads and writes the routing note with its documented shape", () => {
@@ -204,6 +231,21 @@ describe("interactive skills resolve projects by the shared rule", () => {
   });
 });
 
+describe("project creation and picker wording", () => {
+  it("muggle-browser-task creates a project when none fits and asks only among several", () => {
+    const browserTask = sectionBody(readSkill("muggle-browser-task"), /^## Step 2 .*$/m);
+
+    expect(browserTask).toContain("**If several fit:**");
+    expect(browserTask).toContain("**If none fits:** create it, in any run");
+  });
+
+  it("scopes the explicit-selection wording to the picker path", () => {
+    expect(readSkill("muggle-test")).not.toContain("Store the `projectId` only after user confirms");
+    expect(readSkill("muggle-test-regenerate-missing")).not.toContain("only after the user confirms");
+    expect(readSkill("muggle-test-regenerate-missing")).toContain("3. When a picker is shown, wait for explicit selection.");
+  });
+});
+
 describe("muggle-do resolves projects per area", () => {
   it.each(MUGGLE_DO_PROJECT_FILES)("%s links the project-resolution rule and the link resolves", (relativePath) => {
     const linkTargets = [...readSkillFile(relativePath).matchAll(/\]\(([^)#]*project-resolution\.md)\)/g)].map(
@@ -225,8 +267,8 @@ describe("muggle-do resolves projects per area", () => {
     expect(preFlight).not.toContain("rank by semantic match");
     expect(preFlight).not.toContain("None → default to creating one");
     expect(preFlight).toContain("Impact analysis resolves each area against the real diff");
-    expect(preFlight).toContain("an unattended run never creates one");
-    expect(preFlight).toMatch(/attended run's provisional default is a new project/);
+    expect(preFlight).toContain("Pre-flight creates no project");
+    expect(preFlight).not.toMatch(/provisional default is a new project/);
   });
 
   it("impact analysis resolves per area and drops the surface classification", () => {
@@ -261,6 +303,7 @@ describe("muggle-do resolves projects per area", () => {
     expect(preFlight).toContain("](../_shared/decisions/project-resolution.md#rule)");
     expect(preFlight).toContain("`MUGGLE_RING` (`echo $MUGGLE_RING`)");
     expect(preFlight).toContain("`- Ring: open — <rings found>`");
+    expect(preFlight).toContain("`- Ring: local (no ring entries)`");
     expect(preFlight).toMatch(/^- Ring: <ring> \(<source>\) \| open — <rings found>$/m);
     expect(preFlight).not.toMatch(/else the ring the ticket names/);
   });
@@ -271,7 +314,32 @@ describe("muggle-do resolves projects per area", () => {
     expect(impactAnalysis).toContain("use the `Ring:` pre-flight recorded");
     expect(impactAnalysis).toContain("when it is missing or `open`, resolve the ring per area");
     expect(impactAnalysis).toContain("`MUGGLE_RING`");
+    expect(impactAnalysis).toContain("](../_shared/decisions/project-resolution.md#rule), its fallbacks included");
   });
+
+  it("impact analysis keeps NO_APP_LOGIC_CHANGE paths out of the uncovered area by reference", () => {
+    const impactAnalysis = readSkillFile("do/impact-analysis.md");
+
+    expect(impactAnalysis).toContain("Paths in the `NO_APP_LOGIC_CHANGE` path set defined in [`e2e-acceptance.md`](e2e-acceptance.md) stay out of `uncovered`");
+    expect(impactAnalysis).not.toContain("`__snapshots__/`");
+  });
+
+  it("drives each area's local address whatever the ring", () => {
+    expect(readSkillFile("do/impact-analysis.md")).toContain(
+      "`<url>` is the area's local address, which the run drives in every ring: the note's `local` entry for the area, else `Local URL`.",
+    );
+    expect(readSkillFile("do/impact-analysis.md")).toContain("never a run target");
+    expect(readSkillFile("do/e2e-acceptance.md")).toContain("The entry's `url` is the area's local address its cases run against");
+    expect(readSkillFile("do/e2e-acceptance.md")).not.toContain("is the address its cases run against and overrides `Local URL`");
+    expect(readSkillFile("_shared/resolve-e2e-validation-context.md")).toContain("where `<url>` is the area's local address the run drives");
+  });
+
+  it.each(["_shared/resolve-e2e-validation-context.md", "muggle-pr-followup/state-schemas.md", "do/pre-flight.md"])(
+    "%s carries the Ring field",
+    (relativePath) => {
+      expect(readSkillFile(relativePath)).toMatch(/Ring: <ring> \(<source>\) \| open — <rings found>/);
+    },
+  );
 
   it("carries the url under the projectId of each e2eScope entry", () => {
     expect(readSkillFile("do/impact-analysis.md")).toMatch(/- projectId: <id>\n\s+url: <url>/);
@@ -313,6 +381,16 @@ describe("a project answer resumes the cycle", () => {
     expect(resumeSection()).toMatch(/with no hold set, respawn the watcher per \[`respawn-watcher\.md`\]/);
   });
 
+  it("readies the stack before running the answered entry and takes no default-after path", () => {
+    expect(resumeSection()).toContain("run Step 0.5, then Steps 2 onward, for the new entry alone");
+    expect(resumeSection()).not.toContain("a default taken after its wait");
+  });
+
+  it("shows skipped areas on the walkthrough without failing it", () => {
+    expect(routeStep()).toContain("passing those areas as the report's `skippedAreas`");
+    expect(readSkillFile("muggle-pr-visual-walkthrough/e2e-report-assembly.md")).toContain("become `skippedAreas`");
+  });
+
   it("settles the walkthrough with the entry's tests and repairs its failures before the respawn", () => {
     const section = resumeSection();
 
@@ -340,11 +418,33 @@ describe("a project answer resumes the cycle", () => {
     expect(readSkillFile("do/open-prs/forward.md")).toMatch(/^## Stage 8 handoff$/m);
   });
 
-  it("lets the watcher dispatch the answer to a decision while the forward hold is set", () => {
-    const hold = sectionBody(readSkillFile("muggle-pr-followup/contract.md"), /^### Step 3\.5 .*$/m);
+  it("dispatches only a waiting e2e-project answer while the forward hold is set", () => {
+    const contract = readSkillFile("muggle-pr-followup/contract.md");
+    const hold = sectionBody(contract, /^### Step 3\.5 .*$/m);
+    const decisions = sectionBody(contract, /^### Step 3\.6 .*$/m);
 
-    expect(hold).toContain("Step 3.6 still runs under the hold and dispatches a due decision of any `blocks` value");
-    expect(hold).toContain("the loop wakes on one held or not");
+    expect(hold).toContain("it dispatches one thing only: a due `e2e-project` decision once Stage 6 is **waiting** on it");
+    expect(hold).toContain("`Stage 6 done — SKIPPED (no code): project decision pending`");
+    expect(hold).toContain("any other due decision, or an `e2e-project` one before Stage 6 writes that marker, waits undispatched for the handoff tick");
+    expect(hold).not.toContain("dispatches a due decision of any `blocks` value");
+    expect(decisions).toContain("Under the hold, item 3 dispatches only an `e2e-project` decision whose Stage 6 is waiting on it (Step 3.5)");
+    expect(decisions).toContain("(`e2e-decision`, `e2e-project`, `fix-ci`, `rebase`, `replies`)");
+  });
+
+  it("writes the waiting marker the watcher checks when every area is unsettled", () => {
+    expect(routeStep()).toContain("`Stage 6 done — SKIPPED (no code): project decision pending — <decision ids>`");
+    expect(routeStep()).toContain("**waiting marker**");
+    expect(readSkillFile("do/background-e2e.md")).toContain("Step 1.7's waiting marker");
+  });
+
+  it("states the waiting-decision exception wherever the hold says nothing dispatches", () => {
+    expect(readSkillFile("muggle-pr-followup/state-schemas.md")).toContain(
+      "While it is set the tick dispatches nothing but the answer to an `e2e-project` decision Stage 6 is waiting on",
+    );
+    const forward = readSkillFile("do/open-prs/forward.md");
+
+    expect(forward).toContain("Its one exception is the answer to an `e2e-project` decision Stage 6 is waiting on");
+    expect(forward).toContain("The single exception is the answer to the project decision Stage 6 is waiting on");
   });
 
   it("ends Step 3.6 as the hold's deferral, never Step 4, when nothing is due under the hold", () => {

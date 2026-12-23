@@ -54,7 +54,7 @@ Set `testCaseShortId` to the test case's `shortId` and `replayShortId` to the ru
 
 Set `runSettingsId` to the run result's `cloudRunSettingsId` (`muggle-local-run-result-get` prints it as `**Cloud Run Settings ID:**`) and `resolutionLabel` to that record's window size as `<width>×<height>` (e.g. `390×844`): the `resolutionLabel` the caller carried for the run when it has one, else the `resolutionLabel` `muggle-remote-run-settings-list` returns for that `runSettingsId` (with `runEnvironmentType: "local"`), or the `displayResolution` the run executed at, written the same way (`R_0390x0844` → `390×844`). The walkthrough keeps each record of a test case as its own entry, labelled `<name> (390×844)`, and collapses only reruns of one record to the latest. Omit both when the run result carries no `cloudRunSettingsId`; the entry then collapses with the test case's other runs.
 
-If called from `muggle-do`: `e2e-acceptance.md` already produces this shape, each entry's `runSettingsId` and `resolutionLabel` included — pass it through unchanged.
+If called from `muggle-do`: `e2e-acceptance.md` already produces this shape, each entry's `runSettingsId` and `resolutionLabel` included — pass it through unchanged. Its scope's `skipped areas` become `skippedAreas`, one `{ area, ring, reason }` per area; the walkthrough lists them under **Areas not tested**, and they never change the verdict. Omit `skippedAreas` when every area ran.
 
 ## Shape
 
@@ -103,6 +103,7 @@ If called from `muggle-do`: `e2e-acceptance.md` already produces this shape, eac
       "reason": "<one short sentence: why neither pass nor fail applies>",
       "runSummary": { "isRecorded": false }
     }
-  ]
+  ],
+  "skippedAreas": [{ "area": "<area>", "ring": "<ring>", "reason": "<open reason>" }]
 }
 ```

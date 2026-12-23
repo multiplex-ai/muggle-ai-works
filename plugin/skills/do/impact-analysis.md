@@ -65,7 +65,7 @@ pathClassification: <areas | none>
 - **`areas`** — the diff is not empty; each area it touches is resolved below.
 - **`none`** — empty diff (placeholder branch — see standardized output below).
 
-Resolve each area the real diff touches, per [`project-resolution.md`](../_shared/decisions/project-resolution.md): the areas of the routing note whose `paths` cover a changed file, plus one `uncovered` area for the changed files no area covers. Resolve at the cycle's ring: use the `Ring:` pre-flight recorded; when it is missing or `open`, resolve the ring per area from the rule's ring source (`MUGGLE_RING` is its environment source), which may leave the area `open:`. Take the changed files from this repo's `git diff --name-only <default-branch>...HEAD`. Pre-flight's lines are provisional; this stage replaces them.
+Resolve each area the real diff touches, per [`project-resolution.md`](../_shared/decisions/project-resolution.md): the areas of the routing note whose `paths` cover a changed file, plus one `uncovered` area for the changed files no area covers. Paths in the `NO_APP_LOGIC_CHANGE` path set defined in [`e2e-acceptance.md`](e2e-acceptance.md) stay out of `uncovered`; with only those left, there is no `uncovered` area. Resolve at the cycle's ring: use the `Ring:` pre-flight recorded; when it is missing or `open`, resolve the ring per area by [the rule's ring paragraph](../_shared/decisions/project-resolution.md#rule), its fallbacks included (`MUGGLE_RING` is its environment source). Only an area with several rings and none stated is left `open:` for its ring. Take the changed files from this repo's `git diff --name-only <default-branch>...HEAD`. Pre-flight's lines are provisional; this stage replaces them.
 
 Write one line per resolution under `## Pre-flight answers` in `state.md`, an unsettled area as `open:`:
 
@@ -75,7 +75,7 @@ Write one line per resolution under `## Pre-flight answers` in `state.md`, an un
   - <area|uncovered> @ <ring> → open: <reason>
 ```
 
-`<url>` is the address the run drives; `<evidence>` names the source that settled the pick (routing note, URL match, or existing test cases). An `open:` reason names the candidates and the default the rule gives for this situation, or that none fits. A cycle that opens no PR (`autoCreatePR` skipped) and runs unattended has no default: it writes `open:` and ends its report with the rule's `Open:` line.
+`<url>` is the area's local address, which the run drives in every ring: the note's `local` entry for the area, else `Local URL`. The ring picks only the project; the area's URL in that ring is evidence for the pick, never a run target. `<evidence>` names the source that settled the pick (routing note, URL match, or existing test cases). An `open:` reason names the candidates and the default the rule gives for this situation, or that none fits. A cycle that opens no PR (`autoCreatePR` skipped) and runs unattended has no default: it writes `open:` and ends its report with the rule's `Open:` line.
 
 The decision comment itself is posted by Stage 6 once the cycle's PR exists ([`e2e-acceptance.md`](e2e-acceptance.md#step-17-route-per-resolved-area)); this stage only records the line.
 

@@ -80,10 +80,10 @@ Gate `autoSelectProject` (per `preference-gates/README.md`). Cache: `Muggle Test
 
 1. Resolve the project per the gate above: the cache first, then the rule.
 2. When a picker is shown, use the question tool to present projects as clickable options, the resolved project first. Include the project URL in each label so the user can disambiguate. Always include "Create new project" as the last option.
-3. Wait for explicit selection.
+3. When a picker is shown, wait for explicit selection.
 4. If the user picks "Create new project": collect `projectName`, `description`, and `url`, then call `muggle-remote-project-create`.
 
-Store `projectId` and `projectUrl` only after the user confirms — both are needed downstream.
+Store `projectId` and `projectUrl` once the project is settled — the user's pick when a picker or question was shown, else the cache or the rule's silent pick. Both are needed downstream.
 
 ### Step 3 — Scan Test Cases
 

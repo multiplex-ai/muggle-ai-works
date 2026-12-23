@@ -50,7 +50,7 @@ While the agent runs, the main session leaves it alone. A queue position or a "w
 
 1. Start the stack from the change's worktree: [`muggle-test-prepare`](../muggle-test-prepare/SKILL.md) with the worktree as the directory override for the repo's services — for a wave, every member's worktree for its own repo's services, per [`wave-e2e.md`](wave-e2e.md) Stage 6. Confirm by process cwd that each service runs its worktree — a port that answers may be serving another change's branch.
 2. Execute `e2e-acceptance.md` from Step 0.5 through Step 7 over the brief's scope, in its own context. A stack-lease wait shows on the PR's walkthrough comment as `queued, position N`, through the run's [PR progress](../_shared/dev-loop/run.md#pr-progress), never as a message to the session ([`../_shared/never-block.md`](../_shared/never-block.md)). A wave runs each case once against the combined stack and names each failure's `implicatedRepo`.
-3. Append the Stage 6 marker to the change's `iterations/<NNN>.md`: that file's report, plus `Tested: <owner/repo>@<sha>` — one line per member for a wave.
+3. Append the Stage 6 marker to the change's `iterations/<NNN>.md`: that file's report, plus `Tested: <owner/repo>@<sha>` — one line per member for a wave. With every area unsettled, the marker is Step 1.7's waiting marker.
 4. Return the same report as its final message.
 
 ## What the agent never does
@@ -66,10 +66,11 @@ An interim notice from the agent — waiting on its own work, a queue position �
 
 1. **Checks freshness.** Every `Tested:` line must name its branch's current head. A branch that moved since dispatch — any member's, for a wave — makes the report stale: queue the change again and post nothing.
 2. **Records it** — `E2E dispatch: reported — …` in `state.md`.
-3. **Continues that change from Stage 7**, in its worktree. [`open-prs/forward.md`](open-prs/forward.md) settles the walkthrough of the PR Stage 5.5 opened with this report — every member's PR for a wave, per [`wave-e2e.md`](wave-e2e.md) Stage 7 — through Mode A with its number and repo passed explicitly, never from the current branch, since the session's cwd may be another change's worktree.
-4. **Runs Stage 7.5** inline. A repair pass's re-run returns to this lane, behind any local run in flight.
-5. **Arms the change's watcher** once 7.5 clears (Stage 8).
-6. **Dispatches the next queued change.**
+3. **Posts the report's project decisions** per [`e2e-acceptance.md`](e2e-acceptance.md#step-17-route-per-resolved-area) Step 1.7, one per skipped area, since the agent posts none. A report that ends in Step 1.7's waiting marker (every area unsettled) stops here, the hold kept, as that step does.
+4. **Continues that change from Stage 7**, in its worktree. [`open-prs/forward.md`](open-prs/forward.md) settles the walkthrough of the PR Stage 5.5 opened with this report — every member's PR for a wave, per [`wave-e2e.md`](wave-e2e.md) Stage 7 — through Mode A with its number and repo passed explicitly, never from the current branch, since the session's cwd may be another change's worktree.
+5. **Runs Stage 7.5** inline. A repair pass's re-run returns to this lane, behind any local run in flight.
+6. **Arms the change's watcher** once 7.5 clears (Stage 8).
+7. **Dispatches the next queued change.**
 
 An agent that ends without a report is dispatched once more; a second miss runs that change's Stage 6 inline.
 

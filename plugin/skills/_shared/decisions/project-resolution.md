@@ -38,12 +38,15 @@ An entry with a `projectId` names the project outright. An entry with only a `ur
 
 Several projects fit an area, or none does.
 
-- Carry the candidates and a default: the top candidate, or no project.
+- Carry the candidates and a default, by situation:
+  - Attended: the top candidate, or with none no project and "create a new project" offered.
+  - Unattended, in a muggle-do cycle that owns a PR: the top candidate (or no project) as the decision comment's default; the cycle continues.
+  - Unattended, with no PR to carry the question: no default is taken. The run stops with an `Open:` line naming the candidates.
 - Continue the independent work; only this area waits on the answer.
 - Under `autoSelectProject=ask`, show the picker with the resolved project first.
 - Ask through today's path: a decision comment once a muggle-do cycle owns a PR ([`never-block`](../never-block.md)); otherwise per the [`chatQuestions`](../../muggle-preferences/preference-gates/chatQuestions.md) gate: a chat question under `ask`, the default recorded as `Defaulted:` under `never`.
 - When nothing matches in an attended run, creating a new project stays an option the owner can pick.
-- Unattended runs (`MUGGLE_UNATTENDED=1` or `CI` set) never create a project and default to no project.
+- Unattended runs (`MUGGLE_UNATTENDED=1` or `CI` set) never create a project.
 
 ## After an answer
 

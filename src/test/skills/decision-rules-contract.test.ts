@@ -36,6 +36,17 @@ const INTERACTIVE_PROJECT_SKILLS = [
 
 const PROJECT_RESOLUTION_LINK = "../_shared/decisions/project-resolution.md";
 
+const UNATTENDED_STOP_SKILLS = [
+  "muggle-test",
+  "muggle-test-feature-local",
+  "muggle-test-import",
+  "muggle-test-regenerate-missing",
+  "muggle-browser-task",
+  "muggle-prd-import",
+];
+
+const UNATTENDED_STOP_PREFIX = "Open: a Muggle project for ";
+
 const REMOVED_PROJECT_WORDING = [
   "do NOT auto-select based on repo name or URL matching",
   "never infer from cwd, repo name, or URL guesses",
@@ -97,6 +108,15 @@ describe("project-resolution decision", () => {
     expect(rule()).toMatch(/"projectId":/);
   });
 
+  it("names the default by situation and takes none for an unattended run with no PR", () => {
+    const askWhen = rule().slice(rule().indexOf("## Ask when"), rule().indexOf("## After an answer"));
+
+    expect(askWhen).toMatch(/Attended: the top candidate/);
+    expect(askWhen).toMatch(/Unattended, in a muggle-do cycle that owns a PR: the top candidate/);
+    expect(askWhen).toMatch(/Unattended, with no PR to carry the question: no default is taken/);
+    expect(askWhen).toContain("`Open:` line naming the candidates");
+  });
+
   it("decides by evidence, not by a semantic match", () => {
     expect(rule()).not.toContain("semantic match");
   });
@@ -123,6 +143,13 @@ describe("interactive skills resolve projects by the shared rule", () => {
 
     expect(skillNames.filter((skillName) => readSkill(skillName).includes(URL_MATCH_SENTENCE))).toEqual([]);
     expect(read("project-resolution.md")).toContain(URL_MATCH_SENTENCE);
+  });
+
+  it.each(UNATTENDED_STOP_SKILLS)("%s stops an unattended run with an Open line naming the candidates", (skillName) => {
+    const skill = readSkill(skillName);
+
+    expect(skill).toContain(UNATTENDED_STOP_PREFIX);
+    expect(skill).toContain("candidates <name (id)>");
   });
 
   it("keeps the autoSelectProject gate as the switch between picker and silent rule", () => {

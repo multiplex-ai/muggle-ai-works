@@ -30,9 +30,9 @@ If the prompt is ambiguous and you cannot confidently extract these, ask one cla
 
 Resolve the project for `localUrl` with the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md).
 
-**If found:** use it. Tell the user: `Found project: <name>`.
+**If one fits:** use it. Tell the user: `Found project: <name>`.
 
-**If none fits:** when the rule bars creating one (an unattended run), stop and tell the user no project covers `<domain>`. Otherwise call `muggle-remote-project-create` with:
+**If several fit, or none:** an unattended run stops with `Open: a Muggle project for <domain> at <localUrl> — candidates <name (id)>, …` (no candidates after the dash when none fit). An attended run asks per the rule; when none fits and the user agrees, call `muggle-remote-project-create` with:
 - `projectName`: `<domain>`
 - `description`: `E2E acceptance testing project for <domain>`
 - `url`: `https://<domain>`

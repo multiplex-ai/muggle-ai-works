@@ -47,7 +47,7 @@ A project the user named — by name, id or address — is used, found with `mug
 
 - `always` → `muggle-local-last-project-get` with the working directory. A cached project is used; say `Using saved project <name>`. No cache → as `never`.
 - `never` or `ask` → resolve the project with the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md), taking as the area's address the one the user gave, else the one the repo declares (`homepage` in `package.json`, the README, a deploy config), else the one the PRD names.
-  - One project → use it.
+  - Under `never` with one project → use it.
   - Under `ask` → ask `Which Muggle project should the PRD go into?` with the resolved project first, the other candidates (name and address) and `Create a new project`.
   - Under `never` with no match → create one with `muggle-remote-project-create`: `projectName` the product's name from the PRD, else the address's host; `description` `E2E acceptance tests for <host>, seeded from <file names>`; `url` the address. An unattended run, which the rule bars from creating, stops and reports `Open: the Muggle project for the PRD`. A conflict reading `Project [<name>] already exists for <url>` means the lookup missed it: use the listed project named `<name>`. No address anywhere → stop and report `Open: the site's address`.
 

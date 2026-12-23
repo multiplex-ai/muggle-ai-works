@@ -78,7 +78,7 @@ The per-repo project cache lives in `~/.muggle-ai/last-project.json`, in the ent
 
 Gate `autoSelectProject` (per `preference-gates/README.md`). Cache: `Muggle Test Last Project` session line.
 - `always` + cache → use cached `projectId`, skip to use case selection.
-- `always`, no cache → apply the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md) without a picker; it asks only where its own "Ask when" says to.
+- `always`, no cache → apply the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md) without a picker. Where the rule asks, an attended run asks through the question tool with the candidates and "Create new project"; an unattended run takes the rule's default and, with no project, stops this skill's run with `Open: a Muggle project for <area> at <url>`.
 - `never` → full project list; skip Picker 2.
 - `ask` → project list picker with the resolved project first (see gate file for spec + Picker 2 override). Skip Picker 2 if "Create new project".
 

@@ -1,9 +1,10 @@
+import { OWNER_TOP_UP_NEXT_STEP } from "../../../shared/wallet-owner-request-constants.js";
+
 /** Backend error-body code of a project that used its monthly token cap. */
 export const PROJECT_TOKEN_CAP_REACHED_BODY_CODE = "PROJECT_TOKEN_CAP_REACHED";
 
 /** Next step on an empty wallet the caller may top up. */
-export const TOP_UP_NEXT_STEP =
-  "The top-up is the owner's step: raise an owner `wallet` request with the billing link, never a checkout, then run again once the owner answers.";
+export const TOP_UP_NEXT_STEP = OWNER_TOP_UP_NEXT_STEP;
 
 /** Next step on an empty organization wallet the caller may not top up. */
 export const ASK_OWNER_TO_TOP_UP_NEXT_STEP =

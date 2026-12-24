@@ -1,3 +1,4 @@
+import { OWNER_TOP_UP_NEXT_STEP } from "../../../shared/wallet-owner-request-constants.js";
 import { StudioVerdict } from "../../local/types/enums.js";
 
 /** Human label for each Studio verdict on a run's `**Studio Verdict:**` line. */
@@ -14,7 +15,7 @@ export const STUDIO_VERDICT_LABELS: Record<StudioVerdict, string> = {
 
 /** Shown on every run that stopped for an empty balance: the top-up that lets it run again. */
 export const OUT_OF_BALANCE_TOP_UP_LINE =
-  "**Out of balance:** the wallet ran out of tokens. The top-up is the owner's step: raise an owner `wallet` request with the billing link, never a checkout, then run again once the owner answers.";
+  `**Out of balance:** the wallet ran out of tokens. ${OWNER_TOP_UP_NEXT_STEP}`;
 
 /** Shown on a run that stopped for an empty balance while Muggle AI credit was the model source. */
 export const MODEL_SOURCE_CREDIT_STOP_LINE =

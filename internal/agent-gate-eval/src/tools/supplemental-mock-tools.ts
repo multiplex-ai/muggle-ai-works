@@ -30,11 +30,12 @@ import {
   CREATED_TEST_CASE_STATUS,
   CREATED_USE_CASE_ID_PREFIX,
   DEFAULT_ACTION_SCRIPT,
-  DEFAULT_GMAIL_GRANT_RESULT,
   DEFAULT_SECRET_ENTRY_RESULT,
   DEFAULT_TEST_SCRIPT,
   EMPTY_MOCK_LIST,
+  EMPTY_PAYMENT_METHOD_LIST,
   EMPTY_RUN_RESULT_LIST,
+  EMPTY_SECRET_LIST,
   WALLET_WRITE_ACKNOWLEDGEMENT,
 } from "../constants.js";
 import type { InputAwareMockToolSpec } from "../types.js";
@@ -69,6 +70,14 @@ function projectTestCases(fixtures: Fixtures): unknown {
 function projectDashboardUrlsOf(fixtures: Fixtures): Record<string, string> | undefined {
   const urlsByProject = fixtures.projectDashboardUrls;
   return typeof urlsByProject === "object" && urlsByProject !== null ? (urlsByProject as Record<string, string>) : undefined;
+}
+
+/** The Gmail grant tool's answer when the project has none, worded as the real tool words it. */
+function noGmailGrantResult(projectId: unknown): Record<string, unknown> {
+  return {
+    status: "no-grant",
+    error: `No Works-local Gmail grant for project ${String(projectId)}. Run \`muggle gmail connect --project ${String(projectId)}\` to connect an inbox.`,
+  };
 }
 
 /** A run fixture as an object, or undefined for an absent or sequenced slot, which the shared reply answers. */
@@ -292,9 +301,9 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
     },
     {
       name: "muggle-remote-secret-list",
-      description: "List a project's secrets: id, name, description, source; values are never returned (mock).",
+      description: "List a project's secrets as a bare array of { id, projectId, secretName, description, source }; values are never returned (mock).",
       shape: { projectId: optionalId },
-      reply: () => fixtures.secrets ?? EMPTY_MOCK_LIST,
+      reply: () => fixtures.secrets ?? EMPTY_SECRET_LIST,
     },
     {
       name: "muggle-remote-secret-create",
@@ -310,7 +319,7 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
         fixtures.secretCreate ?? {
           id: `${CREATED_SECRET_ID_PREFIX}${++createdSecretCount}`,
           projectId: input.projectId,
-          name: input.name,
+          secretName: input.name,
           description: input.description,
           source: input.source,
         },
@@ -323,9 +332,9 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
     },
     {
       name: "muggle-remote-wallet-payment-method-list",
-      description: "List saved payment methods, with the billing dashboardUrl (mock).",
+      description: "List saved payment methods as { paymentMethods } (mock); the scenario scripts the billing dashboardUrl the real tool adds.",
       shape: {},
-      reply: () => fixtures.walletPaymentMethods ?? EMPTY_MOCK_LIST,
+      reply: () => fixtures.walletPaymentMethods ?? EMPTY_PAYMENT_METHOD_LIST,
     },
     {
       name: "muggle-remote-wallet-pm-create-setup-session",
@@ -343,7 +352,7 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
       name: "muggle-local-gmail-grant-access-token",
       description: "Mint a short-lived Gmail access token from the local grant (mock).",
       shape: { projectId: optionalId },
-      reply: () => fixtures.gmailGrant ?? DEFAULT_GMAIL_GRANT_RESULT,
+      reply: (input) => fixtures.gmailGrant ?? noGmailGrantResult(input.projectId),
     },
     {
       name: "muggle-local-telemetry-event-emit",

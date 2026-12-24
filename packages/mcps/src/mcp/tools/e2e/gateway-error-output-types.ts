@@ -8,4 +8,14 @@ export interface IGatewayErrorToolOutput {
   message: string;
   /** Every fact the backend's error body carried besides its message. */
   details?: Record<string, unknown>;
+  /** The billing page the owner tops up on, on an `INSUFFICIENT_BALANCE` refusal. */
+  dashboardUrl?: string;
+}
+
+/** Whose wallet pays for a refused call, as an `INSUFFICIENT_BALANCE` refusal's `details.payingWalletKind` names it. */
+export enum PayingWalletKind {
+  /** The signed-in user's own wallet. */
+  Personal = "personal",
+  /** An organization's wallet. */
+  Organization = "organization",
 }

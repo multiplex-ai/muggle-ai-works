@@ -184,7 +184,7 @@ Read the run record per [`../_shared/dev-loop/failures.md`](../_shared/dev-loop/
 
 - Include in the report: status, duration, pass/fail summary, per-step summary (passed runs), artifact paths, errors if failed, and the `viewUrl` from the run result.
 - A refused execute call states why and what to do; relay it as written. `<url> is not responding` means the dev server is down: start it (Step 3), then run again.
-- An `**Out of balance:**` line, or `code: "INSUFFICIENT_BALANCE"` from a remote call, is a billing stop, not a failure: raise the wallet request per [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) §F and skip 9a. Attended with `chatQuestions` not `never`, ask the owner in chat; otherwise report `Open: owner request — <what> — <link or command>`.
+- An `**Out of balance:**` line, or `code: "INSUFFICIENT_BALANCE"` from a remote call, is a billing stop, not a failure: raise the wallet request per [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) §F, delivered per [owner requests](../_shared/decisions/owner-requests.md#ask-when), and skip 9a.
 - A `**Dashboard:**` line saying the run will not appear on the dashboard is relayed with its reason; the local result still stands.
 
 ### 9a. Route a failed run through the debug path

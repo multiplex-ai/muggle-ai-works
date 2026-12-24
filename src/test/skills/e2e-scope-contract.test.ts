@@ -228,7 +228,7 @@ describe("an owner step holds its case instead of failing it", () => {
   });
 
   it("one request per need: a Stage 7.5 re-run reuses the id", () => {
-    expect(runStep).toMatch(/A Stage 7\.5 re-run that reaches the same need reuses the id `owner-<kind>-<subject>` and posts nothing new/);
+    expect(runStep).toMatch(/A Stage 7\.5 re-run or a whole-suite re-run that reaches the same need reuses the case's current id, which is the `-2` id once re-requested, and posts nothing new/);
   });
 
   it("done re-runs only the cases the request held, through this file's steps", () => {

@@ -242,7 +242,7 @@ describe("an owner step holds its case instead of failing it", () => {
   it("links the rule instead of restating its re-request or open-line text", () => {
     expect(resumeSection.length).toBeGreaterThan(0);
     expect(resumeSection).not.toContain("-2");
-    expect(resumeSection).not.toContain("Open:");
+    expect(resumeSection).not.toContain("Open: owner request");
   });
 
   it("a re-request rewrites the held entry's reason so its answer is not stale", () => {
@@ -253,11 +253,23 @@ describe("an owner step holds its case instead of failing it", () => {
     expect(reRequested).toContain("so its answer matches");
   });
 
-  it("skip and a stopped request settle the walkthrough and respawn like a release", () => {
-    const skipped = resumeSection.match(/^ {3}- \*\*Skipped or stopped\*\*.*$/m)?.[0] ?? "";
+  it("skip becomes an area not tested, and a stopped request stays an inconclusive owner hold", () => {
+    const skipped = resumeSection.match(/^ {3}- \*\*Skipped\*\*.*$/m)?.[0] ?? "";
+    const stopped = resumeSection.match(/^ {3}- \*\*Stopped\*\*.*$/m)?.[0] ?? "";
+
+    expect(skipped).toContain("leaves the report's `tests` and becomes a `skippedAreas` entry");
+    expect(skipped).toContain('{ area: <case title>, ring: <ring>, reason: "owner skipped <id>" }');
+    expect(skipped).toContain("**Areas not tested**");
+    expect(skipped).toContain("Rewrite the marker reason to `owner skipped <id>`");
+    expect(stopped).toContain("stays `inconclusive` with `repairHold` kind `owner-decision`");
+    expect(stopped).toContain("`unblockedBy` set to the rule's `Open:` line");
+    expect(stopped).toContain("Rewrite the marker reason to `owner open <id>`");
+    expect(resumeSection).not.toContain("SKIPPED");
+  });
+
+  it("every outcome settles the walkthrough and respawns", () => {
     const settleStep = resumeSection.match(/^3\. .*$/m)?.[0] ?? "";
 
-    expect(skipped).toContain("`SKIPPED` with the rule's reason");
     expect(settleStep).toContain("whichever state the answer left them in");
     expect(settleStep).toContain("](open-prs/forward.md#stage-7--report-on-the-pr)");
     expect(resumeSection).toMatch(/^5\. As the last action, respawn the watcher/m);

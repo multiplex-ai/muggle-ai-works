@@ -133,7 +133,8 @@ The watcher dispatches `muggle-do decision owner-<kind>-<subject> choice=<n> blo
 1. Apply the rule's [after-an-answer step](../_shared/decisions/owner-requests.md#after-an-answer), re-checking the evidence first. It leaves each held case in one of three states:
    - **Released** — go to step 2.
    - **Re-requested** — rewrite the case's reason in the Stage 6 marker to `owner request <id>` with the re-request's id, so its answer matches. The case stays held under its `owner-decision` hold ([`e2e-repair.md`](e2e-repair.md#unrepaired-cases)).
-   - **Skipped or stopped** — record the case `SKIPPED` with the rule's reason; it is not re-run.
+   - **Skipped** — the case leaves the report's `tests` and becomes a `skippedAreas` entry `{ area: <case title>, ring: <ring>, reason: "owner skipped <id>" }` ([`e2e-report-assembly.md`](../muggle-pr-visual-walkthrough/e2e-report-assembly.md)), so the walkthrough lists it under **Areas not tested** and the verdict never changes. Rewrite the marker reason to `owner skipped <id>`. It is not re-run.
+   - **Stopped** — the case stays `inconclusive` with `repairHold` kind `owner-decision` and `unblockedBy` set to the rule's `Open:` line. Rewrite the marker reason to `owner open <id>`. It is not re-run.
 2. Re-run only the cases the request held that were released: scope them as a Stage 7.5 re-run does, and run Step 0.5, then Steps 2 onward, for them alone.
 3. Fold every held case's result into the cycle's one report, read back from the Stage 6 marker, and settle the PR's walkthrough with it per [Stage 7](open-prs/forward.md#stage-7--report-on-the-pr), whichever state the answer left them in.
 4. Route a failed or inconclusive case through [`e2e-repair.md`](e2e-repair.md) before the respawn, as Stage 7.5 does.

@@ -595,3 +595,69 @@ describe("owner-requests decision file", () => {
     expect(readme).toContain("](owner-requests.md)");
   });
 });
+
+describe("capability skills link the owner-request rule", () => {
+  const OWNER_REQUESTS_LINK = "decisions/owner-requests.md";
+
+  const OWNER_STEP_FILES = [
+    "_shared/collect-user-secret.md",
+    "muggle-gmail-connect/SKILL.md",
+    "_shared/run-handover.md",
+    "muggle-test-feature-local/SKILL.md",
+    "_shared/failure-mode-handling.md",
+    "muggle-prd-import/SKILL.md",
+  ];
+
+  it.each(OWNER_STEP_FILES)("%s links the rule", (relativePath) => {
+    expect(readSkillFile(relativePath)).toContain(OWNER_REQUESTS_LINK);
+  });
+
+  it("collect-user-secret stores what the agent holds", () => {
+    const doc = readSkillFile("_shared/collect-user-secret.md");
+
+    expect(doc).toContain("muggle-remote-secret-create");
+    expect(doc).toContain("source: agent");
+    expect(doc).toMatch(/`muggle-local-secret-entry-request`[^\n]*only in an attended run/);
+  });
+
+  it("gmail-connect gives the owner the command", () => {
+    const doc = readSkillFile("muggle-gmail-connect/SKILL.md");
+
+    expect(doc).toMatch(/owner-gmail-<projectId>[^\n]*`muggle gmail connect --project <projectId>`/);
+  });
+
+  it("handover failure becomes an owner request", () => {
+    const doc = readSkillFile("_shared/run-handover.md");
+
+    expect(doc).toContain("Needs a person at the computer");
+    expect(doc).toContain("`owner-handover-<testCaseId>`");
+    expect(doc).toMatch(/step's instruction/);
+    expect(doc).toMatch(/never started `interactive`|never starts it `interactive`|never passes `interactive`/);
+  });
+
+  it("wallet text never offers a checkout", () => {
+    const doc = readSkillFile("_shared/failure-mode-handling.md");
+    const viewerLine = doc.split("\n").find((line) => line.includes("canViewerPurchase")) ?? "";
+
+    expect(doc).toContain("owner request");
+    expect(viewerLine).toContain("organization's billing owner");
+    expect(viewerLine).toContain("decisions/owner-requests.md");
+    for (const walletTool of [
+      "muggle-remote-wallet-topup",
+      "muggle-remote-wallet-pm-create-setup-session",
+      "muggle-remote-wallet-auto-topup-update",
+    ]) {
+      expect(doc, walletTool).not.toContain(walletTool);
+      expect(readSkillFile("muggle-prd-import/SKILL.md"), walletTool).not.toContain(walletTool);
+    }
+  });
+
+  it("model key comes from the environment", () => {
+    const doc = readSkillFile("muggle-model-source/SKILL.md");
+
+    expect(doc).toContain("MUGGLE_LLM_PROVIDER");
+    expect(doc).toContain("MUGGLE_LLM_API_KEY");
+    expect(doc).toMatch(/outrank the stored choice/);
+    expect(doc).toMatch(/`ANTHROPIC_API_KEY` is not read/);
+  });
+});

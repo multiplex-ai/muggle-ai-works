@@ -6,6 +6,8 @@ The CLI owns the options, labels, and storage. Render what `muggle llm-source --
 
 **Never collect an API key in chat.** A key typed here lands in the conversation transcript. The key is accepted only at the CLI's hidden terminal prompt.
 
+An unattended run does not use this op: it sets `MUGGLE_LLM_PROVIDER` and `MUGGLE_LLM_API_KEY` in its environment, which outrank the stored choice.
+
 ## Step 1 — load the question
 
 Run `muggle llm-source --json`. It returns `header`, `prompt`, `scopeNote`, `options` (each `source`, `label`, `description`), and `current` (the source in effect; any key is already masked).

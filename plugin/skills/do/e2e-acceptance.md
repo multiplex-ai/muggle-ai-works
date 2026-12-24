@@ -130,9 +130,12 @@ Dispatch ended the watch ([`respawn-watcher.md`](respawn-watcher.md)), so every 
 
 The watcher dispatches `muggle-do decision owner-<kind>-<subject> choice=<n> blocks=owner-request on <pr-url> slug=<slug>` ([`input-routing.md`](input-routing.md)). An answer whose id matches no `owner request <id>` entry in the Stage 6 marker in `iterations/<NNN>.md` is stale: respawn per [`respawn-watcher.md`](respawn-watcher.md) and do nothing else. Otherwise:
 
-1. Apply the rule's [after-an-answer step](../_shared/decisions/owner-requests.md#after-an-answer), re-checking the evidence first. A case it does not release keeps its `owner-decision` hold ([`e2e-repair.md`](e2e-repair.md#unrepaired-cases)) and skips the steps below.
-2. Re-run only the cases the request held: scope them as a Stage 7.5 re-run does, and run Step 0.5, then Steps 2 onward, for them alone.
-3. Fold their results into the cycle's one report, read back from the Stage 6 marker, and settle the PR's walkthrough with it per [Stage 7](open-prs/forward.md#stage-7--report-on-the-pr).
+1. Apply the rule's [after-an-answer step](../_shared/decisions/owner-requests.md#after-an-answer), re-checking the evidence first. It leaves each held case in one of three states:
+   - **Released** — go to step 2.
+   - **Re-requested** — rewrite the case's reason in the Stage 6 marker to `owner request <id>` with the re-request's id, so its answer matches. The case stays held under its `owner-decision` hold ([`e2e-repair.md`](e2e-repair.md#unrepaired-cases)).
+   - **Skipped or stopped** — record the case `SKIPPED` with the rule's reason; it is not re-run.
+2. Re-run only the cases the request held that were released: scope them as a Stage 7.5 re-run does, and run Step 0.5, then Steps 2 onward, for them alone.
+3. Fold every held case's result into the cycle's one report, read back from the Stage 6 marker, and settle the PR's walkthrough with it per [Stage 7](open-prs/forward.md#stage-7--report-on-the-pr), whichever state the answer left them in.
 4. Route a failed or inconclusive case through [`e2e-repair.md`](e2e-repair.md) before the respawn, as Stage 7.5 does.
 5. As the last action, respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md).
 

@@ -244,4 +244,23 @@ describe("an owner step holds its case instead of failing it", () => {
     expect(resumeSection).not.toContain("-2");
     expect(resumeSection).not.toContain("Open:");
   });
+
+  it("a re-request rewrites the held entry's reason so its answer is not stale", () => {
+    const reRequested = resumeSection.match(/^ {3}- \*\*Re-requested\*\*.*$/m)?.[0] ?? "";
+
+    expect(reRequested).toContain("rewrite the case's reason in the Stage 6 marker");
+    expect(reRequested).toContain("`owner request <id>` with the re-request's id");
+    expect(reRequested).toContain("so its answer matches");
+  });
+
+  it("skip and a stopped request settle the walkthrough and respawn like a release", () => {
+    const skipped = resumeSection.match(/^ {3}- \*\*Skipped or stopped\*\*.*$/m)?.[0] ?? "";
+    const settleStep = resumeSection.match(/^3\. .*$/m)?.[0] ?? "";
+
+    expect(skipped).toContain("`SKIPPED` with the rule's reason");
+    expect(settleStep).toContain("whichever state the answer left them in");
+    expect(settleStep).toContain("](open-prs/forward.md#stage-7--report-on-the-pr)");
+    expect(resumeSection).toMatch(/^5\. As the last action, respawn the watcher/m);
+    expect(resumeSection).not.toContain("skips the steps below");
+  });
 });

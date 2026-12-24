@@ -8,6 +8,8 @@ Pass `interactive: true` to `muggle-local-execute-test-generation` or `muggle-lo
 
 A background agent (acceptance-tester, do-runner) never passes `interactive` and never calls the respond tool: nobody is in its chat.
 
+An unattended run ([definition](decisions/project-resolution.md#ask-when)) is never started `interactive`. When its report reads `Needs a person at the computer, and the run had no visible window`, the failure becomes an `owner-handover-<testCaseId>` request per [owner requests](decisions/owner-requests.md), carrying the step's instruction word for word; the test case's result is reported as blocked on it, not as a product failure.
+
 ## The loop
 
 The call, or `muggle-local-run-wait`, returns a waiting report. Its closing lines say how this wait is answered; follow the one it shows.

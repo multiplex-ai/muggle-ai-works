@@ -32,8 +32,8 @@ The buckets in sections A–C operate **per script** (one classification per tes
 
 A Studio verdict `insufficient_balance` is a billing stop, not a verdict on the app: the run judged nothing. It is not debugged and not rerun until the balance changes:
 
-- **Local run** — the execute result and `muggle-local-run-result-get` carry an `**Out of balance:**` line. Offer the user a top-up: `muggle-remote-wallet-topup` opens checkout for a package from `muggle-remote-wallet-package-list`. A `**Model source:**` line on the same run is relayed once per session, however many runs stop for credit.
-- **Remote tool refused** — the error carries `code: "INSUFFICIENT_BALANCE"` and the wallet facts in `details`. Offer the same top-up. When `details.canViewerPurchase` is `false` the wallet is an organization's the user cannot top up: tell them to ask an owner of `details.organizationName`.
+- **Local run** — the execute result and `muggle-local-run-result-get` carry an `**Out of balance:**` line. Raise an `owner-wallet-<walletId>` request for the top-up per [owner requests](decisions/owner-requests.md); the agent opens no checkout. A `**Model source:**` line on the same run is relayed once per session, however many runs stop for credit.
+- **Remote tool refused** — the error carries `code: "INSUFFICIENT_BALANCE"` and the wallet facts in `details`. Raise the same request. When `details.canViewerPurchase` is `false` the wallet is an organization's the user cannot top up: address the request to the organization's billing owner (an owner of `details.organizationName`) per [owner requests](decisions/owner-requests.md).
 - **Project cap** — `code: "PROJECT_TOKEN_CAP_REACHED"` names `monthlyTokenCap` and `tokensUsedThisMonth` in `details`; the project owner raises the cap.
 
 A remote run whose data carries `failureGuidance` is reported from it — its `summary`, `whoFixes` and `nextAction` — never from the raw `error` string.

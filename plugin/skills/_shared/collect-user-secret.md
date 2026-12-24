@@ -2,17 +2,19 @@
 
 The one procedure for getting a secret only the user holds — an API key, an access token, a password, a login email, a signing secret, any value an agent must not see — into a Muggle project or onto this machine.
 
-**Never ask for a secret value in chat**, never pass one as a tool argument, and never write one into a task, a mutation, a test case or a file. A value typed into the conversation is in the transcript for good. The entry form below takes it from the user directly; the agent receives ids and refs, never values.
+**Never ask for a secret value in chat**, never pass an owner-held value as a tool argument, and never write one into a task, a mutation, a test case or a file. A value typed into the conversation is in the transcript for good. The entry form below takes it from the user directly; the agent receives ids and refs, never values.
 
 ## Steps
 
-1. **Reuse what exists.** Call `muggle-remote-secret-list` for the project. A secret whose name and description match the secret needed is used as is — skip to step 3.
+1. **Reuse what exists.** Call `muggle-remote-secret-list` for the project. A secret whose name and description match the secret needed is used as is — skip to step 3. A value the agent itself holds (its environment, the ticket) is the agent's to store: `muggle-remote-secret-create` with `source: agent`, then step 3. Only a value the owner alone holds goes to step 2.
 2. **Open the entry form.** Call `muggle-local-secret-entry-request` with:
    - `projectId` — the project.
    - `purpose` — one line the user reads first, naming the site or service and why: "Sign in to dev.to to publish the post", "Call the OpenAI API from the test run".
    - `fields` — one per value, each with `name` (snake_case, e.g. `openai_api_key`, `devto_email`), `description`, and `isMasked: true` for anything sensitive. A field named like an existing secret replaces it after the form warns the user.
 
    Tell the user a form opened in their browser and wait; the call blocks until they save, cancel, or it times out. People run it themselves with `muggle secret enter`.
+
+   `muggle-local-secret-entry-request` is opened only in an attended run. An unattended run, or one where the owner is not at this computer, raises an `owner-secret-<secretName>` request instead, per [owner requests](decisions/owner-requests.md): the secret's name and description, and the command `muggle secret enter` for the owner to run. The request never carries a value.
 3. **Use the ids.** Each stored field returns its `secretId` — for example, an API key's secret name in a run's `secretRefs`, the email and password ids as a test case's `pinnedAccount` (`muggle-remote-test-case-update`), or the secret's name in an iOS run's `secretRefs`. A local or remote run on the project can use the new secrets at sign-in without further wiring.
 
 ## Outcomes

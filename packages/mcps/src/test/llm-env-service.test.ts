@@ -135,4 +135,22 @@ describe("llm env overrides", () => {
     expect(applied.env.MUGGLE_LLM_API_KEY).toBe("shell-key");
     expect(applied.appliedNames).toEqual(["MUGGLE_LLM_PROVIDER"]);
   });
+
+  it("keeps a shell MUGGLE_LLM_API_KEY over the stored key", () => {
+    writePreferencesFileContent({ version: 1, preferences: {}, llmEnv: { MUGGLE_LLM_PROVIDER: "anthropic" } });
+    writeStoredLlmApiKey("stored-key", dataDir);
+
+    const applied = applyLlmEnvOverrides({ MUGGLE_LLM_PROVIDER: "anthropic", MUGGLE_LLM_API_KEY: "shell-key" }, dataDir);
+
+    expect(applied.env.MUGGLE_LLM_API_KEY).toBe("shell-key");
+    expect(applied.appliedNames).toEqual([]);
+  });
+
+  it("ignores ANTHROPIC_API_KEY", () => {
+    const applied = applyLlmEnvOverrides({ ANTHROPIC_API_KEY: "host-coding-key" }, dataDir);
+
+    expect(applied.env.MUGGLE_LLM_API_KEY).toBeUndefined();
+    expect(applied.env.MUGGLE_LLM_PROVIDER).toBeUndefined();
+    expect(applied.appliedNames).toEqual([]);
+  });
 });

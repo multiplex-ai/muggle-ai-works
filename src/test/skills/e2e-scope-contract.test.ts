@@ -213,3 +213,35 @@ describe("callers hand the scope through", () => {
     expect(definitionOfDone).toMatch(/`runId` for every case in that scope/);
   });
 });
+
+describe("an owner step holds its case instead of failing it", () => {
+  const OWNER_REQUESTS_LINK = "../_shared/decisions/owner-requests.md";
+  const runStep = sectionBody(E2E_ACCEPTANCE, /^### Step 4:.*$/m);
+  const resumeSection = sectionBody(E2E_ACCEPTANCE, /^#### Resuming on an owner-request answer$/m);
+
+  it("raises the request, records the case INCONCLUSIVE, and runs the rest", () => {
+    expect(runStep).toContain(OWNER_REQUESTS_LINK);
+    expect(runStep).toContain("`--blocks owner-request`");
+    expect(runStep).toContain("`INCONCLUSIVE` with reason `owner request <id>`");
+    expect(runStep).toMatch(/run(?:s)? the remaining cases/);
+    expect(chainStep).toContain("owner request");
+  });
+
+  it("one request per need: a Stage 7.5 re-run reuses the id", () => {
+    expect(runStep).toMatch(/A Stage 7\.5 re-run that reaches the same need reuses the id `owner-<kind>-<subject>` and posts nothing new/);
+  });
+
+  it("done re-runs only the cases the request held, through this file's steps", () => {
+    expect(resumeSection).toContain(`](${OWNER_REQUESTS_LINK}#after-an-answer)`);
+    expect(resumeSection).toContain("only the cases the request held");
+    expect(resumeSection).toContain("run Step 0.5, then Steps 2 onward");
+    expect(resumeSection).toContain("](open-prs/forward.md#stage-7--report-on-the-pr)");
+    expect(resumeSection).toContain("[`e2e-repair.md`](e2e-repair.md)");
+  });
+
+  it("links the rule instead of restating its re-request or open-line text", () => {
+    expect(resumeSection.length).toBeGreaterThan(0);
+    expect(resumeSection).not.toContain("-2");
+    expect(resumeSection).not.toContain("Open:");
+  });
+});

@@ -85,7 +85,7 @@ async function startReplay(): Promise<{ isError: boolean; output: Record<string,
 }
 
 describe("an out-of-balance refusal", () => {
-  it("reaches the agent as INSUFFICIENT_BALANCE with every fact but the message, and names the top-up tool", async () => {
+  it("reaches the agent as INSUFFICIENT_BALANCE with every fact but the message, and hands the top-up to the owner", async () => {
     answerUpstreamWith(402, BALANCE_REFUSAL);
 
     const { isError, output } = await startReplay();
@@ -103,7 +103,8 @@ describe("an out-of-balance refusal", () => {
       canViewerPurchase: true,
     });
     expect(output.message).toContain(BALANCE_REFUSAL.message);
-    expect(output.message).toContain("`muggle-remote-wallet-topup`");
+    expect(output.message).toContain("owner `wallet` request");
+    expect(output.message).not.toContain("muggle-remote-wallet-topup");
   });
 
   it("sends a user who cannot buy for the organization to its owner instead of checkout", async () => {

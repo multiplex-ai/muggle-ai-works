@@ -1,8 +1,4 @@
-import {
-  BUG_REPORT_CREATE_TOOL_NAME,
-  WALLET_PACKAGE_LIST_TOOL_NAME,
-  WALLET_TOPUP_TOOL_NAME,
-} from "../../../shared/recovery-tool-name-constants.js";
+import { BUG_REPORT_CREATE_TOOL_NAME } from "../../../shared/recovery-tool-name-constants.js";
 import { FailureCauseCode, FixOwner, type IFailureCauseCatalogEntry } from "./failure-cause-types.js";
 
 /** Field of a run's data that holds its structured failure. */
@@ -11,7 +7,8 @@ export const FAILURE_CAUSE_FIELD = "failureCause";
 /** Field a run read or start adds beside the failure, carrying its guidance. */
 export const FAILURE_GUIDANCE_FIELD = "failureGuidance";
 
-const TOP_UP_ACTION = `Offer the user a top-up with \`${WALLET_TOPUP_TOOL_NAME}\` (packages from \`${WALLET_PACKAGE_LIST_TOOL_NAME}\`), then run again.`;
+const TOP_UP_ACTION =
+  "The top-up is the owner's step: raise an owner `wallet` request with the billing link, never a checkout, then run again once the owner answers.";
 
 const REPORT_TO_MUGGLE_ACTION = `Retry once. If it fails the same way, report it with \`${BUG_REPORT_CREATE_TOOL_NAME}\` and include the run ID.`;
 

@@ -33,7 +33,7 @@ function resolveNextStep(gatewayError: GatewayError, reasonCode: string | undefi
  * @param gatewayError - The error the call failed with.
  * @returns The tool output to serialize as the error result.
  *
- * Output shape: `{ error: "INSUFFICIENT_BALANCE", code: "INSUFFICIENT_BALANCE", message: "Out of tokens. Offer the user a top-up: …", details: { payingWalletKind: "personal", canViewerPurchase: true } }`
+ * Output shape: `{ error: "INSUFFICIENT_BALANCE", code: "INSUFFICIENT_BALANCE", message: "Out of tokens. The top-up is the owner's step: …", details: { payingWalletKind: "personal", canViewerPurchase: true } }`
  */
 export function buildGatewayErrorToolOutput(gatewayError: GatewayError): IGatewayErrorToolOutput {
   const reasonCode = readUpstreamErrorBodyCode(gatewayError.details);

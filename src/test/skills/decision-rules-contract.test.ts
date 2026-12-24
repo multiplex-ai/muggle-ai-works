@@ -697,8 +697,19 @@ describe("an answered owner request reaches muggle-do", () => {
 
     expect(ownerRequestEntry).toContain("`repairHold`");
     expect(ownerRequestEntry).toContain("`owner-decision`");
+    expect(ownerRequestEntry).toContain("`bucket: owner-request`");
+    expect(ownerRequestEntry).toContain("`rootCause` set to the request's `<what>`");
     expect(ownerRequestEntry).toContain(OWNER_REQUESTS_LINK);
     expect(ownerRequestEntry).toMatch(/never (?:sent to|enters?) code repair/);
     expect(unrepairedCases).toMatch(/\| `owner-decision` \|[^\n]*owner request/);
+  });
+
+  it("fix-ci leaves a case held on an open owner request out of its repair", () => {
+    const redWalkthrough = sectionBody(readSkillFile("do/fix-ci.md"), /^### Step 2\.5 .*$/m);
+    const readWhy = redWalkthrough.match(/^1\. \*\*Read why\.\*\*.*$/m)?.[0] ?? "";
+
+    expect(readWhy).toContain("reason `owner request <id>` while `muggle decision read` shows that id `open`");
+    expect(headingAnchors(readSkillFile("do/fix-ci.md"))).toContain("step-25--red-e2e-walkthrough-check");
+    expect(readSkillFile("do/e2e-repair.md")).toContain("](fix-ci.md#step-25--red-e2e-walkthrough-check)");
   });
 });

@@ -19,5 +19,14 @@ export const REPORT_GENERATION_WORKFLOWS_PATH = `${MUGGLE_TEST_PREFIX}/workflow/
 /** Prompt-service route prefix of the iOS pool relay. */
 export const IOS_POOL_PREFIX = "/v1/protected/ios-pool";
 
+/** Prompt-service route of the caller's personal low-balance alert setting (GET / PUT). */
+export const PERSONAL_LOW_BALANCE_ALERT_PATH = "/v1/protected/wallet/low-balance-alert";
+
+/** Prompt-service route prefix of the organization routes. */
+export const ORGANIZATIONS_PREFIX = "/v1/protected/organizations";
+
+/** Path segment, after the organization id, of an organization's wallet settings (GET / PATCH). */
+export const ORGANIZATION_WALLET_SETTINGS_SEGMENT = "wallet/settings";
+
 /** Prompt-service route of report exports (POST creates one; GET `/<exportId>` reads one). */
 export const REPORT_EXPORTS_PATH = `${MUGGLE_TEST_PREFIX}/report/exports`;

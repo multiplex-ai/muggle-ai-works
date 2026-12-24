@@ -167,6 +167,7 @@ Every command is a skill with a short alias; both spellings work. In Codex, use 
 | `/muggle:muggle-test-regenerate-missing` | `/mregen` | Bulk-regenerate scripts for cases that have none |
 | `/muggle:muggle-feedback` | `/mfeedback` | Flag a generated script or step as wrong |
 | `/muggle:muggle-bug-report` | `/mbugreport` | Report a bug in Muggle AI and follow the ticket |
+| `/muggle:muggle-billing` | `/mbilling` | See a wallet, buy tokens, manage auto top-up |
 | `/muggle:muggle-taste-profile` | `/mtaste` | Build, view, compare, upload, or clear your taste profile |
 | `/muggle:muggle-preferences` | `/mprefs` | View, set, or reset preferences |
 | `/muggle:muggle-model-source` | `/mmodel` | Show or switch who supplies the model for local runs |
@@ -573,7 +574,7 @@ Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-
 | `muggle-local-telemetry-skill-emit` / `-event-emit` | Usage telemetry the skills record |
 | `muggle-remote-local-run-upload` | Publish a local run to the cloud |
 
-**Pricing and billing** — `muggle-remote-pricing-get` reads the live plans, token price and token packages without sign-in. `muggle-remote-wallet-package-list` lists the packages the signed-in user can buy, with the `packageId` that `muggle-remote-wallet-topup` and `-wallet-auto-topup-update` take.
+**Pricing and billing** — `muggle-remote-pricing-get` reads the live plans, token price and token packages without sign-in. `muggle-remote-wallet-package-list` lists the packages the signed-in user can buy, with the `packageId` that `muggle-remote-wallet-topup` and `-wallet-auto-topup-update` take. `muggle-remote-wallet-balance-get` and `-wallet-auto-topup-get` read the personal wallet's balance and auto top-up settings; `-wallet-payment-method-list`, `-wallet-pm-create-setup-session` and `-wallet-auto-topup-set-payment-method` list, add and pick the card it charges. For an organization wallet, `muggle-remote-organization-wallet-balance-get` and `-wallet-settings-get` read the balance and the low-balance and auto top-up settings, `-wallet-topup` opens a checkout for a whole-dollar amount (Owners and Admins), and `-wallet-settings-update` turns its auto top-up on or off or changes its amount (Owner). `muggle-remote-wallet-low-balance-alert-get` and `-update` read and set the low-balance alert threshold in dollars, personal or organization; an organization's threshold is also the level its auto top-up fires below. `/mbilling` walks through each with a confirmation before anything is bought or authorized.
 
 **Reporting** — `muggle-remote-report-stats-summary-get`, `-cost-query`, `-final-generate` (PDF/HTML/Markdown), `-export-create` (re-export an existing report) / `-export-get` (export state and download link), `-preferences-upsert`, and `-generation-list` / `-get` / `-update` for generated reports.
 

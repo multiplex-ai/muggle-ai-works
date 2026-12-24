@@ -121,3 +121,13 @@ export function linkToCreatedBugReport(_input: unknown, response: IUpstreamRespo
   const bugReportId = readStringField(response.data, "bugReportId");
   return bugReportId ? { page: DashboardPage.BugReport, bugReportId: bugReportId } : null;
 }
+
+/**
+ * Link a tool taking `organizationId` to that organization's billing page.
+ * @param input - Validated tool input.
+ * @returns The organization billing target, or null when the input has no id.
+ */
+export function linkToInputOrganizationBilling(input: unknown): DashboardLinkTarget | null {
+  const organizationId = readStringField(input, "organizationId");
+  return organizationId ? { page: DashboardPage.OrganizationBilling, organizationId: organizationId } : null;
+}

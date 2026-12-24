@@ -1,4 +1,5 @@
 import { SIGN_IN_AGAIN_NEXT_STEP } from "../../shared/recovery-tool-name-constants.js";
+import type { IAllowedUpstreamRoute } from "./types.js";
 
 /** Unauthenticated prompt-service route serving plans, token price and token packages. */
 export const PRODUCT_CATALOG_PATH = "/v1/public/product-catalog";
@@ -6,8 +7,17 @@ export const PRODUCT_CATALOG_PATH = "/v1/public/product-catalog";
 /** Exact prompt-service paths that answer without credentials, so a signed-out caller may reach them. */
 export const PUBLIC_UPSTREAM_PATHS = [PRODUCT_CATALOG_PATH];
 
-/** Organization routes an agent may reach beyond the membership read: an organization's wallet settings, whose writes the backend keeps Owner-only. */
-export const ALLOWED_ORGANIZATION_UPSTREAM_PATH_PATTERNS = [/^\/v1\/protected\/organizations\/[0-9a-fA-F-]+\/wallet\/settings$/];
+/**
+ * Prompt-service routes an agent may reach although no allowed prefix covers them, each for its own methods: the
+ * caller's own wallet balance but not its debit route, and an organization wallet's balance, purchase and settings
+ * but not the other organization admin routes. The backend still checks the caller's organization role.
+ */
+export const ALLOWED_UPSTREAM_ROUTE_PATTERNS: readonly IAllowedUpstreamRoute[] = [
+  { methods: ["GET"], pathPattern: /^\/v1\/protected\/users\/[^/]+\/wallet\/balance$/ },
+  { methods: ["GET"], pathPattern: /^\/v1\/protected\/organizations\/[0-9a-fA-F-]+\/wallet\/balance$/ },
+  { methods: ["POST"], pathPattern: /^\/v1\/protected\/organizations\/[0-9a-fA-F-]+\/wallet\/topup$/ },
+  { methods: ["GET", "PATCH"], pathPattern: /^\/v1\/protected\/organizations\/[0-9a-fA-F-]+\/wallet\/settings$/ },
+];
 
 /** Prompt-service route prefix of workflow run records. */
 export const WORKFLOW_RUN_PREFIX = "/v1/protected/workflowRun";

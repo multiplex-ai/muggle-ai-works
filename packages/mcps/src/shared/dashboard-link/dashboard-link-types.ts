@@ -16,6 +16,10 @@ export enum DashboardPage {
   BugReports = "bug-reports",
   /** One bug report's timeline. */
   BugReport = "bug-report",
+  /** The viewer's personal wallet and billing. */
+  Billing = "billing",
+  /** One organization's wallet and billing. */
+  OrganizationBilling = "organization-billing",
 }
 
 /** Project pages that need only the project to resolve. */
@@ -26,5 +30,7 @@ export type DashboardLinkTarget =
   | { page: DashboardPage.Projects }
   | { page: DashboardPage.BugReports }
   | { page: DashboardPage.BugReport; bugReportId: string }
+  | { page: DashboardPage.Billing }
+  | { page: DashboardPage.OrganizationBilling; organizationId: string }
   | { page: DashboardProjectPage; projectId: string }
   | { page: DashboardPage.ScriptDetails; projectId: string; testCaseId: string; actionScriptId?: string };

@@ -38,8 +38,10 @@ export interface IOrganizationWalletSettingsView {
 /** Body of `PATCH /v1/protected/organizations/:orgId/wallet/settings`: the organization's full settings. */
 export interface IOrganizationWalletSettingsUpdateBody {
   lowBalanceLevelMode: LowBalanceLevelModeEnum;
-  /** Set when `lowBalanceLevelMode` is FIXED. */
+  /** A FIXED level in dollars; a FIXED body carries this or `fixedLevelTokens`, never both. */
   fixedLevelUsd?: number;
+  /** A FIXED level in tokens, as the settings read returns it. */
+  fixedLevelTokens?: number;
   isLowBalanceEmailEnabled: boolean;
   autoTopUp: {
     isEnabled: boolean;

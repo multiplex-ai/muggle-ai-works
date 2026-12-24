@@ -14,7 +14,7 @@ import { readReleaseManifest } from "../../shared/release_manifest.js";
 
 import { BUG_REPORTS_PATH } from "../../shared/bug-report/index.js";
 import {
-  ALLOWED_ORGANIZATION_UPSTREAM_PATH_PATTERNS,
+  ALLOWED_UPSTREAM_ROUTE_PATTERNS,
   INSUFFICIENT_BALANCE_STATUS,
   PUBLIC_UPSTREAM_PATHS,
   SESSION_EXPIRED_BODY_CODE,
@@ -68,15 +68,18 @@ export class PromptServiceClient {
   }
 
   /**
-   * Validate that the upstream path is within the allowed prefix.
+   * Validate that the upstream path is within an allowed prefix, or is an allowed route for this method.
+   * @param method - HTTP method of the call.
    * @param path - Path to validate.
    * @throws GatewayError if path is not allowed.
    */
-  private validatePath(path: string): void {
+  private validatePath(method: IUpstreamCall["method"], path: string): void {
     const isAllowed =
       PUBLIC_UPSTREAM_PATHS.includes(path) ||
       ALLOWED_UPSTREAM_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
-      ALLOWED_ORGANIZATION_UPSTREAM_PATH_PATTERNS.some((pathPattern) => pathPattern.test(path));
+      ALLOWED_UPSTREAM_ROUTE_PATTERNS.some(
+        (allowedRoute) => allowedRoute.methods.includes(method) && allowedRoute.pathPattern.test(path),
+      );
 
     if (!isAllowed) {
       const logger = getLogger();
@@ -282,7 +285,7 @@ export class PromptServiceClient {
     }
 
     // Validate path
-    this.validatePath(call.path);
+    this.validatePath(call.method, call.path);
 
     const url = call.path + this.buildQueryString(call.queryParams);
     const headers = this.buildHeaders(credentials, correlationId);

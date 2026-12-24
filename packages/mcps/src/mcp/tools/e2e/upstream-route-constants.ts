@@ -28,5 +28,17 @@ export const ORGANIZATIONS_PREFIX = "/v1/protected/organizations";
 /** Path segment, after the organization id, of an organization's wallet settings (GET / PATCH). */
 export const ORGANIZATION_WALLET_SETTINGS_SEGMENT = "wallet/settings";
 
+/** Path segment, after a user or organization id, of its wallet balance (GET). */
+export const WALLET_BALANCE_SEGMENT = "wallet/balance";
+
+/** Path segment, after the organization id, of an organization's token purchase checkout (POST). */
+export const ORGANIZATION_WALLET_TOP_UP_SEGMENT = "wallet/topup";
+
+/** Prompt-service route of the personal wallet's auto top-up settings (GET reads them, PUT replaces them). */
+export const WALLET_AUTO_TOP_UP_PATH = "/v1/protected/wallet/auto-topup";
+
+/** Prompt-service route prefix of per-user routes; a user's credential reaches only its own. */
+export const USERS_PREFIX = "/v1/protected/users";
+
 /** Prompt-service route of report exports (POST creates one; GET `/<exportId>` reads one). */
 export const REPORT_EXPORTS_PATH = `${MUGGLE_TEST_PREFIX}/report/exports`;

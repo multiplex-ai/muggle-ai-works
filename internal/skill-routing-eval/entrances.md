@@ -129,6 +129,12 @@ The hardest routing lives at the boundaries between siblings; each entrance belo
 **Engage when:** the user wants old Muggle runner versions or obsolete skills removed — "muggle cleanup", "free disk space from old muggle versions".
 **Boundary:** cleanup after a merged PR and clearing project caches are not Muggle version cleanup.
 
+## muggle-billing
+**Engage when:** the user wants to see a Muggle wallet, buy tokens, or set up, change or turn off auto top-up, for themselves or an organization — "top up my muggle wallet", "how many tokens do I have left", "turn on auto top-up", "I'm out of muggle tokens".
+**Boundary vs `muggle-bug-report`:** a charge that failed or a billing page that errors is a bug in Muggle; buying, reading the balance and auto top-up are this skill.
+**Boundary vs `muggle-model-source`:** switching runs from Muggle AI credit to another model source is model-source; buying more credit is this skill.
+**Boundary vs `none`:** a run that failed for another reason, and billing in the user's own app (a Stripe integration, a checkout page), are not this skill.
+
 ## Maintainer-only skills
 
 `muggle-works-npm-release` (cutting a `@muggleai/works` npm release) is maintainer-only, relocated to `internal/` (PR #217) — not a customer-facing routing target.

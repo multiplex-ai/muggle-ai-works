@@ -28,6 +28,7 @@
         "mproject",
         "mprd",
         "mmodel",
-        "mlocalsetup"
+        "mlocalsetup",
+        "mbilling"
     ]
 }

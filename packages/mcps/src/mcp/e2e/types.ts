@@ -109,6 +109,14 @@ export interface IUpstreamCall {
   timeoutMs?: number;
 }
 
+/** A prompt-service route an agent may reach although no allowed prefix covers it. */
+export interface IAllowedUpstreamRoute {
+  /** Methods the route is open to. */
+  methods: readonly IUpstreamCall["method"][];
+  /** Whole path the route matches. */
+  pathPattern: RegExp;
+}
+
 /**
  * Upstream response.
  */

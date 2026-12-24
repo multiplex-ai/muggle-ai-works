@@ -1,9 +1,12 @@
 import { getDashboardBaseUrl } from "../config.js";
 import {
+  DASHBOARD_BILLING_SEGMENT,
   DASHBOARD_BUG_REPORTS_SEGMENT,
+  DASHBOARD_ORGANIZATION_BILLING_SEGMENT,
   DASHBOARD_PROJECT_PAGE_SEGMENTS,
   DASHBOARD_PROJECTS_SEGMENT,
   DASHBOARD_URL_FIELD,
+  ORGANIZATION_BILLING_ORGANIZATION_ID_KEY,
   SCRIPT_DETAILS_MODAL_VALUE,
   SCRIPTS_MODAL_ACTION_SCRIPT_ID_KEY,
   SCRIPTS_MODAL_QUERY_KEY,
@@ -11,11 +14,14 @@ import {
 } from "./dashboard-link-constants.js";
 import { DashboardPage, type DashboardLinkTarget } from "./dashboard-link-types.js";
 
-function buildBugReportsUrl(dashboardBaseUrl: string): string {
-  const dashboardRootUrl = dashboardBaseUrl.endsWith(DASHBOARD_PROJECTS_SEGMENT)
+function resolveDashboardRootUrl(dashboardBaseUrl: string): string {
+  return dashboardBaseUrl.endsWith(DASHBOARD_PROJECTS_SEGMENT)
     ? dashboardBaseUrl.slice(0, -DASHBOARD_PROJECTS_SEGMENT.length)
     : dashboardBaseUrl;
-  return `${dashboardRootUrl}${DASHBOARD_BUG_REPORTS_SEGMENT}`;
+}
+
+function buildBugReportsUrl(dashboardBaseUrl: string): string {
+  return `${resolveDashboardRootUrl(dashboardBaseUrl)}${DASHBOARD_BUG_REPORTS_SEGMENT}`;
 }
 
 /**
@@ -38,6 +44,13 @@ export function buildDashboardUrl(
     return target.page === DashboardPage.BugReport
       ? `${bugReportsUrl}/${encodeURIComponent(target.bugReportId)}`
       : bugReportsUrl;
+  }
+  if (target.page === DashboardPage.Billing) {
+    return `${resolveDashboardRootUrl(dashboardBaseUrl)}${DASHBOARD_BILLING_SEGMENT}`;
+  }
+  if (target.page === DashboardPage.OrganizationBilling) {
+    const query = new URLSearchParams({ [ORGANIZATION_BILLING_ORGANIZATION_ID_KEY]: target.organizationId });
+    return `${resolveDashboardRootUrl(dashboardBaseUrl)}${DASHBOARD_ORGANIZATION_BILLING_SEGMENT}?${query.toString()}`;
   }
   const projectUrl = `${dashboardBaseUrl}/${encodeURIComponent(target.projectId)}`;
   if (target.page === DashboardPage.ScriptDetails) {

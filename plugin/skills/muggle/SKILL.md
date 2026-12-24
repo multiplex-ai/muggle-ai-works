@@ -54,6 +54,7 @@ If the user intent clearly matches one command, route directly — no menu neede
 - watch my PR for reviews/follow up on PR reviews/babysit PR review thread → `muggle-pr-followup`
 - give feedback on a run/the test was wrong/step N didn't work/show my feedback/delete feedback → `muggle-feedback`
 - report a bug in muggle/muggle itself is broken/my bug reports/status of BUG-NNNN → `muggle-bug-report`
+- check my balance/buy tokens/top up/out of tokens/auto top-up → `muggle-billing`
 - my taste profile/what muggle learned about my preferences/clear my taste → `muggle-taste-profile`
 - set up a local model from scratch/install Ollama for muggle/run Claude Code and muggle on my GPU/muggle local setup → `muggle-local-setup`
 - model source/use a local model/Ollama/my Claude subscription/my own Anthropic key/which model → `muggle-model-source`

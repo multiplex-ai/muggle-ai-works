@@ -53,6 +53,7 @@ Type `muggle` to discover the full command family.
 | `/muggle:muggle-pr-followup` | `/mprfollowup` | Watch one PR's review thread and dispatch the work to address incoming feedback. |
 | `/muggle:muggle-feedback` | `/mfeedback` | Flag a generated action script, or one step in it, as wrong so Muggle can analyze and regenerate affected scripts. |
 | `/muggle:muggle-bug-report` | `/mbugreport` | Report a bug in Muggle AI itself to the Muggle team, with harness context you review first; list, check or reply to your reports. |
+| `/muggle:muggle-billing` | `/mbilling` | See your personal or an organization's wallet, buy tokens through a checkout link you pay in the browser, and set up, change or turn off auto top-up — each purchase and change confirmed first. |
 | `/muggle:muggle-taste-profile` | `/mtaste` | Distill your review comments, E2E feedback and approved requests into a taste profile test runs use as guidance; view, compare, upload or clear it. |
 | `/muggle:muggle-preferences` | `/mprefs` | View, set, or reset the preferences that gate Muggle Test behavior. |
 | `/muggle:muggle-model-source` | `/mmodel` | Show or switch who supplies the model for local runs: Muggle AI credit, your own Anthropic key, a local or self-hosted model, or your Claude Code. |

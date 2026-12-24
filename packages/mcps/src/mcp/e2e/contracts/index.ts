@@ -38,6 +38,7 @@ export * from "./bug-report-schemas.js";
 export * from "./taste-profile-schemas.js";
 export * from "./ios-pool-schemas.js";
 export * from "./ios-pool-types.js";
+export * from "./organization-wallet-schemas.js";
 export * from "./prd-file-schemas.js";
 export * from "./pagination-schemas.js";
 export * from "./workflow-max-run-time-schemas.js";

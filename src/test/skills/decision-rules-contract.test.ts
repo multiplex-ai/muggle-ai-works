@@ -624,7 +624,7 @@ describe("owner-requests decision file", () => {
   it("links Stage 6's owner steps to the evidence as well as the delivery", () => {
     const ownerSteps = readSkillFile("do/e2e-acceptance.md").split("\n").find((line) => line.startsWith("**Owner steps.**")) ?? "";
 
-    expect(ownerSteps).toContain("](../_shared/decisions/owner-requests.md#evidence)");
+    expect(ownerSteps).toContain("Before a case that reads a secret or an inbox runs, check that step's [evidence](../_shared/decisions/owner-requests.md#evidence)");
     expect(ownerSteps).toContain("](../_shared/decisions/owner-requests.md#ask-when)");
   });
 

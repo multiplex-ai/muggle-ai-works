@@ -543,8 +543,19 @@ describe("owner-requests decision file", () => {
     expect(askWhen).not.toContain("MUGGLE_UNATTENDED");
   });
 
-  it("keeps attended chat asking", () => {
-    expect(section(/^## Ask when$/m)).toMatch(/attended run with `chatQuestions` not `never` asks in chat/);
+  it("keeps attended chat asking for interactive skills", () => {
+    expect(section(/^## Ask when$/m)).toMatch(/attended interactive skill with `chatQuestions` not `never` asks in chat/);
+  });
+
+  it("never asks in chat from a muggle-do cycle, attended or not", () => {
+    const askWhen = section(/^## Ask when$/m);
+
+    expect(askWhen).toMatch(/A muggle-do cycle never asks in chat, attended or not \(\[`never-block`\]\(\.\.\/never-block\.md\)\)/);
+    expect(askWhen).toContain("including a muggle-do cycle with no PR");
+  });
+
+  it("routes Stage 6's balance stop to the wallet request", () => {
+    expect(readSkillFile("do/e2e-acceptance.md")).toContain("](../_shared/failure-mode-handling.md#verdicts)");
   });
 
   it("never carries a secret value", () => {

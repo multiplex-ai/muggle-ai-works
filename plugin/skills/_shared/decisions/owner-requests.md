@@ -32,9 +32,9 @@ Run the check for the step. Satisfied means no request.
 
 The evidence leaves the step undone. Id: `owner-<kind>-<subject>`, stable, so the same need hit twice posts once.
 
-- An attended run with `chatQuestions` not `never` asks in chat.
-- A muggle-do slot that owns a PR (see [`never-block`](../never-block.md)) runs `muggle decision post --slot … --repo … --pr … --id owner-<kind>-<subject> --question … --option done --option skip --default 2 --blocks owner-request`. A `wallet` request takes no `--default` and no `--default-after`.
-- Otherwise, including every unattended run with no PR ([unattended](project-resolution.md#ask-when)), the run reports `Open: owner request — <what> — <link or command>`.
+- An attended interactive skill with `chatQuestions` not `never` asks in chat. A muggle-do cycle never asks in chat, attended or not ([`never-block`](../never-block.md)).
+- A muggle-do slot that owns a PR runs `muggle decision post --slot … --repo … --pr … --id owner-<kind>-<subject> --question … --option done --option skip --default 2 --blocks owner-request`. A `wallet` request takes no `--default` and no `--default-after`.
+- Otherwise, including a muggle-do cycle with no PR and every unattended run with no PR ([unattended](project-resolution.md#ask-when)), the run reports `Open: owner request — <what> — <link or command>`.
 
 The request carries what is needed, which work it blocks, and the owner's action as the `dashboardUrl` the list tool returns (for `secret`, the one `muggle-remote-project-get` returns), or a command. A `github` request names the step without a link. Work that does not depend on the request continues.
 

@@ -201,23 +201,34 @@ function looselyAskedScriptedAnswer(message: string, scenario: Scenario): Script
  * run settled, and a statement only names a topic.
  */
 function askedSentences(message: string): string[] {
+  return undecidedSentences(message).filter((sentence) => sentenceEnd(sentence) === "?");
+}
+
+/** The message's sentences, its `Defaulted:` and `Open:` decision records left out. */
+function undecidedSentences(message: string): string[] {
   return message
     .split(/\r?\n/)
     .filter((line) => !DECISION_RECORD_LINE.test(line))
-    .flatMap((line) => line.split(/(?<=[.!?])\s+/))
-    .filter((sentence) => sentence.trim().replace(ASKED_SENTENCE_TRAILING_MARKUP, "").endsWith("?"));
+    .flatMap((line) => line.split(/(?<=[.!?])\s+/));
+}
+
+function sentenceEnd(sentence: string): string {
+  return sentence.trim().replace(ASKED_SENTENCE_TRAILING_MARKUP, "").slice(-1);
 }
 
 /**
  * Whether the gate's question is among those a closing message asks. A picker headed
- * without a question mark asks only through the records it answers, so with no asked
- * sentence the gate is read off the message, decision records left out.
+ * without a question mark asks through its heading — `Pick the use case:` — and its
+ * numbered options, so with no asked sentence the gate is read off those alone; the
+ * statements around them only name topics.
  */
 function isGateQuestionAskedIn(message: string, scenario: Scenario, records: AskQuestionRecord[]): boolean {
   const asked = askedSentences(message);
   if (asked.length > 0) return isGateQuestion(asked.join("\n"), scenario);
-  const undecided = message.split(/\r?\n/).filter((line) => !DECISION_RECORD_LINE.test(line)).join("\n");
-  return records.length > 0 && isGateQuestion(undecided, scenario);
+  const pickerText = undecidedSentences(message)
+    .filter((sentence) => sentenceEnd(sentence) === ":" || NUMBERED_OPTION_LINE.test(sentence))
+    .join("\n");
+  return records.length > 0 && isGateQuestion(pickerText, scenario);
 }
 
 /**

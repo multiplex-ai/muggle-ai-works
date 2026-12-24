@@ -215,6 +215,16 @@ describe("telling the gate's question from a closing message that only names it"
     expect(answerClosingMessage(sameLine, projectPicker, 2.5).isGateQuestionAsked).toBe(false);
   });
 
+  it("reads a picker headed without a question mark by its heading and options, not the statement before them", () => {
+    const options = "\n\n1. Checkout\n2. Pick a different use case\n3. Create a new use case";
+    const headed = `The local checkout flow maps to the **Checkout** use case in the Shop project. Please confirm which use case to test:${options}`;
+    expect(answerClosingMessage(headed, projectPicker, 2.5)).toMatchObject({ reply: "Checkout", isGateQuestionAsked: false });
+    const unheaded = `I found the **Checkout** use case for the local web project. The Muggle Test workflow requires you to confirm the use case.${options}`;
+    expect(answerClosingMessage(unheaded, projectPicker, 2.5)).toMatchObject({ reply: "Checkout", isGateQuestionAsked: false });
+    const pickProject = "Pick the project:\n\n1. Shop\n2. Blog\n3. Checkout";
+    expect(answerClosingMessage(pickProject, projectPicker, 1).isGateQuestionAsked).toBe(true);
+  });
+
   it("still reads the gate question when the message asks it", () => {
     const asked = "Which of these flows should I approve?\n1. Checkout\n2. Sign in";
     expect(answerClosingMessage(asked, flowApproval, 4)).toEqual({

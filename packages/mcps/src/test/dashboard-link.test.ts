@@ -39,6 +39,15 @@ describe("buildDashboardUrl", () => {
     );
   });
 
+  it("resolves the personal and organization billing pages beside the projects base", () => {
+    expect(buildDashboardUrl({ page: DashboardPage.Billing }, BASE)).toBe(
+      "https://dashboard.test/muggleTestV0/dashboard/billing",
+    );
+    expect(buildDashboardUrl({ page: DashboardPage.OrganizationBilling, organizationId: "org 1" }, BASE)).toBe(
+      "https://dashboard.test/muggleTestV0/dashboard/organization/billing?orgId=org+1",
+    );
+  });
+
   it.each([
     ["production", "https://www.muggle-ai.com/muggleTestV0/dashboard/projects/p1/runs"],
     ["staging", "https://staging.muggle-ai.com/muggleTestV0/dashboard/projects/p1/runs"],

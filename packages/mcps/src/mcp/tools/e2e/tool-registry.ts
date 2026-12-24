@@ -52,6 +52,7 @@ import {
   linkToFetchedTestCase,
   linkToFetchedTestScript,
   linkToInputBugReport,
+  linkToInputOrganizationBilling,
   linkToInputProjectPage,
   linkToInputScriptDetails,
   linkToProjects,
@@ -60,10 +61,16 @@ import { mapOrganizationList } from "./organization-list-transform.js";
 import { mapPricingCatalog, mapWalletPackageList } from "./pricing-transform.js";
 import { PRICING_GET_TOOL_NAME, WALLET_PACKAGES_PATH } from "./pricing-transform-constants.js";
 import {
+  ORGANIZATION_WALLET_BALANCE_GET_TOOL_NAME,
+  ORGANIZATION_WALLET_SETTINGS_GET_TOOL_NAME,
+  ORGANIZATION_WALLET_SETTINGS_UPDATE_TOOL_NAME,
+  ORGANIZATION_WALLET_TOP_UP_TOOL_NAME,
   REPORT_EXPORT_CREATE_TOOL_NAME,
   REPORT_EXPORT_GET_TOOL_NAME,
   TEST_CASE_GET_TOOL_NAME,
   USE_CASE_DISCOVERY_MEMORY_GET_TOOL_NAME,
+  WALLET_AUTO_TOP_UP_GET_TOOL_NAME,
+  WALLET_BALANCE_GET_TOOL_NAME,
 } from "./tool-name-constants.js";
 import {
   mapProjectDisplayResolutions,
@@ -114,7 +121,11 @@ import {
   pickTestCaseTestStateFields,
 } from "./test-state-upstream.js";
 import { uploadTasteProfileAsync } from "./taste-profile-upload.js";
-import { buildLowBalanceAlertGetCall, updateLowBalanceAlertAsync } from "./wallet-low-balance-alert-upstream.js";
+import {
+  buildLowBalanceAlertGetCall,
+  buildOrganizationWalletSettingsPath,
+  updateLowBalanceAlertAsync,
+} from "./wallet-low-balance-alert-upstream.js";
 import {
   IOS_POOL_PREFIX,
   MUGGLE_TEST_PREFIX,
@@ -124,7 +135,14 @@ import {
   SLACK_CHANNELS_PATH,
   SLACK_CONNECTION_PATH,
   TASTE_PROFILE_PATH,
+  WALLET_AUTO_TOP_UP_PATH,
 } from "./upstream-route-constants.js";
+import type { IOrganizationWalletSettingsUpdateBody } from "./wallet-low-balance-alert-types.js";
+import {
+  buildOrganizationWalletBalancePath,
+  buildOrganizationWalletTopUpPath,
+  readPersonalWalletBalanceAsync,
+} from "./wallet-upstream.js";
 import { BUG_REPORTS_PATH } from "../../../shared/bug-report/index.js";
 
 /** Default workflow timeout. */
@@ -1774,7 +1792,7 @@ const walletTools: IQaToolDefinition[] = [
       const toolInput = input as z.infer<typeof schemas.WalletAutoTopUpUpdateInputSchema>;
       return {
         method: "PUT",
-        path: "/v1/protected/wallet/auto-topup",
+        path: WALLET_AUTO_TOP_UP_PATH,
         body: {
           enabled: toolInput.enabled,
           topUpTriggerTokenThreshold: toolInput.topUpTriggerTokenThreshold,
@@ -1812,6 +1830,101 @@ const walletTools: IQaToolDefinition[] = [
     localHandler: async (input, correlationId) => {
       const toolInput = input as z.infer<typeof schemas.WalletLowBalanceAlertUpdateInputSchema>;
       return updateLowBalanceAlertAsync({ alertUpdate: toolInput, correlationId: correlationId });
+    },
+  },
+  {
+    name: WALLET_BALANCE_GET_TOOL_NAME,
+    description:
+      "Read the signed-in user's personal wallet token balance; the account comes from the credential in effect, so no user id is passed. " +
+      "Response shape: { balance, dashboardUrl }; dashboardUrl is the personal billing page, the URL to pass as checkoutSuccessCallback and checkoutCancelCallback.",
+    inputSchema: schemas.EmptyInputSchema,
+    mapToUpstream: () => {
+      throw new Error("LOCAL_HANDLER_ONLY");
+    },
+    localHandler: async (_input, correlationId) => readPersonalWalletBalanceAsync(correlationId),
+  },
+  {
+    name: WALLET_AUTO_TOP_UP_GET_TOOL_NAME,
+    description:
+      "Read the personal wallet's auto top-up settings: whether it is on, the balance it fires below, the token package it buys and the saved card it charges. " +
+      "Response shape: { settings: { enabled, topUpTriggerTokenThreshold, packageId, paymentMethodId, lastTriggeredAt } }; packageId is empty and paymentMethodId absent until auto top-up is set up. " +
+      "Name the card by matching paymentMethodId in muggle-remote-wallet-payment-method-list.",
+    inputSchema: schemas.EmptyInputSchema,
+    mapToUpstream: () => ({ method: "GET", path: WALLET_AUTO_TOP_UP_PATH }),
+  },
+  {
+    name: ORGANIZATION_WALLET_BALANCE_GET_TOOL_NAME,
+    description:
+      "Read an organization wallet's token balance; any active member may. " +
+      "Response shape: { tokenBalance, dashboardUrl }; dashboardUrl is the organization's billing page, the URL to pass as checkoutSuccessCallback and checkoutCancelCallback.",
+    inputSchema: schemas.OrganizationWalletTargetInputSchema,
+    dashboardLink: linkToInputOrganizationBilling,
+    mapToUpstream: (input) => {
+      const toolInput = input as z.infer<typeof schemas.OrganizationWalletTargetInputSchema>;
+      return {
+        method: "GET",
+        path: buildOrganizationWalletBalancePath(toolInput.organizationId),
+      };
+    },
+  },
+  {
+    name: ORGANIZATION_WALLET_SETTINGS_GET_TOOL_NAME,
+    description:
+      "Read an organization wallet's low-balance and auto top-up settings; any active member may. Auto top-up charges savedCard amountUsd whenever the balance falls below resolvedLevelTokens, the low-balance level muggle-remote-wallet-low-balance-alert-update sets. " +
+      "Response shape: { lowBalanceLevelMode, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp: { isEnabled, amountUsd, savedCard: { brand, last4 } | null }, purchase: { tokensPerUsd, minAmountUsd, maxAmountUsd } }.",
+    inputSchema: schemas.OrganizationWalletTargetInputSchema,
+    mapToUpstream: (input) => {
+      const toolInput = input as z.infer<typeof schemas.OrganizationWalletTargetInputSchema>;
+      return {
+        method: "GET",
+        path: buildOrganizationWalletSettingsPath(toolInput.organizationId),
+      };
+    },
+  },
+  {
+    name: ORGANIZATION_WALLET_TOP_UP_TOOL_NAME,
+    description:
+      "Create a Stripe checkout session for an organization token purchase of a whole-dollar amount; Owners and Admins only. " +
+      "Before calling, restate the organization, the amount and the tokens (amountUsd × purchase.tokensPerUsd), and have the user confirm. " +
+      "A purchase made while no auto top-up amount is set saves the card and turns auto top-up on at that amount. Response shape: { sessionId, checkoutUrl }.",
+    inputSchema: schemas.OrganizationWalletTopUpInputSchema,
+    mapToUpstream: (input) => {
+      const toolInput = input as z.infer<typeof schemas.OrganizationWalletTopUpInputSchema>;
+      return {
+        method: "POST",
+        path: buildOrganizationWalletTopUpPath(toolInput.organizationId),
+        body: {
+          amountUsd: toolInput.amountUsd,
+          successUrl: toolInput.checkoutSuccessCallback,
+          cancelUrl: toolInput.checkoutCancelCallback,
+        },
+      };
+    },
+  },
+  {
+    name: ORGANIZATION_WALLET_SETTINGS_UPDATE_TOOL_NAME,
+    description:
+      "Turn an organization wallet's auto top-up on or off, or change its amount; Owner only. The backend replaces the whole settings, so pass lowBalanceLevelMode, fixedLevelTokens and isLowBalanceEmailEnabled as muggle-remote-organization-wallet-settings-get returns them; " +
+      "the low-balance level auto top-up fires below is changed with muggle-remote-wallet-low-balance-alert-update. " +
+      "Turning auto top-up on, or changing its amount, authorizes future charges: restate the card, the amount, the tokens, the level and that it repeats until turned off, and have the user confirm first. " +
+      "Turning it on needs a card saved by an earlier card purchase. Response shape: the settings, as muggle-remote-organization-wallet-settings-get returns them.",
+    inputSchema: schemas.OrganizationWalletSettingsUpdateInputSchema,
+    mapToUpstream: (input) => {
+      const toolInput = input as z.infer<typeof schemas.OrganizationWalletSettingsUpdateInputSchema>;
+      const settingsUpdateBody: IOrganizationWalletSettingsUpdateBody = {
+        lowBalanceLevelMode: toolInput.lowBalanceLevelMode,
+        ...(toolInput.fixedLevelTokens !== undefined && { fixedLevelTokens: toolInput.fixedLevelTokens }),
+        isLowBalanceEmailEnabled: toolInput.isLowBalanceEmailEnabled,
+        autoTopUp: {
+          isEnabled: toolInput.autoTopUp.isEnabled,
+          ...(toolInput.autoTopUp.amountUsd !== undefined && { amountUsd: toolInput.autoTopUp.amountUsd }),
+        },
+      };
+      return {
+        method: "PATCH",
+        path: buildOrganizationWalletSettingsPath(toolInput.organizationId),
+        body: settingsUpdateBody,
+      };
     },
   },
 ];

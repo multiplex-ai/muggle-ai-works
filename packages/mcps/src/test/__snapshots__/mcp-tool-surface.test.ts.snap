@@ -279,6 +279,22 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-organization-list",
   },
   {
+    "description": "Read an organization wallet's token balance; any active member may. Response shape: { tokenBalance, dashboardUrl }; dashboardUrl is the organization's billing page, the URL to pass as checkoutSuccessCallback and checkoutCancelCallback.",
+    "name": "muggle-remote-organization-wallet-balance-get",
+  },
+  {
+    "description": "Read an organization wallet's low-balance and auto top-up settings; any active member may. Auto top-up charges savedCard amountUsd whenever the balance falls below resolvedLevelTokens, the low-balance level muggle-remote-wallet-low-balance-alert-update sets. Response shape: { lowBalanceLevelMode, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp: { isEnabled, amountUsd, savedCard: { brand, last4 } | null }, purchase: { tokensPerUsd, minAmountUsd, maxAmountUsd } }.",
+    "name": "muggle-remote-organization-wallet-settings-get",
+  },
+  {
+    "description": "Turn an organization wallet's auto top-up on or off, or change its amount; Owner only. The backend replaces the whole settings, so pass lowBalanceLevelMode, fixedLevelTokens and isLowBalanceEmailEnabled as muggle-remote-organization-wallet-settings-get returns them; the low-balance level auto top-up fires below is changed with muggle-remote-wallet-low-balance-alert-update. Turning auto top-up on, or changing its amount, authorizes future charges: restate the card, the amount, the tokens, the level and that it repeats until turned off, and have the user confirm first. Turning it on needs a card saved by an earlier card purchase. Response shape: the settings, as muggle-remote-organization-wallet-settings-get returns them.",
+    "name": "muggle-remote-organization-wallet-settings-update",
+  },
+  {
+    "description": "Create a Stripe checkout session for an organization token purchase of a whole-dollar amount; Owners and Admins only. Before calling, restate the organization, the amount and the tokens (amountUsd × purchase.tokensPerUsd), and have the user confirm. A purchase made while no auto top-up amount is set saves the card and turns auto top-up on at that amount. Response shape: { sessionId, checkoutUrl }.",
+    "name": "muggle-remote-organization-wallet-topup",
+  },
+  {
     "description": "Delete a PRD file from a project.",
     "name": "muggle-remote-prd-file-delete",
   },
@@ -663,12 +679,20 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-user-feedback-list",
   },
   {
+    "description": "Read the personal wallet's auto top-up settings: whether it is on, the balance it fires below, the token package it buys and the saved card it charges. Response shape: { settings: { enabled, topUpTriggerTokenThreshold, packageId, paymentMethodId, lastTriggeredAt } }; packageId is empty and paymentMethodId absent until auto top-up is set up. Name the card by matching paymentMethodId in muggle-remote-wallet-payment-method-list.",
+    "name": "muggle-remote-wallet-auto-topup-get",
+  },
+  {
     "description": "Set the saved payment method used by wallet auto top-up.",
     "name": "muggle-remote-wallet-auto-topup-set-payment-method",
   },
   {
     "description": "Update wallet auto-topup settings.",
     "name": "muggle-remote-wallet-auto-topup-update",
+  },
+  {
+    "description": "Read the signed-in user's personal wallet token balance; the account comes from the credential in effect, so no user id is passed. Response shape: { balance, dashboardUrl }; dashboardUrl is the personal billing page, the URL to pass as checkoutSuccessCallback and checkoutCancelCallback.",
+    "name": "muggle-remote-wallet-balance-get",
   },
   {
     "description": "Get the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet, or of an organization's wallet when organizationId is given. The alert opens when the balance drops below the threshold and notifies the wallet owner, or the organization's Owners and Admins. Response shape (personal): { isEnabled, thresholdUsd, thresholdTokens, isDefault, defaultThresholdUsd }, thresholdUsd being the threshold in force. Response shape (organization): { lowBalanceLevelMode, fixedLevelUsd, resolvedLevelUsd, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp, purchase }, resolvedLevelUsd being the threshold in force. Change it with muggle-remote-wallet-low-balance-alert-update.",
@@ -852,6 +876,10 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-remote-managed-profile-field-set",
   "muggle-remote-managed-profile-regenerate",
   "muggle-remote-organization-list",
+  "muggle-remote-organization-wallet-balance-get",
+  "muggle-remote-organization-wallet-settings-get",
+  "muggle-remote-organization-wallet-settings-update",
+  "muggle-remote-organization-wallet-topup",
   "muggle-remote-prd-file-delete",
   "muggle-remote-prd-file-list-by-project",
   "muggle-remote-prd-file-upload",
@@ -948,8 +976,10 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-remote-user-feedback-create",
   "muggle-remote-user-feedback-delete",
   "muggle-remote-user-feedback-list",
+  "muggle-remote-wallet-auto-topup-get",
   "muggle-remote-wallet-auto-topup-set-payment-method",
   "muggle-remote-wallet-auto-topup-update",
+  "muggle-remote-wallet-balance-get",
   "muggle-remote-wallet-low-balance-alert-get",
   "muggle-remote-wallet-low-balance-alert-update",
   "muggle-remote-wallet-package-list",

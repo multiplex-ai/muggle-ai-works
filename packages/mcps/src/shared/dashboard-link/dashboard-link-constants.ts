@@ -28,3 +28,12 @@ export const DASHBOARD_PROJECTS_SEGMENT = "/projects";
 
 /** Dashboard segment, beside the projects one, holding the viewer's bug reports. */
 export const DASHBOARD_BUG_REPORTS_SEGMENT = "/bug-reports";
+
+/** Dashboard segment, beside the projects one, holding the viewer's personal wallet. */
+export const DASHBOARD_BILLING_SEGMENT = "/billing";
+
+/** Dashboard segment, beside the projects one, holding an organization's wallet. */
+export const DASHBOARD_ORGANIZATION_BILLING_SEGMENT = "/organization/billing";
+
+/** Query key selecting the organization the organization billing page opens on. */
+export const ORGANIZATION_BILLING_ORGANIZATION_ID_KEY = "orgId";

@@ -99,6 +99,7 @@ Claude Code: `/muggle:<name>` or the alias. Codex: `$muggle:<name>`. Any other h
 | `muggle-pr-followup` | `/mprfollowup` | Watch a PR and address new review comments, red CI and base drift |
 | `muggle-feedback` | `/mfeedback` | Flag a generated script or step as wrong so it is regenerated |
 | `muggle-bug-report` | `/mbugreport` | Report a bug in Muggle AI itself, then follow or answer the ticket |
+| `muggle-billing` | `/mbilling` | See a personal or organization wallet, buy tokens, set up or turn off auto top-up |
 | `muggle-taste-profile` | `/mtaste` | Distill the user's taste into a profile test runs use as guidance |
 | `muggle-run-view` | `/mrun` | Show a local run's steps beside its frames |
 | `muggle-preferences` | `/mprefs` | View, set or reset preferences |
@@ -116,7 +117,7 @@ Claude Code: `/muggle:<name>` or the alias. Codex: `$muggle:<name>`. Any other h
 
 ## Pricing
 
-Never quote a price from memory. Read the live catalog: `muggle pricing [--json]` or the `muggle-remote-pricing-get` tool (no sign-in). `muggle-remote-wallet-package-list` lists the token packages the signed-in user can buy; `muggle-remote-wallet-topup` returns a checkout link for one.
+Never quote a price from memory. Read the live catalog: `muggle pricing [--json]` or the `muggle-remote-pricing-get` tool (no sign-in). `muggle-remote-wallet-package-list` lists the token packages the signed-in user can buy; `muggle-remote-wallet-topup` returns a checkout link for one. The `muggle-billing` skill reads the wallet, buys tokens and manages auto top-up, personal or organization, confirming each purchase and change with the user.
 
 ## Results
 

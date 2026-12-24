@@ -40,7 +40,7 @@ Maps each task a user performs with Muggle Works to what serves it, and ranks wh
 | 21 | Maintain tests | Regenerate stale scripts in bulk | Per case through failure handling | Partial |
 | 22 | Maintain tests | Edit, delete, or approve test cases | `muggle-remote-test-case-*`, `muggle-remote-use-case-*` | MCP only |
 | 23 | Review | See results history and cost | `/mrun` for one local run; `muggle-remote-report-*` otherwise | Partial |
-| 24 | Account | Top up the wallet, set auto top-up | `muggle-remote-wallet-*` | MCP only |
+| 24 | Account | Top up the wallet, set auto top-up | `/mbilling` | Skill |
 | 25 | Account | Invite teammates | Organization → Members | Dashboard |
 | 26 | Operate | Change preferences | `/mprefs` | Skill |
 | 27 | Operate | Repair a broken install | `/mrepair` | Skill |
@@ -60,9 +60,8 @@ Ranked by how early the gap stops a user. Names are proposals.
 | 4 | Extend `/mregen` to stale scripts | 21 | It skips `ACTIVE` cases although its description promises stale ones, so after a UI change the user repairs case by case |
 | 5 | `muggle-results` skill | 23 | No history, trend, or cost view outside the dashboard |
 | 6 | `muggle-test-curate` skill | 22 | Scan candidates are approved only while `/mproject` sets a project up, and edits happen only inside repair |
-| 7 | `muggle-billing` skill | 24 | An empty wallet stops org runs, and nothing guides the top-up |
-| 8 | `muggle-chaining` skill | 8 | Skills read the test plan graph but never configure it |
-| 9 | `muggle uninstall`, `muggle env` commands | 29, 30 | Removal from a repository and environment switching are manual |
+| 7 | `muggle-chaining` skill | 8 | Skills read the test plan graph but never configure it |
+| 8 | `muggle uninstall`, `muggle env` commands | 29, 30 | Removal from a repository and environment switching are manual |
 
 ## Unreferenced Tools
 

@@ -13,7 +13,7 @@ Six steps are the owner's, one request kind each:
 - `wallet` — a wallet top-up or payment method.
 - `handover` — a run handover a person must do on the page.
 
-An agent never does one of these for the owner, never opens its form, consent screen or checkout in an unattended run, and never waits for it in chat. It never calls `muggle-remote-wallet-topup`, `muggle-remote-wallet-pm-create-setup-session` or `muggle-remote-wallet-auto-topup-update` unless the owner's request for that spend was answered.
+An agent never does one of these for the owner, never opens its form, consent screen or checkout in an unattended run, and never waits for it in chat. It never calls `muggle-remote-wallet-topup`, `muggle-remote-wallet-pm-create-setup-session` or `muggle-remote-wallet-auto-topup-update` until the `wallet` request is answered `done` and the evidence is re-checked; `skip` never licenses a spend.
 
 A request never carries a secret value, and never a field or reply that asks for one. The agent never asks for a value in chat.
 
@@ -40,6 +40,6 @@ The request carries what is needed, which work it blocks, and the owner's action
 
 ## After an answer
 
-`done`: the agent re-checks the evidence. Satisfied, it resumes the blocked work. Still missing, it re-requests once, then stops with `Open: owner request — <what> — <link or command>`.
+`done`: the agent re-checks the evidence. Satisfied, it resumes the blocked work. Still missing, it re-requests once, posting `owner-<kind>-<subject>-2` as a new id (the first id stays stable), then stops with `Open: owner request — <what> — <link or command>`.
 
 `skip`: the blocked work ends as skipped, with the reason.

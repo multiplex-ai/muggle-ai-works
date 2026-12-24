@@ -561,6 +561,16 @@ describe("owner-requests decision file", () => {
     }
   });
 
+  it("licenses a spend tool only after a done answer, never after skip", () => {
+    const rule = section(/^## Rule$/m);
+
+    expect(rule).toMatch(
+      /never calls `muggle-remote-wallet-topup`, `muggle-remote-wallet-pm-create-setup-session` or `muggle-remote-wallet-auto-topup-update` until the `wallet` request is answered `done`/,
+    );
+    expect(rule).toContain("`skip` never licenses a spend");
+    expect(rule).not.toContain("unless the owner's request for that spend was answered");
+  });
+
   it("addresses a wallet request from a viewer who cannot buy to the billing owner", () => {
     expect(ownerRequests()).toContain("`canViewerPurchase: false`");
     expect(ownerRequests()).toContain("organization's billing owner");
@@ -572,6 +582,11 @@ describe("owner-requests decision file", () => {
     expect(afterAnswer).toContain("re-checks the evidence");
     expect(afterAnswer).toContain("once");
     expect(afterAnswer.indexOf("once")).toBeLessThan(afterAnswer.indexOf("Open:"));
+  });
+
+  it("posts the request under a stable id and the re-request under the -2 id", () => {
+    expect(section(/^## Ask when$/m)).toContain("Id: `owner-<kind>-<subject>`, stable");
+    expect(section(/^## After an answer$/m)).toContain("posting `owner-<kind>-<subject>-2` as a new id (the first id stays stable)");
   });
 
   it("is listed in the decisions README", () => {

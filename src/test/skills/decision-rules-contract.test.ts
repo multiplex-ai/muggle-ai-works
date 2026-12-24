@@ -14,6 +14,7 @@ import { describe, it, expect } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { WALLET_SPEND_TOOL_NAMES } from "../../../packages/mcps/src/test/helpers/wallet-spend-tool-constants.js";
 import { headingAnchors, sectionBody } from "./helpers/markdown-sections";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -529,9 +530,36 @@ describe("owner-requests decision file", () => {
     }
   });
 
-  it("reads a missing secret's project link with muggle-remote-project-get", () => {
-    expect(section(/^## Evidence$/m)).toContain("When it is missing, read the project's `dashboardUrl` with `muggle-remote-project-get`.");
+  it("gives a missing secret the project link and the full entry command", () => {
+    const evidence = section(/^## Evidence$/m);
+
+    expect(evidence).toContain("the project's `dashboardUrl`, read with `muggle-remote-project-get`");
+    expect(evidence).toContain(
+      "`muggle secret enter --project <projectId> --purpose \"<why it is needed>\" --field <secretName>=<description>:masked`",
+    );
     expect(section(/^## Ask when$/m)).not.toContain("muggle-remote-project-get");
+  });
+
+  it("checks a top-up by its balance stop and a re-run, and a payment method by the payment-method list", () => {
+    const evidence = section(/^## Evidence$/m);
+    const topUpRow = evidence.split("\n").find((line) => line.includes("`owner-wallet-topup`")) ?? "";
+    const paymentMethodRow = evidence.split("\n").find((line) => line.includes("`owner-wallet-payment-method`")) ?? "";
+
+    expect(topUpRow).toContain("`**Out of balance:**`");
+    expect(topUpRow).toContain("`INSUFFICIENT_BALANCE`");
+    expect(topUpRow).toContain("`done` is re-checked by re-running the held case");
+    expect(topUpRow).toContain("`details.canViewerPurchase`");
+    expect(topUpRow).not.toContain("payment method on file");
+    expect(paymentMethodRow).toContain("declined card");
+    expect(paymentMethodRow).toContain("`muggle-remote-wallet-payment-method-list` shows a payment method on file");
+    expect(ownerRequests()).not.toContain("<walletId>");
+  });
+
+  it("states each evidence check as the satisfied state", () => {
+    const handoverRow = section(/^## Evidence$/m).split("\n").find((line) => line.startsWith("- `handover`")) ?? "";
+
+    expect(handoverRow).toContain("satisfied when the run's handover state shows a person acted on the step");
+    expect(handoverRow).not.toContain("has not yet acted");
   });
 
   it("gives a missing Gmail grant its connect command", () => {
@@ -546,20 +574,26 @@ describe("owner-requests decision file", () => {
     expect(rule).not.toContain("waits for it in chat");
   });
 
-  it("tells muggle-test-feature-local's balance stop to ask in chat when attended, else report Open", () => {
+  it("delivers muggle-test-feature-local's balance stop per the rule, which asks in chat when attended", () => {
     const balanceStop = readSkillFile("muggle-test-feature-local/SKILL.md")
       .split("\n")
       .find((line) => line.includes("**Out of balance:**"));
+    const askWhen = section(/^## Ask when$/m);
 
-    expect(balanceStop).toContain("Attended with `chatQuestions` not `never`, ask the owner in chat");
-    expect(balanceStop).toContain("otherwise report `Open: owner request");
+    expect(balanceStop).toContain("](../_shared/decisions/owner-requests.md#ask-when)");
+    expect(balanceStop).not.toContain("chatQuestions");
+    expect(askWhen).toContain(
+      "An attended interactive skill with `chatQuestions` not `never` asks in chat, with the question tool ([host equivalents](../host-tool-equivalents.md))",
+    );
+    expect(askWhen).toContain("a line in its report is not the ask");
+    expect(askWhen).toContain("the run reports `Open: owner request");
   });
 
   it("routes muggle-project-create's empty-wallet refusal to the wallet request, never a top-up call", () => {
     const skill = readSkillFile("muggle-project-create/SKILL.md");
 
     expect(skill).toContain("raise the `wallet` request per [owner requests](../_shared/decisions/owner-requests.md)");
-    expect(skill).not.toContain("muggle-remote-wallet-topup");
+    for (const spendTool of WALLET_SPEND_TOOL_NAMES) expect(skill, spendTool).not.toContain(spendTool);
   });
 
   it("delivers on today's paths and links the unattended definition", () => {
@@ -587,6 +621,13 @@ describe("owner-requests decision file", () => {
     expect(readSkillFile("do/e2e-acceptance.md")).toContain("](../_shared/failure-mode-handling.md#verdicts)");
   });
 
+  it("links Stage 6's owner steps to the evidence as well as the delivery", () => {
+    const ownerSteps = readSkillFile("do/e2e-acceptance.md").split("\n").find((line) => line.startsWith("**Owner steps.**")) ?? "";
+
+    expect(ownerSteps).toContain("](../_shared/decisions/owner-requests.md#evidence)");
+    expect(ownerSteps).toContain("](../_shared/decisions/owner-requests.md#ask-when)");
+  });
+
   it("never carries a secret value", () => {
     expect(ownerRequests()).toContain("never carries a secret value");
     expect(ownerRequests().toLowerCase()).not.toContain("paste");
@@ -595,12 +636,7 @@ describe("owner-requests decision file", () => {
   it("never spends unasked", () => {
     const rule = ownerRequests();
 
-    for (const walletTool of [
-      "muggle-remote-wallet-topup",
-      "muggle-remote-wallet-pm-create-setup-session",
-      "muggle-remote-wallet-auto-topup-update",
-      "--default-after",
-    ]) {
+    for (const walletTool of [...WALLET_SPEND_TOOL_NAMES, "--default-after"]) {
       expect(rule, walletTool).toContain(walletTool);
     }
   });
@@ -608,15 +644,16 @@ describe("owner-requests decision file", () => {
   it("licenses a spend tool only after a done answer, never after skip", () => {
     const rule = section(/^## Rule$/m);
 
-    expect(rule).toMatch(
-      /never calls `muggle-remote-wallet-topup`, `muggle-remote-wallet-pm-create-setup-session` or `muggle-remote-wallet-auto-topup-update` until the `wallet` request is answered `done`/,
-    );
+    const quotedSpendTools = WALLET_SPEND_TOOL_NAMES.map((toolName) => `\`${toolName}\``);
+    const spendToolList = `${quotedSpendTools.slice(0, -1).join(", ")} or ${quotedSpendTools[quotedSpendTools.length - 1]}`;
+
+    expect(rule).toContain(`never calls ${spendToolList} until the \`wallet\` request is answered \`done\``);
     expect(rule).toContain("`skip` never licenses a spend");
     expect(rule).not.toContain("unless the owner's request for that spend was answered");
   });
 
   it("addresses a wallet request from a viewer who cannot buy to the billing owner", () => {
-    expect(ownerRequests()).toContain("`canViewerPurchase: false`");
+    expect(section(/^## Evidence$/m)).toContain("A refusal whose `details.canViewerPurchase` is `false`");
     expect(ownerRequests()).toContain("organization's billing owner");
   });
 
@@ -626,6 +663,24 @@ describe("owner-requests decision file", () => {
     expect(afterAnswer).toContain("re-checks the evidence");
     expect(afterAnswer).toContain("once");
     expect(afterAnswer.indexOf("once")).toBeLessThan(afterAnswer.indexOf("Open:"));
+  });
+
+  it("stops a done on the -2 request with the evidence still missing, with no third request", () => {
+    const afterAnswer = section(/^## After an answer$/m);
+    const resume = sectionBody(readSkillFile("do/e2e-acceptance.md"), /^#### Resuming on an owner-request answer$/m);
+
+    expect(afterAnswer).toContain(
+      "A `done` on the `-2` request with the evidence still missing stops with `Open: owner request — <what> — <link or command>`; there is no third request.",
+    );
+    expect(resume).toContain("**Re-requested** — a `done` on the first request with the evidence still missing");
+    expect(resume).toContain("**Stopped** — a `done` on the re-request with the evidence still missing, which posts no further request.");
+  });
+
+  it("reuses the case's current id, the -2 id once re-requested, on a whole-suite re-run", () => {
+    const currentId = "reuses the case's current id, which is the `-2` id once re-requested";
+
+    expect(readSkillFile("do/e2e-repair.md")).toContain(currentId);
+    expect(readSkillFile("do/e2e-acceptance.md")).toContain(`A Stage 7.5 re-run or a whole-suite re-run that reaches the same need ${currentId}`);
   });
 
   it("posts the request under a stable id and the re-request under the -2 id", () => {
@@ -683,16 +738,16 @@ describe("capability skills link the owner-request rule", () => {
 
   it("wallet text never offers a checkout", () => {
     const doc = readSkillFile("_shared/failure-mode-handling.md");
-    const viewerLine = doc.split("\n").find((line) => line.includes("canViewerPurchase")) ?? "";
+    const localRunLine = doc.split("\n").find((line) => line.startsWith("- **Local run**")) ?? "";
+    const refusedLine = doc.split("\n").find((line) => line.startsWith("- **Remote tool refused**")) ?? "";
 
     expect(doc).toContain("owner request");
-    expect(viewerLine).toContain("organization's billing owner");
-    expect(viewerLine).toContain("decisions/owner-requests.md");
-    for (const walletTool of [
-      "muggle-remote-wallet-topup",
-      "muggle-remote-wallet-pm-create-setup-session",
-      "muggle-remote-wallet-auto-topup-update",
-    ]) {
+    expect(localRunLine).toContain("`owner-wallet-topup`");
+    expect(refusedLine).toContain("the billing link as `dashboardUrl`");
+    expect(refusedLine).toContain("](decisions/owner-requests.md#evidence)");
+    expect(refusedLine).not.toContain("canViewerPurchase");
+    expect(doc).not.toContain("<walletId>");
+    for (const walletTool of WALLET_SPEND_TOOL_NAMES) {
       expect(doc, walletTool).not.toContain(walletTool);
       expect(readSkillFile("muggle-prd-import/SKILL.md"), walletTool).not.toContain(walletTool);
     }
@@ -704,7 +759,29 @@ describe("capability skills link the owner-request rule", () => {
     expect(doc).toContain("MUGGLE_LLM_PROVIDER");
     expect(doc).toContain("MUGGLE_LLM_API_KEY");
     expect(doc).toMatch(/outrank the stored choice/);
-    expect(doc).toMatch(/`ANTHROPIC_API_KEY` is not read/);
+    expect(doc).toContain("Studio's own providers never read `ANTHROPIC_API_KEY`.");
+    expect(doc).not.toContain("never bills a run");
+  });
+
+  it("model-source keeps the chat-key rule out of its unattended section", () => {
+    const doc = readSkillFile("muggle-model-source/SKILL.md");
+
+    expect(sectionBody(doc, /^## Steps$/m)).toContain("**Never collect an API key in chat**");
+    expect(sectionBody(doc, /^## Unattended$/m)).not.toContain("muggle llm-source` in their own terminal");
+  });
+
+  it.each(["_shared/collect-user-secret.md", "muggle-gmail-connect/SKILL.md"])(
+    "%s links the unattended definition and adds no trigger of its own",
+    (relativePath) => {
+      const doc = readSkillFile(relativePath);
+
+      expect(doc).toMatch(/\[unattended\]\((?:\.\.\/_shared\/)?decisions\/project-resolution\.md#ask-when\)/);
+      expect(doc).not.toMatch(/not at this computer|away from this computer/);
+    },
+  );
+
+  it("collect-user-secret takes the secret owner action from the rule", () => {
+    expect(readSkillFile("_shared/collect-user-secret.md")).toContain("](decisions/owner-requests.md#evidence)");
   });
 });
 

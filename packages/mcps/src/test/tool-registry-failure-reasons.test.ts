@@ -9,6 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 
 const upstreamClientHolder = vi.hoisted(() => ({ promptServiceClient: undefined as unknown }));
 
+const DASHBOARD_BASE = "https://www.muggle-ai.com/muggleTestV0/dashboard/projects";
+
 vi.mock("../shared/config.js", () => ({
   getConfig: () => ({
     logLevel: "silent",
@@ -20,6 +22,7 @@ vi.mock("../shared/config.js", () => ({
       workflowTimeoutMs: 1000,
     },
   }),
+  getDashboardBaseUrl: () => DASHBOARD_BASE,
 }));
 
 vi.mock("../shared/logger.js", () => {
@@ -115,6 +118,42 @@ describe("an out-of-balance refusal", () => {
     expect(output.message).toContain("ask them to top up");
     expect(output.message).not.toContain("muggle-remote-wallet-topup");
   });
+
+  it("links an organization's wallet to that organization's billing page", async () => {
+    answerUpstreamWith(402, BALANCE_REFUSAL);
+
+    const { output } = await startReplay();
+
+    const dashboardUrl = new URL(String(output.dashboardUrl));
+    expect(`${dashboardUrl.origin}${dashboardUrl.pathname}`).toBe(
+      "https://www.muggle-ai.com/muggleTestV0/dashboard/organization/billing",
+    );
+    expect(dashboardUrl.searchParams.get("orgId")).toBe("org-1");
+  });
+
+  it("links the viewer's billing page when an organization refusal names no organization id", async () => {
+    answerUpstreamWith(402, { ...BALANCE_REFUSAL, organizationId: undefined });
+
+    const { output } = await startReplay();
+
+    expect(output.dashboardUrl).toBe("https://www.muggle-ai.com/muggleTestV0/dashboard/billing");
+  });
+
+  it("links a personal wallet to the viewer's billing page", async () => {
+    answerUpstreamWith(402, { ...BALANCE_REFUSAL, payingWalletKind: "personal" });
+
+    const { output } = await startReplay();
+
+    expect(output.dashboardUrl).toBe("https://www.muggle-ai.com/muggleTestV0/dashboard/billing");
+  });
+
+  it("links the viewer's billing page when the refusal names no wallet kind", async () => {
+    answerUpstreamWith(402, { ...BALANCE_REFUSAL, payingWalletKind: undefined });
+
+    const { output } = await startReplay();
+
+    expect(output.dashboardUrl).toBe("https://www.muggle-ai.com/muggleTestV0/dashboard/billing");
+  });
 });
 
 describe("a project-cap refusal", () => {
@@ -133,6 +172,7 @@ describe("a project-cap refusal", () => {
     expect(output.code).toBe("PROJECT_TOKEN_CAP_REACHED");
     expect(output.details).toMatchObject({ monthlyTokenCap: 5000000, tokensUsedThisMonth: 5000123 });
     expect(output.message).toContain("Ask the project owner to raise");
+    expect(output.dashboardUrl).toBeUndefined();
   });
 });
 

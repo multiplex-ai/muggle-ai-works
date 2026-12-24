@@ -279,7 +279,7 @@ Before dispatching Mode A or B, fire [`autoRunInBackground`](../muggle-preferenc
 
 ## Step 7C: Route every failed run through the debug path
 
-A run that stopped for balance is not debugged: an `**Out of balance:**` line on a local run, or `code: "INSUFFICIENT_BALANCE"` on a remote call, gets the top-up offer from [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) §F instead, and its walkthrough says the run judged nothing.
+A run that stopped for balance is not debugged: an `**Out of balance:**` line on a local run, or `code: "INSUFFICIENT_BALANCE"` on a remote call, gets the owner wallet request from [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) §F instead, and its walkthrough says the run judged nothing.
 
 For every run with `status: "failed"` (or any non-passing terminal state; a local record `skipped` because its primary failed is not a run) returned by Step 7 (either path), route through [`_shared/debug-failed-run.md`](../_shared/debug-failed-run.md). This is **mandatory** — a failure is never reported without it. The debug path gathers evidence (attempted steps + reasoning + screenshot), diagnoses via [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) (§B replay / §C regen), shows the debug card, and presents the guaranteed selection in which **"give feedback & rerun"** is always an option and "skip" is never the default.
 

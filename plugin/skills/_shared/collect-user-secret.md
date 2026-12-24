@@ -14,7 +14,7 @@ The one procedure for getting a secret only the user holds — an API key, an ac
 
    Tell the user a form opened in their browser and wait; the call blocks until they save, cancel, or it times out. People run it themselves with `muggle secret enter`.
 
-   `muggle-local-secret-entry-request` is opened only in an attended run. An unattended run, or one where the owner is not at this computer, raises an `owner-secret-<secretName>` request instead, per [owner requests](decisions/owner-requests.md): the secret's name and description, and the command `muggle secret enter` for the owner to run. The request never carries a value.
+   `muggle-local-secret-entry-request` is opened only in an attended run. An [unattended](decisions/project-resolution.md#ask-when) run raises an `owner-secret-<secretName>` request instead, carrying the secret's name and description and the owner's action from [owner requests](decisions/owner-requests.md#evidence). The request never carries a value.
 3. **Use the ids.** Each stored field returns its `secretId` — for example, an API key's secret name in a run's `secretRefs`, the email and password ids as a test case's `pinnedAccount` (`muggle-remote-test-case-update`), or the secret's name in an iOS run's `secretRefs`. A local or remote run on the project can use the new secrets at sign-in without further wiring.
 
 ## Outcomes

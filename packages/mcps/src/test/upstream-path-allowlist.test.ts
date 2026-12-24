@@ -71,8 +71,21 @@ describe("upstream path allowlist", () => {
     expect(upstreamResponse.statusCode).toBe(200);
   });
 
+  it("lets an organization's wallet settings through", async () => {
+    const upstreamResponse = await executeGetAsync(
+      "/v1/protected/organizations/55555555-5555-4555-8555-555555555555/wallet/settings",
+    );
+    expect(upstreamResponse.statusCode).toBe(200);
+  });
+
   it("keeps the other organization routes closed", async () => {
     await expect(executeGetAsync("/v1/protected/organizations/org-1/members")).rejects.toThrow("is not allowed");
     await expect(executeGetAsync("/v1/protected/organizations/org-1")).rejects.toThrow("is not allowed");
+    await expect(
+      executeGetAsync("/v1/protected/organizations/55555555-5555-4555-8555-555555555555/wallet/topup"),
+    ).rejects.toThrow("is not allowed");
+    await expect(
+      executeGetAsync("/v1/protected/organizations/55555555-5555-4555-8555-555555555555/wallet/settings/extra"),
+    ).rejects.toThrow("is not allowed");
   });
 });

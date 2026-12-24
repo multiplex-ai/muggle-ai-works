@@ -671,6 +671,14 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-wallet-auto-topup-update",
   },
   {
+    "description": "Get the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet, or of an organization's wallet when organizationId is given. The alert opens when the balance drops below the threshold and notifies the wallet owner, or the organization's Owners and Admins. Response shape (personal): { isEnabled, thresholdUsd, thresholdTokens, isDefault, defaultThresholdUsd }, thresholdUsd being the threshold in force. Response shape (organization): { lowBalanceLevelMode, fixedLevelUsd, resolvedLevelUsd, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp, purchase }, resolvedLevelUsd being the threshold in force. Change it with muggle-remote-wallet-low-balance-alert-update.",
+    "name": "muggle-remote-wallet-low-balance-alert-get",
+  },
+  {
+    "description": "Set the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet, or of an organization's wallet when organizationId is given. thresholdUsd null resets it to the default. Personal: isEnabled switches the alert on or off, and an omitted field keeps its saved value. Organization: only its Owners may change the threshold, which is also its auto top-up level; its alert cannot be switched off, so isEnabled is refused. Separate from the personal auto top-up trigger (muggle-remote-wallet-auto-topup-update). A balance already below the new threshold alerts at once; one at or above it clears an open alert. Response shape: as muggle-remote-wallet-low-balance-alert-get, after the save (thresholdUsd or resolvedLevelUsd is the threshold now in force).",
+    "name": "muggle-remote-wallet-low-balance-alert-update",
+  },
+  {
     "description": "List the token packages the signed-in user can buy, with the packageId muggle-remote-wallet-topup and muggle-remote-wallet-auto-topup-update take. Response shape: { packages: [{ packageId, name, description, tokens, price, currency }], tokenPriceUsdPerMillion }.",
     "name": "muggle-remote-wallet-package-list",
   },
@@ -942,6 +950,8 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-remote-user-feedback-list",
   "muggle-remote-wallet-auto-topup-set-payment-method",
   "muggle-remote-wallet-auto-topup-update",
+  "muggle-remote-wallet-low-balance-alert-get",
+  "muggle-remote-wallet-low-balance-alert-update",
   "muggle-remote-wallet-package-list",
   "muggle-remote-wallet-payment-method-list",
   "muggle-remote-wallet-pm-create-setup-session",

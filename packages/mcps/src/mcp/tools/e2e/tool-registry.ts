@@ -114,6 +114,7 @@ import {
   pickTestCaseTestStateFields,
 } from "./test-state-upstream.js";
 import { uploadTasteProfileAsync } from "./taste-profile-upload.js";
+import { buildLowBalanceAlertGetCall, updateLowBalanceAlertAsync } from "./wallet-low-balance-alert-upstream.js";
 import {
   IOS_POOL_PREFIX,
   MUGGLE_TEST_PREFIX,
@@ -1780,6 +1781,37 @@ const walletTools: IQaToolDefinition[] = [
           packageId: toolInput.packageId,
         },
       };
+    },
+  },
+  {
+    name: "muggle-remote-wallet-low-balance-alert-get",
+    description:
+      "Get the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet, or of an organization's wallet when organizationId is given. " +
+      "The alert opens when the balance drops below the threshold and notifies the wallet owner, or the organization's Owners and Admins. " +
+      "Response shape (personal): { isEnabled, thresholdUsd, thresholdTokens, isDefault, defaultThresholdUsd }, thresholdUsd being the threshold in force. " +
+      "Response shape (organization): { lowBalanceLevelMode, fixedLevelUsd, resolvedLevelUsd, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp, purchase }, resolvedLevelUsd being the threshold in force. " +
+      "Change it with muggle-remote-wallet-low-balance-alert-update.",
+    inputSchema: schemas.WalletLowBalanceAlertGetInputSchema,
+    mapToUpstream: (input) => {
+      const toolInput = input as z.infer<typeof schemas.WalletLowBalanceAlertGetInputSchema>;
+      return buildLowBalanceAlertGetCall(toolInput.organizationId);
+    },
+  },
+  {
+    name: "muggle-remote-wallet-low-balance-alert-update",
+    description:
+      "Set the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet, or of an organization's wallet when organizationId is given. " +
+      "thresholdUsd null resets it to the default. Personal: isEnabled switches the alert on or off, and an omitted field keeps its saved value. " +
+      "Organization: only its Owners may change the threshold, which is also its auto top-up level; its alert cannot be switched off, so isEnabled is refused. " +
+      "Separate from the personal auto top-up trigger (muggle-remote-wallet-auto-topup-update). A balance already below the new threshold alerts at once; one at or above it clears an open alert. " +
+      "Response shape: as muggle-remote-wallet-low-balance-alert-get, after the save (thresholdUsd or resolvedLevelUsd is the threshold now in force).",
+    inputSchema: schemas.WalletLowBalanceAlertUpdateInputSchema,
+    mapToUpstream: () => {
+      throw new Error("LOCAL_HANDLER_ONLY");
+    },
+    localHandler: async (input, correlationId) => {
+      const toolInput = input as z.infer<typeof schemas.WalletLowBalanceAlertUpdateInputSchema>;
+      return updateLowBalanceAlertAsync({ alertUpdate: toolInput, correlationId: correlationId });
     },
   },
 ];

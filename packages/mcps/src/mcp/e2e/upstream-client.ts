@@ -14,6 +14,7 @@ import { readReleaseManifest } from "../../shared/release_manifest.js";
 
 import { BUG_REPORTS_PATH } from "../../shared/bug-report/index.js";
 import {
+  ALLOWED_ORGANIZATION_UPSTREAM_PATH_PATTERNS,
   INSUFFICIENT_BALANCE_STATUS,
   PUBLIC_UPSTREAM_PATHS,
   SESSION_EXPIRED_BODY_CODE,
@@ -42,7 +43,7 @@ const ALLOWED_UPSTREAM_PREFIXES = [
   "/v1/protected/ios-pool/",
   `${WORKFLOW_RUN_PREFIX}/`,
   BUG_REPORTS_PATH,
-  // Only the caller's own membership read: the organization admin routes stay out of an agent's reach.
+  // Only the caller's own membership read: the other organization admin routes stay out of an agent's reach.
   "/v1/protected/organizations/my-organizations",
 ];
 
@@ -73,7 +74,9 @@ export class PromptServiceClient {
    */
   private validatePath(path: string): void {
     const isAllowed =
-      PUBLIC_UPSTREAM_PATHS.includes(path) || ALLOWED_UPSTREAM_PREFIXES.some((prefix) => path.startsWith(prefix));
+      PUBLIC_UPSTREAM_PATHS.includes(path) ||
+      ALLOWED_UPSTREAM_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
+      ALLOWED_ORGANIZATION_UPSTREAM_PATH_PATTERNS.some((pathPattern) => pathPattern.test(path));
 
     if (!isAllowed) {
       const logger = getLogger();

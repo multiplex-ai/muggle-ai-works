@@ -55,6 +55,7 @@ export * from "./report-generation-types.js";
 export * from "./report-export-schemas.js";
 export * from "./report-export-types.js";
 export * from "./project-pin-schemas.js";
+export * from "./wallet-low-balance-alert-schemas.js";
 
 /**
  * UUID string schema for Muggle Test cloud resource IDs

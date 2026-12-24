@@ -8,7 +8,6 @@ import type {
   ISecretGroupListing,
   ISecretGroupMetadata,
   ISecretGroupSummary,
-  ISecretListOutput,
   ISecretMetadata,
 } from "./secret-metadata-transform-types.js";
 
@@ -28,18 +27,6 @@ export function mapSecretList(response: IUpstreamResponse): ISecretMetadata[] {
     });
   }
   return (response.data as ISecretMetadata[]).map(toSecretMetadata);
-}
-
-/**
- * Maps the project's secrets to the object `muggle-remote-secret-list` returns, so the dashboard
- * link can sit beside them; a bare list has no field to carry it.
- *
- * Output shape: `{ secrets: [{ id: "5e1c…", projectId: "9a7b…", secretName: "login_password", description: "Admin login", source: "user", createdAt: 1700000000000 }] }`
- *
- * @throws GatewayError when the upstream body is not a list of secrets.
- */
-export function mapSecretListOutput(response: IUpstreamResponse): ISecretListOutput {
-  return { secrets: mapSecretList(response) };
 }
 
 /**

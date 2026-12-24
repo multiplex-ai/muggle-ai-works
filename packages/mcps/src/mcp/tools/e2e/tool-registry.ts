@@ -97,7 +97,7 @@ import {
   mapSecret,
   mapSecretGroupListing,
   mapSecretGroupSummary,
-  mapSecretListOutput,
+  mapSecretList,
 } from "./secret-metadata-transform.js";
 import { buildSecretCreateCall, buildSecretListCall, buildSecretUpdateCall } from "./secret-upstream.js";
 import {
@@ -1495,14 +1495,13 @@ const secretTools: IQaToolDefinition[] = [
   {
     name: "muggle-remote-secret-list",
     description:
-      "List all secrets for a project: each secret's id, name, description, source and timestamps. Secret values are never returned. Response shape: { secrets: [{ id, projectId, secretName, description, source, createdAt, lastModifiedAt }], dashboardUrl }, where dashboardUrl is the project page the owner edits its secrets on.",
+      "List all secrets for a project: each secret's id, name, description, source and timestamps. Secret values are never returned.",
     inputSchema: schemas.SecretListInputSchema,
-    dashboardLink: linkToInputProjectPage(DashboardPage.Project),
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.SecretListInputSchema>;
       return buildSecretListCall(toolInput.projectId);
     },
-    mapFromUpstream: mapSecretListOutput,
+    mapFromUpstream: mapSecretList,
   },
   {
     name: "muggle-remote-secret-create",

@@ -529,6 +529,10 @@ describe("owner-requests decision file", () => {
     }
   });
 
+  it("links a secret request through the project page muggle-remote-project-get returns", () => {
+    expect(section(/^## Ask when$/m)).toMatch(/for `secret`, the one `muggle-remote-project-get` returns/);
+  });
+
   it("delivers on today's paths and links the unattended definition", () => {
     const askWhen = section(/^## Ask when$/m);
 

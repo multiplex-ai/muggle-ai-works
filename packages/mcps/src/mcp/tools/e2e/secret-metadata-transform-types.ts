@@ -49,8 +49,3 @@ export interface ISecretGroupListing {
   groups: ISecretGroupSummary[];
   adhocSecrets: ISecretMetadata[];
 }
-
-/** Output of muggle-remote-secret-list. */
-export interface ISecretListOutput {
-  secrets: ISecretMetadata[];
-}

@@ -12,6 +12,7 @@ vi.mock("../shared/config.js", () => ({
     serverVersion: "0.0.0",
     e2e: { promptServiceBaseUrl: "http://test.invalid", requestTimeoutMs: 1000, workflowTimeoutMs: 1000 },
   }),
+  getDashboardBaseUrl: () => "https://dashboard.test/muggleTestV0/dashboard/projects",
 }));
 
 vi.mock("../shared/logger.js", () => {
@@ -168,6 +169,7 @@ describe("muggle-remote-wallet-package-list", () => {
         { packageId: "starter_5000", name: "Starter", description: "5M tokens", tokens: 5_000_000, price: 25, currency: "USD" },
       ],
       tokenPriceUsdPerMillion: 5,
+      dashboardUrl: "https://dashboard.test/muggleTestV0/dashboard/billing",
     });
   });
 

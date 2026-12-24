@@ -97,6 +97,28 @@ describe("cloud tool dashboardUrl", () => {
     expect(output.dashboardUrl).toBe(`${DASHBOARD_BASE}/${PROJECT_ID}/scripts?modal=script-details&testCaseId=${TEST_CASE_ID}`);
   });
 
+  it("links the secret list to the project page where its secrets are edited", async () => {
+    const output = await runTool("muggle-remote-secret-list", { projectId: PROJECT_ID }, []);
+    expect(output).toEqual({ secrets: [], dashboardUrl: `${DASHBOARD_BASE}/${PROJECT_ID}` });
+  });
+
+  it("links the Slack channel list to the project's report page where Slack is connected", async () => {
+    const output = await runTool(
+      "muggle-remote-slack-channel-list",
+      { projectId: PROJECT_ID },
+      { channels: [], workspaceName: "Acme" },
+    );
+    expect(output.dashboardUrl).toBe(`${DASHBOARD_BASE}/${PROJECT_ID}/report`);
+  });
+
+  it.each(["muggle-remote-wallet-package-list", "muggle-remote-wallet-payment-method-list"])(
+    "links %s to the billing page, since neither wallet list says whose wallet pays",
+    async (toolName) => {
+      const output = await runTool(toolName, {}, { packages: [], paymentMethods: [] });
+      expect(output.dashboardUrl).toBe("https://staging.muggle-ai.com/muggleTestV0/dashboard/billing");
+    },
+  );
+
   it("adds no link when the response lacks an id the page needs", async () => {
     const output = await runTool("muggle-remote-test-case-get", { testCaseId: TEST_CASE_ID }, { id: TEST_CASE_ID });
     expect(output).not.toHaveProperty("dashboardUrl");

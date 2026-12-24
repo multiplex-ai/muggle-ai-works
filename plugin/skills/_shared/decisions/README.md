@@ -20,3 +20,4 @@ Link a decision file with a relative link from the skill: `[`../_shared/decision
 | File | Decision |
 | :--- | :--- |
 | [`project-resolution.md`](project-resolution.md) | Which Muggle Test project holds the tests for each area a change touches |
+| [`owner-requests.md`](owner-requests.md) | Which steps are the owner's, what the agent checks first, and how a request is delivered and resumed |

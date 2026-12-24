@@ -495,3 +495,88 @@ describe("a project answer resumes the cycle", () => {
     expect(bootstrap).not.toMatch(/an area the rule leaves with several projects or none, a tenant mismatch/);
   });
 });
+
+describe("owner-requests decision file", () => {
+  const ownerRequests = (): string => read("owner-requests.md");
+  const section = (heading: RegExp): string => sectionBody(ownerRequests(), heading);
+
+  it("carries the four decision headings in order", () => {
+    const headingLines = ownerRequests()
+      .split("\n")
+      .filter((line) => DECISION_HEADINGS.includes(line.trimEnd()))
+      .map((line) => line.trimEnd());
+
+    expect(headingLines).toEqual(DECISION_HEADINGS);
+  });
+
+  it("names every owner step", () => {
+    for (const ownerStep of ["secret", "Gmail", "Slack", "GitHub", "wallet", "handover"]) {
+      expect(ownerRequests(), ownerStep).toContain(ownerStep);
+    }
+  });
+
+  it("checks what the agent holds before asking", () => {
+    const evidence = section(/^## Evidence$/m);
+
+    for (const evidenceTool of [
+      "muggle-remote-secret-list",
+      "muggle-local-gmail-grant-access-token",
+      "muggle-remote-slack-channel-list",
+      "muggle-remote-github-repository-list",
+      "muggle-remote-wallet-payment-method-list",
+    ]) {
+      expect(evidence, evidenceTool).toContain(evidenceTool);
+    }
+  });
+
+  it("delivers on today's paths and links the unattended definition", () => {
+    const askWhen = section(/^## Ask when$/m);
+
+    for (const deliveryPath of ["chatQuestions", "muggle decision post", "--blocks owner-request", "Open: owner request"]) {
+      expect(askWhen, deliveryPath).toContain(deliveryPath);
+    }
+    expect(askWhen).toContain("](project-resolution.md#ask-when)");
+    expect(askWhen).not.toContain("MUGGLE_UNATTENDED");
+  });
+
+  it("keeps attended chat asking", () => {
+    expect(section(/^## Ask when$/m)).toMatch(/attended run with `chatQuestions` not `never` asks in chat/);
+  });
+
+  it("never carries a secret value", () => {
+    expect(ownerRequests()).toContain("never carries a secret value");
+    expect(ownerRequests().toLowerCase()).not.toContain("paste");
+  });
+
+  it("never spends unasked", () => {
+    const rule = ownerRequests();
+
+    for (const walletTool of [
+      "muggle-remote-wallet-topup",
+      "muggle-remote-wallet-pm-create-setup-session",
+      "muggle-remote-wallet-auto-topup-update",
+      "--default-after",
+    ]) {
+      expect(rule, walletTool).toContain(walletTool);
+    }
+  });
+
+  it("addresses a wallet request from a viewer who cannot buy to the billing owner", () => {
+    expect(ownerRequests()).toContain("`canViewerPurchase: false`");
+    expect(ownerRequests()).toContain("organization's billing owner");
+  });
+
+  it("re-requests once, then stops with an Open line", () => {
+    const afterAnswer = section(/^## After an answer$/m);
+
+    expect(afterAnswer).toContain("re-checks the evidence");
+    expect(afterAnswer).toContain("once");
+    expect(afterAnswer.indexOf("once")).toBeLessThan(afterAnswer.indexOf("Open:"));
+  });
+
+  it("is listed in the decisions README", () => {
+    const readme = fs.readFileSync(path.join(DECISIONS_DIR, "README.md"), "utf8");
+
+    expect(readme).toContain("](owner-requests.md)");
+  });
+});

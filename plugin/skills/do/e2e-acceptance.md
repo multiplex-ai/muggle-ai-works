@@ -124,6 +124,18 @@ The watcher dispatches `muggle-do decision project-<area>-<ring> choice=<n|other
 4. Route a failed or inconclusive entry through [`e2e-repair.md`](e2e-repair.md) before the respawn, as Stage 7.5 does.
 5. As the last action, lift a forward hold that is still set and hand off per [Stage 8](open-prs/forward.md#stage-8-handoff); with no hold set, respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md).
 
+#### Resuming on an owner-request answer
+
+Dispatch ended the watch ([`respawn-watcher.md`](respawn-watcher.md)), so every exit of this path ends in a respawn.
+
+The watcher dispatches `muggle-do decision owner-<kind>-<subject> choice=<n> blocks=owner-request on <pr-url> slug=<slug>` ([`input-routing.md`](input-routing.md)). An answer whose id matches no `owner request <id>` entry in the Stage 6 marker in `iterations/<NNN>.md` is stale: respawn per [`respawn-watcher.md`](respawn-watcher.md) and do nothing else. Otherwise:
+
+1. Apply the rule's [after-an-answer step](../_shared/decisions/owner-requests.md#after-an-answer), re-checking the evidence first. A case it does not release keeps its `owner-decision` hold ([`e2e-repair.md`](e2e-repair.md#unrepaired-cases)) and skips the steps below.
+2. Re-run only the cases the request held: scope them as a Stage 7.5 re-run does, and run Step 0.5, then Steps 2 onward, for them alone.
+3. Fold their results into the cycle's one report, read back from the Stage 6 marker, and settle the PR's walkthrough with it per [Stage 7](open-prs/forward.md#stage-7--report-on-the-pr).
+4. Route a failed or inconclusive case through [`e2e-repair.md`](e2e-repair.md) before the respawn, as Stage 7.5 does.
+5. As the last action, respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md).
+
 ### Step 2: Load the scope
 
 The cases to run are the `e2eScope` impact analysis recorded in its `iterations/<NNN>.md` marker ([`impact-analysis.md`](impact-analysis.md#output-state--e2escope)): every impacted test case plus every new one. Do not re-list the project or re-select by judgment here; the scope was decided where the diff and the criteria were both in hand.
@@ -145,7 +157,7 @@ A failed create leaves its entry `INCONCLUSIVE` with reason `case creation faile
 
 ### Step 3.5: Satisfy each target's prerequisite chain
 
-For every test case in scope after Step 3, resolve its prerequisite chain from the backend's test-plan graph and make each ancestor ready before the target runs, per [`../_shared/test-case-chain-readiness.md`](../_shared/test-case-chain-readiness.md). This stage is unattended, so follow that file's unattended-caller rule: a target whose chain cannot be satisfied is reported `INCONCLUSIVE` with reason `prerequisites unmet` and is not run.
+For every test case in scope after Step 3, resolve its prerequisite chain from the backend's test-plan graph and make each ancestor ready before the target runs, per [`../_shared/test-case-chain-readiness.md`](../_shared/test-case-chain-readiness.md). This stage is unattended, so follow that file's unattended-caller rule: a target whose chain cannot be satisfied is reported `INCONCLUSIVE` with reason `prerequisites unmet` and is not run. A chain unmet because an ancestor needs an owner step — a secret only the owner holds, a Gmail grant — is held as Step 4's owner steps describe, with reason `owner request <id>`.
 
 A target that runs without its prerequisite state spends its step budget re-creating that state — signing in, seeding data — and reports on what it lacked rather than on the change under test. That verdict reads as a product failure and is worth less than no verdict.
 
@@ -158,6 +170,8 @@ For each scoped test case, run the shared loop in [`../_shared/dev-loop/run.md`]
 Inputs to the loop: `mode` from the script-exists check, `localUrl`/project from Step 1.7, `cwd` = the working tree recorded in `state.md`.
 
 A re-run inside a repair cycle also posts the cycle's status when it starts and when it finishes, per [`../muggle-pr-visual-walkthrough/SKILL.md`](../muggle-pr-visual-walkthrough/SKILL.md#cycle-progress).
+
+**Owner steps.** A case that needs a step only the owner can do — a missing secret, a Gmail grant, a handover failure — is held, never failed. Check the evidence and raise the request per [`owner-requests.md`](../_shared/decisions/owner-requests.md#ask-when) with `--blocks owner-request`, record the case `INCONCLUSIVE` with reason `owner request <id>`, and run the remaining cases. A Stage 7.5 re-run that reaches the same need reuses the id `owner-<kind>-<subject>` and posts nothing new.
 
 Each record's run is its own report entry carrying its `runSettingsId` and `resolutionLabel`. A record skipped because its primary failed is an Inconclusive entry with reason `primary failed`, not a skipped test case.
 

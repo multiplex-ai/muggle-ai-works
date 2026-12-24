@@ -14,7 +14,7 @@ import { describe, it, expect } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { sectionBody } from "./helpers/markdown-sections";
+import { headingAnchors, sectionBody } from "./helpers/markdown-sections";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(__dirname, "../../../plugin/skills");
@@ -428,7 +428,7 @@ describe("a project answer resumes the cycle", () => {
     expect(hold).toContain("any other due decision, or an `e2e-project` one before Stage 6 writes that marker, waits undispatched for the handoff tick");
     expect(hold).not.toContain("dispatches a due decision of any `blocks` value");
     expect(decisions).toContain("Under the hold, item 3 dispatches only an `e2e-project` decision whose Stage 6 is waiting on it (Step 3.5)");
-    expect(decisions).toContain("(`e2e-decision`, `e2e-project`, `fix-ci`, `rebase`, `replies`)");
+    expect(decisions).toContain("(`e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`)");
   });
 
   it("writes the waiting marker the watcher checks when every area is unsettled", () => {
@@ -665,5 +665,40 @@ describe("capability skills link the owner-request rule", () => {
     expect(doc).toContain("MUGGLE_LLM_API_KEY");
     expect(doc).toMatch(/outrank the stored choice/);
     expect(doc).toMatch(/`ANTHROPIC_API_KEY` is not read/);
+  });
+});
+
+describe("an answered owner request reaches muggle-do", () => {
+  const OWNER_REQUESTS_LINK = "../_shared/decisions/owner-requests.md";
+
+  it("input routing sends blocks=owner-request to the resume section", () => {
+    const decisionAnswerMode = readSkillFile("do/input-routing.md").match(/^0\. \*\*Decision answer\*\*.*$/m)?.[0] ?? "";
+
+    expect(decisionAnswerMode).toContain(
+      "`owner-request` → [`e2e-acceptance.md`](e2e-acceptance.md#resuming-on-an-owner-request-answer)",
+    );
+    expect(headingAnchors(readSkillFile("do/e2e-acceptance.md"))).toContain("resuming-on-an-owner-request-answer");
+  });
+
+  it("the watcher dispatches it", () => {
+    const contract = readSkillFile("muggle-pr-followup/contract.md");
+    const dispatchStep = sectionBody(contract, /^### Step 3\.6 .*$/m);
+    const directiveLine = dispatchStep.match(/^ {3}- Any other directive .*$/m)?.[0] ?? "";
+    const decisionsField = readSkillFile("muggle-pr-followup/state-schemas.md").match(/^- `decisions`: .*$/m)?.[0] ?? "";
+
+    expect(directiveLine).toContain("`owner-request`");
+    expect(decisionsField).toContain("`owner-request`");
+  });
+
+  it("a case blocked on an owner step is held, not repaired", () => {
+    const repair = readSkillFile("do/e2e-repair.md");
+    const unrepairedCases = sectionBody(repair, /^## Unrepaired cases$/m);
+    const ownerRequestEntry = repair.split("\n\n").find((paragraph) => paragraph.includes("`owner request <id>`")) ?? "";
+
+    expect(ownerRequestEntry).toContain("`repairHold`");
+    expect(ownerRequestEntry).toContain("`owner-decision`");
+    expect(ownerRequestEntry).toContain(OWNER_REQUESTS_LINK);
+    expect(ownerRequestEntry).toMatch(/never (?:sent to|enters?) code repair/);
+    expect(unrepairedCases).toMatch(/\| `owner-decision` \|[^\n]*owner request/);
   });
 });

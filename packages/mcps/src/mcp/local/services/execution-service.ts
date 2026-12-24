@@ -1074,6 +1074,7 @@ async function runTestGenerationLocked(params: {
         const failedCloudRefsContent = await readCloudRefsFile(inputFilePath);
         storage.updateRunResult(runId, {
           status: resolveFailedRunStatus(executionResult),
+          ...(executionResult.stopReason !== undefined && { stopReason: executionResult.stopReason }),
           testScriptId: localTestScript.id,
           executionTimeMs: executionTimeMs,
           errorMessage: failureMessage,
@@ -1383,6 +1384,7 @@ async function runReplayLocked(params: {
         const failedReplayStudioResult = await readCloudRefsFile(inputFilePath);
         storage.updateRunResult(runId, {
           status: resolveFailedRunStatus(executionResult),
+          ...(executionResult.stopReason !== undefined && { stopReason: executionResult.stopReason }),
           executionTimeMs: executionTimeMs,
           errorMessage: failureMessage,
           artifactsDir: artifactsDir,

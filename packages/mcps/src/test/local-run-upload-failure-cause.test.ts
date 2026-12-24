@@ -104,4 +104,36 @@ describe("muggle-remote-local-run-upload failure facts", () => {
 
     expect(summaryStepSchema.description).toContain("studioReturnedResult.summaryStep");
   });
+
+  it("forwards the step a failed run stopped on and how it was ended", () => {
+    const body = buildUploadBody({
+      ...FAILED_LOCAL_RUN_UPLOAD_INPUT,
+      summaryStep: FAILED_RUN_SUMMARY_STEP,
+      failedStepIndex: 10,
+      terminalOutcome: "timeout",
+    });
+
+    expect(body.failedStepIndex).toBe(10);
+    expect(body.terminalOutcome).toBe("timeout");
+  });
+
+  it("omits both keys for a run that derived neither, so older backends see today's body", () => {
+    const body = buildUploadBody(FAILED_LOCAL_RUN_UPLOAD_INPUT);
+
+    expect("failedStepIndex" in body).toBe(false);
+    expect("terminalOutcome" in body).toBe(false);
+  });
+
+  it("forwards a first-step index of 0", () => {
+    const body = buildUploadBody({ ...FAILED_LOCAL_RUN_UPLOAD_INPUT, failedStepIndex: 0 });
+
+    expect(body.failedStepIndex).toBe(0);
+  });
+
+  it("refuses an outcome the backend does not know", () => {
+    const tool = getQaToolByName("muggle-remote-local-run-upload")!;
+
+    expect(() => tool.inputSchema.parse({ ...FAILED_LOCAL_RUN_UPLOAD_INPUT, terminalOutcome: "exploded" })).toThrow();
+  });
 });
+

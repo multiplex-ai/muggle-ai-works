@@ -104,6 +104,48 @@ describe("local tool registry — studio publishes", () => {
     expect(result.content).not.toContain("**Dashboard:**");
   });
 
+  it("reports a failed generation's stopped-at step and terminal outcome under the upload's field names", async () => {
+    mockGetRunResult.mockReturnValue({
+      id: RUN_ID,
+      runType: "generation",
+      status: "failed",
+      cloudTestCaseId: "tc-1",
+      executionTimeMs: 300000,
+      errorMessage: "Run stopped: it exceeded its 300000ms time limit.",
+      studioReturnedResult: { status: "goal_not_achievable", steps: [{}, {}, {}, {}, {}] },
+    });
+
+    const result = await getTool("muggle-local-run-result-get")!.execute({
+      input: { runId: RUN_ID },
+      correlationId: "test-corr",
+    } as never);
+
+    expect(result.content).toContain("**Failed step:** 5 (failedStepIndex 4)");
+    expect(result.content).toContain("**Terminal outcome:** timeout");
+    expect(result.data).toMatchObject({ failedStepIndex: 4, terminalOutcome: "timeout" });
+  });
+
+  it("reports no failure facts for a run that passed", async () => {
+    mockGetRunResult.mockReturnValue({
+      id: RUN_ID,
+      runType: "generation",
+      status: "passed",
+      cloudTestCaseId: "tc-1",
+      executionTimeMs: 1234,
+      viewUrl: "https://www.muggle-ai.com/run/abc",
+      studioReturnedResult: { status: "success", steps: [{}, {}] },
+    });
+
+    const result = await getTool("muggle-local-run-result-get")!.execute({
+      input: { runId: RUN_ID },
+      correlationId: "test-corr",
+    } as never);
+
+    expect(result.content).not.toContain("**Failed step:**");
+    expect(result.data).not.toHaveProperty("failedStepIndex");
+    expect(result.data).not.toHaveProperty("terminalOutcome");
+  });
+
   it("surfaces the runSettings record the run was recorded against", async () => {
     mockGetRunResult.mockReturnValue({
       id: RUN_ID,

@@ -154,6 +154,7 @@ import {
 } from "../../local/services/studio-user-handover-constants.js";
 import { formatElectronBrowserVisibilityLine } from "./electron-browser-visibility-line.js";
 import { formatLlmTierLine } from "./llm-tier-line.js";
+import { formatRunFailureFactLines, resolveLocalRunFailureFacts } from "./run-failure-facts.js";
 import { formatRunOutcomeLines } from "./run-outcome-lines.js";
 import { createUserHandoverProgressListener, formatRunUserHandoverLine } from "./user-handover-line.js";
 import { formatRunCheckoutRefusal } from "./run-checkout-refusal.js";
@@ -330,6 +331,8 @@ const runResultGetTool: ILocalMcpTool = {
           testCaseId: storedRunResult.cloudTestCaseId,
         });
 
+    const failureFacts = resolveLocalRunFailureFacts(storedRunResult);
+
     const contentParts = [
       "## Run Result Details",
       "",
@@ -337,6 +340,7 @@ const runResultGetTool: ILocalMcpTool = {
       `**Type:** ${storedRunResult.runType}`,
       `**Status:** ${storedRunResult.status}`,
       ...formatRunOutcomeLines(storedRunResult),
+      ...formatRunFailureFactLines(failureFacts),
       formatRunUserHandoverLine(storedRunResult),
       `**Cloud Test Case:** ${storedRunResult.cloudTestCaseId}`,
       `**Duration:** ${storedRunResult.executionTimeMs ?? 0}ms`,
@@ -406,7 +410,12 @@ const runResultGetTool: ILocalMcpTool = {
     return {
       content: content,
       isError: false,
-      data: fallbackDashboardUrl ? { ...storedRunResult, dashboardUrl: fallbackDashboardUrl } : storedRunResult,
+      // The failure facts sit beside the stored fields under the names the cloud upload takes them by.
+      data: {
+        ...storedRunResult,
+        ...failureFacts,
+        ...(fallbackDashboardUrl && { dashboardUrl: fallbackDashboardUrl }),
+      },
     };
   },
 };

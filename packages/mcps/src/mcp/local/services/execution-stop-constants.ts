@@ -9,3 +9,6 @@ export const STOP_REQUEST_GRACE_MS = 90_000;
  * exact name, next to the `<runId>_input.json` and `<runId>_runtime_dir.txt` it already shares with the MCP.
  */
 export const STOP_REQUEST_FILE_SUFFIX = "_stop_requested";
+
+/** Opening words of the error message stored for a run its time limit stopped: `Run stopped: it exceeded its <n>ms time limit.` */
+export const RUN_TIME_LIMIT_STOP_MESSAGE_PREFIX = "Run stopped: it exceeded its ";

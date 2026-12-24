@@ -142,14 +142,15 @@ A **project** is where all your imported use cases, test cases, and future test 
 The per-repo project cache lives in `~/.muggle-ai/last-project.json`, in the entry keyed on `<cwd>` (via the `muggle-local-last-project-get` / `muggle-local-last-project-set` MCP tools). Look for `Muggle Test Last Project: id=… url=… name="…"` in session context.
 
 Gate `autoSelectProject` (per `preference-gates/README.md`). Cache: `Muggle Test Last Project` session line.
-- `always` + cache → use cached `projectId`, skip to Step 6. No cache → fall through to `ask`.
+- `always` + cache → use cached `projectId`, skip to Step 6.
+- `always`, no cache → apply the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md) without a picker. Where the rule asks, an attended run asks through the question tool with the candidates and "Create new project"; an unattended run with no PR to carry the question stops this skill's run with `Open: a Muggle project for <area> at <url> — candidates <name (id)>, …` (no candidates after the dash when none fit). Inside a muggle-do cycle that owns a PR, the rule's default applies.
 - `never` → full project list; skip Picker 2.
-- `ask` → project list picker (see gate file for spec + Picker 2 override). Skip Picker 2 if "Create new project".
+- `ask` → project list picker with the resolved project first (see gate file for spec + Picker 2 override). Skip Picker 2 if "Create new project".
 
 ### Logic
 
-1. Call `muggle-remote-project-list` (only when not satisfied by the `always` cache).
-2. Use the question tool to present all projects as clickable options. Include the project URL in each label. Always include a "Create new project" option at the end.
+1. Resolve the project per the gate above: the cache first, then the rule.
+2. When a picker is shown, use the question tool to present the projects as clickable options, the resolved project first. Include the project URL in each label. Always include a "Create new project" option at the end.
 
    Prompt: `"Pick the project to import into:"`
 

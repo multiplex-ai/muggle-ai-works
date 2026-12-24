@@ -3,8 +3,9 @@
  * No I/O, no length measurement, no overflow logic — see overflow.ts for that.
  *
  * Layout (two sections):
- *   1. Summary: verdict headline + the failed/inconclusive cases with why + the cases the repair loop left
- *      unrepaired with why + per-test name list (numbered; grouped by useCaseName when present).
+ *   1. Summary: verdict headline + the areas left untested with why + the failed/inconclusive cases with why +
+ *      the cases the repair loop left unrepaired with why + per-test name list (numbered; grouped by useCaseName
+ *      when present).
  *   2. Test details: per test case, in report order, a result table, one collapsible holding one
  *      collapsible per step with its screenshot closed by the run's summary row, then the ending screen.
  *
@@ -19,6 +20,8 @@ import {
   REPAIR_HOLD_KIND_LABELS,
   REPAIR_HOLD_MARKER,
   RUN_SUMMARY_MARKER,
+  SKIPPED_AREA_HEADING,
+  SKIPPED_AREA_MARKER,
   RUN_SUMMARY_VERDICT_STATUS_LABELS,
   SHORT_ID_LABEL_SEPARATOR,
   STEP_ELEMENT_ID_SUFFIX,
@@ -46,6 +49,7 @@ import {
   type RecordedRunSummary,
   type RepairHold,
   type RunSummary,
+  type SkippedArea,
   type Step,
   type TestResult,
 } from "./types.js";
@@ -284,6 +288,7 @@ export function renderOverview (report: E2eReport): string {
     "### Summary",
     "",
     renderSummaryHeadline(computeVerdict(report), counts),
+    ...renderSkippedAreas(report.skippedAreas ?? []),
   ];
   if (counts.total === 0) {
     lines.push("", "_No tests were executed._");
@@ -308,6 +313,24 @@ export function renderOverview (report: E2eReport): string {
     }
   }
   return lines.join("\n");
+}
+
+/**
+ * The areas the run left untested because their project decision is still open, each with its reason. Empty when
+ * every area ran.
+ *
+ * Output shape: `- ⏭️ \`admin @ local\` — project decision pending: several projects fit`
+ */
+function renderSkippedAreas (skippedAreas: readonly SkippedArea[]): string[] {
+  if (skippedAreas.length === 0) return [];
+  return [
+    "",
+    SKIPPED_AREA_HEADING,
+    "",
+    ...skippedAreas.map((skippedArea) =>
+      `- ${SKIPPED_AREA_MARKER} \`${singleLine(skippedArea.area)} @ ${singleLine(skippedArea.ring)}\` — ` +
+      escapeFreeText(singleLine(skippedArea.reason))),
+  ];
 }
 
 /**

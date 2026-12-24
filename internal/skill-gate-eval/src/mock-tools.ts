@@ -34,6 +34,11 @@ const PROJECT_SCOPED_SHAPE = {
   projectId: z.string().optional(),
 } as const;
 
+/** The production tool requires `projectId`, so a call without one is refused here too rather than answered empty. */
+const USE_CASE_LIST_SHAPE = {
+  projectId: z.string(),
+} as const;
+
 const PROJECT_CREATE_SHAPE = {
   projectName: z.string().optional(),
   description: z.string().optional(),
@@ -197,7 +202,7 @@ export function mockToolSpecs(fixtures: Fixtures): MockToolSpec[] {
     {
       name: "muggle-remote-use-case-list",
       description: "Use-case list (mock).",
-      shape: PROJECT_SCOPED_SHAPE,
+      shape: USE_CASE_LIST_SHAPE,
       reply: (toolArgs) => useCasesFor(fixtures, stringArg(toolArgs, "projectId")),
     },
     {

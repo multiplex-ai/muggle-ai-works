@@ -157,9 +157,18 @@ const TestResultSchema = z.discriminatedUnion("status", [
   InconclusiveTestSchema,
 ]);
 
+// An area the run did not test because its Muggle Test project is still an open decision. It never fails the
+// walkthrough: the decision comment beside it carries the question.
+const SkippedAreaSchema = z.object({
+  area: z.string().min(1),
+  ring: z.string().min(1),
+  reason: z.string().min(1),
+});
+
 export const E2eReportSchema = z.object({
   projectId: z.string().min(1),
   tests: z.array(TestResultSchema),
+  skippedAreas: z.array(SkippedAreaSchema).optional(),
 });
 
 export type PassedTest = z.infer<typeof PassedTestSchema>;
@@ -176,6 +185,8 @@ export type Step = z.infer<typeof StepSchema>;
 export type RunSummary = z.infer<typeof RunSummarySchema>;
 /** A failing case the repair loop left unrepaired, with why and what unblocks it. */
 export type RepairHold = z.infer<typeof RepairHoldSchema>;
+/** An area left untested while its project decision is open. */
+export type SkippedArea = z.infer<typeof SkippedAreaSchema>;
 /** A halt step the run recorded. */
 export type RecordedRunSummary = z.infer<typeof RecordedRunSummarySchema>;
 

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
 import { DEFAULT_TEST_CASE_ANCESTORS } from "../src/constants.js";
 import { mockToolSpecs } from "../src/mock-tools.js";
 import type { Fixtures } from "../src/types.js";
@@ -73,6 +74,8 @@ describe("the project-setup mocks", () => {
     const shapeKeysOf = (toolName: string): string[] =>
       Object.keys(mockToolSpecs({}).find((spec) => spec.name === toolName)?.shape ?? {});
     expect(shapeKeysOf("muggle-remote-use-case-list")).toContain("projectId");
+    const useCaseListShape = mockToolSpecs({}).find((spec) => spec.name === "muggle-remote-use-case-list")?.shape ?? {};
+    expect(z.object(useCaseListShape).safeParse({}).success).toBe(false);
     expect(shapeKeysOf("muggle-remote-project-create")).toEqual(expect.arrayContaining(["projectName", "url", "organizationId"]));
     expect(shapeKeysOf("muggle-remote-workflow-get-website-scan-latest-run")).toContain("workflowRuntimeId");
     expect(shapeKeysOf("muggle-remote-use-case-candidates-approve")).toContain("approvedCandidateIds");

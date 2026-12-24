@@ -3,7 +3,7 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
-import { REPAIR_HOLD_HEADING, STEP_LIST_ELISION_THRESHOLD, TEST_DETAILS_ANCHOR_PREFIX } from "../../../cli/pr-section/constants.js";
+import { REPAIR_HOLD_HEADING, SKIPPED_AREA_HEADING, STEP_LIST_ELISION_THRESHOLD, TEST_DETAILS_ANCHOR_PREFIX } from "../../../cli/pr-section/constants.js";
 import { parseE2eResultMarker } from "../../../e2e-result/marker.js";
 import {
   computeVerdict,
@@ -407,6 +407,39 @@ describe("renderOverview: cases the repair loop left unrepaired", () => {
 
   it("parses a hold on failed and inconclusive cases", () => {
     expect(E2eReportSchema.parse(heldReport).tests.filter((test) => test.status !== "passed" && test.repairHold)).toHaveLength(2);
+  });
+});
+
+describe("renderOverview: areas left untested while their project decision is open", () => {
+  const partialReport: E2eReport = {
+    projectId: PROJECT_ID,
+    tests: [passedNoMeta],
+    skippedAreas: [{ area: "admin", ring: "local", reason: "project decision pending: several projects fit" }],
+  };
+
+  it("lists each untested area with its ring and reason", () => {
+    const md = renderOverview(partialReport);
+    expect(md).toContain(SKIPPED_AREA_HEADING);
+    expect(md).toContain("- ⏭️ `admin @ local` — project decision pending: several projects fit");
+  });
+
+  it("leaves the verdict and the result record to the tests that ran", () => {
+    const withoutSkipped: E2eReport = { projectId: PROJECT_ID, tests: [passedNoMeta] };
+    expect(computeVerdict(partialReport)).toEqual(computeVerdict(withoutSkipped));
+    expect(parseE2eResultMarker(renderBody(partialReport, { inlineDetails: true })))
+      .toEqual(parseE2eResultMarker(renderBody(withoutSkipped, { inlineDetails: true })));
+  });
+
+  it("lists the areas when no test ran", () => {
+    expect(renderOverview({ ...partialReport, tests: [] })).toContain(SKIPPED_AREA_HEADING);
+  });
+
+  it("omits the section when every area ran", () => {
+    expect(renderOverview(flatReport)).not.toContain(SKIPPED_AREA_HEADING);
+  });
+
+  it("parses the skipped areas", () => {
+    expect(E2eReportSchema.parse(partialReport).skippedAreas).toHaveLength(1);
   });
 });
 

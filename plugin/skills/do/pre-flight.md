@@ -15,7 +15,7 @@ mandatoryStages:
 
 You are resolving every decision the muggle-do dev cycle needs — task scope, repos, validation strategy, environment, credentials — **without asking in the session**, so the rest of the cycle runs unattended. The cycle's approval is the merge of Stage 2.5's design PR ([`design.md`](design.md)); a decision only the user can make goes there as a decision comment, never into this session ([`../_shared/never-block.md`](../_shared/never-block.md)).
 
-**Never ask what has a sensible default.** Branch name, PR target, a detected local URL, the top-matching project, the worktree, and syncing onto the base are taken silently from their defaults and preference gates, then listed in the handoff line, where the user overrides by replying. A decision comment earns its place only when no default fits or a wrong guess costs more than the round trip — and even then the cycle proceeds on the default until the answer lands.
+**Never ask what has a sensible default.** Branch name, PR target, a detected local URL, the provisional project pick, the worktree, and syncing onto the base are taken silently from their defaults and preference gates, then listed in the handoff line, where the user overrides by replying. A decision comment earns its place only when no default fits or a wrong guess costs more than the round trip — and even then the cycle proceeds on the default until the answer lands.
 
 **Non-negotiable:** Pre-flight makes no question-tool call and ends no turn on a question. Detect what you can silently, take every default, and carry the genuine decisions to the design PR.
 
@@ -44,7 +44,7 @@ Gather every fact you can resolve without the user:
 3. **Local environment readiness.** Invoke [`muggle-test-prepare`](../muggle-test-prepare/SKILL.md), stating that a cycle is calling (it halts rather than asks; a halt reads as no dev server detected) — the owner of dev-server/backend detection and service start (idempotent; it probes via `dev-server-readiness.md` internally). Use what it reports as the dev-server/URL pre-flight signal, then release its lease at once: `muggle stack release --cwd "<checkout>"`. The cycle's first run is far off — after the design and the coding — and E2E acceptance invokes prepare again right before it; a lease held meanwhile blocks every other session's E2E.
 4. **Backend health.** Covered by the same `muggle-test-prepare` invocation above (it probes backend health); note up/down.
 5. **Muggle Test MCP auth.** Call `muggle-remote-auth-status`. If expired, start `muggle-remote-auth-login` and carry its verification URL into the handoff (item 10). An API-key `credentialSource` (`api-key-env`, `api-key-file`) is authenticated: start no login for it, and record `Auth status: api-key`; local E2E runs on the key.
-6. **Candidate Muggle Test projects.** Call `muggle-remote-project-list` and rank by semantic match against the task description and the repo's dev URL.
+6. **Candidate Muggle Test projects.** Call `muggle-remote-project-list` (page until `hasMore` is false) and take the candidates that the evidence of [`project-resolution.md`](../_shared/decisions/project-resolution.md) names for the task and the candidate repos: the routing note, the repo's dev URL or deploy config compared by the rule's URL match, then existing test cases. This is a provisional pick; the diff does not exist yet.
 7. **Existing test-user secrets.** For each candidate Muggle Test project, call `muggle-remote-secret-list` and note whether `managed_profile_email` / `managed_profile_password` exist.
 8. **Auth0 tenant in use for local dev.** Grep the repo's env file for `*AUTH0_DOMAIN*`; record the tenant. This tells the user whether the staging-tenant test user will work or not.
 9. **Branch hygiene signals** for the `autoUseWorktree` and `autoRebase` gates (see [`../_shared/use-worktrees.md`](../_shared/use-worktrees.md), [`../_shared/sync-branch-with-base.md`](../_shared/sync-branch-with-base.md)):
@@ -68,7 +68,7 @@ Resolve each item below from detection and its default. Mark an item **open** on
    - **Skip validation** — explicit opt-out; the PR title gets `[UNVERIFIED]`. Only the user's own answer picks it.
 5. **Local URL** — only if validation is Local E2E and no dev server was detected; a detected one is taken silently. Default to the URL `muggle-test-prepare` records when Stage 6 starts the stack; open, answered with `muggle other: <url>`.
 6. **Backend reachable?** — never open. A failed health probe is recorded under `## Blockers`; Stage 6's readiness check starts the backend through `muggle-test-prepare` and re-probes.
-7. **Muggle Test project** — a clear top match is taken silently. Several plausible → default to the top match; open, listing them plus "Create new". None → default to creating one.
+7. **Muggle Test project (provisional)** — records the candidates from detection item 6 so item 8 can check their secrets, and opens nothing. Impact analysis resolves each area against the real diff once the diff exists ([`impact-analysis.md`](impact-analysis.md#output-state--projects)). Pre-flight creates no project: with no candidate it records the `open: provisional — no candidate` line of `state.md` below, and impact analysis resolves the area. Ring: take it from [the rule's ring paragraph](../_shared/decisions/project-resolution.md#rule), its fallbacks included; the environment source is `MUGGLE_RING` (`echo $MUGGLE_RING`). Record the result in `state.md` as `- Ring: <ring> (<source>)` — with no routing note and no ring named, `- Ring: local (no ring entries)` — or `- Ring: open — <rings found>` when the note's areas carry several rings and none is stated; impact analysis then resolves the ring per area.
 8. **Test-user credentials** — only if validation is Local E2E AND the Auth0 tenant in the repo differs from the tenant the managed secrets were created under. Default to reusing the existing secrets (a tenant failure surfaces in Stage 6); open, with "Reuse existing secrets" / "Create new secrets for this tenant (`muggle other: <email> <secret name>`)" / "Switch to staging replay".
 9. **PR target branch** — never asked: the repo's default branch.
 10. **Re-auth Muggle Test MCP** — never open. Missing or expired auth starts the login; its verification URL goes in the handoff, and Stage 6's auth check holds the run until it completes.
@@ -103,7 +103,10 @@ Write **`state.md`** with every resolved value, verbatim, in this format:
 - Validation: <strategy>
 - Local URL: <url or N/A>
 - Backend status: <up | down | N/A>
-- Muggle Test project: <name> (<uuid>)
+- Ring: <ring> (<source>) | open — <rings found>
+- Muggle Test projects:
+  - uncovered @ <ring> → <name> (<uuid>) [<url>] — provisional: <evidence>
+  - uncovered @ <ring> → open: provisional — no candidate
 - Test credentials: <existing | new | skip>
 - PR target: <branch>
 - Auth status: <ok | re-authed | N/A>

@@ -1,0 +1,497 @@
+/**
+ * Layer 1 of the skill-gate eval: static contract lint.
+ *
+ * Pins the shared decision files under `plugin/skills/_shared/decisions/`. Every
+ * decision file carries the same four headings in order, and the project-resolution
+ * rule names the tools, the URL-match rule, the unattended ruling and the routing
+ * note format that skills rely on when they link it instead of restating it.
+ *
+ * Prose is the implementation here. These assertions do NOT catch an agent that
+ * reads the rule and ignores it; the agent-gate eval does.
+ */
+
+import { describe, it, expect } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import { sectionBody } from "./helpers/markdown-sections";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SKILLS_DIR = path.resolve(__dirname, "../../../plugin/skills");
+const DECISIONS_DIR = path.join(SKILLS_DIR, "_shared/decisions");
+
+const DECISION_HEADINGS = ["## Rule", "## Evidence", "## Ask when", "## After an answer"];
+
+const URL_MATCH_SENTENCE =
+  "Two URLs match when they differ only in the letter case of scheme or host, an explicit default port (`:443`, `:80`), a trailing slash, or a `#fragment`. A different subdomain, path or query is a different address.";
+
+const INTERACTIVE_PROJECT_SKILLS = [
+  "muggle-test",
+  "muggle-test-feature-local",
+  "muggle-test-import",
+  "muggle-test-regenerate-missing",
+  "muggle-project-create",
+  "muggle-prd-import",
+  "muggle-browser-task",
+];
+
+const PROJECT_RESOLUTION_LINK = "../_shared/decisions/project-resolution.md";
+
+const UNATTENDED_STOP_SKILLS = [
+  "muggle-test",
+  "muggle-test-feature-local",
+  "muggle-test-import",
+  "muggle-test-regenerate-missing",
+  "muggle-browser-task",
+  "muggle-prd-import",
+];
+
+const UNATTENDED_STOP_PREFIX = "Open: a Muggle project for ";
+
+const REMOVED_PROJECT_WORDING = [
+  "do NOT auto-select based on repo name or URL matching",
+  "never infer from cwd, repo name, or URL guesses",
+  "(do not infer)",
+  "never auto-select from repo name, branch, or URL heuristics",
+  "case-insensitive substring match",
+];
+
+const PROJECTS_STATE_FIELD = "Muggle Test projects:";
+
+const PROJECT_RESOLUTION_STATE_LINE =
+  "  - <area|uncovered> @ <ring> → <name> (<uuid>) [<url>] — <evidence>";
+
+const PROJECT_OPEN_STATE_LINE = "  - <area|uncovered> @ <ring> → open: <reason>";
+
+const SINGLE_PROJECT_STATE_FIELD = "Muggle Test project: <name> (<uuid>)";
+
+const MUGGLE_DO_PROJECT_FILES = [
+  "do/pre-flight.md",
+  "do/impact-analysis.md",
+  "do/e2e-acceptance.md",
+  "muggle-pr-followup/bootstrap.md",
+  "_shared/resolve-e2e-validation-context.md",
+];
+
+const PROJECT_STATE_READER_FILES = [
+  "do/pre-flight.md",
+  "do/impact-analysis.md",
+  "_shared/resolve-e2e-validation-context.md",
+  "muggle-pr-followup/state-schemas.md",
+];
+
+const HOLD_GOVERNS_STEP_3_6_CLAUSE =
+  "Under the Step 3.5 hold, every exit below that names Step 4 ends instead as the hold's deferral (Step 7 transient idle); Steps 4–6 do not run.";
+
+const STEP_FOUR_EXIT_PATTERN = /(?:→|go on to|goes on to|falls? through to|continue (?:to|with)|proceed to) Step 4\b/g;
+
+// A Windows checkout holds CRLF, and the lookups below match on line boundaries.
+const read = (fileName: string): string =>
+  fs.readFileSync(path.join(DECISIONS_DIR, fileName), "utf8").replace(/\r\n/g, "\n");
+
+const readSkill = (skillName: string): string =>
+  fs.readFileSync(path.join(SKILLS_DIR, skillName, "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
+
+const readSkillFile = (relativePath: string): string =>
+  fs.readFileSync(path.join(SKILLS_DIR, relativePath), "utf8").replace(/\r\n/g, "\n");
+
+const decisionFileNames = (): string[] =>
+  fs.readdirSync(DECISIONS_DIR).filter((fileName) => fileName.endsWith(".md") && fileName !== "README.md");
+
+describe("decision files", () => {
+  it("ships a README and at least the project-resolution rule", () => {
+    expect(fs.existsSync(path.join(DECISIONS_DIR, "README.md"))).toBe(true);
+    expect(decisionFileNames()).toContain("project-resolution.md");
+  });
+
+  it("carries the four headings in order", () => {
+    for (const fileName of decisionFileNames()) {
+      const headingLines = read(fileName)
+        .split("\n")
+        .filter((line) => DECISION_HEADINGS.includes(line.trimEnd()))
+        .map((line) => line.trimEnd());
+
+      expect(headingLines, fileName).toEqual(DECISION_HEADINGS);
+    }
+  });
+});
+
+describe("project-resolution decision", () => {
+  const rule = (): string => read("project-resolution.md");
+
+  it("lists every project through the paged tool", () => {
+    expect(rule()).toContain("muggle-remote-project-list");
+    expect(rule()).toContain("hasMore");
+  });
+
+  it("compares URLs by the one shared URL-match rule", () => {
+    expect(rule()).toContain(URL_MATCH_SENTENCE);
+  });
+
+  it("never creates a project unasked in an unattended run, but honours the owner's create answer", () => {
+    expect(rule()).toContain("MUGGLE_UNATTENDED");
+    expect(rule()).toContain("never create a project unasked");
+    expect(rule()).toContain("the owner's own \"create a new project\" answer may create one in any run");
+    expect(rule()).toContain("Any question this rule asks may offer \"create a new project\"");
+  });
+
+  it("resolves an area with no ring entries at local and asks only when several rings are unstated", () => {
+    const ruleSection = sectionBody(rule(), /^## Rule$/m);
+
+    expect(ruleSection).toContain("an area with no ring entries (no routing note, or an area without `rings`) resolves at `local`");
+    expect(ruleSection).toContain("Only an area with several rings and none stated is a question");
+  });
+
+  it("lets the ring pick only the project while the run drives the local address", () => {
+    const ruleSection = sectionBody(rule(), /^## Rule$/m);
+
+    expect(ruleSection).toContain("the ring decides which project holds the tests, not where the run goes");
+    expect(ruleSection).toContain("A run drives the area's local address in every ring.");
+  });
+
+  it("records an answered uncovered area as a named area with directory paths", () => {
+    const afterAnswer = sectionBody(rule(), /^## After an answer$/m);
+
+    expect(afterAnswer).toContain("muggle-do's `uncovered`) is written as a named area");
+    expect(afterAnswer).toContain("whose `paths` are its files' directories as `<dir>/**` globs");
+  });
+
+  it("lets a skill whose project holds only its task create one when none fits", () => {
+    expect(rule()).toContain("A skill whose project holds only its own task, not tests (`muggle-browser-task`), creates one when none fits");
+  });
+
+  it("reads and writes the routing note with its documented shape", () => {
+    expect(rule()).toContain(".muggle-ai/routing.json");
+    expect(rule()).toMatch(/"version":\s*1/);
+    expect(rule()).toMatch(/"areas":\s*\[/);
+    expect(rule()).toMatch(/"rings":/);
+    expect(rule()).toMatch(/"projectId":/);
+  });
+
+  it("names the default by situation and takes none for an unattended run with no PR", () => {
+    const askWhen = rule().slice(rule().indexOf("## Ask when"), rule().indexOf("## After an answer"));
+
+    expect(askWhen).toMatch(/Attended: the top candidate/);
+    expect(askWhen).toMatch(/Unattended, in a muggle-do cycle that owns a PR: the top candidate/);
+    expect(askWhen).toMatch(/Unattended, with no PR to carry the question: no default is taken/);
+    expect(askWhen).toContain("`Open:` line naming the candidates");
+  });
+
+  it("scopes the question path to the situations that have a default", () => {
+    const askWhen = rule().slice(rule().indexOf("## Ask when"), rule().indexOf("## After an answer"));
+
+    expect(askWhen).toContain("Where a default exists (attended, or a muggle-do cycle that owns a PR), ask through the existing question path");
+    expect(askWhen).not.toContain("today's path");
+  });
+
+  it("decides by evidence, not by a semantic match", () => {
+    expect(rule()).not.toContain("semantic match");
+  });
+});
+
+describe("interactive skills resolve projects by the shared rule", () => {
+  it.each(INTERACTIVE_PROJECT_SKILLS)("%s links the project-resolution rule", (skillName) => {
+    expect(readSkill(skillName)).toContain(`](${PROJECT_RESOLUTION_LINK})`);
+  });
+
+  it.each(INTERACTIVE_PROJECT_SKILLS)("%s no longer carries the removed project wording", (skillName) => {
+    const skill = readSkill(skillName);
+
+    for (const removedWording of REMOVED_PROJECT_WORDING) {
+      expect(skill, removedWording).not.toContain(removedWording);
+    }
+  });
+
+  it("states the URL-match sentence only in the rule", () => {
+    const skillNames = fs
+      .readdirSync(SKILLS_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(SKILLS_DIR, entry.name, "SKILL.md")))
+      .map((entry) => entry.name);
+
+    expect(skillNames.filter((skillName) => readSkill(skillName).includes(URL_MATCH_SENTENCE))).toEqual([]);
+    expect(read("project-resolution.md")).toContain(URL_MATCH_SENTENCE);
+  });
+
+  it.each(UNATTENDED_STOP_SKILLS)("%s stops an unattended run with an Open line naming the candidates", (skillName) => {
+    const skill = readSkill(skillName);
+
+    expect(skill).toContain(UNATTENDED_STOP_PREFIX);
+    expect(skill).toContain("candidates <name (id)>");
+    expect(skill).toMatch(/unattended run,? (?:with no PR to carry the question|.*no PR to carry the question,)/);
+    expect(skill).toContain("Inside a muggle-do cycle that owns a PR, the rule's default applies.");
+  });
+
+  it("keeps the autoSelectProject gate as the switch between picker and silent rule", () => {
+    for (const skillName of ["muggle-test", "muggle-test-feature-local", "muggle-test-import", "muggle-test-regenerate-missing"]) {
+      const skill = readSkill(skillName);
+
+      expect(skill, skillName).toContain("Gate `autoSelectProject`");
+      expect(skill, skillName).toMatch(/`ask` → project list picker with the resolved project first/);
+    }
+  });
+});
+
+describe("project creation and picker wording", () => {
+  it("muggle-browser-task creates a project when none fits and asks only among several", () => {
+    const browserTask = sectionBody(readSkill("muggle-browser-task"), /^## Step 2 .*$/m);
+
+    expect(browserTask).toContain("**If several fit:**");
+    expect(browserTask).toContain("**If none fits:** create it, in any run");
+  });
+
+  it("scopes the explicit-selection wording to the picker path", () => {
+    expect(readSkill("muggle-test")).not.toContain("Store the `projectId` only after user confirms");
+    expect(readSkill("muggle-test-regenerate-missing")).not.toContain("only after the user confirms");
+    expect(readSkill("muggle-test-regenerate-missing")).toContain("3. When a picker is shown, wait for explicit selection.");
+  });
+});
+
+describe("muggle-do resolves projects per area", () => {
+  it.each(MUGGLE_DO_PROJECT_FILES)("%s links the project-resolution rule and the link resolves", (relativePath) => {
+    const linkTargets = [...readSkillFile(relativePath).matchAll(/\]\(([^)#]*project-resolution\.md)\)/g)].map(
+      (match) => match[1],
+    );
+
+    expect(linkTargets.length, relativePath).toBeGreaterThan(0);
+    for (const linkTarget of linkTargets) {
+      const resolvedTarget = path.resolve(path.dirname(path.join(SKILLS_DIR, relativePath)), linkTarget);
+
+      expect(resolvedTarget, relativePath).toBe(path.join(DECISIONS_DIR, "project-resolution.md"));
+      expect(fs.existsSync(resolvedTarget), relativePath).toBe(true);
+    }
+  });
+
+  it("pre-flight records candidates instead of ranking by semantic match", () => {
+    const preFlight = readSkillFile("do/pre-flight.md");
+
+    expect(preFlight).not.toContain("rank by semantic match");
+    expect(preFlight).not.toContain("None → default to creating one");
+    expect(preFlight).toContain("Impact analysis resolves each area against the real diff");
+    expect(preFlight).toContain("Pre-flight creates no project");
+    expect(preFlight).not.toMatch(/provisional default is a new project/);
+  });
+
+  it("impact analysis resolves per area and drops the surface classification", () => {
+    const impactAnalysis = readSkillFile("do/impact-analysis.md");
+
+    expect(impactAnalysis).not.toContain("surface-a");
+    expect(impactAnalysis).not.toContain("surface-b");
+    expect(impactAnalysis).not.toContain("mixed");
+    expect(impactAnalysis).toContain("pathClassification: <areas | none>");
+    expect(impactAnalysis).toMatch(/^pathClassification: none$/m);
+    expect(impactAnalysis).toContain("Muggle Test projects:");
+    expect(impactAnalysis).toMatch(/Resolve each area the real diff touches/);
+  });
+
+  it.each(PROJECT_STATE_READER_FILES)("%s uses the per-area projects field in state.md", (relativePath) => {
+    const doc = readSkillFile(relativePath);
+
+    expect(doc, relativePath).toContain(PROJECTS_STATE_FIELD);
+    expect(doc, relativePath).not.toContain(SINGLE_PROJECT_STATE_FIELD);
+  });
+
+  it("impact analysis writes both line shapes of the per-area field", () => {
+    const impactAnalysis = readSkillFile("do/impact-analysis.md");
+
+    expect(impactAnalysis).toContain(PROJECT_RESOLUTION_STATE_LINE);
+    expect(impactAnalysis).toContain(PROJECT_OPEN_STATE_LINE);
+  });
+
+  it("pre-flight points at the rule's ring source and records the ring or an open form", () => {
+    const preFlight = readSkillFile("do/pre-flight.md");
+
+    expect(preFlight).toContain("](../_shared/decisions/project-resolution.md#rule)");
+    expect(preFlight).toContain("`MUGGLE_RING` (`echo $MUGGLE_RING`)");
+    expect(preFlight).toContain("`- Ring: open — <rings found>`");
+    expect(preFlight).toContain("`- Ring: local (no ring entries)`");
+    expect(preFlight).toMatch(/^- Ring: <ring> \(<source>\) \| open — <rings found>$/m);
+    expect(preFlight).not.toMatch(/else the ring the ticket names/);
+  });
+
+  it("impact analysis uses the recorded ring and resolves it per area when missing or open", () => {
+    const impactAnalysis = readSkillFile("do/impact-analysis.md");
+
+    expect(impactAnalysis).toContain("use the `Ring:` pre-flight recorded");
+    expect(impactAnalysis).toContain("when it is missing or `open`, resolve the ring per area");
+    expect(impactAnalysis).toContain("`MUGGLE_RING`");
+    expect(impactAnalysis).toContain("](../_shared/decisions/project-resolution.md#rule), its fallbacks included");
+  });
+
+  it("impact analysis keeps NO_APP_LOGIC_CHANGE paths out of the uncovered area by reference", () => {
+    const impactAnalysis = readSkillFile("do/impact-analysis.md");
+
+    expect(impactAnalysis).toContain("Paths in the `NO_APP_LOGIC_CHANGE` path set defined in [`e2e-acceptance.md`](e2e-acceptance.md) stay out of `uncovered`");
+    expect(impactAnalysis).not.toContain("`__snapshots__/`");
+  });
+
+  it("drives each area's local address whatever the ring", () => {
+    expect(readSkillFile("do/impact-analysis.md")).toContain(
+      "`<url>` is the area's local address, which the run drives in every ring: the note's `local` entry for the area, else `Local URL`.",
+    );
+    expect(readSkillFile("do/impact-analysis.md")).toContain("never a run target");
+    expect(readSkillFile("do/e2e-acceptance.md")).toContain("The entry's `url` is the area's local address its cases run against");
+    expect(readSkillFile("do/e2e-acceptance.md")).not.toContain("is the address its cases run against and overrides `Local URL`");
+    expect(readSkillFile("_shared/resolve-e2e-validation-context.md")).toContain("where `<url>` is the area's local address the run drives");
+  });
+
+  it.each(["_shared/resolve-e2e-validation-context.md", "muggle-pr-followup/state-schemas.md", "do/pre-flight.md"])(
+    "%s carries the Ring field",
+    (relativePath) => {
+      expect(readSkillFile(relativePath)).toMatch(/Ring: <ring> \(<source>\) \| open — <rings found>/);
+    },
+  );
+
+  it("carries the url under the projectId of each e2eScope entry", () => {
+    expect(readSkillFile("do/impact-analysis.md")).toMatch(/- projectId: <id>\n\s+url: <url>/);
+  });
+
+  it("E2E acceptance runs once per (projectId, url) entry and skips an unsettled area with its reason", () => {
+    const e2eAcceptance = readSkillFile("do/e2e-acceptance.md");
+
+    expect(e2eAcceptance).toContain("once per `(projectId, url)` entry");
+    expect(e2eAcceptance).toMatch(/reads `open:`.*skipped with that reason/);
+    expect(e2eAcceptance).toContain("muggle decision post");
+    expect(e2eAcceptance).toContain("--blocks e2e-project");
+    expect(e2eAcceptance).not.toMatch(/pathClassification` from impact-analysis and resolve/);
+  });
+
+  it("commits the routing-note entry on the change's branch once a project decision is answered", () => {
+    const e2eAcceptance = readSkillFile("do/e2e-acceptance.md");
+
+    expect(e2eAcceptance).toMatch(/commit the entry on the change's branch/);
+    expect(readSkillFile("do/input-routing.md")).toContain("`e2e-project`");
+  });
+});
+
+describe("a project answer resumes the cycle", () => {
+  const e2eAcceptance = (): string => readSkillFile("do/e2e-acceptance.md");
+  const routeStep = (): string => sectionBody(e2eAcceptance(), /^### Step 1\.7:.*$/m);
+  const resumeSection = (): string => sectionBody(e2eAcceptance(), /^#### Resuming on a project answer$/m);
+
+  it("defers the question path, defaults and no-PR case to the rule instead of paraphrasing them", () => {
+    expect(routeStep()).toContain("](../_shared/decisions/project-resolution.md#ask-when)");
+    expect(routeStep()).not.toContain("An unsettled area with no PR");
+    expect(routeStep()).not.toContain("an unattended run offers none");
+  });
+
+  it("ends every exit in a respawn and treats a stale answer as respawn-only", () => {
+    expect(resumeSection()).toContain("every exit of this path ends in a respawn");
+    expect(resumeSection()).toMatch(/is stale: respawn per \[`respawn-watcher\.md`\]\(respawn-watcher\.md\) and do nothing else/);
+    expect(resumeSection()).toMatch(/As the last action, lift a forward hold that is still set and hand off per \[Stage 8\]\(open-prs\/forward\.md#stage-8-handoff\)/);
+    expect(resumeSection()).toMatch(/with no hold set, respawn the watcher per \[`respawn-watcher\.md`\]/);
+  });
+
+  it("readies the stack before running the answered entry and takes no default-after path", () => {
+    expect(resumeSection()).toContain("run Step 0.5, then Steps 2 onward, for the new entry alone");
+    expect(resumeSection()).not.toContain("a default taken after its wait");
+  });
+
+  it("shows skipped areas on the walkthrough without failing it", () => {
+    expect(routeStep()).toContain("passing those areas as the report's `skippedAreas`");
+    expect(readSkillFile("muggle-pr-visual-walkthrough/e2e-report-assembly.md")).toContain("become `skippedAreas`");
+  });
+
+  it("settles the walkthrough with the entry's tests and repairs its failures before the respawn", () => {
+    const section = resumeSection();
+
+    expect(section).toContain("](open-prs/forward.md#stage-7--report-on-the-pr)");
+    expect(section).toContain("[`e2e-repair.md`](e2e-repair.md)");
+    expect(section.indexOf("e2e-repair.md")).toBeLessThan(section.indexOf("As the last action"));
+    expect(section.indexOf("Stage 7")).toBeLessThan(section.indexOf("e2e-repair.md"));
+  });
+
+  it("leaves the walkthrough unsettled, with the open decision the only thing pending, when every area is unsettled", () => {
+    expect(routeStep()).toMatch(/When every area is unsettled.*Declare no skip code/);
+    expect(routeStep()).toContain("MUGGLE_WALKTHROUGH_SKIP: project decision pending");
+    expect(routeStep()).toContain("the open `e2e-project` decision is the only thing pending");
+  });
+
+  it("keeps the forward hold set while every area is unsettled, so a red check cannot dispatch fix-ci", () => {
+    const allUnsettled = routeStep().match(/When every area is unsettled.*$/m)?.[0] ?? "";
+
+    expect(allUnsettled).toContain("Keep the forward hold set, as the readiness halt does");
+    expect(allUnsettled).toContain("run no Stage 7, 7.5 or 8, leave `forward_stages_in_flight` set");
+    expect(allUnsettled).toContain("](open-prs/forward.md#stage-8-handoff)");
+    expect(allUnsettled).toContain("Lifting the hold early would let the red check dispatch fix-ci");
+    expect(allUnsettled).not.toContain("arm the watcher as Stage 8 does");
+    expect(allUnsettled).not.toContain("`decision-pending`");
+    expect(readSkillFile("do/open-prs/forward.md")).toMatch(/^## Stage 8 handoff$/m);
+  });
+
+  it("dispatches only a waiting e2e-project answer while the forward hold is set", () => {
+    const contract = readSkillFile("muggle-pr-followup/contract.md");
+    const hold = sectionBody(contract, /^### Step 3\.5 .*$/m);
+    const decisions = sectionBody(contract, /^### Step 3\.6 .*$/m);
+
+    expect(hold).toContain("it dispatches one thing only: a due `e2e-project` decision once Stage 6 is **waiting** on it");
+    expect(hold).toContain("`Stage 6 done — SKIPPED (no code): project decision pending`");
+    expect(hold).toContain("any other due decision, or an `e2e-project` one before Stage 6 writes that marker, waits undispatched for the handoff tick");
+    expect(hold).not.toContain("dispatches a due decision of any `blocks` value");
+    expect(decisions).toContain("Under the hold, item 3 dispatches only an `e2e-project` decision whose Stage 6 is waiting on it (Step 3.5)");
+    expect(decisions).toContain("(`e2e-decision`, `e2e-project`, `fix-ci`, `rebase`, `replies`)");
+  });
+
+  it("writes the waiting marker the watcher checks when every area is unsettled", () => {
+    expect(routeStep()).toContain("`Stage 6 done — SKIPPED (no code): project decision pending — <decision ids>`");
+    expect(routeStep()).toContain("**waiting marker**");
+    expect(readSkillFile("do/background-e2e.md")).toContain("Step 1.7's waiting marker");
+  });
+
+  it("states the waiting-decision exception wherever the hold says nothing dispatches", () => {
+    expect(readSkillFile("muggle-pr-followup/state-schemas.md")).toContain(
+      "While it is set the tick dispatches nothing but the answer to an `e2e-project` decision Stage 6 is waiting on",
+    );
+    const forward = readSkillFile("do/open-prs/forward.md");
+
+    expect(forward).toContain("Its one exception is the answer to an `e2e-project` decision Stage 6 is waiting on");
+    expect(forward).toContain("The single exception is the answer to the project decision Stage 6 is waiting on");
+  });
+
+  it("ends Step 3.6 as the hold's deferral, never Step 4, when nothing is due under the hold", () => {
+    const contract = readSkillFile("muggle-pr-followup/contract.md");
+    const hold = sectionBody(contract, /^### Step 3\.5 .*$/m);
+    const decisions = sectionBody(contract, /^### Step 3\.6 .*$/m);
+
+    expect(hold).toContain("With nothing due, Step 3.6 ends as this hold's deferral, Steps 4–6 skipped, and never falls through to Step 4");
+    expect(decisions).toContain(HOLD_GOVERNS_STEP_3_6_CLAUSE);
+    expect(decisions).toContain("An unanswered decision blocks only its own work: outside the hold, Steps 4–6 still run");
+  });
+
+  it("puts the hold clause ahead of every Step 3.6 exit that names Step 4", () => {
+    const decisions = sectionBody(readSkillFile("muggle-pr-followup/contract.md"), /^### Step 3\.6 .*$/m);
+    const clauseIndex = decisions.indexOf(HOLD_GOVERNS_STEP_3_6_CLAUSE);
+    const stepFourExitIndexes = [...decisions.matchAll(STEP_FOUR_EXIT_PATTERN)].map((match) => match.index ?? -1);
+
+    expect(clauseIndex).toBeGreaterThanOrEqual(0);
+    expect(stepFourExitIndexes.length).toBeGreaterThan(0);
+    for (const exitIndex of stepFourExitIndexes) {
+      expect(exitIndex).toBeGreaterThan(clauseIndex);
+    }
+    expect(decisions).not.toContain("only its own work: Steps 4–6 still run");
+  });
+
+  it("writes one report per cycle that lists every entry and takes the first entry's projectId", () => {
+    const report = sectionBody(e2eAcceptance(), /^## Output$/m);
+
+    expect(report).toContain("one per cycle, holding the tests of every `(projectId, url)` entry");
+    expect(report).toMatch(/projectId: `<projectId>` — the first entry's/);
+    expect(report).toMatch(/entries: `<projectId>` @ `<url>`, \.\.\./);
+    expect(report).not.toContain("one report per `(projectId, url)` entry");
+  });
+
+  it("does not treat an all-open projects field as a missing required field", () => {
+    const contextFile = readSkillFile("_shared/resolve-e2e-validation-context.md");
+
+    expect(contextFile).toContain("(`Local URL`, `Muggle Test projects:`) is a seeding bug");
+    expect(contextFile).not.toContain("a `Muggle Test projects:` line with a project");
+    expect(contextFile).toMatch(/field whose lines all read `open:` is present/);
+  });
+
+  it("bootstrap records an unsettled area as open and captures the rest", () => {
+    const bootstrap = sectionBody(readSkillFile("muggle-pr-followup/bootstrap.md"), /^### Step 6\.5 .*$/m);
+
+    expect(bootstrap).toMatch(/recorded as its `open:` line and does not block the capture/);
+    expect(bootstrap).toContain("Stage 6 posts its `e2e-project` decision");
+    expect(bootstrap).not.toMatch(/an area the rule leaves with several projects or none, a tenant mismatch/);
+  });
+});

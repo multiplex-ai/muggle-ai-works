@@ -28,11 +28,13 @@ If the prompt is ambiguous and you cannot confidently extract these, ask one cla
 
 ## Step 2 — Find or create Project
 
-Load and call `muggle-remote-project-list`. Find a project whose URL contains `domain` (case-insensitive substring match).
+Resolve the project for `localUrl` with the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md).
 
-**If found:** use it. Tell the user: `Found project: <name>`.
+**If one fits:** use it. Tell the user: `Found project: <name>`.
 
-**If not found:** call `muggle-remote-project-create` with:
+**If several fit:** an unattended run with no PR to carry the question stops with `Open: a Muggle project for <domain> at <localUrl> — candidates <name (id)>, …`. Inside a muggle-do cycle that owns a PR, the rule's default applies. An attended run asks per the rule.
+
+**If none fits:** create it, in any run, as the rule allows for a project that holds only the task. Call `muggle-remote-project-create` with:
 - `projectName`: `<domain>`
 - `description`: `E2E acceptance testing project for <domain>`
 - `url`: `https://<domain>`

@@ -44,12 +44,12 @@ This keeps execution deterministic: local runs do not depend on cloud replay exe
 You receive everything from `state.md` already — pre-flight resolved it:
 
 - `localUrl` — the running validation target URL (typically localhost in local mode)
-- `projectId` — the chosen Muggle Test project
+- The `Muggle Test projects:` lines — one resolution per touched area, written by impact analysis ([`impact-analysis.md`](impact-analysis.md#output-state--projects))
 - The validation strategy (`local-e2e`, `staging-replay`, `unit-only`, `skip`)
 - Test-user credential status (existing / new / skip), when credentials are needed
 - The list of changed repos, files, and a summary of changes
 - The requirements goal
-- The `e2eScope` from impact analysis — the impacted, retired, and new use cases and test cases this stage runs
+- The `e2eScope` from impact analysis — the impacted, retired, and new use cases and test cases this stage runs, one entry per resolved `(projectId, url)`
 - In a forward run, the PR Stage 5.5 opened from the working tree — the run's [PR progress](../_shared/dev-loop/run.md#pr-progress) shows on it, and Stage 7 settles its walkthrough
 
 ## Your Job
@@ -62,7 +62,7 @@ Read `state.md`.
 
 Otherwise the block was seeded by pre-flight or bootstrap per [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md) — read it the same way regardless of seeder. The persisted `Validation` field (`local-e2e`, `staging-replay`, `unit-only`, `skip`) picks execution vs early-exit below. In a forward run, [`autoE2ETest`](../muggle-preferences/preference-gates/autoE2ETest.md) `ask` was resolved by pre-flight Q13; in a watcher cycle there is no per-tick pre-flight, so `Validation` **is** the standing decision — don't re-resolve `ask`.
 
-For a `local-e2e` block, use `localUrl`, `projectId`, and the working-tree path from `state.md`. Missing any → seeding bug; escalate with the session path and halt; do not ask the user.
+For a `local-e2e` block, use `Local URL`, the `Muggle Test projects:` lines, and the working-tree path from `state.md`. Missing any → seeding bug; escalate with the session path and halt; do not ask the user. A `Muggle Test projects:` line that reads `open:` is not missing: Step 1.7 handles it.
 
 ### Step 0.4: Wave cycles
 
@@ -96,16 +96,33 @@ If validation is `staging-replay`, emit `INCONCLUSIVE` with reason `staging repl
 
 Read `pathClassification` from the impact-analysis output (emitted by `do/impact-analysis.md`). If it is `none` — i.e. `git diff <default-branch>...HEAD --stat` was empty after rebase — there is no code under test and running test cases would only re-test master. Write a SKIPPED result citing `EMPTY_DIFF` to the E2E report (or return that verdict to the caller) and exit the stage cleanly. **Do not** synthesize test cases or run anything.
 
-### Step 1.7: Route + project classification
+### Step 1.7: Route per resolved area
 
-Consume `pathClassification` from impact-analysis and resolve the dispatch target:
+Steps 2 onward run once per `(projectId, url)` entry of `e2eScope`. The entry's `url` is the area's local address its cases run against, in place of `Local URL` for that entry, whatever the ring ([`impact-analysis.md`](impact-analysis.md#output-state--projects)); its `projectId` is the project those cases belong to, the only thing the ring chose. Never route by a path classification and never hardcode a product path in this stage.
 
-- `surface-a` → use the classification-specific route + project mapping defined by impact-analysis output
-- `surface-b` → use the classification-specific route + project mapping defined by impact-analysis output
-- `mixed` → run once per classification mapping (route + project), or surface as INCONCLUSIVE if running both is over the wall-time budget
-- `none` → already handled in Step 1.5
+A `Muggle Test projects:` line that reads `open:` is an area [`project-resolution.md`](../_shared/decisions/project-resolution.md) left unsettled. It has no entry, so its run is skipped with that reason: the report lists it under the scope's `skipped areas`, and the other entries run. Post its decision once, before the first run, unless the PR already carries one with that id:
 
-The `devServerUrl` and project resolved here override any defaults in `state.md` for the remainder of this stage. Treat classification labels as routing hints provided by impact-analysis; do not hardcode product-specific paths in this stage.
+```bash
+muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id project-<area>-<ring>      --question "Which Muggle Test project holds the tests for <area> at <ring>? <candidates (name, uuid, evidence) | none fits>"      --option "<name> (<uuid>)" ... [--option "create a new project"] [--default <n>] --blocks e2e-project
+```
+
+The question path, its options, its default and the no-PR case follow the rule's [Ask when](../_shared/decisions/project-resolution.md#ask-when); this stage only supplies the id, the candidates as options, and `--blocks e2e-project`.
+
+When every area is unsettled, no entry runs and there is no report to settle the walkthrough with. Declare no skip code: none holds, and the owner's answer is what settles it. The PR's walkthrough comment keeps its progress rows and its check stays red. Keep the forward hold set, as the readiness halt does: run no Stage 7, 7.5 or 8, leave `forward_stages_in_flight` set, and say so on the Stage 8 line ([`open-prs/forward.md`](open-prs/forward.md#stage-8-handoff)). The watch Stage 5.5 armed keeps polling and wakes on the answer, held or not ([`contract.md`](../muggle-pr-followup/contract.md) Step 3.5). Lifting the hold early would let the red check dispatch fix-ci, which re-enters this step, finds every area still unsettled and repeats until its budget is spent; the open `e2e-project` decision is the only thing pending. Write the Stage 6 marker as `Stage 6 done — SKIPPED (no code): project decision pending — <decision ids>` to `iterations/<NNN>.md`: it is the **waiting marker** that lets the watcher dispatch the answer under the hold ([`contract.md`](../muggle-pr-followup/contract.md) Step 3.5). Then run `echo "MUGGLE_WALKTHROUGH_SKIP: project decision pending — <PR URL>"` so the Stop gate does not press for a walkthrough the cycle cannot yet post.
+
+When some areas are unsettled and others run, the cycle's one report covers the entries that ran and lists the rest under `skipped areas`; Stage 7 settles the walkthrough with it, passing those areas as the report's `skippedAreas` ([`e2e-report-assembly.md`](../muggle-pr-visual-walkthrough/e2e-report-assembly.md)), so the walkthrough shows each untested area without failing its check. The open decisions stay pending beside it, and their answers dispatch once Stage 8 lifts the hold.
+
+#### Resuming on a project answer
+
+Dispatch ended the watch ([`respawn-watcher.md`](respawn-watcher.md)), so every exit of this path ends in a respawn, `stop` excepted; a PR that still carries `forward_stages_in_flight` leaves through the Stage 8 handoff, whose tick is that respawn.
+
+The watcher dispatches `muggle-do decision project-<area>-<ring> choice=<n|other: text> blocks=e2e-project on <pr-url> slug=<slug>` ([`input-routing.md`](input-routing.md)). An answer whose id matches no `open:` line is stale: respawn per [`respawn-watcher.md`](respawn-watcher.md) and do nothing else. Otherwise:
+
+1. Apply the rule's after-an-answer step: add the answered area and ring to `.muggle-ai/routing.json` and commit the entry on the change's branch, pushed per [`../_shared/vcs/common/push-to-branch.md`](../_shared/vcs/common/push-to-branch.md). `create a new project` runs [`muggle-project-create`](../muggle-project-create/SKILL.md) for the area's URL in the cycle's ring first.
+2. Rewrite the area's `state.md` line as a resolution naming the answer's comment as its evidence, scope that project per [`impact-analysis.md`](impact-analysis.md#output-state--e2escope), and run Step 0.5, then Steps 2 onward, for the new entry alone.
+3. Add the entry's tests to the cycle's one report, read back from the Stage 6 marker in `iterations/<NNN>.md`, drop the answered area from its `skipped areas`, and settle the PR's walkthrough with it per [Stage 7](open-prs/forward.md#stage-7--report-on-the-pr).
+4. Route a failed or inconclusive entry through [`e2e-repair.md`](e2e-repair.md) before the respawn, as Stage 7.5 does.
+5. As the last action, lift a forward hold that is still set and hand off per [Stage 8](open-prs/forward.md#stage-8-handoff); with no hold set, respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md).
 
 ### Step 2: Load the scope
 
@@ -121,7 +138,7 @@ The cases to run are the `e2eScope` impact analysis recorded in its `iterations/
 Create what the scope planned, before any run:
 
 1. **New use cases** — one `muggle-remote-use-case-create-from-prompts` call with every `newUseCases` instruction in its `instructions` array. Map each created use case back to its key.
-2. **New test cases** — one `muggle-remote-test-case-generate-from-prompt` per `newTestCases` entry, all in one message, with `projectId`, the resolved `useCaseId`, and the entry's `instruction`.
+2. **New test cases** — one `muggle-remote-test-case-generate-from-prompt` per `newTestCases` entry, all in one message, with the entry's `projectId`, the resolved `useCaseId`, and the case's `instruction`.
 3. **Create every generated case** — `muggle-remote-test-case-create` for each, in parallel. Accept the generator's decomposition as-is ([`../_shared/test-case-design.md`](../_shared/test-case-design.md)): N micro-tests from one instruction are N test cases. Anything the request says a case must or must not touch goes in that case's `description` ([limits](../_shared/test-case-design.md#limits)); add it if the generator's draft dropped it. Record each `testCaseId` against its key; the report and a Stage 7.5 re-run name new cases by id.
 
 A failed create leaves its entry `INCONCLUSIVE` with reason `case creation failed: <error>`; it stays in the report.
@@ -160,7 +177,7 @@ For each test case:
 
 ## Output
 
-**E2E acceptance report:**
+**E2E acceptance report:** one per cycle, holding the tests of every `(projectId, url)` entry. Record it in this stage's marker in `iterations/<NNN>.md`, beside the scope, so a project answer's resume adds to it.
 
 **Passed:** (count)
 - (test case name):
@@ -207,9 +224,11 @@ For each test case:
 - new: `<key>` → `<testCaseId>`, ...
 - retired (not run — deleted after merge): use case `<useCaseId>`, ...; test case `<testCaseId>` → replaced by `<testCaseId>` | removed, ...
 - amendments: `<testCaseId>` — `<reason>`, ...
+- skipped areas: `<area> @ <ring>` — `<open reason>`, ...
 
 **Metadata:**
-- projectId: `<projectId>`
+- projectId: `<projectId>` — the first entry's; the schema takes one, and each test's `viewUrl` carries its own dashboard link
+- entries: `<projectId>` @ `<url>`, ... — every `(projectId, url)` entry this report covers
 
 **Overall:** PASS | FAIL | PARTIAL | INCONCLUSIVE | BLOCKED | SKIPPED — see [`../_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) section F for the canonical taxonomy. Deliverable entries count toward it like test cases: a `FAIL` entry fails the run, an `INCONCLUSIVE` one is a gap. A browser skip beside deliverable entries is not `SKIPPED` — the run's verdict comes from the entries that ran.
 

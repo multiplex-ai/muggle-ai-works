@@ -54,6 +54,12 @@ export const REPAIR_HOLD_HEADING = "**Not auto-repaired**";
 /** Leads each unrepaired case's line, so it reads as paused rather than as one more failure. */
 export const REPAIR_HOLD_MARKER = "⏸️";
 
+/** Heads the summary's list of areas the run left untested while their project decision is open. */
+export const SKIPPED_AREA_HEADING = "**Areas not tested**";
+
+/** Leads each untested area's line, so it reads as not run rather than as a failure. */
+export const SKIPPED_AREA_MARKER = "⏭️";
+
 /** How the walkthrough names each reason the repair loop held a case back. */
 export const REPAIR_HOLD_KIND_LABELS: Readonly<Record<RepairHoldKindEnum, string>> = {
   [RepairHoldKindEnum.TemporaryBlocker]: "temporary blocker",

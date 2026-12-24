@@ -71,6 +71,13 @@ describe("muggle-project-create contract", () => {
     expect(skill).toContain(OWNER_QUESTION);
   });
 
+  it("finds an existing project by the shared rule and never creates a second one for a matching address", () => {
+    const skill = read(PROJECT_CREATE_SKILL);
+
+    expect(skill).toContain("](../_shared/decisions/project-resolution.md)");
+    expect(skill).toContain("never create a second project for an address");
+  });
+
   it("names only tools the MCP server advertises and the eval mock stubs", () => {
     const toolSurface = read(TOOL_SURFACE_SNAPSHOT);
     const mock = read(EVAL_MOCK_TOOLS);

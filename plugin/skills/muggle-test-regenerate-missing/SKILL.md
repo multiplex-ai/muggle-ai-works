@@ -66,23 +66,24 @@ If auth keeps failing, suggest the user run `muggle logout && muggle login` from
 
 ### Step 2 — Select Project (gated by `autoSelectProject`)
 
-A **project** is the unit on the Muggle AI dashboard that groups test cases, scripts, and runs. The user must pick the one to scan — never auto-select from repo name, branch, or URL heuristics.
+A **project** is the unit on the Muggle AI dashboard that groups test cases, scripts, and runs. The cache or the project-resolution rule names the one to scan; the user picks it only where the gate or the rule asks.
 
 The per-repo project cache lives in `~/.muggle-ai/last-project.json`, in the entry keyed on `<cwd>` (via the `muggle-local-last-project-get` / `muggle-local-last-project-set` MCP tools). Look for `Muggle Test Last Project: id=… url=… name="…"` in session context.
 
 Gate `autoSelectProject` (per `preference-gates/README.md`). Cache: `Muggle Test Last Project` session line.
-- `always` + cache → use cached `projectId`, proceed to Step 3. No cache → fall through to `ask`.
+- `always` + cache → use cached `projectId`, proceed to Step 3.
+- `always`, no cache → apply the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md) without a picker. Where the rule asks, an attended run asks through the question tool with the candidates and "Create new project"; an unattended run with no PR to carry the question stops this skill's run with `Open: a Muggle project for <area> at <url> — candidates <name (id)>, …` (no candidates after the dash when none fit). Inside a muggle-do cycle that owns a PR, the rule's default applies.
 - `never` → full project list; skip Picker 2.
-- `ask` → project list picker (see gate file for spec + Picker 2 override). Skip Picker 2 if "Create new project".
+- `ask` → project list picker with the resolved project first (see gate file for spec + Picker 2 override). Skip Picker 2 if "Create new project".
 
 ### Logic
 
-1. Call `muggle-remote-project-list` (only when not satisfied by the `always` cache).
-2. Use the question tool to present projects as clickable options. Include the project URL in each label so the user can disambiguate. Always include "Create new project" as the last option.
-3. Wait for explicit selection.
+1. Resolve the project per the gate above: the cache first, then the rule.
+2. When a picker is shown, use the question tool to present projects as clickable options, the resolved project first. Include the project URL in each label so the user can disambiguate. Always include "Create new project" as the last option.
+3. When a picker is shown, wait for explicit selection.
 4. If the user picks "Create new project": collect `projectName`, `description`, and `url`, then call `muggle-remote-project-create`.
 
-Store `projectId` and `projectUrl` only after the user confirms — both are needed downstream.
+Store `projectId` and `projectUrl` once the project is settled — the user's pick when a picker or question was shown, else the cache or the rule's silent pick. Both are needed downstream.
 
 ### Step 3 — Scan Test Cases
 
@@ -220,7 +221,7 @@ Add item to cart         rt-ghi789   COMPLETED   12
 
 ## Non-negotiables
 
-- **The user MUST select the project** — present projects via the question tool, never infer from cwd, repo name, or URL guesses.
+- **The project comes from the cache or the project-resolution rule** — the user selects it, via the question tool, only where the gate or the rule asks.
 - **The user MUST approve which test cases to regenerate** — show the candidates via the question tool, let them deselect, then confirm again before any dispatch. Bulk-regenerating without approval can waste meaningful workflow budget.
 - **Default filter is `DRAFT` + `GENERATION_PENDING`** — never include `GENERATING`, `ACTIVE`, `DEPRECATED`, `ARCHIVED`, `REPLAYING`, or `REPLAY_PENDING` unless the user explicitly says so. `GENERATING` already has a workflow in flight and dispatching another races against it. `ACTIVE` test cases already have working scripts. The rest reflect deliberate user decisions or in-flight replays the skill should not interfere with.
 - **Use the bulk endpoint for dispatch** — call `muggle-remote-workflow-start-test-script-generation-bulk` once with all selected test case IDs rather than dispatching one-by-one. The backend resolves full test case details internally.

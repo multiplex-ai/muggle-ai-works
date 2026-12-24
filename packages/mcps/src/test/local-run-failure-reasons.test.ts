@@ -155,7 +155,8 @@ describe("a local run that ran out of credit", () => {
 
     expect(toolResult.content).toContain("**Studio Verdict:** Insufficient Balance (insufficient_balance)");
     expect(toolResult.content).toContain("**Out of balance:**");
-    expect(toolResult.content).toContain("`muggle-remote-wallet-topup`");
+    expect(toolResult.content).toContain("owner `wallet` request");
+    expect(toolResult.content).not.toContain("muggle-remote-wallet-topup");
     expect(toolResult.content).toContain("**Model source:**");
   });
 

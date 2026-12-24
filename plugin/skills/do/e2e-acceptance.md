@@ -175,7 +175,7 @@ Inputs to the loop: `mode` from the script-exists check, `localUrl`/project from
 
 A re-run inside a repair cycle also posts the cycle's status when it starts and when it finishes, per [`../muggle-pr-visual-walkthrough/SKILL.md`](../muggle-pr-visual-walkthrough/SKILL.md#cycle-progress).
 
-**Owner steps.** A case that needs a step only the owner can do — a missing secret, a Gmail grant, a handover failure — is held, never failed. Check the evidence and raise the request per [`owner-requests.md`](../_shared/decisions/owner-requests.md#ask-when) with `--blocks owner-request`, record the case `INCONCLUSIVE` with reason `owner request <id>`, and run the remaining cases. A Stage 7.5 re-run that reaches the same need reuses the id `owner-<kind>-<subject>` and posts nothing new.
+**Owner steps.** A case that needs a step only the owner can do — a missing secret, a Gmail grant, a handover failure, an `insufficient_balance` stop ([the wallet request](../_shared/failure-mode-handling.md#verdicts)) — is held, never failed. Check the evidence and raise the request per [`owner-requests.md`](../_shared/decisions/owner-requests.md#ask-when) with `--blocks owner-request`, record the case `INCONCLUSIVE` with reason `owner request <id>`, and run the remaining cases. A Stage 7.5 re-run that reaches the same need reuses the id `owner-<kind>-<subject>` and posts nothing new.
 
 Each record's run is its own report entry carrying its `runSettingsId` and `resolutionLabel`. A record skipped because its primary failed is an Inconclusive entry with reason `primary failed`, not a skipped test case.
 

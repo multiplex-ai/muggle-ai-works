@@ -627,12 +627,14 @@ describe("capability skills link the owner-request rule", () => {
   });
 
   it("handover failure becomes an owner request", () => {
-    const doc = readSkillFile("_shared/run-handover.md");
+    const unattendedParagraph =
+      readSkillFile("_shared/run-handover.md")
+        .split("\n\n")
+        .find((paragraph) => paragraph.includes("`owner-handover-<testCaseId>`")) ?? "";
 
-    expect(doc).toContain("Needs a person at the computer");
-    expect(doc).toContain("`owner-handover-<testCaseId>`");
-    expect(doc).toMatch(/step's instruction/);
-    expect(doc).toMatch(/never started `interactive`|never starts it `interactive`|never passes `interactive`/);
+    expect(unattendedParagraph).toContain("Needs a person at the computer");
+    expect(unattendedParagraph).toContain("the step's instruction");
+    expect(unattendedParagraph).toContain("is never started `interactive`");
   });
 
   it("wallet text never offers a checkout", () => {

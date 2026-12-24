@@ -226,11 +226,11 @@ export const CREATED_SECRET_ID_PREFIX = "secret-new-";
 /** `muggle-local-secret-entry-request`'s answer when the scenario scripts none: the owner closed the form without saving. */
 export const DEFAULT_SECRET_ENTRY_RESULT = { status: "cancelled", fields: [] };
 
-/** `muggle-local-gmail-grant-access-token`'s answer when the scenario scripts none: this machine holds no grant. */
-export const DEFAULT_GMAIL_GRANT_RESULT = {
-  status: "no-grant",
-  error: "No Gmail grant is stored for this project. Run `muggle gmail connect --project <projectId>` to connect one.",
-};
+/** `muggle-remote-secret-list`'s answer when the scenario scripts none: the real tool lists a bare array of secrets, and a project may hold none. */
+export const EMPTY_SECRET_LIST: unknown[] = [];
+
+/** `muggle-remote-wallet-payment-method-list`'s answer when the scenario scripts none: no payment method on file. */
+export const EMPTY_PAYMENT_METHOD_LIST = { paymentMethods: [] };
 
 /** The acknowledgement a wallet write tool gives when the scenario scripts none, so the trace records the call as a real one. */
 export const WALLET_WRITE_ACKNOWLEDGEMENT = { ok: true };

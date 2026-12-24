@@ -529,8 +529,37 @@ describe("owner-requests decision file", () => {
     }
   });
 
-  it("links a secret request through the project page muggle-remote-project-get returns", () => {
-    expect(section(/^## Ask when$/m)).toMatch(/for `secret`, the one `muggle-remote-project-get` returns/);
+  it("reads a missing secret's project link with muggle-remote-project-get", () => {
+    expect(section(/^## Evidence$/m)).toContain("When it is missing, read the project's `dashboardUrl` with `muggle-remote-project-get`.");
+    expect(section(/^## Ask when$/m)).not.toContain("muggle-remote-project-get");
+  });
+
+  it("gives a missing Gmail grant its connect command", () => {
+    expect(section(/^## Evidence$/m)).toContain("Missing: the request carries `muggle gmail connect --project <projectId>`.");
+    expect(readSkillFile("_shared/identity-and-inbox.md")).toContain("`muggle gmail connect --project <projectId>`");
+  });
+
+  it("never keeps a run waiting, which leaves attended chat asking open", () => {
+    const rule = section(/^## Rule$/m);
+
+    expect(rule).toContain("never keeps a run waiting for it");
+    expect(rule).not.toContain("waits for it in chat");
+  });
+
+  it("tells muggle-test-feature-local's balance stop to ask in chat when attended, else report Open", () => {
+    const balanceStop = readSkillFile("muggle-test-feature-local/SKILL.md")
+      .split("\n")
+      .find((line) => line.includes("**Out of balance:**"));
+
+    expect(balanceStop).toContain("Attended with `chatQuestions` not `never`, ask the owner in chat");
+    expect(balanceStop).toContain("otherwise report `Open: owner request");
+  });
+
+  it("routes muggle-project-create's empty-wallet refusal to the wallet request, never a top-up call", () => {
+    const skill = readSkillFile("muggle-project-create/SKILL.md");
+
+    expect(skill).toContain("raise the `wallet` request per [owner requests](../_shared/decisions/owner-requests.md)");
+    expect(skill).not.toContain("muggle-remote-wallet-topup");
   });
 
   it("delivers on today's paths and links the unattended definition", () => {

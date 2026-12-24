@@ -220,6 +220,21 @@ export const CREATED_TEST_CASE_ID_PREFIX = "tc-new-";
 /** The status a test case the run creates starts in, before any script is generated for it. */
 export const CREATED_TEST_CASE_STATUS = "DRAFT";
 
+/** Id prefix of the secrets a run creates, numbered from 1 in creation order. */
+export const CREATED_SECRET_ID_PREFIX = "secret-new-";
+
+/** `muggle-local-secret-entry-request`'s answer when the scenario scripts none: the owner closed the form without saving. */
+export const DEFAULT_SECRET_ENTRY_RESULT = { status: "cancelled", fields: [] };
+
+/** `muggle-local-gmail-grant-access-token`'s answer when the scenario scripts none: this machine holds no grant. */
+export const DEFAULT_GMAIL_GRANT_RESULT = {
+  status: "no-grant",
+  error: "No Gmail grant is stored for this project. Run `muggle gmail connect --project <projectId>` to connect one.",
+};
+
+/** The acknowledgement a wallet write tool gives when the scenario scripts none, so the trace records the call as a real one. */
+export const WALLET_WRITE_ACKNOWLEDGEMENT = { ok: true };
+
 /** How the environment note points a run at the mock muggle tools. */
 export const MOCK_MCP_NOTE_LINES = [
   "The production `mcp__plugin_muggle_muggle__*` tools are NOT available;",

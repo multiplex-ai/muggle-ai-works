@@ -131,3 +131,12 @@ export function linkToInputOrganizationBilling(input: unknown): DashboardLinkTar
   const organizationId = readStringField(input, "organizationId");
   return organizationId ? { page: DashboardPage.OrganizationBilling, organizationId: organizationId } : null;
 }
+
+/**
+ * Link every response to the viewer's personal billing page. The wallet list responses carry no
+ * paying-wallet kind, so the organization billing page is never chosen here.
+ * @returns The billing page target.
+ */
+export function linkToBilling(): DashboardLinkTarget {
+  return { page: DashboardPage.Billing };
+}

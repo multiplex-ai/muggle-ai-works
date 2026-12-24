@@ -73,24 +73,26 @@ describe("muggle-remote-secret-list", () => {
       ],
     });
 
-    expect(output).toEqual([
-      {
-        id: SECRET_ID,
-        projectId: PROJECT_ID,
-        secretName: "login_password",
-        description: "Admin login",
-        source: "user",
-        createdAt: 1_700_000_000_000,
-        lastModifiedAt: 1_700_000_000_001,
-      },
-    ]);
+    expect(output).toEqual({
+      secrets: [
+        {
+          id: SECRET_ID,
+          projectId: PROJECT_ID,
+          secretName: "login_password",
+          description: "Admin login",
+          source: "user",
+          createdAt: 1_700_000_000_000,
+          lastModifiedAt: 1_700_000_000_001,
+        },
+      ],
+    });
     expect(JSON.stringify(output)).not.toContain(FAKE_SECRET_VALUE);
     expect(JSON.stringify(output)).not.toContain('"value"');
   });
 
   it("returns an empty list for a project without secrets", () => {
     const output = secretListTool().mapFromUpstream!({ statusCode: 200, headers: {}, data: [] });
-    expect(output).toEqual([]);
+    expect(output).toEqual({ secrets: [] });
   });
 
   it("fails as an upstream error when the body is not a list", () => {

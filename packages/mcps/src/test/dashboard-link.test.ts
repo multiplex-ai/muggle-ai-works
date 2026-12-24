@@ -16,6 +16,20 @@ describe("buildDashboardUrl", () => {
     expect(buildDashboardUrl({ page: DashboardPage.TestCases, projectId: "p1" }, BASE)).toBe(`${BASE}/p1/testcases`);
     expect(buildDashboardUrl({ page: DashboardPage.Scripts, projectId: "p1" }, BASE)).toBe(`${BASE}/p1/scripts`);
     expect(buildDashboardUrl({ page: DashboardPage.Runs, projectId: "p1" }, BASE)).toBe(`${BASE}/p1/runs`);
+    expect(buildDashboardUrl({ page: DashboardPage.Report, projectId: "p1" }, BASE)).toBe(`${BASE}/p1/report`);
+  });
+
+  it("resolves the staging pages named in the owner-request links", () => {
+    const stagingBase = "https://staging.muggle-ai.com/muggleTestV0/dashboard/projects";
+    expect(buildDashboardUrl({ page: DashboardPage.Report, projectId: "p1" }, stagingBase)).toBe(
+      "https://staging.muggle-ai.com/muggleTestV0/dashboard/projects/p1/report",
+    );
+    expect(buildDashboardUrl({ page: DashboardPage.Billing }, stagingBase)).toBe(
+      "https://staging.muggle-ai.com/muggleTestV0/dashboard/billing",
+    );
+    expect(buildDashboardUrl({ page: DashboardPage.OrganizationBilling, organizationId: "org1" }, stagingBase)).toBe(
+      "https://staging.muggle-ai.com/muggleTestV0/dashboard/organization/billing?orgId=org1",
+    );
   });
 
   it("opens the script-details modal, pinned to a script version when one is named", () => {

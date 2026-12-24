@@ -46,6 +46,7 @@ import { buildIosBuildUploadCall, buildIosRunCreateCall } from "./ios-pool-upstr
 import { buildPrdFileUploadCall } from "./prd-file-upstream.js";
 import { mapIosRun } from "./ios-run-transform.js";
 import {
+  linkToBilling,
   linkToBugReports,
   linkToCreatedBugReport,
   linkToCreatedProject,
@@ -96,7 +97,7 @@ import {
   mapSecret,
   mapSecretGroupListing,
   mapSecretGroupSummary,
-  mapSecretList,
+  mapSecretListOutput,
 } from "./secret-metadata-transform.js";
 import { buildSecretCreateCall, buildSecretListCall, buildSecretUpdateCall } from "./secret-upstream.js";
 import {
@@ -1494,13 +1495,14 @@ const secretTools: IQaToolDefinition[] = [
   {
     name: "muggle-remote-secret-list",
     description:
-      "List all secrets for a project: each secret's id, name, description, source and timestamps. Secret values are never returned.",
+      "List all secrets for a project: each secret's id, name, description, source and timestamps. Secret values are never returned. Response shape: { secrets: [{ id, projectId, secretName, description, source, createdAt, lastModifiedAt }], dashboardUrl }, where dashboardUrl is the project page the owner edits its secrets on.",
     inputSchema: schemas.SecretListInputSchema,
+    dashboardLink: linkToInputProjectPage(DashboardPage.Project),
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.SecretListInputSchema>;
       return buildSecretListCall(toolInput.projectId);
     },
-    mapFromUpstream: mapSecretList,
+    mapFromUpstream: mapSecretListOutput,
   },
   {
     name: "muggle-remote-secret-create",
@@ -1723,6 +1725,7 @@ const walletTools: IQaToolDefinition[] = [
       "List the token packages the signed-in user can buy, with the packageId muggle-remote-wallet-topup and " +
       "muggle-remote-wallet-auto-topup-update take. Response shape: { packages: [{ packageId, name, description, tokens, price, currency }], tokenPriceUsdPerMillion }.",
     inputSchema: schemas.EmptyInputSchema,
+    dashboardLink: linkToBilling,
     mapToUpstream: () => ({ method: "GET", path: WALLET_PACKAGES_PATH }),
     mapFromUpstream: mapWalletPackageList,
   },
@@ -1777,6 +1780,7 @@ const walletTools: IQaToolDefinition[] = [
     name: "muggle-remote-wallet-payment-method-list",
     description: "List saved payment methods.",
     inputSchema: schemas.WalletPaymentMethodListInputSchema,
+    dashboardLink: linkToBilling,
     mapToUpstream: () => {
       return {
         method: "GET",
@@ -2773,6 +2777,7 @@ const integrationTools: IQaToolDefinition[] = [
     description:
       "List the channels of the Slack workspace connected to a project, to pick where its reports post. Response shape: { channels, workspaceName }. Connecting Slack the first time is an OAuth sign-in in the Muggle dashboard, not available here; a project without Slack returns an error saying so.",
     inputSchema: schemas.ProjectIntegrationTargetInputSchema,
+    dashboardLink: linkToInputProjectPage(DashboardPage.Report),
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.ProjectIntegrationTargetInputSchema>;
       return {

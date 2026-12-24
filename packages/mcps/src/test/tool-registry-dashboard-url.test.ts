@@ -97,11 +97,6 @@ describe("cloud tool dashboardUrl", () => {
     expect(output.dashboardUrl).toBe(`${DASHBOARD_BASE}/${PROJECT_ID}/scripts?modal=script-details&testCaseId=${TEST_CASE_ID}`);
   });
 
-  it("links the secret list to the project page where its secrets are edited", async () => {
-    const output = await runTool("muggle-remote-secret-list", { projectId: PROJECT_ID }, []);
-    expect(output).toEqual({ secrets: [], dashboardUrl: `${DASHBOARD_BASE}/${PROJECT_ID}` });
-  });
-
   it("links the Slack channel list to the project's report page where Slack is connected", async () => {
     const output = await runTool(
       "muggle-remote-slack-channel-list",

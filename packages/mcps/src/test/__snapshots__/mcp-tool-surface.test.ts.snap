@@ -487,7 +487,7 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-secret-group-update",
   },
   {
-    "description": "List all secrets for a project: each secret's id, name, description, source and timestamps. Secret values are never returned. Response shape: { secrets: [{ id, projectId, secretName, description, source, createdAt, lastModifiedAt }], dashboardUrl }, where dashboardUrl is the project page the owner edits its secrets on.",
+    "description": "List all secrets for a project: each secret's id, name, description, source and timestamps. Secret values are never returned.",
     "name": "muggle-remote-secret-list",
   },
   {

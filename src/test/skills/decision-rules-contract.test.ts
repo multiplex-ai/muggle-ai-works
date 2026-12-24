@@ -709,6 +709,7 @@ describe("an answered owner request reaches muggle-do", () => {
     const readWhy = redWalkthrough.match(/^1\. \*\*Read why\.\*\*.*$/m)?.[0] ?? "";
 
     expect(readWhy).toContain("reason `owner request <id>` while `muggle decision read` shows that id `open`");
+    expect(readWhy).toContain("Drop the cases the marker records with reason `owner open <id>` too");
     expect(headingAnchors(readSkillFile("do/fix-ci.md"))).toContain("step-25--red-e2e-walkthrough-check");
     expect(readSkillFile("do/e2e-repair.md")).toContain("](fix-ci.md#step-25--red-e2e-walkthrough-check)");
   });

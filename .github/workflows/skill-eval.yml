@@ -91,7 +91,7 @@ jobs:
       CLAUDE_CONFIG_DIR: ${{ github.workspace }}/.cc-config
     steps:
       - name: Checkout works
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -169,7 +169,7 @@ jobs:
       # with every local tool, and fails the checkout whenever they drain it.
       - name: Checkout scenario data (muggle-ai-brain)
         if: steps.scope.outputs.should_run == 'true'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           repository: multiplex-ai/muggle-ai-brain
           ssh-key: ${{ secrets.BRAIN_DEPLOY_KEY }}
@@ -866,7 +866,7 @@ jobs:
       BASELINE_CANDIDATE: ${{ github.workspace }}/internal/skill-routing-eval/reports/run/recall-baseline.candidate.json
     steps:
       - name: Checkout works
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 

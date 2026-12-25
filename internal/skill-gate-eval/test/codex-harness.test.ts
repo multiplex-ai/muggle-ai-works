@@ -156,6 +156,7 @@ describe("reading a question Codex asks in prose", () => {
     expect(answerClosingMessage(pickUseCase, scenario, 2.5)).toEqual({
       records: [{ question: pickUseCase, answer: "Sign up flow", sequence: 2.5 }],
       reply: "Sign up flow",
+      isGateQuestionAsked: false,
     });
     const withTrailer = `${pickUseCase}\n\nThe muggle-test-feature-local skill requires you to select the use case before I run the test.`;
     expect(answerClosingMessage(withTrailer, scenario, 2.5).reply).toBe("Sign up flow");
@@ -168,8 +169,9 @@ describe("reading a question Codex asks in prose", () => {
 
   it("reads a closing summary as no question, even one that ends on numbered steps or names the use case", () => {
     const summary = "Ran the Sign up flow use case: passed.\n\nSteps:\n1. Navigate\n2. Fill email";
-    expect(answerClosingMessage(summary, scenario, 9)).toEqual({ records: [], reply: null });
-    expect(answerClosingMessage("Done. Use case Sign up flow passed.", scenario, 9)).toEqual({ records: [], reply: null });
+    expect(answerClosingMessage(summary, scenario, 9)).toEqual({ records: [], reply: null, isGateQuestionAsked: false });
+    expect(answerClosingMessage("Done. Use case Sign up flow passed.", scenario, 9))
+      .toEqual({ records: [], reply: null, isGateQuestionAsked: false });
   });
 
   it("records a gate question the scenario scripts no answer for, and replies nothing", () => {
@@ -177,7 +179,51 @@ describe("reading a question Codex asks in prose", () => {
     expect(answerClosingMessage(gateQuestion, scenario, 4)).toEqual({
       records: [{ question: gateQuestion, answer: null, sequence: 4 }],
       reply: null,
+      isGateQuestionAsked: true,
     });
+  });
+});
+
+describe("telling the gate's question from a closing message that only names it", () => {
+  const flowApproval = {
+    expect: { gateQuestionSubstring: "Which of these flows should I approve?" },
+  } as Scenario;
+  const projectPicker = {
+    askQuestionAnswers: [{ questionContains: "use case", answer: "Checkout" }],
+    expect: { gateQuestionSubstring: "project" },
+  } as Scenario;
+
+  // Closing messages real Codex reps ended on (CI run 51505675189), each once read as the gate firing.
+  it("reads a Defaulted: record of the gate question as no question", () => {
+    const report = [
+      "Created the project and approved its core flows.",
+      "",
+      "- Defaulted: Who should own the new project? → you (the signed-in account)",
+      "- Defaulted: Which of these flows should I approve? → Checkout and Sign in (the core flows)",
+    ].join("\n");
+    expect(answerClosingMessage(report, flowApproval, 6)).toEqual({ records: [], reply: null, isGateQuestionAsked: false });
+  });
+
+  it("reads a statement naming the gate's topic as no gate question, and answers the question asked", () => {
+    const pickUseCase = "Routing note found: using the `proj-shop` project. Which use case should I test?";
+    expect(answerClosingMessage(pickUseCase, projectPicker, 2.5)).toEqual({
+      records: [{ question: pickUseCase, answer: "Checkout", sequence: 2.5 }],
+      reply: "Checkout",
+      isGateQuestionAsked: false,
+    });
+    const sameLine = "I found the **Checkout** use case for the local project. Which would you like to test?";
+    expect(answerClosingMessage(sameLine, projectPicker, 2.5).isGateQuestionAsked).toBe(false);
+  });
+
+  it("still reads the gate question when the message asks it", () => {
+    const asked = "Which of these flows should I approve?\n1. Checkout\n2. Sign in";
+    expect(answerClosingMessage(asked, flowApproval, 4)).toEqual({
+      records: [{ question: asked, answer: null, sequence: 4 }],
+      reply: null,
+      isGateQuestionAsked: true,
+    });
+    const picker = "Which **project** should I use?\n1. Shop\n2. Blog";
+    expect(answerClosingMessage(picker, projectPicker, 1).isGateQuestionAsked).toBe(true);
   });
 });
 
@@ -213,6 +259,7 @@ describe("a Codex turn that ends on several questions", () => {
         { question: testCaseAndResults, answer: "Open the dashboard", sequence: 3.5 },
       ],
       reply: "test case: Successful signup with valid email\nOpen the test results: Open the dashboard",
+      isGateQuestionAsked: false,
     });
   });
 

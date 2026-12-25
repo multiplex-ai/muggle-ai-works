@@ -168,6 +168,8 @@ export interface ClosingMessageAnswers {
   records: AskQuestionRecord[];
   /** What the thread is resumed with, or null when no asked question has a scripted answer. */
   reply: string | null;
+  /** Whether a question the message asks is the gate's own; a decision record or a statement naming its topic is not. */
+  isGateQuestionAsked: boolean;
 }
 
 /** One AskQuestion call captured by the harness during a run. */

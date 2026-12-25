@@ -165,6 +165,19 @@ export enum StudioVerdict {
 }
 
 /**
+ * How a local run that did not pass was ended before its verdict could stand, as the run-result upload reports it:
+ * by its time limit, by an empty paying wallet, or by the person running it.
+ */
+export enum LocalRunTerminalOutcome {
+  /** The run outlived its time limit and was stopped. */
+  Timeout = "timeout",
+  /** Metering refused the run's LLM calls because the paying wallet was empty. */
+  InsufficientBalance = "insufficient_balance",
+  /** The person running it cancelled the run. */
+  Cancelled = "cancelled",
+}
+
+/**
  * Test result status values.
  */
 export enum TestResultStatus {

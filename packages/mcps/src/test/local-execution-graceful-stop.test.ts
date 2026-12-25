@@ -180,6 +180,7 @@ describe("a run that outlives its time limit", () => {
     expect(runResult.errorMessage).toContain("exceeded its 1000ms time limit");
     expect(_finalRunResultUpdate()).toMatchObject({
       status: "failed",
+      stopReason: "timeout",
       viewUrl: "https://www.muggle-ai.com/run/stopped",
     });
     await vi.waitFor(async () => expect(fs.access(_stopRequestPath())).rejects.toThrow());
@@ -218,6 +219,7 @@ describe("a cancelled run", () => {
     expect(runResult.status).toBe("failed");
     expect(_finalRunResultUpdate()).toMatchObject({
       status: "cancelled",
+      stopReason: "cancelled",
       errorMessage: expect.stringContaining("Run cancelled by user."),
     });
   });
@@ -240,6 +242,7 @@ describe("a replay that fails on its own", () => {
       viewUrl: "https://www.muggle-ai.com/run/failed",
       cloudActionScriptId: "cloud-as-9",
     });
+    expect(_finalRunResultUpdate()).not.toHaveProperty("stopReason");
   });
 
   it("keeps the runSettings record the upload filed the run under", async () => {

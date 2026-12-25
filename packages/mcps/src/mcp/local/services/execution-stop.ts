@@ -2,7 +2,11 @@ import * as fs from "fs/promises";
 import * as path from "path";
 
 import { getLogger } from "../../../shared/logger.js";
-import { STOP_REQUEST_FILE_SUFFIX, STOP_REQUEST_GRACE_MS } from "./execution-stop-constants.js";
+import {
+  RUN_TIME_LIMIT_STOP_MESSAGE_PREFIX,
+  STOP_REQUEST_FILE_SUFFIX,
+  STOP_REQUEST_GRACE_MS,
+} from "./execution-stop-constants.js";
 import { RunStopReasonEnum, type IStoppableProcess } from "./execution-stop-types.js";
 import type { RunResultStatus } from "./run-result-storage-service.js";
 
@@ -89,5 +93,5 @@ export function describeStoppedRun(params: { reason: RunStopReasonEnum; timeoutM
   if (params.reason === RunStopReasonEnum.Cancelled) {
     return "Run cancelled by user.";
   }
-  return `Run stopped: it exceeded its ${params.timeoutMs}ms time limit.`;
+  return `${RUN_TIME_LIMIT_STOP_MESSAGE_PREFIX}${params.timeoutMs}ms time limit.`;
 }

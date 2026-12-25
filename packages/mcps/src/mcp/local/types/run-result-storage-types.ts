@@ -4,6 +4,7 @@
  */
 
 import type { IStackNeed } from "../../../shared/service-stack/service-stack-types.js";
+import type { RunStopReasonEnum } from "../services/execution-stop-types.js";
 import type { IRunUserHandover } from "../services/studio-user-handover-types.js";
 
 /**
@@ -96,6 +97,8 @@ export interface IRunResult {
   executionTimeMs?: number;
   /** Error message if failed. */
   errorMessage?: string;
+  /** Why the MCP stopped the run, when it did; absent from runs stored before it was kept. */
+  stopReason?: RunStopReasonEnum;
   /** Created timestamp. */
   createdAt: string;
   /** Updated timestamp. */

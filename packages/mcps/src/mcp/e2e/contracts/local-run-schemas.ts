@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DisplayParamsSchema } from "../../contracts/display-params-schema.js";
 import { MuggleEntityIdSchema } from "../../contracts/muggle-entity-id-schema.js";
 import { PinnedAccountSchema } from "../../contracts/pinned-account-schema.js";
+import { LocalRunTerminalOutcome } from "../../local/types/enums.js";
 import { RunEnvironmentInputSchema } from "./run-environment.js";
 
 /**
@@ -37,6 +38,12 @@ export const LocalRunUploadInputSchema = z.object({
   errorMessage: z.string().optional().describe("Error message when status is failed"),
   summaryStep: z.record(z.string(), z.unknown()).optional().describe(
     "The run's summary step (its verdict and structured summary), copied verbatim from the run result's studioReturnedResult.summaryStep. The backend resolves a failed run's cause from it. Omit when the run never summarized",
+  ),
+  failedStepIndex: z.number().int().nonnegative().optional().describe(
+    "0-based index of the step the failed run stopped on, copied from muggle-local-run-result-get's failedStepIndex. The backend names this step in the run's failure cause. Omit when the run result has none",
+  ),
+  terminalOutcome: z.nativeEnum(LocalRunTerminalOutcome).optional().describe(
+    "How the failed run was ended (timeout, insufficient_balance, cancelled), copied from muggle-local-run-result-get's terminalOutcome. Upload a cancelled run with status failed. Omit when the run result has none",
   ),
   pinnedAccount: PinnedAccountSchema.optional().describe(
     "The pinned account the run signed in as, copied from the run's actionParams. Omit when the run was not pinned",

@@ -72,8 +72,13 @@ describe("_shared/never-block.md — the rule", () => {
   });
 
   it("treats a harness stop notice as no question: restart in the same turn", () => {
-    expect(neverBlock).toMatch(/harness notice says a watch loop, test run or background agent was stopped/);
-    expect(neverBlock).toMatch(/Re-arm the loop or restart the run in the same turn/);
+    expect(neverBlock).toMatch(/harness notice says background work — a watch loop, test run, background agent or local server — was stopped/);
+    expect(neverBlock).toMatch(/never left stopped/);
+    expect(neverBlock).toMatch(/Restart it in the same turn/);
+  });
+
+  it("waits for free memory in a background command when memory is still low", () => {
+    expect(neverBlock).toMatch(/memory is still low, start a background shell command that exits once free memory is back above 8 GB/);
   });
 
   it("treats a background agent's interim notice as progress, not a result", () => {

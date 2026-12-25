@@ -70,7 +70,8 @@
     "eval:harness-load": "tsx internal/harness-evals/src/load/run.ts",
     "eval:harness-use": "tsx internal/harness-evals/src/use/run.ts",
     "typecheck:harness-evals": "tsc --noEmit -p internal/harness-evals/tsconfig.json",
-    "typecheck:browser-bench": "tsc --noEmit -p internal/browser-bench/tsconfig.json"
+    "typecheck:browser-bench": "tsc --noEmit -p internal/browser-bench/tsconfig.json",
+    "pin:studio-release": "tsx src/cli/studio-release/pin-studio-release.ts"
   },
   "muggleConfig": {
     "electronAppVersion": "1.25.11",

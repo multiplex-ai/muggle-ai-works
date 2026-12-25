@@ -59,6 +59,12 @@ on:
         options:
           - staging
           - production
+      studio_version:
+        # Empty pins the newest Studio complete on every stream. A version holds
+        # exactly that Studio, which must still be complete on every stream.
+        description: "Studio version to pin (e.g., 1.38.9). Leave empty to pin the newest complete release."
+        required: false
+        type: string
 
 env:
   # Opt into Node.js 22 for GitHub Actions
@@ -101,6 +107,7 @@ jobs:
     outputs:
       package_tarball: ${{ steps.pack.outputs.package_tarball }}
       package_version: ${{ steps.pack.outputs.package_version }}
+      studio_pin: ${{ steps.studio_pin.outputs.studio_pin }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -240,6 +247,22 @@ jobs:
         env:
           CHANNEL: ${{ inputs.channel || 'production' }}
         run: npm pkg set muggleConfig.runtimeTargetDefault="$CHANNEL"
+
+      # The pin committed on master moves only when someone edits it, while Studio
+      # releases several times a day; resolving it here means every publish ships
+      # the newest Studio complete on every stream. The committed pin is a floor.
+      - name: Pin the newest complete Studio release
+        id: studio_pin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MUGGLE_STUDIO_PIN_VERSION: ${{ inputs.studio_version }}
+        run: |
+          pnpm run pin:studio-release
+          echo "studio_pin=$(jq -c "{electronAppVersion: .muggleConfig.electronAppVersion, checksumsByStream: .muggleConfig.checksumsByStream}" package.json)" >> "$GITHUB_OUTPUT"
+
+      # The verify job checked the committed pin; this checks the one that ships.
+      - name: Verify the shipped Studio pin against its published checksums
+        run: pnpm run verify:electron-release-checksums
 
       # Each of the three version steps above is `npm version`, which writes
       # package.json alone — the plugin manifests, marketplace manifests and
@@ -385,9 +408,15 @@ jobs:
   # installed, quarantined and accepted. Staging skips it: ci.yml dispatches a
   # staging publish after every green master push, and a pin reaches master only
   # through a pull request, where the same workflow runs.
+  # Gatekeeper checks the Studio the package ships, which package-audit resolved,
+  # not the pin committed on master.
   studio-mac-gatekeeper:
     if: (inputs.channel || 'production') == 'production'
+    needs:
+      - package-audit
     uses: ./.github/workflows/verify-studio-mac-gatekeeper.yml
+    with:
+      studio_pin: ${{ needs.package-audit.outputs.studio_pin }}
 
   # Publishes via OIDC trusted publishing — see top-of-file note when renaming
   # this workflow or the workflow display name.

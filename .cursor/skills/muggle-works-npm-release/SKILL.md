@@ -2,8 +2,8 @@
 name: muggle-works-npm-release
 description: >-
   Cut @muggleai/works release: AskUserQuestion (major/minor/patch), sync master, stop if
-  nothing ships, semver baseline + Electron from GitHub, confirm plan, bump
-  package.json + sync:versions, full local verify, chore(release) PR, merge via gh,
+  nothing ships, semver baseline + the Studio the publish will pin, confirm plan,
+  bump package.json + sync:versions, full local verify, chore(release) PR, merge via gh,
   dispatch publish-works-to-npm.yml—no local npm publish.
 ---
 
@@ -71,8 +71,10 @@ The log is for reading; the **diff decides**. `NON_SHIPPING` drops paths that ca
 
 ### Electron (`muggleConfig`)
 
-1. Read **`package.json` → `muggleConfig.electronAppVersion`**.
-2. **Latest desktop on GitHub:** the highest version, compared as semver, among non-draft **`electron-app-v*`** releases that carry all four zips, each zip's `.sigstore.json` bundle and `checksums.txt` → strip prefix → **`latestElectronVersion`**. Read every page of `https://api.github.com/repos/multiplex-ai/muggle-ai-works/releases?per_page=100`, following the `Link: rel="next"` header. GitHub does not list releases in version order, so the first match is not the newest. This is the pick `muggle upgrade` makes (`src/cli/studio-release/newest-release.ts`), held to every platform instead of one.
+The publish pins Studio itself: `package-audit` resolves the newest version complete on both streams and writes it, with all eight checksums, into the package it packs. The committed **`electronAppVersion`** is only a floor. This phase reports what the publish will pin; nothing here edits it.
+
+1. Read **`package.json` → `muggleConfig.electronAppVersion`** — the floor.
+2. **Latest desktop on GitHub:** the highest version, compared as semver, among non-draft **`electron-app-v*`** releases that carry all four zips, each zip's `.sigstore.json` bundle and `checksums.txt` → strip prefix → **`latestElectronVersion`**. Read every page of `https://api.github.com/repos/multiplex-ai/muggle-ai-works/releases?per_page=100`, following the `Link: rel="next"` header. GitHub does not list releases in version order, so the first match is not the newest. This is the pick the publish makes (`selectNewestCompleteVersion` in `src/cli/studio-release/newest-release.ts`): the newer of it and the floor ships.
 
 ### Print (always)
 
@@ -83,21 +85,13 @@ The log is for reading; the **diff decides**. `NON_SHIPPING` drops paths that ca
 | **`nextNpmVersion`** (to publish) | … |
 | Current **`electronAppVersion`** | … |
 | Latest **`electron-app-v…`** on GitHub | … |
+| Studio the publish will pin | … |
 
-### Electron bump decision
+### Studio hold
 
-If **`latestElectronVersion`** ≠ current **`electronAppVersion`**, ask: **bump** Electron + every **`muggleConfig.checksumsByStream`** entry to **`latestElectronVersion`**, or **keep** current.
+Ask only when the newest release must not ship: **pin newest** (default) or **hold** an older Studio version. A hold is the `studio_version` dispatch input in Phase 5; that version must be complete on both streams, or the publish fails. Never edit `muggleConfig` to hold a version — the publish resolves past any committed pin older than the newest release.
 
-If bumping, take checksums from **both** release streams — that is **eight** values, four per stream, and a stream left behind is exactly how a stale pin ships:
-
-- production → `https://github.com/multiplex-ai/muggle-ai-works/releases/download/electron-app-vVERSION/checksums.txt`
-- staging → `https://github.com/multiplex-ai/muggle-ai-works/releases/download/electron-app-staging-vVERSION/checksums.txt`
-
-Map zip artifacts → **`darwin-arm64`**, **`darwin-x64`**, **`win32-x64`**, **`linux-x64`** under each stream (same mapping rules as today).
-
-`pnpm run verify:electron-release-checksums` fails on any pin that disagrees with its published release, so run it after editing rather than eyeballing the values.
-
-**Stop again:** user must **confirm** the full plan (**`nextNpmVersion`** + Electron choice). If they cancel, **do not** branch, merge, or dispatch CI.
+**Stop again:** user must **confirm** the full plan (**`nextNpmVersion`** + the Studio it pins). If they cancel, **do not** branch, merge, or dispatch CI.
 
 ---
 
@@ -112,8 +106,6 @@ npm version "<VERSION>" --no-git-tag-version
 
 Replace **`<VERSION>`** with **`nextNpmVersion`** (dots in the branch name are fine, e.g. `chore/release-4.8.0`).
 
-- If Electron bump agreed: set **`muggleConfig.electronAppVersion`** and every **`muggleConfig.checksumsByStream`** entry — all eight, both streams — in **`package.json`**.
-
 ### 2. Propagate versions (do not hand-edit manifests)
 
 ```bash
@@ -121,8 +113,6 @@ pnpm run sync:versions
 ```
 
 Never hand-edit **`.claude-plugin/marketplace.json`**, **`.cursor-plugin/marketplace.json`**, **`.agents/plugins/marketplace.json`**, **`plugin/.claude-plugin/plugin.json`**, **`plugin/.cursor-plugin/plugin.json`**, **`plugin/.codex-plugin/plugin.json`**, or **`server.json`** — **`sync-versions`** (and **`build`**) owns them.
-
-If you changed Electron after the first sync, run **`pnpm run sync:versions`** again.
 
 ### 3. Full local verify (before push)
 
@@ -139,7 +129,7 @@ Stage version-touched files (at minimum **`package.json`** plus whatever **`sync
 
 **Subject:** `chore(release): @muggleai/works <VERSION>`
 
-**Body:** one bullet per shipping PR / theme, note **Electron** bump or unchanged, and any coordinated follow-ups in sibling repos (e.g. teaching-service, UI). Use a **heredoc** for `git commit` so newlines are preserved.
+**Body:** one bullet per shipping PR / theme, note the Studio version the publish will pin, and any coordinated follow-ups in sibling repos (e.g. teaching-service, UI). Use a **heredoc** for `git commit` so newlines are preserved.
 
 ### 5. PR, merge, update local **`master`**
 
@@ -147,7 +137,7 @@ Stage version-touched files (at minimum **`package.json`** plus whatever **`sync
 git push -u origin HEAD
 gh pr create --repo multiplex-ai/muggle-ai-works --base master --head <branch> \
   --title "chore(release): @muggleai/works <VERSION>" \
-  --body "<PR body: version delta, bump rationale, shipping list, Electron status, manifests touched by sync:versions, short test plan checklist>"
+  --body "<PR body: version delta, bump rationale, shipping list, Studio pin, manifests touched by sync:versions, short test plan checklist>"
 ```
 
 **Merge:** when the human has approved the release in this session, run **`gh pr merge`** (squash is fine unless the repo prefers merge commits), then:
@@ -169,6 +159,8 @@ Prefer **explicit version** (not “auto bump”):
 gh workflow run publish-works-to-npm.yml --repo multiplex-ai/muggle-ai-works --ref master \
   --field "version=<VERSION>" --field "channel=production"
 ```
+
+To hold an older Studio, add `--field "studio_version=<STUDIO_VERSION>"`. The run summary's **Studio pin** section names the Studio that shipped.
 
 **`channel=production` is required and easy to miss.** The input defaults to `staging`, deliberately — so a hand-run cannot move the `latest` dist-tag by accident. Omit it and the run publishes `<VERSION>-staging.<run-number>` under the `staging` tag, **every job reports success**, and `latest` never moves. The release looks shipped and is not.
 

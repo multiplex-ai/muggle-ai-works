@@ -36,4 +36,22 @@ describe("fetchStudioReleases", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 403, statusText: "rate limit exceeded" })));
     await expect(fetchStudioReleases()).rejects.toThrow("GitHub API error: 403 rate limit exceeded");
   });
+
+  it("sends a given token as a bearer credential", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { headers: Record<string, string> }) => new Response("[]"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchStudioReleases("ci-token");
+
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer ci-token");
+  });
+
+  it("sends no credential without a token", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { headers: Record<string, string> }) => new Response("[]"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchStudioReleases();
+
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBeUndefined();
+  });
 });

@@ -19,6 +19,15 @@ on:
       - "scripts/verify-studio-mac-gatekeeper/**"
       - ".github/workflows/verify-studio-mac-gatekeeper.yml"
   workflow_call:
+    inputs:
+      studio_pin:
+        # JSON with electronAppVersion and checksumsByStream. The publish passes the
+        # pin it resolved, so the gate verifies the Studio that ships; empty
+        # verifies the pin committed in package.json.
+        description: "Studio pin to verify instead of the committed one"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -73,6 +82,16 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: "22"
+
+      - name: Apply the Studio pin the publish resolved
+        if: inputs.studio_pin != ''
+        env:
+          STUDIO_PIN: ${{ inputs.studio_pin }}
+        run: |
+          set -euo pipefail
+          jq --argjson studioPin "$STUDIO_PIN" '.muggleConfig += $studioPin' package.json > package.json.pinned
+          mv package.json.pinned package.json
+          echo "Verifying Studio $(jq -r .muggleConfig.electronAppVersion package.json)."
 
       - name: Verify every pinned macOS studio archive passes Gatekeeper
         run: node scripts/verify-studio-mac-gatekeeper/verify-studio-mac-gatekeeper.mjs

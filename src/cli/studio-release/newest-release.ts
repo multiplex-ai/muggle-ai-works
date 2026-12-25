@@ -14,6 +14,8 @@ import {
 import {
   GitHubReleaseAssetState,
   type IGitHubRelease,
+  type IIsCompleteVersionParams,
+  type ISelectNewestCompleteVersionParams,
   type ISelectNewestInstallableVersionParams,
   type IStudioReleaseRequirements,
 } from "./types.js";
@@ -94,6 +96,54 @@ export function selectNewestInstallableVersion (params: ISelectNewestInstallable
 }
 
 /**
+ * Whether one Studio version has a non-draft release on every lane carrying every platform's install assets.
+ * @param params - The release list, the version, and the lanes and platforms it must cover.
+ * @returns True when every lane and platform can install this version.
+ */
+export function isCompleteVersion (params: IIsCompleteVersionParams): boolean {
+  return params.releaseTagPrefixes.every((releaseTagPrefix) => {
+    const release = params.releases.find((candidate) => !candidate.draft && candidate.tag_name === `${releaseTagPrefix}${params.version}`);
+    return release !== undefined && params.platformArchiveNames.every((platformArchiveName) =>
+      hasEveryRequiredAsset({
+        release: release,
+        requiredAssetNames: listRequiredAssetNames({
+          version: params.version,
+          platformArchiveName: platformArchiveName,
+          signedFromVersion: params.signedFromVersion,
+        }),
+      }));
+  });
+}
+
+/**
+ * Choose the highest Studio version every lane and platform can install, for a package that ships one pin to all of them.
+ *
+ * Applies the per-machine pick's rules ({@link selectNewestInstallableVersion}) to every lane and platform at once:
+ * a version released on one lane only, or missing one platform's asset, is passed over for the next one down.
+ * @param params - The release list, and the lanes and platforms the pin covers.
+ * @returns The chosen version (e.g., "1.39.2"), or null when no version qualifies.
+ */
+export function selectNewestCompleteVersion (params: ISelectNewestCompleteVersionParams): string | null {
+  const [firstReleaseTagPrefix] = params.releaseTagPrefixes;
+  if (firstReleaseTagPrefix === undefined) {
+    return null;
+  }
+
+  let newestVersion: string | null = null;
+  for (const release of params.releases) {
+    const version = extractVersionFromTag(release.tag_name, firstReleaseTagPrefix);
+    if (!version || (newestVersion && compareVersions(version, newestVersion) <= 0)) {
+      continue;
+    }
+    if (isCompleteVersion({ ...params, version: version })) {
+      newestVersion = version;
+    }
+  }
+
+  return newestVersion;
+}
+
+/**
  * Read the next page's URL from a `Link` response header.
  * @param linkHeader - The header's value, or null when the response has none.
  * @returns The next page's URL, or null on the last page.
@@ -105,10 +155,12 @@ export function parseNextPageUrl (linkHeader: string | null): string | null {
 
 /**
  * Read every page of the Studio release list.
+ * @param authToken - A GitHub token, so a shared CI runner reads the list under its own rate limit instead of the anonymous one.
  * @returns Every release GitHub lists, in the API's own order.
  * @throws Error when a page cannot be read, or the list runs past {@link MAX_RELEASE_LIST_PAGES} pages.
  */
-export async function fetchStudioReleases (): Promise<IGitHubRelease[]> {
+export async function fetchStudioReleases (authToken?: string): Promise<IGitHubRelease[]> {
+  const headers = authToken ? { ...GITHUB_RELEASES_API_HEADERS, Authorization: `Bearer ${authToken}` } : GITHUB_RELEASES_API_HEADERS;
   const releases: IGitHubRelease[] = [];
   let pageUrl: string | null = GITHUB_RELEASES_API;
 
@@ -117,7 +169,7 @@ export async function fetchStudioReleases (): Promise<IGitHubRelease[]> {
       throw new Error(`The release list runs past ${MAX_RELEASE_LIST_PAGES} pages.`);
     }
 
-    const response = await fetch(pageUrl, { headers: GITHUB_RELEASES_API_HEADERS });
+    const response = await fetch(pageUrl, { headers: headers });
     if (!response.ok) {
       throw new Error(`GitHub API error: ${response.status} ${response.statusText}`);
     }

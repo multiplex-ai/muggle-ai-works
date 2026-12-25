@@ -264,7 +264,7 @@ describe("Step 4 — after addressing, reply per comment", () => {
     expect(decisionStep).toMatch(/\*\*due\*\* when its state is `answered` or `defaulted` and `followup\.log` has no `decision-dispatched id=<id>` line/);
     expect(decisionStep).toMatch(/`preflight` — nothing to dispatch/);
     expect(decisionStep).toMatch(/`bootstrap-context` — the watcher's own/);
-    expect(decisionStep).toMatch(/\(`e2e-decision`, `e2e-project`, `fix-ci`, `rebase`, `replies`\) — the first one dispatches, and the tick ends there/);
+    expect(decisionStep).toMatch(/\(`e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`\) — the first one dispatches, and the tick ends there/);
     expect(decisionStep).toMatch(/muggle-do decision <id> choice=<choice> blocks=<directive> on <pr-url> slug=<slug>/);
     expect(decisionStep).toMatch(/cancel its cron exactly as in Step 4/);
   });

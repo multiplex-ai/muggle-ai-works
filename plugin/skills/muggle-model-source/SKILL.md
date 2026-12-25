@@ -30,3 +30,7 @@ Who supplies the model for tests Studio runs on this computer. Cloud runs always
 5. **Relay the CLI's output verbatim.** Muggle itself checks a local endpoint before saving it and refuses with what to start or pull; after saving Claude Code it states the token trade-off. Do not restate, soften, or add a figure to either.
 
 **Never collect an API key in chat** — not an Anthropic key, not an endpoint key. Send the user to run `muggle llm-source` in their own terminal, where the key is entered at a hidden prompt.
+
+## Unattended
+
+An unattended run ([definition](../_shared/decisions/project-resolution.md#ask-when)) takes the model from its environment, not from `muggle llm-source`, which needs a terminal for a key. Export `MUGGLE_LLM_PROVIDER` and `MUGGLE_LLM_API_KEY`, plus `MUGGLE_LLM_BASE_URL` and `MUGGLE_LLM_MODEL` when the provider needs them. Exported variables outrank the stored choice. Studio's own providers never read `ANTHROPIC_API_KEY`. With no key exported, raise an `owner-secret-muggle-llm-api-key` request per [owner requests](../_shared/decisions/owner-requests.md), naming the variable and never asking for the value.

@@ -6,6 +6,7 @@ export const DASHBOARD_PROJECT_PAGE_SEGMENTS: Record<DashboardProjectPage, strin
   [DashboardPage.TestCases]: "testcases",
   [DashboardPage.Scripts]: "scripts",
   [DashboardPage.Runs]: "runs",
+  [DashboardPage.Report]: "report",
 };
 
 /** Query key naming which scripts-page modal a link opens. */

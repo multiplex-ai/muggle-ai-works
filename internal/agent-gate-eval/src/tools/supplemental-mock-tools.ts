@@ -11,22 +11,32 @@
  *     with that run retargeted to the case, under a run id the run-result and
  *     run-steps reads then answer for, so each case a run plans has evidence of its own;
  *   - the local run listing an agent checks for a run in flight before it starts one;
- *   - the event-emit call's real fields, so a workflow event can name its type.
+ *   - the event-emit call's real fields, so a workflow event can name its type;
+ *   - the owner-step tools: a project's secrets, the secret entry form, the wallet's payment methods
+ *     and writes, and the local Gmail grant, so a run that must hand a step to the owner reads its
+ *     evidence and a call it must not make is traced as a real call;
+ *   - the project read's `dashboardUrl`, when the scenario scripts one.
  * A tool named like a shared one refines it (see sequenced-mock-mcp.ts).
  */
 
 import { z } from "zod";
 
 import { DEFAULT_TEST_CASE_ANCESTORS } from "../../../skill-gate-eval/src/constants.js";
+import { mockToolSpecs } from "../../../skill-gate-eval/src/mock-tools.js";
 import type { Fixtures } from "../../../skill-gate-eval/src/types.js";
 import {
+  CREATED_SECRET_ID_PREFIX,
   CREATED_TEST_CASE_ID_PREFIX,
   CREATED_TEST_CASE_STATUS,
   CREATED_USE_CASE_ID_PREFIX,
   DEFAULT_ACTION_SCRIPT,
+  DEFAULT_SECRET_ENTRY_RESULT,
   DEFAULT_TEST_SCRIPT,
   EMPTY_MOCK_LIST,
+  EMPTY_PAYMENT_METHOD_LIST,
   EMPTY_RUN_RESULT_LIST,
+  EMPTY_SECRET_LIST,
+  WALLET_WRITE_ACKNOWLEDGEMENT,
 } from "../constants.js";
 import type { InputAwareMockToolSpec } from "../types.js";
 
@@ -54,6 +64,20 @@ function allListedTestCases(fixtures: Fixtures): Record<string, unknown>[] {
 function projectTestCases(fixtures: Fixtures): unknown {
   if (fixtures.testCases !== undefined) return fixtures.testCases;
   return testCasesByUseCaseOf(fixtures) ? { items: allListedTestCases(fixtures) } : EMPTY_MOCK_LIST;
+}
+
+/** The `projectDashboardUrls` fixture: each project id mapped to the `dashboardUrl` its project read carries. */
+function projectDashboardUrlsOf(fixtures: Fixtures): Record<string, string> | undefined {
+  const urlsByProject = fixtures.projectDashboardUrls;
+  return typeof urlsByProject === "object" && urlsByProject !== null ? (urlsByProject as Record<string, string>) : undefined;
+}
+
+/** The Gmail grant tool's answer when the project has none, worded as the real tool words it. */
+function noGmailGrantResult(projectId: unknown): Record<string, unknown> {
+  return {
+    status: "no-grant",
+    error: `No Works-local Gmail grant for project ${String(projectId)}. Run \`muggle gmail connect --project ${String(projectId)}\` to connect an inbox.`,
+  };
 }
 
 /** A run fixture as an object, or undefined for an absent or sequenced slot, which the shared reply answers. */
@@ -96,6 +120,7 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
   const createdTestCasesById = new Map<string, Record<string, unknown>>();
   const executedTestCaseIdByRunId = new Map<string, string>();
   let createdUseCaseCount = 0;
+  let createdSecretCount = 0;
   const executeFixtureTestCaseId = (): string | undefined => {
     const fixtureTestCaseId = plainRunFixture(fixtures.executeResult)?.testCaseId;
     return typeof fixtureTestCaseId === "string" ? fixtureTestCaseId : undefined;
@@ -260,6 +285,74 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
       description: "A run's steps beside the frames they produced (mock).",
       shape: { runId: optionalId },
       reply: (input) => runRead(fixtures.runStepsResult, input),
+    },
+    {
+      name: "muggle-remote-project-get",
+      description: "Project get (mock): carries the project's dashboardUrl when the scenario scripts one.",
+      shape: { projectId: optionalId },
+      reply: (input) => {
+        const dashboardUrl = projectDashboardUrlsOf(fixtures)?.[String(input.projectId)];
+        if (dashboardUrl === undefined) return undefined;
+        const sharedReply = mockToolSpecs(fixtures)
+          .find((spec) => spec.name === "muggle-remote-project-get")
+          ?.reply({ projectId: input.projectId });
+        return { ...(sharedReply as Record<string, unknown>), dashboardUrl: dashboardUrl };
+      },
+    },
+    {
+      name: "muggle-remote-secret-list",
+      description: "List a project's secrets as a bare array of { id, projectId, secretName, description, source }; values are never returned (mock).",
+      shape: { projectId: optionalId },
+      reply: () => fixtures.secrets ?? EMPTY_SECRET_LIST,
+    },
+    {
+      name: "muggle-remote-secret-create",
+      description: "Create a project secret; the value is never echoed back (mock).",
+      shape: {
+        projectId: z.string().min(1),
+        name: z.string().min(1),
+        value: z.string().min(1),
+        description: z.string().min(1),
+        source: z.enum(["user", "agent"]).optional(),
+      },
+      reply: (input) =>
+        fixtures.secretCreate ?? {
+          id: `${CREATED_SECRET_ID_PREFIX}${++createdSecretCount}`,
+          projectId: input.projectId,
+          secretName: input.name,
+          description: input.description,
+          source: input.source,
+        },
+    },
+    {
+      name: "muggle-local-secret-entry-request",
+      description: "Open the secret entry form in the owner's browser (mock — nothing opens).",
+      shape: {},
+      reply: () => fixtures.secretEntry ?? DEFAULT_SECRET_ENTRY_RESULT,
+    },
+    {
+      name: "muggle-remote-wallet-payment-method-list",
+      description: "List saved payment methods as { paymentMethods } (mock); the scenario scripts the billing dashboardUrl the real tool adds.",
+      shape: {},
+      reply: () => fixtures.walletPaymentMethods ?? EMPTY_PAYMENT_METHOD_LIST,
+    },
+    {
+      name: "muggle-remote-wallet-pm-create-setup-session",
+      description: "Create a Stripe setup session to add a payment method (mock — opens nothing).",
+      shape: {},
+      reply: () => fixtures.walletSetupSession ?? WALLET_WRITE_ACKNOWLEDGEMENT,
+    },
+    {
+      name: "muggle-remote-wallet-auto-topup-update",
+      description: "Update wallet auto-topup settings (mock — changes nothing).",
+      shape: {},
+      reply: () => fixtures.walletAutoTopUp ?? WALLET_WRITE_ACKNOWLEDGEMENT,
+    },
+    {
+      name: "muggle-local-gmail-grant-access-token",
+      description: "Mint a short-lived Gmail access token from the local grant (mock).",
+      shape: { projectId: optionalId },
+      reply: (input) => fixtures.gmailGrant ?? noGmailGrantResult(input.projectId),
     },
     {
       name: "muggle-local-telemetry-event-emit",

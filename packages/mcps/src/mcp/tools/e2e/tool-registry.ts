@@ -46,6 +46,7 @@ import { buildIosBuildUploadCall, buildIosRunCreateCall } from "./ios-pool-upstr
 import { buildPrdFileUploadCall } from "./prd-file-upstream.js";
 import { mapIosRun } from "./ios-run-transform.js";
 import {
+  linkToBilling,
   linkToBugReports,
   linkToCreatedBugReport,
   linkToCreatedProject,
@@ -1725,6 +1726,7 @@ const walletTools: IQaToolDefinition[] = [
       "List the token packages the signed-in user can buy, with the packageId muggle-remote-wallet-topup and " +
       "muggle-remote-wallet-auto-topup-update take. Response shape: { packages: [{ packageId, name, description, tokens, price, currency }], tokenPriceUsdPerMillion }.",
     inputSchema: schemas.EmptyInputSchema,
+    dashboardLink: linkToBilling,
     mapToUpstream: () => ({ method: "GET", path: WALLET_PACKAGES_PATH }),
     mapFromUpstream: mapWalletPackageList,
   },
@@ -1779,6 +1781,7 @@ const walletTools: IQaToolDefinition[] = [
     name: "muggle-remote-wallet-payment-method-list",
     description: "List saved payment methods.",
     inputSchema: schemas.WalletPaymentMethodListInputSchema,
+    dashboardLink: linkToBilling,
     mapToUpstream: () => {
       return {
         method: "GET",
@@ -2775,6 +2778,7 @@ const integrationTools: IQaToolDefinition[] = [
     description:
       "List the channels of the Slack workspace connected to a project, to pick where its reports post. Response shape: { channels, workspaceName }. Connecting Slack the first time is an OAuth sign-in in the Muggle dashboard, not available here; a project without Slack returns an error saying so.",
     inputSchema: schemas.ProjectIntegrationTargetInputSchema,
+    dashboardLink: linkToInputProjectPage(DashboardPage.Report),
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.ProjectIntegrationTargetInputSchema>;
       return {

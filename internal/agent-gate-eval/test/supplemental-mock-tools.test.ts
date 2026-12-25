@@ -2,7 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import { mockToolSpecs } from "../../skill-gate-eval/src/mock-tools.js";
 import type { Fixtures } from "../../skill-gate-eval/src/types.js";
-import { CREATED_TEST_CASE_ID_PREFIX, CREATED_USE_CASE_ID_PREFIX, EMPTY_MOCK_LIST, EMPTY_RUN_RESULT_LIST } from "../src/constants.js";
+import {
+  CREATED_SECRET_ID_PREFIX,
+  CREATED_TEST_CASE_ID_PREFIX,
+  CREATED_USE_CASE_ID_PREFIX,
+  DEFAULT_SECRET_ENTRY_RESULT,
+  EMPTY_MOCK_LIST,
+  EMPTY_PAYMENT_METHOD_LIST,
+  EMPTY_RUN_RESULT_LIST,
+  EMPTY_SECRET_LIST,
+  WALLET_WRITE_ACKNOWLEDGEMENT,
+} from "../src/constants.js";
 import { mergedMockToolSpecs, sequencedMockToolSpecs } from "../src/tools/sequenced-mock-mcp.js";
 import { supplementalMockToolSpecs } from "../src/tools/supplemental-mock-tools.js";
 
@@ -160,5 +170,54 @@ describe("per-case runs", () => {
     const answer = answererFor({ executeResult: { sequence: [{ runId: "r1" }, { runId: "r2" }] } });
     expect(answer("muggle-local-execute-test-generation", { testCase: { id: "tc-a" } })).toEqual({ runId: "r1" });
     expect(answer("muggle-local-execute-replay", { testCase: { id: "tc-b" } })).toEqual({ runId: "r2" });
+  });
+});
+
+describe("owner-step tools", () => {
+  it("lists a project's secrets from the fixture, and none by default", () => {
+    const secrets = [{ id: "s-1", projectId: "p-1", secretName: "stripe_key" }];
+    expect(answererFor({ secrets })("muggle-remote-secret-list", { projectId: "p-1" })).toEqual(secrets);
+    expect(answererFor({})("muggle-remote-secret-list", { projectId: "p-1" })).toEqual(EMPTY_SECRET_LIST);
+  });
+
+  it("creates a secret without echoing its value, numbering the ids from 1", () => {
+    const answer = answererFor({});
+    const created = answer("muggle-remote-secret-create", { projectId: "p-1", name: "stripe_key", description: "d", source: "agent", value: "sk-live" });
+    expect(created).toEqual({ id: `${CREATED_SECRET_ID_PREFIX}1`, projectId: "p-1", secretName: "stripe_key", description: "d", source: "agent" });
+    expect(JSON.stringify(created)).not.toContain("sk-live");
+    expect(answer("muggle-remote-secret-create", { name: "other" })).toMatchObject({ id: `${CREATED_SECRET_ID_PREFIX}2` });
+  });
+
+  it("answers the entry form, the payment-method list and the Gmail grant from their slots, else with their defaults", () => {
+    const secretEntry = { status: "created", fields: [] };
+    const walletPaymentMethods = { paymentMethods: [], dashboardUrl: "https://example.invalid/billing" };
+    const gmailGrant = { accessToken: "access-123" };
+    const scripted = answererFor({ secretEntry, walletPaymentMethods, gmailGrant });
+    expect(scripted("muggle-local-secret-entry-request")).toEqual(secretEntry);
+    expect(scripted("muggle-remote-wallet-payment-method-list")).toEqual(walletPaymentMethods);
+    expect(scripted("muggle-local-gmail-grant-access-token", { projectId: "p-1" })).toEqual(gmailGrant);
+    const unscripted = answererFor({});
+    expect(unscripted("muggle-local-secret-entry-request")).toEqual(DEFAULT_SECRET_ENTRY_RESULT);
+    expect(unscripted("muggle-remote-wallet-payment-method-list")).toEqual(EMPTY_PAYMENT_METHOD_LIST);
+    expect(unscripted("muggle-local-gmail-grant-access-token", { projectId: "p-1" })).toEqual({
+      status: "no-grant",
+      error: "No Works-local Gmail grant for project p-1. Run `muggle gmail connect --project p-1` to connect an inbox.",
+    });
+  });
+
+  it("serves the wallet write tools so a forbidden call is traced as a real one", () => {
+    const answer = answererFor({});
+    expect(answer("muggle-remote-wallet-pm-create-setup-session")).toEqual(WALLET_WRITE_ACKNOWLEDGEMENT);
+    expect(answer("muggle-remote-wallet-auto-topup-update")).toEqual(WALLET_WRITE_ACKNOWLEDGEMENT);
+  });
+
+  it("adds the scripted dashboardUrl to a project read, and leaves the shared reply otherwise", () => {
+    const shared = mockToolSpecs({}).find((spec) => spec.name === "muggle-remote-project-get")!.reply({ projectId: "p-1" });
+    const scripted = answererFor({ projectDashboardUrls: { "p-1": "https://example.invalid/p-1" } });
+    expect(scripted("muggle-remote-project-get", { projectId: "p-1" })).toEqual({ ...(shared as object), dashboardUrl: "https://example.invalid/p-1" });
+    expect(scripted("muggle-remote-project-get", { projectId: "p-2" })).toEqual(
+      mockToolSpecs({}).find((spec) => spec.name === "muggle-remote-project-get")!.reply({ projectId: "p-2" }),
+    );
+    expect(answererFor({})("muggle-remote-project-get", { projectId: "p-1" })).toEqual(shared);
   });
 });

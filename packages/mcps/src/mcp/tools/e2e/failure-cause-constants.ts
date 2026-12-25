@@ -1,8 +1,5 @@
-import {
-  BUG_REPORT_CREATE_TOOL_NAME,
-  WALLET_PACKAGE_LIST_TOOL_NAME,
-  WALLET_TOPUP_TOOL_NAME,
-} from "../../../shared/recovery-tool-name-constants.js";
+import { BUG_REPORT_CREATE_TOOL_NAME } from "../../../shared/recovery-tool-name-constants.js";
+import { OWNER_PAYMENT_METHOD_NEXT_STEP, OWNER_TOP_UP_NEXT_STEP } from "../../../shared/wallet-owner-request-constants.js";
 import { FailureCauseCode, FixOwner, type IFailureCauseCatalogEntry } from "./failure-cause-types.js";
 
 /** Field of a run's data that holds its structured failure. */
@@ -10,8 +7,6 @@ export const FAILURE_CAUSE_FIELD = "failureCause";
 
 /** Field a run read or start adds beside the failure, carrying its guidance. */
 export const FAILURE_GUIDANCE_FIELD = "failureGuidance";
-
-const TOP_UP_ACTION = `Offer the user a top-up with \`${WALLET_TOPUP_TOOL_NAME}\` (packages from \`${WALLET_PACKAGE_LIST_TOOL_NAME}\`), then run again.`;
 
 const REPORT_TO_MUGGLE_ACTION = `Retry once. If it fails the same way, report it with \`${BUG_REPORT_CREATE_TOOL_NAME}\` and include the run ID.`;
 
@@ -53,7 +48,7 @@ export const FAILURE_CAUSE_CATALOG: Record<FailureCauseCode, IFailureCauseCatalo
   },
   [FailureCauseCode.OutOfBalance]: {
     summary: "The wallet ran out of tokens.",
-    nextAction: TOP_UP_ACTION,
+    nextAction: OWNER_TOP_UP_NEXT_STEP,
   },
   [FailureCauseCode.ProjectTokenCapReached]: {
     summary: "This project used its monthly token cap.",
@@ -69,7 +64,7 @@ export const FAILURE_CAUSE_CATALOG: Record<FailureCauseCode, IFailureCauseCatalo
   },
   [FailureCauseCode.PremiumRequiresPurchasedTokens]: {
     summary: "Premium runs use purchased tokens, and the wallet has none.",
-    nextAction: TOP_UP_ACTION,
+    nextAction: OWNER_TOP_UP_NEXT_STEP,
   },
   [FailureCauseCode.PrerequisiteNotPassed]: {
     summary: "A prerequisite test case did not pass, so this run did not start.",
@@ -101,7 +96,7 @@ export const FAILURE_CAUSE_CATALOG: Record<FailureCauseCode, IFailureCauseCatalo
   },
   [FailureCauseCode.AutoTopUpDeclined]: {
     summary: "The card was declined for the auto top-up.",
-    nextAction: "Update the payment method with `muggle-remote-wallet-pm-create-setup-session`, then run again.",
+    nextAction: OWNER_PAYMENT_METHOD_NEXT_STEP,
   },
   [FailureCauseCode.DeliveryChannelRejected]: {
     summary: "A report delivery channel rejected the report.",

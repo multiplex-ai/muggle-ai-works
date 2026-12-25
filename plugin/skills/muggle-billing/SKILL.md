@@ -12,6 +12,8 @@ description: "Check a Muggle AI wallet, personal or an organization's, buy token
 
 The user pays in their browser through a hosted checkout. This skill never charges a card, and never says a payment went through unless a balance read afterwards shows it.
 
+An unattended run or a muggle-do cycle that runs out of tokens does not use this skill: it raises the `wallet` request per [owner requests](../_shared/decisions/owner-requests.md).
+
 ## Confirmation Rule
 
 | Action | Confirmed by the user first |

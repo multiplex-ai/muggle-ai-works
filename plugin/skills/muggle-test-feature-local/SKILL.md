@@ -166,7 +166,7 @@ Gate `showElectronBrowser` (per `preference-gates/README.md`). Reuse the choice 
 
 So the execute call carries **no `showUi` key** for `always`, or `showUi: false` for `never` — never `showUi: true`.
 
-A run may wait for the person: a handover in the Muggle Test window, or an input request (a confirmation, a code, an account, card or payment) that Muggle Works asks for itself; the run time limit does not count the wait. The person is in this chat, so pass `interactive: true`: the call returns at each wait with how it is answered (the host's form, this chat, or Muggle Works' secret entry link), per [`../_shared/run-handover.md`](../_shared/run-handover.md). Never ask for an account, card or payment value in the chat. With `showUi: false` a handover fails at once; input requests still work.
+A run may wait for the person: a handover in the Muggle Test window, or an input request (a confirmation, a code, an account, card or payment) that Muggle Works asks for itself; the run time limit does not count the wait. When the person is in this chat, pass `interactive: true`: the call returns at each wait with how it is answered (the host's form, this chat, or Muggle Works' secret entry link), per [`../_shared/run-handover.md`](../_shared/run-handover.md). Never ask for an account, card or payment value in the chat. With `showUi: false` a handover fails at once; input requests still work. An unattended run never passes `interactive`; its handover failure is an `owner-handover-<testCaseId>` request per [owner requests](../_shared/decisions/owner-requests.md).
 
 ### 8. Open the run on the dashboard (`viewUrl` gated by `openTestResultsAfterRun`)
 
@@ -184,7 +184,7 @@ Read the run record per [`../_shared/dev-loop/failures.md`](../_shared/dev-loop/
 
 - Include in the report: status, duration, pass/fail summary, per-step summary (passed runs), artifact paths, errors if failed, and the `viewUrl` from the run result.
 - A refused execute call states why and what to do; relay it as written. `<url> is not responding` means the dev server is down: start it (Step 3), then run again.
-- An `**Out of balance:**` line, or `code: "INSUFFICIENT_BALANCE"` from a remote call, is a billing stop, not a failure: offer the top-up per [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) §F and skip 9a.
+- An `**Out of balance:**` line, or `code: "INSUFFICIENT_BALANCE"` from a remote call, is a billing stop, not a failure: raise the wallet request per [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) §F, delivered per [owner requests](../_shared/decisions/owner-requests.md#ask-when), and skip 9a.
 - A `**Dashboard:**` line saying the run will not appear on the dashboard is relayed with its reason; the local result still stands.
 
 ### 9a. Route a failed run through the debug path

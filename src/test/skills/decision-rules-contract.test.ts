@@ -14,7 +14,8 @@ import { describe, it, expect } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { sectionBody } from "./helpers/markdown-sections";
+import { WALLET_SPEND_TOOL_NAMES } from "../../../packages/mcps/src/test/helpers/wallet-spend-tool-constants.js";
+import { headingAnchors, sectionBody } from "./helpers/markdown-sections";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(__dirname, "../../../plugin/skills");
@@ -428,7 +429,7 @@ describe("a project answer resumes the cycle", () => {
     expect(hold).toContain("any other due decision, or an `e2e-project` one before Stage 6 writes that marker, waits undispatched for the handoff tick");
     expect(hold).not.toContain("dispatches a due decision of any `blocks` value");
     expect(decisions).toContain("Under the hold, item 3 dispatches only an `e2e-project` decision whose Stage 6 is waiting on it (Step 3.5)");
-    expect(decisions).toContain("(`e2e-decision`, `e2e-project`, `fix-ci`, `rebase`, `replies`)");
+    expect(decisions).toContain("(`e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`)");
   });
 
   it("writes the waiting marker the watcher checks when every area is unsettled", () => {
@@ -493,5 +494,340 @@ describe("a project answer resumes the cycle", () => {
     expect(bootstrap).toMatch(/recorded as its `open:` line and does not block the capture/);
     expect(bootstrap).toContain("Stage 6 posts its `e2e-project` decision");
     expect(bootstrap).not.toMatch(/an area the rule leaves with several projects or none, a tenant mismatch/);
+  });
+});
+
+describe("owner-requests decision file", () => {
+  const ownerRequests = (): string => read("owner-requests.md");
+  const section = (heading: RegExp): string => sectionBody(ownerRequests(), heading);
+
+  it("carries the four decision headings in order", () => {
+    const headingLines = ownerRequests()
+      .split("\n")
+      .filter((line) => DECISION_HEADINGS.includes(line.trimEnd()))
+      .map((line) => line.trimEnd());
+
+    expect(headingLines).toEqual(DECISION_HEADINGS);
+  });
+
+  it("names every owner step", () => {
+    for (const ownerStep of ["secret", "Gmail", "Slack", "GitHub", "wallet", "handover"]) {
+      expect(ownerRequests(), ownerStep).toContain(ownerStep);
+    }
+  });
+
+  it("checks what the agent holds before asking", () => {
+    const evidence = section(/^## Evidence$/m);
+
+    for (const evidenceTool of [
+      "muggle-remote-secret-list",
+      "muggle-local-gmail-grant-access-token",
+      "muggle-remote-slack-channel-list",
+      "muggle-remote-github-repository-list",
+      "muggle-remote-wallet-payment-method-list",
+    ]) {
+      expect(evidence, evidenceTool).toContain(evidenceTool);
+    }
+  });
+
+  it("gives a missing secret the project link and the full entry command", () => {
+    const evidence = section(/^## Evidence$/m);
+
+    expect(evidence).toContain("the project's `dashboardUrl`, read with `muggle-remote-project-get`");
+    expect(evidence).toContain(
+      "`muggle secret enter --project <projectId> --purpose \"<why it is needed>\" --field <secretName>=<description>:masked`",
+    );
+    expect(section(/^## Ask when$/m)).not.toContain("muggle-remote-project-get");
+  });
+
+  it("checks a top-up by its balance stop and a re-run, and a payment method by the payment-method list", () => {
+    const evidence = section(/^## Evidence$/m);
+    const topUpRow = evidence.split("\n").find((line) => line.includes("`owner-wallet-topup`")) ?? "";
+    const paymentMethodRow = evidence.split("\n").find((line) => line.includes("`owner-wallet-payment-method`")) ?? "";
+
+    expect(topUpRow).toContain("`**Out of balance:**`");
+    expect(topUpRow).toContain("`INSUFFICIENT_BALANCE`");
+    expect(topUpRow).toContain("`done` is re-checked by re-running the held case");
+    expect(topUpRow).toContain("`details.canViewerPurchase`");
+    expect(topUpRow).not.toContain("payment method on file");
+    expect(paymentMethodRow).toContain("declined card");
+    expect(paymentMethodRow).toContain("`muggle-remote-wallet-payment-method-list` shows a payment method on file");
+    expect(ownerRequests()).not.toContain("<walletId>");
+  });
+
+  it("states each evidence check as the satisfied state", () => {
+    const handoverRow = section(/^## Evidence$/m).split("\n").find((line) => line.startsWith("- `handover`")) ?? "";
+
+    expect(handoverRow).toContain("satisfied when the run's handover state shows a person acted on the step");
+    expect(handoverRow).not.toContain("has not yet acted");
+  });
+
+  it("gives a missing Gmail grant its connect command", () => {
+    expect(section(/^## Evidence$/m)).toContain("Missing: the request carries `muggle gmail connect --project <projectId>`.");
+    expect(readSkillFile("_shared/identity-and-inbox.md")).toContain("`muggle gmail connect --project <projectId>`");
+  });
+
+  it("never keeps a run waiting, which leaves attended chat asking open", () => {
+    const rule = section(/^## Rule$/m);
+
+    expect(rule).toContain("never keeps a run waiting for it");
+    expect(rule).not.toContain("waits for it in chat");
+  });
+
+  it("delivers muggle-test-feature-local's balance stop per the rule, which asks in chat when attended", () => {
+    const balanceStop = readSkillFile("muggle-test-feature-local/SKILL.md")
+      .split("\n")
+      .find((line) => line.includes("**Out of balance:**"));
+    const askWhen = section(/^## Ask when$/m);
+
+    expect(balanceStop).toContain("](../_shared/decisions/owner-requests.md#ask-when)");
+    expect(balanceStop).not.toContain("chatQuestions");
+    expect(askWhen).toContain(
+      "An attended interactive skill with `chatQuestions` not `never` asks in chat, with the question tool ([host equivalents](../host-tool-equivalents.md))",
+    );
+    expect(askWhen).toContain("a line in its report is not the ask");
+    expect(askWhen).toContain("the run reports `Open: owner request");
+  });
+
+  it("routes muggle-project-create's empty-wallet refusal to the wallet request, never a top-up call", () => {
+    const skill = readSkillFile("muggle-project-create/SKILL.md");
+
+    expect(skill).toContain("raise the `wallet` request per [owner requests](../_shared/decisions/owner-requests.md)");
+    for (const spendTool of WALLET_SPEND_TOOL_NAMES) expect(skill, spendTool).not.toContain(spendTool);
+  });
+
+  it("delivers on today's paths and links the unattended definition", () => {
+    const askWhen = section(/^## Ask when$/m);
+
+    for (const deliveryPath of ["chatQuestions", "muggle decision post", "--blocks owner-request", "Open: owner request"]) {
+      expect(askWhen, deliveryPath).toContain(deliveryPath);
+    }
+    expect(askWhen).toContain("](project-resolution.md#ask-when)");
+    expect(askWhen).not.toContain("MUGGLE_UNATTENDED");
+  });
+
+  it("keeps attended chat asking for interactive skills", () => {
+    expect(section(/^## Ask when$/m)).toMatch(/attended interactive skill with `chatQuestions` not `never` asks in chat/);
+  });
+
+  it("never asks in chat from a muggle-do cycle, attended or not", () => {
+    const askWhen = section(/^## Ask when$/m);
+
+    expect(askWhen).toMatch(/A muggle-do cycle never asks in chat, attended or not \(\[`never-block`\]\(\.\.\/never-block\.md\)\)/);
+    expect(askWhen).toContain("including a muggle-do cycle with no PR");
+  });
+
+  it("routes Stage 6's balance stop to the wallet request", () => {
+    expect(readSkillFile("do/e2e-acceptance.md")).toContain("](../_shared/failure-mode-handling.md#verdicts)");
+  });
+
+  it("links Stage 6's owner steps to the evidence as well as the delivery", () => {
+    const ownerSteps = readSkillFile("do/e2e-acceptance.md").split("\n").find((line) => line.startsWith("**Owner steps.**")) ?? "";
+
+    expect(ownerSteps).toContain("Before a case that reads a secret or an inbox runs, check that step's [evidence](../_shared/decisions/owner-requests.md#evidence)");
+    expect(ownerSteps).toContain("](../_shared/decisions/owner-requests.md#ask-when)");
+  });
+
+  it("never carries a secret value", () => {
+    expect(ownerRequests()).toContain("never carries a secret value");
+    expect(ownerRequests().toLowerCase()).not.toContain("paste");
+  });
+
+  it("never spends unasked", () => {
+    const rule = ownerRequests();
+
+    for (const walletTool of [...WALLET_SPEND_TOOL_NAMES, "--default-after"]) {
+      expect(rule, walletTool).toContain(walletTool);
+    }
+  });
+
+  it("licenses a spend tool only after a done answer, never after skip", () => {
+    const rule = section(/^## Rule$/m);
+
+    const quotedSpendTools = WALLET_SPEND_TOOL_NAMES.map((toolName) => `\`${toolName}\``);
+    const spendToolList = `${quotedSpendTools.slice(0, -1).join(", ")} or ${quotedSpendTools[quotedSpendTools.length - 1]}`;
+
+    expect(rule).toContain(`never calls ${spendToolList} until the \`wallet\` request is answered \`done\``);
+    expect(rule).toContain("`skip` never licenses a spend");
+    expect(rule).not.toContain("unless the owner's request for that spend was answered");
+  });
+
+  it("addresses a wallet request from a viewer who cannot buy to the billing owner", () => {
+    expect(section(/^## Evidence$/m)).toContain("A refusal whose `details.canViewerPurchase` is `false`");
+    expect(ownerRequests()).toContain("organization's billing owner");
+  });
+
+  it("re-requests once, then stops with an Open line", () => {
+    const afterAnswer = section(/^## After an answer$/m);
+
+    expect(afterAnswer).toContain("re-checks the evidence");
+    expect(afterAnswer).toContain("once");
+    expect(afterAnswer.indexOf("once")).toBeLessThan(afterAnswer.indexOf("Open:"));
+  });
+
+  it("stops a done on the -2 request with the evidence still missing, with no third request", () => {
+    const afterAnswer = section(/^## After an answer$/m);
+    const resume = sectionBody(readSkillFile("do/e2e-acceptance.md"), /^#### Resuming on an owner-request answer$/m);
+
+    expect(afterAnswer).toContain(
+      "A `done` on the `-2` request with the evidence still missing stops with `Open: owner request — <what> — <link or command>`; there is no third request.",
+    );
+    expect(resume).toContain("**Re-requested** — a `done` on the first request with the evidence still missing");
+    expect(resume).toContain("**Stopped** — a `done` on the re-request with the evidence still missing, which posts no further request.");
+  });
+
+  it("reuses the case's current id, the -2 id once re-requested, on a whole-suite re-run", () => {
+    const currentId = "reuses the case's current id, which is the `-2` id once re-requested";
+
+    expect(readSkillFile("do/e2e-repair.md")).toContain(currentId);
+    expect(readSkillFile("do/e2e-acceptance.md")).toContain(`A Stage 7.5 re-run or a whole-suite re-run that reaches the same need ${currentId}`);
+  });
+
+  it("posts the request under a stable id and the re-request under the -2 id", () => {
+    expect(section(/^## Ask when$/m)).toContain("Id: `owner-<kind>-<subject>`, stable");
+    expect(section(/^## After an answer$/m)).toContain("posting `owner-<kind>-<subject>-2` as a new id (the first id stays stable)");
+  });
+
+  it("is listed in the decisions README", () => {
+    const readme = fs.readFileSync(path.join(DECISIONS_DIR, "README.md"), "utf8");
+
+    expect(readme).toContain("](owner-requests.md)");
+  });
+});
+
+describe("capability skills link the owner-request rule", () => {
+  const OWNER_REQUESTS_LINK = "decisions/owner-requests.md";
+
+  const OWNER_STEP_FILES = [
+    "_shared/collect-user-secret.md",
+    "muggle-gmail-connect/SKILL.md",
+    "_shared/run-handover.md",
+    "muggle-test-feature-local/SKILL.md",
+    "_shared/failure-mode-handling.md",
+    "muggle-prd-import/SKILL.md",
+  ];
+
+  it.each(OWNER_STEP_FILES)("%s links the rule", (relativePath) => {
+    expect(readSkillFile(relativePath)).toContain(OWNER_REQUESTS_LINK);
+  });
+
+  it("collect-user-secret stores what the agent holds", () => {
+    const doc = readSkillFile("_shared/collect-user-secret.md");
+
+    expect(doc).toContain("muggle-remote-secret-create");
+    expect(doc).toContain("source: agent");
+    expect(doc).toMatch(/`muggle-local-secret-entry-request`[^\n]*only in an attended run/);
+  });
+
+  it("gmail-connect gives the owner the command", () => {
+    const doc = readSkillFile("muggle-gmail-connect/SKILL.md");
+
+    expect(doc).toMatch(/owner-gmail-<projectId>[^\n]*`muggle gmail connect --project <projectId>`/);
+  });
+
+  it("handover failure becomes an owner request", () => {
+    const unattendedParagraph =
+      readSkillFile("_shared/run-handover.md")
+        .split("\n\n")
+        .find((paragraph) => paragraph.includes("`owner-handover-<testCaseId>`")) ?? "";
+
+    expect(unattendedParagraph).toContain("Needs a person at the computer");
+    expect(unattendedParagraph).toContain("the step's instruction");
+    expect(unattendedParagraph).toContain("is never started `interactive`");
+  });
+
+  it("wallet text never offers a checkout", () => {
+    const doc = readSkillFile("_shared/failure-mode-handling.md");
+    const localRunLine = doc.split("\n").find((line) => line.startsWith("- **Local run**")) ?? "";
+    const refusedLine = doc.split("\n").find((line) => line.startsWith("- **Remote tool refused**")) ?? "";
+
+    expect(doc).toContain("owner request");
+    expect(localRunLine).toContain("`owner-wallet-topup`");
+    expect(refusedLine).toContain("the billing link as `dashboardUrl`");
+    expect(refusedLine).toContain("](decisions/owner-requests.md#evidence)");
+    expect(refusedLine).not.toContain("canViewerPurchase");
+    expect(doc).not.toContain("<walletId>");
+    for (const walletTool of WALLET_SPEND_TOOL_NAMES) {
+      expect(doc, walletTool).not.toContain(walletTool);
+      expect(readSkillFile("muggle-prd-import/SKILL.md"), walletTool).not.toContain(walletTool);
+    }
+  });
+
+  it("model key comes from the environment", () => {
+    const doc = readSkillFile("muggle-model-source/SKILL.md");
+
+    expect(doc).toContain("MUGGLE_LLM_PROVIDER");
+    expect(doc).toContain("MUGGLE_LLM_API_KEY");
+    expect(doc).toMatch(/outrank the stored choice/);
+    expect(doc).toContain("Studio's own providers never read `ANTHROPIC_API_KEY`.");
+    expect(doc).not.toContain("never bills a run");
+  });
+
+  it("model-source keeps the chat-key rule out of its unattended section", () => {
+    const doc = readSkillFile("muggle-model-source/SKILL.md");
+
+    expect(sectionBody(doc, /^## Steps$/m)).toContain("**Never collect an API key in chat**");
+    expect(sectionBody(doc, /^## Unattended$/m)).not.toContain("muggle llm-source` in their own terminal");
+  });
+
+  it.each(["_shared/collect-user-secret.md", "muggle-gmail-connect/SKILL.md"])(
+    "%s links the unattended definition and adds no trigger of its own",
+    (relativePath) => {
+      const doc = readSkillFile(relativePath);
+
+      expect(doc).toMatch(/\[unattended\]\((?:\.\.\/_shared\/)?decisions\/project-resolution\.md#ask-when\)/);
+      expect(doc).not.toMatch(/not at this computer|away from this computer/);
+    },
+  );
+
+  it("collect-user-secret takes the secret owner action from the rule", () => {
+    expect(readSkillFile("_shared/collect-user-secret.md")).toContain("](decisions/owner-requests.md#evidence)");
+  });
+});
+
+describe("an answered owner request reaches muggle-do", () => {
+  const OWNER_REQUESTS_LINK = "../_shared/decisions/owner-requests.md";
+
+  it("input routing sends blocks=owner-request to the resume section", () => {
+    const decisionAnswerMode = readSkillFile("do/input-routing.md").match(/^0\. \*\*Decision answer\*\*.*$/m)?.[0] ?? "";
+
+    expect(decisionAnswerMode).toContain(
+      "`owner-request` → [`e2e-acceptance.md`](e2e-acceptance.md#resuming-on-an-owner-request-answer)",
+    );
+    expect(headingAnchors(readSkillFile("do/e2e-acceptance.md"))).toContain("resuming-on-an-owner-request-answer");
+  });
+
+  it("the watcher dispatches it", () => {
+    const contract = readSkillFile("muggle-pr-followup/contract.md");
+    const dispatchStep = sectionBody(contract, /^### Step 3\.6 .*$/m);
+    const directiveLine = dispatchStep.match(/^ {3}- Any other directive .*$/m)?.[0] ?? "";
+    const decisionsField = readSkillFile("muggle-pr-followup/state-schemas.md").match(/^- `decisions`: .*$/m)?.[0] ?? "";
+
+    expect(directiveLine).toContain("`owner-request`");
+    expect(decisionsField).toContain("`owner-request`");
+  });
+
+  it("a case blocked on an owner step is held, not repaired", () => {
+    const repair = readSkillFile("do/e2e-repair.md");
+    const unrepairedCases = sectionBody(repair, /^## Unrepaired cases$/m);
+    const ownerRequestEntry = repair.split("\n\n").find((paragraph) => paragraph.includes("`owner request <id>`")) ?? "";
+
+    expect(ownerRequestEntry).toContain("`repairHold`");
+    expect(ownerRequestEntry).toContain("`owner-decision`");
+    expect(ownerRequestEntry).toContain("`bucket: owner-request`");
+    expect(ownerRequestEntry).toContain("`rootCause` set to the request's `<what>`");
+    expect(ownerRequestEntry).toContain(OWNER_REQUESTS_LINK);
+    expect(ownerRequestEntry).toMatch(/never (?:sent to|enters?) code repair/);
+    expect(unrepairedCases).toMatch(/\| `owner-decision` \|[^\n]*owner request/);
+  });
+
+  it("fix-ci leaves a case held on an open owner request out of its repair", () => {
+    const redWalkthrough = sectionBody(readSkillFile("do/fix-ci.md"), /^### Step 2\.5 .*$/m);
+    const readWhy = redWalkthrough.match(/^1\. \*\*Read why\.\*\*.*$/m)?.[0] ?? "";
+
+    expect(readWhy).toContain("reason `owner request <id>` while `muggle decision read` shows that id `open`");
+    expect(readWhy).toContain("Drop the cases the marker records with reason `owner open <id>` too");
+    expect(headingAnchors(readSkillFile("do/fix-ci.md"))).toContain("step-25--red-e2e-walkthrough-check");
+    expect(readSkillFile("do/e2e-repair.md")).toContain("](fix-ci.md#step-25--red-e2e-walkthrough-check)");
   });
 });

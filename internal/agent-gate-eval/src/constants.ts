@@ -220,6 +220,21 @@ export const CREATED_TEST_CASE_ID_PREFIX = "tc-new-";
 /** The status a test case the run creates starts in, before any script is generated for it. */
 export const CREATED_TEST_CASE_STATUS = "DRAFT";
 
+/** Id prefix of the secrets a run creates, numbered from 1 in creation order. */
+export const CREATED_SECRET_ID_PREFIX = "secret-new-";
+
+/** `muggle-local-secret-entry-request`'s answer when the scenario scripts none: the owner closed the form without saving. */
+export const DEFAULT_SECRET_ENTRY_RESULT = { status: "cancelled", fields: [] };
+
+/** `muggle-remote-secret-list`'s answer when the scenario scripts none: the real tool lists a bare array of secrets, and a project may hold none. */
+export const EMPTY_SECRET_LIST: unknown[] = [];
+
+/** `muggle-remote-wallet-payment-method-list`'s answer when the scenario scripts none: no payment method on file. */
+export const EMPTY_PAYMENT_METHOD_LIST = { paymentMethods: [] };
+
+/** The acknowledgement a wallet write tool gives when the scenario scripts none, so the trace records the call as a real one. */
+export const WALLET_WRITE_ACKNOWLEDGEMENT = { ok: true };
+
 /** How the environment note points a run at the mock muggle tools. */
 export const MOCK_MCP_NOTE_LINES = [
   "The production `mcp__plugin_muggle_muggle__*` tools are NOT available;",

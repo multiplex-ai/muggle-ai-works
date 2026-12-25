@@ -109,7 +109,7 @@ Only when `last_seen[<pr>].decisions` is present ([`state-schemas.md`](state-sch
 3. Handle each due decision by its `blocks`, oldest first, appending `decision-dispatched id=<id> choice=<choice>` to `followup.log` for each one handled:
    - `preflight` — nothing to dispatch: the build reads the answer when the design PR merges. Continue.
    - `bootstrap-context` — the watcher's own: record the chosen validation context per [`bootstrap.md`](bootstrap.md#context-decision-answered). Continue.
-   - Any other directive (`e2e-decision`, `e2e-project`, `fix-ci`, `rebase`, `replies`) — the first one dispatches, and the tick ends there:
+   - Any other directive (`e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`) — the first one dispatches, and the tick ends there:
      1. Reset `last_seen.idle_tick_count` to 0. When `last_seen.blocked` is set, clear it and the watch-watermark's `BLOCKED_CIDIGEST` — the answer is the owner's act the block waited on ([`blocked-tick.md`](blocked-tick.md)).
      2. **Stop this watcher (single-thread):** cancel its cron exactly as in Step 4.
      3. Invoke the `muggle-do` skill with a *decision* directive — the text after the skill name below as its arguments; `choice` is the number, or `other: <choiceText>`:

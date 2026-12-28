@@ -7,7 +7,7 @@ import {
   SECTION_HEADING_LINE,
 } from "./constants.js";
 import { readTickedOption, renderDecisionMarker } from "./decisionComment.js";
-import { asSingleLine, renderBlocksLine, renderDefaultLine, renderFallbackLines, renderOptionLines } from "./decisionLines.js";
+import { asSingleLine, renderDecisionBodyLines, renderFallbackLines } from "./decisionLines.js";
 import type { DecisionRecord } from "./types.js";
 
 interface TextSpan {
@@ -72,12 +72,7 @@ function openDecisionsSectionEnd(fileText: string): number | null {
 export function renderDocumentDecisionBlock(record: DecisionRecord, decisionId: string, slotSlug: string, branch: string): string {
   return [
     renderDecisionMarker({ decisionId: decisionId, slotSlug: slotSlug }),
-    `**${asSingleLine(record.question)}**`,
-    "",
-    ...renderOptionLines(record.options),
-    "",
-    renderBlocksLine(record.blocks),
-    renderDefaultLine(record.options, record.defaultOption, record.defaultAfterEpochSeconds),
+    ...renderDecisionBodyLines(record),
     ...renderFallbackLines(record.fallbackReason),
     `${DOCUMENT_ANSWER_HINT_PREFIX} and committing it to \`${branch}\`, or reply \`/muggle ${decisionId} <n>\` on the pull request.`,
     renderEndMarker(decisionId),

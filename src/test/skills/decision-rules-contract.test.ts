@@ -962,6 +962,51 @@ describe("decision-channels rule", () => {
     expect(ownerSteps).toContain("(act on the line `post` prints per [decision channels](../_shared/decision-channels.md))");
   });
 
+  it("applies a chat answer in the same turn through the call site's Answers handler", () => {
+    const answers = sectionBody(channelsRule(), /^## Answers$/m);
+
+    expect(answers).toMatch(/no watcher dispatches it\. Apply the answer in the same turn through the call site's Answers handler, as if it were dispatched with that choice/);
+  });
+
+  it("no skill that posts a decision claims the session never asks or that the decision sits on the PR", () => {
+    const markdownUnder = (directory: string): string[] =>
+      fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+        const entryPath = path.join(directory, entry.name);
+        if (entry.isDirectory()) return markdownUnder(entryPath);
+        return entry.name.endsWith(".md") ? [entryPath] : [];
+      });
+    const unscopedClaim = /never an in-session question|decision comments? on the PR|on the PR as a decision comment/i;
+    const postingFiles = markdownUnder(SKILLS_DIR).filter((filePath) => fs.readFileSync(filePath, "utf8").includes("muggle decision post"));
+    const offenders = postingFiles
+      .filter((filePath) => unscopedClaim.test(fs.readFileSync(filePath, "utf8")))
+      .map((filePath) => path.relative(SKILLS_DIR, filePath));
+
+    expect(postingFiles.length).toBeGreaterThan(10);
+    expect(offenders).toEqual([]);
+  });
+
+  it.each([
+    ["muggle-preferences/preference-gates/frontloadQuestions.md", "](../../_shared/decision-channels.md)"],
+    ["muggle-preferences/preference-gates/chatQuestions.md", "](../../_shared/decision-channels.md)"],
+    ["_shared/background-run.md", "](decision-channels.md)"],
+    ["_shared/resolve-e2e-validation-context.md", "](decision-channels.md)"],
+    ["do/pre-flight.md", "](../_shared/decision-channels.md)"],
+  ])("%s sends its open decision to the owner's channel, linking the rule", (relativePath, channelsLink) => {
+    const doc = readSkillFile(relativePath);
+
+    expect(doc).toContain(channelsLink);
+    expect(doc).not.toMatch(/decision comments? on the PR|on the PR as a decision comment/i);
+  });
+
+  it("e2e-repair records what post printed, and follows the channel instead of asking nothing", () => {
+    const e2eRepair = readSkillFile("do/e2e-repair.md");
+
+    expect(e2eRepair).toContain("<what `post` printed: the comment url, the spec document path, or `chat`>");
+    expect(e2eRepair).not.toContain("asks nothing");
+    expect(e2eRepair).not.toContain("<comment url>");
+    expect(e2eRepair).toContain("a chat decision is asked now, and the cycle goes on with the answer");
+  });
+
   it("answers a decision by tick, reply or id-qualified reply, and never by a bare reply on a spec block", () => {
     const answers = sectionBody(channelsRule(), /^## Answers$/m);
 

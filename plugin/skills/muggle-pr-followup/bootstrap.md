@@ -2,7 +2,7 @@
 
 The procedure for the **bootstrap mode** of `muggle-pr-followup` — invoked when a user dispatches the skill with a GitHub PR URL. Routing into this mode is documented in [`SKILL.md`](SKILL.md#routing).
 
-Bootstrap seeds watcher state and dispatches the first tick. The watcher itself is generic: it follows one PR's reviews, CI, and merge state whether or not E2E applies. Validation context is **optional**, resolved here once so later ticks can run E2E without prompting; bootstrap never asks in the session ([`../_shared/never-block.md`](../_shared/never-block.md)). When the PR has a testable surface, bootstrap resolves that context from detection and every later tick reads it from `state.md`; a value detection cannot settle becomes a decision comment on the PR. When there's no testable surface, or until that decision is answered, bootstrap seeds the watcher **poll-only** (no validation context), exactly like [`auto-track`](auto-track.md) — a watcher with no context yields a clean `SKIPPED` E2E verdict when `muggle-do` runs, not a failure.
+Bootstrap seeds watcher state and dispatches the first tick. The watcher itself is generic: it follows one PR's reviews, CI, and merge state whether or not E2E applies. Validation context is **optional**, resolved here once so later ticks can run E2E without prompting; bootstrap never asks in the session ([`../_shared/never-block.md`](../_shared/never-block.md)). When the PR has a testable surface, bootstrap resolves that context from detection and every later tick reads it from `state.md`; a value detection cannot settle becomes a decision posted into the owner's channel. When there's no testable surface, or until that decision is answered, bootstrap seeds the watcher **poll-only** (no validation context), exactly like [`auto-track`](auto-track.md) — a watcher with no context yields a clean `SKIPPED` E2E verdict when `muggle-do` runs, not a failure.
 
 ## Turn preamble
 
@@ -115,7 +115,7 @@ Emit one event per [`../_shared/telemetry-events/pr-followup-bootstrap.md`](../_
 
 ## Invariants
 
-- Bootstrap never prompts in the session. A context detection cannot settle is a decision comment (Step 7.5); until it is answered the watcher runs poll-only (no `## Pre-flight answers` block).
+- Bootstrap never prompts in the session except in the owner's chat channel. A context detection cannot settle is a decision posted into the owner's channel (Step 7.5); until it is answered the watcher runs poll-only (no `## Pre-flight answers` block).
 - All state writes happen in Steps 7 and 7.5. Only the earlier aborts (malformed URL, terminal PR, wrong working tree, slot conflict) leave nothing on disk.
 - If Step 7 fails mid-write, surface the OS error and tell the user to `rm -rf <slot>` and re-run; do not dispatch the watcher.
 - Bootstrap never retries.

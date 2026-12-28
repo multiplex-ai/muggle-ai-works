@@ -11,7 +11,7 @@ A decision posted with `muggle decision post` lands in the owner's channel. The 
 - `pr`: the pull request.
 - `chat`: asked in the session, only when someone can answer there. Chat is unreachable when `MUGGLE_UNATTENDED=1` or `CI` is set, or when `chatQuestions=never`; the post then falls back to the document, noted.
 
-`post` prints one status line:
+`post` prints one of these status lines first; `DECISION-CHAT` is followed by the question to ask:
 
 - `DECISION-POSTED id=<id> channel=pr comment=<n> url=<url>`
 - `DECISION-POSTED id=<id> channel=spec doc=<path> push=required`
@@ -32,7 +32,7 @@ The slot's `state.md` tells `post` where to look: `Spec document:` and `Working 
 - PR comment: tick a single box, or reply `/muggle <n>`.
 - Spec block: tick a single box and commit it to the branch.
 - PR and spec channels: reply `/muggle <id> <n>` or `/muggle <id> other: <text>` on the PR. A bare `/muggle <n>` never answers a spec block.
-- Chat: answered in the session through the question tool; it writes no record, so no reply on the PR answers it.
+- Chat: answered in the session through the question tool; it writes no record, so no reply on the PR answers it and no watcher dispatches it. Apply the answer in the same turn through the call site's Answers handler, as if it were dispatched with that choice.
 
 The agent never ticks a box: it commits the block `post` wrote and nothing else, and the owner's tick is the answer.
 

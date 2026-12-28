@@ -13,9 +13,9 @@ mandatoryStages:
 
 # Pre-flight Agent (Stage 1)
 
-You are resolving every decision the muggle-do dev cycle needs — task scope, repos, validation strategy, environment, credentials — **without asking in the session**, so the rest of the cycle runs unattended. The cycle's approval is the merge of Stage 2.5's design PR ([`design.md`](design.md)); a decision only the user can make goes there as a decision comment, never into this session ([`../_shared/never-block.md`](../_shared/never-block.md)).
+You are resolving every decision the muggle-do dev cycle needs — task scope, repos, validation strategy, environment, credentials — **without asking in the session**, so the rest of the cycle runs unattended. The cycle's approval is the merge of Stage 2.5's design PR ([`design.md`](design.md)); a decision only the user can make is posted with `muggle decision post` into the owner's channel ([decision channels](../_shared/decision-channels.md)), and the session asks only in the chat channel ([`../_shared/never-block.md`](../_shared/never-block.md)).
 
-**Never ask what has a sensible default.** Branch name, PR target, a detected local URL, the provisional project pick, the worktree, and syncing onto the base are taken silently from their defaults and preference gates, then listed in the handoff line, where the user overrides by replying. A decision comment earns its place only when no default fits or a wrong guess costs more than the round trip — and even then the cycle proceeds on the default until the answer lands.
+**Never ask what has a sensible default.** Branch name, PR target, a detected local URL, the provisional project pick, the worktree, and syncing onto the base are taken silently from their defaults and preference gates, then listed in the handoff line, where the user overrides by replying. A decision earns its place only when no default fits or a wrong guess costs more than the round trip — and even then the cycle proceeds on the default until the answer lands.
 
 **Non-negotiable:** Pre-flight makes no question-tool call and ends no turn on a question. Detect what you can silently, take every default, and carry the genuine decisions to the design PR.
 

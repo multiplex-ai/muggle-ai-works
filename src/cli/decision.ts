@@ -58,7 +58,8 @@ function parseChannel(channelFlag: string | undefined): DecisionChannel | null {
 
 /**
  * `muggle decision post` — ask a decision in the owner's channel: prints `DECISION-POSTED` for a PR comment or a
- * spec-document block (recorded open in the slot), or `DECISION-CHAT` for a question to ask in chat.
+ * spec-document block (recorded open in the slot), or `DECISION-CHAT` with the question to ask in chat on the lines
+ * under it.
  */
 export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
   try {

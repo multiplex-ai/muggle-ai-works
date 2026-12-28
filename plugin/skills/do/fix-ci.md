@@ -97,7 +97,7 @@ Respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md). CI on the ne
 When the failing checks are all out of scope, a non-deterministic check is red again after its re-run on this head (Step 2.6), Step 2.5 left a walkthrough case it could not repair (an `ask`, a `wait`, an open decision on this head, or only waived cases), this is the head's third cycle (`ci_fix_attempts[red_sha]` reached 3 in Step 1) and it could not push a fix, or Step 1 found the budget already spent:
 
 1. Add `red_sha` to `last_seen.ci_escalated_shas` so the SHA is not re-fixed. This cycle's Step 1 attempt is what makes the entry count.
-2. Post one decision comment on the PR naming the unresolved checks — never an in-session question ([`../_shared/never-block.md`](../_shared/never-block.md)):
+2. Post one decision naming the unresolved checks into the owner's channel:
    ```bash
    muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id fix-ci-<short red_sha>      --question "CI on <short sha> is still red after <n> fix cycle(s): <check> — <why it was not fixed>; … How should the cycle proceed?"      --option retry --option fix-myself --option stop --default 2 --blocks fix-ci
    ```

@@ -379,7 +379,6 @@ export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): 
         question: request.question,
         options: request.options,
         defaultOption: request.defaultOption,
-        defaultAfterEpochSeconds: request.defaultAfterSeconds === null ? null : deps.nowEpochSeconds() + request.defaultAfterSeconds,
         blocks: request.blocks,
       }),
     };
@@ -555,9 +554,9 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
 }
 
 /**
- * `muggle decision post`'s output line, with ` fallback-from=<channel>` when a fallback applied:
+ * `muggle decision post`'s first output line, with ` fallback-from=<channel>` when a fallback applied:
  * `DECISION-POSTED id=<id> channel=pr comment=<n> url=<url>`, `DECISION-POSTED id=<id> channel=spec doc=<path>
- * push=required`, or `DECISION-CHAT id=<id>`.
+ * push=required`, or `DECISION-CHAT id=<id>`, which the question to ask follows on the lines under it.
  */
 export function formatDecisionPostedLine(outcome: DecisionPostOutcome): string {
   const fallbackSuffix = outcome.fallbackFrom === null ? "" : ` fallback-from=${outcome.fallbackFrom}`;

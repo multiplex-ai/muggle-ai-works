@@ -95,7 +95,6 @@ describe("question guards (cli entry)", () => {
       });
       writeFileSync(transcriptPath, [prompt, renderedChatResult, ""].join("\n"));
       expect(runHook("ask-question-gate", askPayload)).toBe("{}");
-      writeFileSync(transcriptPath, [prompt, chatResult, ""].join("\n"));
       writeFileSync(transcriptPath, [chatResult, prompt, ""].join("\n"));
       expect(JSON.parse(runHook("ask-question-gate", askPayload)).hookSpecificOutput.permissionDecision).toBe("deny");
     });

@@ -83,8 +83,8 @@ describe("unrepairable walkthrough cases", () => {
     expect(BLOCKED_REMINDER).toMatch(/It never asks for an answer in the session/);
   });
 
-  it("posts the user decision on the PR with the four exact options and no default", () => {
-    expect(decisionStep).toMatch(/One decision comment on the PR — never an in-session question/);
+  it("posts the user decision into the owner's channel with the four exact options and no default", () => {
+    expect(decisionStep).toMatch(/One decision, posted with `muggle decision post` into the owner's channel \(\[decision channels\]\(\.\.\/_shared\/decision-channels\.md\)\)/);
     for (const option of ["repair", "feedback", "waive", "stop"]) {
       expect(decisionStep).toMatch(new RegExp(`^\\d\\. \\*\\*\`${option}\`\\*\\*`, "m"));
     }
@@ -92,7 +92,7 @@ describe("unrepairable walkthrough cases", () => {
     expect(decisionStep).toMatch(/--option repair --option feedback --option waive --option stop --blocks e2e-decision/);
     expect(decisionStep).not.toMatch(/--blocks e2e-decision.*--default/);
     expect(decisionStep).toMatch(/No default: a waiver takes the user's own pick/);
-    expect(decisionStep).toMatch(/The final message names the decision comment's URL and asks nothing/);
+    expect(decisionStep).toMatch(/a posted line ends the turn, and the final message names what `post` printed; a chat decision is asked now/);
   });
 
   it("resumes on the watcher's decision dispatch and treats a stale id as a no-op", () => {

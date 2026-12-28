@@ -39,17 +39,15 @@ export function renderFallbackLines(fallbackReason: string | null): string[] {
   return fallbackReason === null ? [] : [`_Asked here because ${asSingleLine(fallbackReason)}._`];
 }
 
+/** What every rendering of a decision carries: the question, the options, what it blocks and the default. */
+type DecisionBodySpec = Pick<DecisionCommentSpec, "question" | "options" | "defaultOption" | "defaultAfterEpochSeconds" | "blocks">;
+
 /**
- * The lines printed under `DECISION-CHAT`: the instruction to ask the owner, then the decision as the PR comment and
- * the spec block carry it.
- *
- * Output shape: `["Ask the owner now ...", "**Proceed how?**", "", "- [ ] 1. Repair", "", "Blocks: e2e-decision", "Default: 1 — Repair (no automatic default — this waits for you)"]`
+ * The lines the PR comment, the spec block and the chat question share: the bold question, one checkbox per option,
+ * what it blocks, and the default.
  */
-export function renderChatDecisionLines(
-  spec: Pick<DecisionCommentSpec, "question" | "options" | "defaultOption" | "defaultAfterEpochSeconds" | "blocks">,
-): string[] {
+export function renderDecisionBodyLines(spec: DecisionBodySpec): string[] {
   return [
-    CHAT_DECISION_INSTRUCTION,
     `**${asSingleLine(spec.question)}**`,
     "",
     ...renderOptionLines(spec.options),
@@ -57,4 +55,14 @@ export function renderChatDecisionLines(
     renderBlocksLine(spec.blocks),
     renderDefaultLine(spec.options, spec.defaultOption, spec.defaultAfterEpochSeconds),
   ];
+}
+
+/**
+ * The lines printed under `DECISION-CHAT`: the instruction to ask the owner, then the decision as the PR comment and
+ * the spec block carry it. Nothing takes a default in chat, so the default line never names a deadline.
+ *
+ * Output shape: `["Ask the owner now ...", "**Proceed how?**", "", "- [ ] 1. Repair", "", "Blocks: e2e-decision", "Default: 1 — Repair (no automatic default — this waits for you)"]`
+ */
+export function renderChatDecisionLines(spec: Omit<DecisionBodySpec, "defaultAfterEpochSeconds">): string[] {
+  return [CHAT_DECISION_INSTRUCTION, ...renderDecisionBodyLines({ ...spec, defaultAfterEpochSeconds: null })];
 }

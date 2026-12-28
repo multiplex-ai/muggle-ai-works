@@ -9,7 +9,7 @@ import {
   DECISION_OPTION_LINE,
   DECISION_QUESTION_LINE,
 } from "./constants.js";
-import { asSingleLine, renderBlocksLine, renderDefaultLine, renderFallbackLines, renderOptionLines } from "./decisionLines.js";
+import { renderDecisionBodyLines, renderFallbackLines } from "./decisionLines.js";
 import { signLoopBody } from "./postSignature.js";
 import type { DecisionCommentSpec, DecisionMarker } from "./types.js";
 
@@ -26,12 +26,7 @@ export function renderDecisionComment(spec: DecisionCommentSpec): string {
   const body = [
     renderDecisionMarker({ decisionId: spec.decisionId, slotSlug: spec.slotSlug }),
     DECISION_HEADING,
-    `**${asSingleLine(spec.question)}**`,
-    "",
-    ...renderOptionLines(spec.options),
-    "",
-    renderBlocksLine(spec.blocks),
-    renderDefaultLine(spec.options, spec.defaultOption, spec.defaultAfterEpochSeconds),
+    ...renderDecisionBodyLines(spec),
     ...renderFallbackLines(spec.fallbackReason),
     DECISION_ANSWER_HINT,
   ].join("\n");

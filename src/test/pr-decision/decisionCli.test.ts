@@ -27,7 +27,7 @@ const CHAT_QUESTION_LINES = [
   "- [ ] 1. Repair again",
   "- [ ] 2. Ship with [E2E FAILING]",
   "Blocks: e2e-decision",
-  "Default: 2 — Ship with [E2E FAILING] (taken automatically after 2026-12-02T10:00:00.000Z)",
+  "Default: 2 — Ship with [E2E FAILING] (no automatic default — this waits for you)",
 ];
 const COMMENT_URL = `https://github.com/${FAKE_REPO}/pull/${FAKE_PR_NUMBER}#issuecomment-1000`;
 

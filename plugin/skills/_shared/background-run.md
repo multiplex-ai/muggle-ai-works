@@ -18,7 +18,7 @@ Questions to the user, PR descriptions and comments, PR watchers, and any step t
 
 ## The agent
 
-- Never asks: a decision only the user may make goes on the PR as a decision comment ([`never-block.md`](never-block.md)), or comes back in its report.
+- Never asks: a decision only the user may make is posted with `muggle decision post` into the owner's channel ([decision channels](decision-channels.md)), or comes back in its report.
 - Arms no PR watcher and dispatches no agent.
 - Ends with a report as its final message.
 

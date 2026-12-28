@@ -82,7 +82,7 @@ Process dispositions in order — `retry`, then `regenerate`, then `repair-test`
 
 ## Step 4: The user decision
 
-One decision comment on the PR — never an in-session question ([`../_shared/never-block.md`](../_shared/never-block.md)) — listing each unrepairable failure with its bucket, failing step, and dashboard link. Its options are these four exact values:
+One decision, posted with `muggle decision post` into the owner's channel ([decision channels](../_shared/decision-channels.md)), listing each unrepairable failure with its bucket, failing step, and dashboard link. Its options are these four exact values:
 
 1. **`repair`** — fix it anyway. The user's direction comes as `muggle other: repair <direction>`; a bare pick repairs toward the diagnosis Step 1 recorded. The loop treats it as a `repair` disposition and re-enters Step 3.
 2. **`feedback`** — invoke `muggle-feedback` for the run, then re-execute in regen mode. The right answer for `agent-course`.
@@ -91,7 +91,7 @@ One decision comment on the PR — never an in-session question ([`../_shared/ne
 
 A case `state.md` already records as waived never reaches the decision again.
 
-**Unattended runs.** Every run of this stage is one: nobody is asked in the session. Run Steps 1–3 in full first, then leave a surviving `ask` as an **open decision**, never a waiver, and every unrepaired case on the PR per [Unrepaired cases](#unrepaired-cases):
+**Unattended runs.** Every run of this stage is one: the question goes to the owner's channel. Run Steps 1–3 in full first, then leave a surviving `ask` as an **open decision**, never a waiver, and every unrepaired case on the PR per [Unrepaired cases](#unrepaired-cases):
 
 1. Post the decision, acting on the line `post` prints per [decision channels](../_shared/decision-channels.md). No default: a waiver takes the user's own pick, and nothing else is safe to take for them.
    ```bash
@@ -101,13 +101,13 @@ A case `state.md` already records as waived never reaches the decision again.
    ```
    ## E2E decision
    - Head: <head sha>
-   - Decision: e2e-<short head sha> — <comment url>
+   - Decision: e2e-<short head sha> — <what `post` printed: the comment url, the spec document path, or `chat`>
    - <test case name> (<test case id>) — <bucket> — step <n>: <what failed> — <run link>
    - Options: repair | feedback | waive | stop
    ```
 3. Retitle the PR `[E2E FAILING]` and emit the escalation event.
 4. Clear to Stage 8 as `decision-pending` — or `waiting` when every unrepaired case is a `wait`, which posts and writes no decision. The armed watcher sees the walkthrough check red, fix-ci finds this decision or wait for the head and escalates without repeating the repair, and the watcher resumes the cycle when the decision is answered.
-5. End the turn. The final message names the decision comment's URL and asks nothing.
+5. Follow the channel ([decision channels](../_shared/decision-channels.md)): a posted line ends the turn, and the final message names what `post` printed; a chat decision is asked now, and the cycle goes on with the answer.
 
 A readiness halt (Step 0) is not an `ask` and never becomes a decision. Silently arming the watcher on a red run, or waiving one nobody looked at, is the failure this stage exists to prevent.
 
@@ -166,6 +166,6 @@ Every waive the user picked, and every open decision left for them, also emits `
 - No case is left unrepaired without one of the three reasons in [Unrepaired cases](#unrepaired-cases), stated on the PR's walkthrough.
 - No waiver without the user's own pick or words; a spent iteration budget leaves a decision, never a waiver.
 - No bucket auto-repairs without a named defect; `repair-test` changes the test case, never product code.
-- One decision comment per stage run, never one per failure, and never an in-session question.
+- One decision comment per stage run, never one per failure, posted into the owner's channel.
 - Steps 1–3 always run in full before Step 4.
 - Re-runs are scoped to the affected test cases, except when entered from fix-ci: the walkthrough is replaced wholesale, so that re-run covers the whole suite.

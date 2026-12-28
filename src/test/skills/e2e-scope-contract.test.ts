@@ -227,8 +227,18 @@ describe("an owner step holds its case instead of failing it", () => {
     expect(chainStep).toContain("owner request");
   });
 
-  it("one request per need: a Stage 7.5 re-run reuses the id", () => {
-    expect(runStep).toMatch(/A Stage 7\.5 re-run or a whole-suite re-run that reaches the same need reuses the case's current id, which is the `-2` id once re-requested, and posts nothing new/);
+  it("one request per need: a re-run reuses the id only while its request is open", () => {
+    expect(runStep).toMatch(/A Stage 7\.5 re-run or a whole-suite re-run that reaches the same need while its request is still open reuses the case's current id, which is the `-2` id once re-requested, and posts nothing new/);
+    expect(runStep).toContain("](#resuming-on-an-owner-request-answer)");
+  });
+
+  it("a resume re-run that stops on the same step re-requests instead of reusing the answered id", () => {
+    const rerunStep = resumeSection.match(/^2\. .*$/m)?.[0] ?? "";
+
+    expect(rerunStep).toContain("returns to step 1 as Re-requested");
+    expect(rerunStep).toContain("posting the re-request per the rule");
+    expect(rerunStep).toContain("or as Stopped when its answered request was already the re-request");
+    expect(rerunStep).toContain("never held under the answered id");
   });
 
   it("done re-runs only the cases the request held, through this file's steps", () => {

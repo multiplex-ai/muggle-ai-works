@@ -218,7 +218,7 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
     prompt: "Which document should carry a decision written to a document?",
     optionLabels: [
       { value: PreferenceValue.Auto, label: "Auto — the change's spec document when it has one, else the PR" },
-      { value: PreferenceValue.Spec, label: "Spec — always the change's spec document" },
+      { value: PreferenceValue.Spec, label: "Spec — the change's spec document, else the PR, noted" },
       { value: PreferenceValue.Pr, label: "PR — always the pull request" },
     ],
   },

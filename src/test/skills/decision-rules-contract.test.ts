@@ -862,8 +862,8 @@ describe("decision-channels rule", () => {
   it("states the default and fallback of each document choice", () => {
     const channels = sectionBody(channelsRule(), /^## Channels$/m);
 
-    expect(channels).toMatch(/`auto`[^\n]*spec document[^\n]*PR head[^\n]*silently/);
-    expect(channels).toMatch(/`spec`[^\n]*fallback to the PR is noted/);
+    expect(channels).toMatch(/`auto`[^\n]*spec document[^\n]*PR head[^\n]*noted when the slot recorded a spec document[^\n]*silent when it recorded none/);
+    expect(channels).toMatch(/`spec`[^\n]*fallback to the PR is always noted/);
     expect(channels).toMatch(/`MUGGLE_UNATTENDED=1`[^\n]*`CI`[^\n]*`chatQuestions=never`/);
   });
 
@@ -891,7 +891,22 @@ describe("decision-channels rule", () => {
     expect(afterPosting).toContain("push=required");
     expect(afterPosting).toContain(`](${PUSH_TO_BRANCH_LINK})`);
     expect(afterPosting).toContain("--channel pr --fallback-reason");
-    expect(afterPosting).toMatch(/removes the block from the working-tree file itself/);
+    expect(afterPosting).toMatch(/removes the block from the working-tree file/);
+  });
+
+  it("keeps a replaced spec block out of the next push: the removal is committed, or the unpushed commit reset", () => {
+    const afterPosting = sectionBody(channelsRule(), /^## After posting$/m);
+
+    expect(afterPosting).toMatch(/commit the removal, or reset that commit, before the next push/);
+    expect(afterPosting).toMatch(/When `post` warns that it could not remove the block, remove it from the file the warning names/);
+  });
+
+  it("commits the Decided mark read writes, with the resumed work's push or on its own", () => {
+    const answers = sectionBody(channelsRule(), /^## Answers$/m);
+
+    expect(answers).toMatch(/marks the block `Decided: <n> — <option>\.` in the working tree's spec file/);
+    expect(answers).toMatch(/Commit that file before the resumed work starts/);
+    expect(answers).toMatch(/goes out with that work's next push, or is pushed on its own[^\n]*when the resumed work pushes nothing/);
   });
 
   it("asks in chat with the question tool on DECISION-CHAT, carrying the decision's shape", () => {
@@ -956,11 +971,46 @@ describe("decision-channels rule", () => {
     expect(preFlight).toContain("](../_shared/decision-channels.md)");
   });
 
-  it("the design slot and the build slot record the design doc as Spec document", () => {
+  it("the design slot replaces the copied Spec document and Working tree lines, and the build slot records the design doc", () => {
     const design = readSkillFile("do/design.md");
 
-    expect(design).toContain("`Spec document: <repo-relative home path>`");
+    expect(design).toMatch(/`Spec document` by the doc's repo-relative home path/);
+    expect(design).toMatch(/`Working tree` by the design worktree's absolute path, each in place so the block keeps one line of each/);
+    expect(design).not.toContain("`Spec document: <repo-relative home path>`");
     expect(design).toMatch(/build slot[^\n]*`Spec document:`/);
+  });
+
+  it("the watcher's read treats a decision it could not settle as a warning, not a broken install", () => {
+    const decisionsStep = sectionBody(readSkillFile("muggle-pr-followup/contract.md"), /^### Step 3\.6 — Decisions answered on the PR$/m);
+
+    expect(decisionsStep).toMatch(/A stderr line under exit 0 names a decision this read could not settle; it stays open for the next tick/);
+    expect(decisionsStep).not.toMatch(/A non-zero exit is a broken install/);
+  });
+
+  it("the server-signed push builds on the fetched head and leases on it", () => {
+    const recipe = readSkillFile("_shared/vcs/github/signed-commits.md");
+
+    expect(recipe).toMatch(/Integrate the remote head before staging: `git fetch origin <branch>`, record `git rev-parse origin\/<branch>` as the \*\*built-on head\*\*/);
+    expect(recipe).toMatch(/`expectedHeadOid` = the built-on head from step 2/);
+    expect(recipe).not.toMatch(/`expectedHeadOid` = the branch's current remote head/);
+  });
+
+  it("chat writes no record, and shipped skills name no internal spec repo", () => {
+    const stateSchemas = readSkillFile("muggle-pr-followup/state-schemas.md");
+
+    expect(stateSchemas).toContain('"channel": "pr" | "spec",');
+    expect(stateSchemas).toMatch(/A decision asked in chat writes no record/);
+    for (const relativePath of ["do/pre-flight.md", "muggle-pr-followup/state-schemas.md"]) {
+      expect(readSkillFile(relativePath), relativePath).not.toContain("muggle-ai-brain");
+    }
+  });
+
+  it("decisionDocument applies to chat's fallback and notes spec's fallback", () => {
+    const gateDoc = readSkillFile("muggle-preferences/preference-gates/decisionDocument.md");
+
+    expect(gateDoc).not.toMatch(/no effect under `decisionChannel = chat`/);
+    expect(gateDoc).toMatch(/Under `decisionChannel = chat` it picks the document a decision falls back to/);
+    expect(gateDoc).toMatch(/## Under `spec`\s+The change's spec document; when it cannot be used, the pull request, with the fallback always noted/);
   });
 
   it("state-schemas documents both slot lines post reads", () => {

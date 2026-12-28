@@ -135,7 +135,7 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
         "answeredBy": "<login-or-null>",
         "answeredAtEpochSeconds": <int-or-null>,
         "blocks": "<directive>",
-        "channel": "chat" | "pr" | "spec",
+        "channel": "pr" | "spec",
         "documentPath": "<repo-relative path-or-null>",
         "fallbackFrom": "chat" | "pr" | "spec" | null,
         "fallbackReason": "<text-or-null>"
@@ -174,7 +174,7 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
 - `rebase_budget_exhausted`: set by the tick once `catch_up_rebases` reaches the cap, recording why the watch blocks with reason `rebase_budget_exhausted`. The verdict judges exhaustion from the counter and the cap, never from this flag, so raising the preference resumes rebases at once.
 - `e2e_decision`: the walkthrough cases a fix-ci cycle could not repair on `head_sha`, each with its failure bucket and failing step — written alongside the `ci_escalated_shas` entry when `muggle-walkthrough` is among the escalated checks. `waived: true` marks a case the user already waived. The blocked reminder reads it for a `ci_escalated` block whose `head_sha` matches ([`output-templates/blocked-reminder.md`](output-templates/blocked-reminder.md)); one naming another head is stale and ignored. The verdict script never reads it.
 - `decisions`: the decision comments posted on this PR ([`../_shared/never-block.md`](../_shared/never-block.md)), keyed by id. Written only by `muggle decision post` (state `open`) and `muggle decision read` (`answered`, or `defaulted` once `defaultAfterEpochSeconds` passes); never by hand. `blocks` names the work the answer resumes — `e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`, `bootstrap-context` or `preflight` — and [`contract.md`](contract.md) Step 3.6 dispatches it once, logging `decision-dispatched id=<id>` in `followup.log`. Absent means none.
-  - `channel`: where the decision was asked — `pr` (a decision comment), `spec` (a block in the spec document) or `chat` (the session). A record without it was asked on the PR.
+  - `channel`: where the decision was asked — `pr` (a decision comment) or `spec` (a block in the spec document). A decision asked in chat writes no record. A record without it was asked on the PR.
   - `documentPath`: the spec document's repo-relative path for a `spec` decision, `null` otherwise. Its `commentId` is `0`: no comment carries it.
   - `fallbackFrom` / `fallbackReason`: the channel the owner's preferences picked and why the decision was asked elsewhere, `null` when it was asked where they picked.
 - `owner_offline_notice_comment_id`: the one PR comment the muggle watch service posted saying the owning session is offline and how to adopt the slot; `null` or absent when none was posted. It keeps the notice to one per PR.
@@ -222,7 +222,7 @@ Free-form markdown. No required schema beyond a few well-known fields the caller
 ...free-form notes added by muggle-do and bootstrap...
 ```
 
-`Spec document:` and `Working tree:` are the two lines `muggle decision post` reads ([decision channels](../_shared/decision-channels.md)). `Spec document:` is recorded only for a path in the PR's repo, and is `none` otherwise — Muggle's own specs live in the muggle-ai-brain repo, so for Muggle's own work it is `none`. `Working tree:` is the slot's checkout; `post` picks the one whose origin and branch match the PR.
+`Spec document:` and `Working tree:` are the two lines `muggle decision post` reads ([decision channels](../_shared/decision-channels.md)). `Spec document:` is recorded only for a path in the PR's repo, and is `none` otherwise. `Working tree:` is the slot's checkout; `post` picks the one whose origin and branch match the PR.
 
 The `## Pre-flight answers` block is the **E2E validation context** consumed by `do/e2e-acceptance.md` Step 0 — seeded by bootstrap (Step 6.5) or by pre-flight's output block. Fields: [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md#persisted-fields).
 

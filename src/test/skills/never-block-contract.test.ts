@@ -65,8 +65,10 @@ describe("_shared/never-block.md — the rule", () => {
     expect(neverBlock.length).toBeGreaterThan(200);
   });
 
-  it("turns a user-only choice into a decision comment and ends the turn", () => {
+  it("turns a user-only choice into a decision in the owner's channel, ending the turn only on a posted line", () => {
     expect(neverBlock).toMatch(/becomes a \*\*decision\*\*, posted with `muggle decision post … --blocks <directive>`, which lands in the owner's channel \(\[decision channels\]\(decision-channels\.md\)\)/);
+    expect(neverBlock).toMatch(/^\| A choice only the user can make \| `muggle decision post`, then end the turn when it prints a posted line\. /m);
+    expect(neverBlock).not.toMatch(/`muggle decision post`, then end the turn\./);
     expect(neverBlock).toMatch(/No question tool outside the owner's chat channel, no closing line that ends in `\?` or starts with `needs input:`/);
     expect(neverBlock).toMatch(/An open decision blocks only its own work/);
   });

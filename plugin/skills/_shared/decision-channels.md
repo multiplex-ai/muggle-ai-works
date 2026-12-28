@@ -6,8 +6,8 @@ A decision posted with `muggle decision post` lands in the owner's channel. The 
 
 `decisionChannel` is `chat` or `document`, default `document`. `decisionDocument` is `auto`, `spec` or `pr`, default `auto`.
 
-- `auto`: the spec document when the slot records one in the PR's repo and it exists at the PR head; otherwise the PR, silently.
-- `spec`: as `auto`, but the fallback to the PR is noted.
+- `auto`: the spec document when the slot records one in the PR's repo and it exists at the PR head; otherwise the PR. The fallback is noted when the slot recorded a spec document `post` could not use, and silent when it recorded none.
+- `spec`: as `auto`, but the fallback to the PR is always noted.
 - `pr`: the pull request.
 - `chat`: asked in the session, only when someone can answer there. Chat is unreachable when `MUGGLE_UNATTENDED=1` or `CI` is set, or when `chatQuestions=never`; the post then falls back to the document, noted.
 
@@ -24,7 +24,7 @@ The slot's `state.md` tells `post` where to look: `Spec document:` and `Working 
 ## After posting
 
 - `channel=pr`: end the turn. The watcher resumes the blocked work on the answer.
-- `channel=spec push=required`: the block is written under `## Open decisions` in the working tree's spec file. Commit and push it per [`push-to-branch.md`](vcs/common/push-to-branch.md) before the work waits. When the push fails, re-post with `--channel pr --fallback-reason "<why>"`; that replaces the record and removes the block from the working-tree file itself, so nothing is dropped by hand.
+- `channel=spec push=required`: the block is written under `## Open decisions` in the working tree's spec file. Commit and push it per [`push-to-branch.md`](vcs/common/push-to-branch.md) before the work waits. When the push fails, re-post with `--channel pr --fallback-reason "<why>"`; that replaces the record and removes the block from the working-tree file. The commit that added the block is still unpushed: commit the removal, or reset that commit, before the next push, so no push publishes a block nothing reads. When `post` warns that it could not remove the block, remove it from the file the warning names the same way.
 - `DECISION-CHAT`: no record is written. Ask in chat with the question tool ([host equivalents](host-tool-equivalents.md)), carrying the decision's shape: question, options, default, what it blocks, and when the default applies. The question tool is allowed in an active muggle-do slot only on a turn that printed `DECISION-CHAT`; chat is the one channel in which a muggle-do cycle asks in the session.
 
 ## Answers
@@ -35,5 +35,7 @@ The slot's `state.md` tells `post` where to look: `Spec document:` and `Working 
 - Chat: answered in the session through the question tool; it writes no record, so no reply on the PR answers it.
 
 The agent never ticks a box: it commits the block `post` wrote and nothing else, and the owner's tick is the answer.
+
+When `muggle decision read` settles a spec decision, it marks the block `Decided: <n> — <option>.` in the working tree's spec file. Commit that file before the resumed work starts; the commit goes out with that work's next push, or is pushed on its own per [`push-to-branch.md`](vcs/common/push-to-branch.md) when the resumed work pushes nothing.
 
 The watcher wakes when the PR head moves and a spec block shows one ticked box. `muggle decision read` settles the decision.

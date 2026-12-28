@@ -28,8 +28,8 @@ import {
 import { findActiveMuggleSlots } from "./muggleSlotActivity.js";
 import {
   closingMessageEndsOnQuestion,
-  isChatDecisionThisTurn,
-  isDecisionCarriedThisTurn,
+  decisionCommentIdsPostedThisTurn,
+  hasOpenDecisionAmong,
   questionGateDecision,
 } from "./questionGate.js";
 import {
@@ -118,8 +118,6 @@ import {
   resolveWatchPreferences,
 } from "../pr-watch/watchPreferences.js";
 import { ALWAYS_PREFERENCE_VALUE } from "../pr-watch/constants.js";
-import { isChatReachable } from "../pr-decision/chatReachability.js";
-import { resolveChannelPreference } from "../pr-decision/decisionPreferences.js";
 import { readFileTail } from "../transcript/userTurns.js";
 import { buildFollowthroughDecision, isBuildSkipMarker } from "./buildFollowthrough.js";
 import { findReapedWorkEpisode, reapedWorkBlockReason, reapedWorkDecision, waitForFreeMemoryCommand } from "./reapedWork.js";
@@ -1085,26 +1083,9 @@ function capabilityClaimGate(): string {
 // watch service never wakes a session waiting on its user, so one question would
 // idle the PR and silence every watch the session owns. Under chatQuestions=never
 // the user asked to be asked nothing at all.
-// The owner's channel is chat and someone can answer there, judged as `muggle decision post` judges it. Checked at
-// gate time, so a DECISION-CHAT line that reached the transcript any other way never opens the question tool.
-function isChatChannelOpen(): boolean {
-  const readPreference = (preferenceKey: string): string | undefined => resolvePreferenceValue(preferenceKey);
-  return (
-    resolveChannelPreference(readPreference, PreferenceKey.DecisionChannel) === PreferenceValue.Chat &&
-    isChatReachable(process.env, readPreference(PreferenceKey.ChatQuestions))
-  );
-}
-
-// `muggle decision post` prints DECISION-CHAT only when the owner chose chat and someone can answer, so that one
-// question may be asked in the session even while a slot is active.
-function isChatDecisionAskedThisTurn(): boolean {
-  if (!input.transcript_path || !isChatChannelOpen()) return false;
-  return isChatDecisionThisTurn(readFileTail(input.transcript_path, REWAKE_TRANSCRIPT_TAIL_BYTES) ?? "");
-}
-
 function askQuestionGate(): string {
   if (!(NEXT_OPTIONS_OFFER_TOOL_NAMES as readonly string[]).includes(input.tool_name ?? "")) return "{}";
-  if (isMuggleSlotActive() && !isChatDecisionAskedThisTurn()) return denyTool(ASK_QUESTION_DENY_REASON, host);
+  if (isMuggleSlotActive()) return denyTool(ASK_QUESTION_DENY_REASON, host);
   if (isChatQuestionsNever()) return denyTool(CHAT_QUESTION_DENY_REASON, host);
   return "{}";
 }
@@ -1143,8 +1124,7 @@ function questionGate(): string {
     isSlotActive: activeSlots.length > 0,
     isChatQuestionsNever: isChatQuestionsBarred,
     isQuestionEnding: isQuestionEnding,
-    isDecisionPostedThisTurn:
-      transcriptTail !== null && isDecisionCarriedThisTurn(activeSlots, transcriptTail, isChatChannelOpen()),
+    isDecisionPostedThisTurn: hasOpenDecisionAmong(activeSlots, decisionCommentIdsPostedThisTurn(transcriptTail ?? "")),
   });
   if (decision.action === QuestionGateAction.None) {
     if ((state.questionGateBlockCount ?? 0) > 0) recordGateBlock("questionGateBlockCount", 0);

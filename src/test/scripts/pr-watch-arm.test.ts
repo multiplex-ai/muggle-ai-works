@@ -1642,13 +1642,14 @@ const specDocument = (ticks: string): string =>
   ].join("\n");
 
 // A gh whose state reads serve `stateLine` and whose spec-file reads (a graphql call naming an `expression`) serve
-// `documentText` through the caller's `--jq`, counting each one and logging its expression. The loop watching `slot`
-// steps down after STATE_READS_BEFORE_SUPERSEDE state reads.
-function stubGhWithSpecDocument(stateLine: string, documentText: string, slot: string): string {
+// `documentText` through the caller's `--jq`, failing as gh does when that projection errors, counting each read and
+// logging its expression. `isTruncated` marks the text as GitHub cut short. The loop watching `slot` steps down after
+// STATE_READS_BEFORE_SUPERSEDE state reads.
+function stubGhWithSpecDocument(stateLine: string, documentText: string, slot: string, isTruncated = false): string {
   const dir = mkdtempSync(join(tmpdir(), "pr-watch-gh-"));
   writeFileSync(join(dir, "state.tsv"), stateLine);
   const blobPath = join(dir, "blob.json");
-  writeFileSync(blobPath, JSON.stringify({ data: { repository: { object: { text: documentText } } } }));
+  writeFileSync(blobPath, JSON.stringify({ data: { repository: { object: { text: documentText, isTruncated: isTruncated } } } }));
   const docReadsPath = toBash(join(dir, DOC_READS_FILE));
   const gh = join(dir, "gh");
   writeFileSync(
@@ -1662,8 +1663,8 @@ function stubGhWithSpecDocument(stateLine: string, documentText: string, slot: s
       'if [ -n "$expression" ]; then',
       `  echo $(( $(cat "${docReadsPath}" 2>/dev/null || echo 0) + 1 )) > "${docReadsPath}"`,
       `  echo "$expression" >> "${toBash(join(dir, DOC_EXPRESSIONS_FILE))}"`,
-      `  jq -r "$projection" "${toBash(blobPath)}" | tr -d '\\r'`,
-      "  exit 0",
+      `  jq -r "$projection" "${toBash(blobPath)}" 2>/dev/null | tr -d '\\r'`,
+      '  exit "${PIPESTATUS[0]}"',
       "fi",
       'if [ -n "$projection" ]; then',
       ...supersedeAfterStateReads(dir, slot),
@@ -1690,11 +1691,12 @@ function loopOverSpecDecision(
   documentText: string,
   readHead: string | undefined,
   watermarkDecisions = `DOC_DECISIONS="spec-q:${SPEC_PATH}"\n`,
+  isTruncated = false,
 ): { slot: string; stubDir: string; stdout: string } {
   const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
   writeFileSync(join(slot, "watch-watermark.env"), `${CONV_FLOORED_WATERMARK}${watermarkDecisions}`);
   if (readHead !== undefined) writeFileSync(join(slot, "watch-doc-read.env"), `HEAD="${readHead}"\n`);
-  const stubDir = stubGhWithSpecDocument(stateLine, documentText, slot);
+  const stubDir = stubGhWithSpecDocument(stateLine, documentText, slot, isTruncated);
   return { slot: slot, stubDir: stubDir, stdout: runLoopOverSlot(slot, stubDir) };
 }
 
@@ -1729,6 +1731,18 @@ describe.skipIf(!hasBash || !hasJq)("pr-watch spec-document decisions", () => {
     expect(readFileSync(join(stubDir, DOC_EXPRESSIONS_FILE), "utf8")).toBe(`HEAD2:${SPEC_PATH}\n`);
     expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="spec-q"\n');
     expect(readSlotFile(slot, "watch-doc-read.env")).toBe('HEAD="HEAD2"\n');
+  }, 60_000);
+
+  it("text GitHub cut short is a failed read: no wake, and the head is read again", () => {
+    const { slot, stdout } = loopOverSpecDecision(
+      decisionStateLine("", "", "HEAD2"),
+      specDocument("- [ ] 1. Retry three times\n- [x] 2. Fail fast"),
+      "HEAD1",
+      `DOC_DECISIONS="spec-q:${SPEC_PATH}"\n`,
+      true,
+    );
+    expect(eventLines(stdout)).toEqual([]);
+    expect(readSlotFile(slot, "watch-doc-read.env")).toBe('HEAD="HEAD1"\n');
   }, 60_000);
 
   it("two ticked boxes report nothing", () => {

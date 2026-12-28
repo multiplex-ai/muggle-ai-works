@@ -16,6 +16,12 @@ GUARDRAIL_STATE=""
 GUARDRAIL_STATE_LOADED=""
 GUARDRAIL_HAS_STATE=""
 GUARDRAIL_FIELD_VALUE=""
+GUARDRAIL_TRANSCRIPT_TAIL=""
+GUARDRAIL_TRANSCRIPT_TAIL_LOADED=""
+GUARDRAIL_HAS_TRANSCRIPT_TAIL=""
+GUARDRAIL_TRANSCRIPT_TAIL_SLICE=""
+# How much of the transcript tail the Stop pre-filters that search it share; each slices what it needs.
+GUARDRAIL_TRANSCRIPT_TAIL_BYTES=65536
 
 guardrail_read_payload() {
   IFS= read -r -d '' GUARDRAIL_PAYLOAD || true
@@ -57,6 +63,34 @@ guardrail_fields_match() {
   [[ $haystack =~ $pattern ]] && matched=0
   shopt -u nocasematch
   return "$matched"
+}
+
+# Sets GUARDRAIL_TRANSCRIPT_TAIL to the last GUARDRAIL_TRANSCRIPT_TAIL_BYTES of the payload's transcript, read once per
+# process; returns 1 when the payload names no readable transcript. Bash cannot seek and reading a multi-MB transcript
+# in-shell costs more than a tail, so this is the turn end's one spawn, shared by every pre-filter that searches it.
+guardrail_read_transcript_tail() {
+  if [[ -z $GUARDRAIL_TRANSCRIPT_TAIL_LOADED ]]; then
+    GUARDRAIL_TRANSCRIPT_TAIL_LOADED=1
+    local transcript_pattern='"transcript_path"[[:space:]]*:[[:space:]]*"([^"]*)"'
+    [[ $GUARDRAIL_PAYLOAD =~ $transcript_pattern ]] || return 1
+    local json_escaped_separator='\\'
+    local transcript="${BASH_REMATCH[1]//"$json_escaped_separator"//}"
+    [[ -f $transcript ]] || return 1
+    GUARDRAIL_TRANSCRIPT_TAIL="$(tail -c "$GUARDRAIL_TRANSCRIPT_TAIL_BYTES" "$transcript" 2>/dev/null)"
+    GUARDRAIL_HAS_TRANSCRIPT_TAIL=1
+  fi
+  [[ -n $GUARDRAIL_HAS_TRANSCRIPT_TAIL ]]
+}
+
+# Sets GUARDRAIL_TRANSCRIPT_TAIL_SLICE to the last $1 characters of the shared tail (all of it when
+# shorter). Characters are at least as many bytes, so the slice covers the byte window a caller used to tail.
+guardrail_transcript_tail_slice() {
+  local slice_length="$1"
+  if ((${#GUARDRAIL_TRANSCRIPT_TAIL} > slice_length)); then
+    GUARDRAIL_TRANSCRIPT_TAIL_SLICE="${GUARDRAIL_TRANSCRIPT_TAIL:${#GUARDRAIL_TRANSCRIPT_TAIL}-slice_length}"
+  else
+    GUARDRAIL_TRANSCRIPT_TAIL_SLICE="$GUARDRAIL_TRANSCRIPT_TAIL"
+  fi
 }
 
 # The home Node's os.homedir() resolves. HOME is right on macOS/Linux and most Git Bash

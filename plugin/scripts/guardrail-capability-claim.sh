@@ -49,16 +49,11 @@ guardrail_wants() {
     capability_claim_text_could_match "$GUARDRAIL_PAYLOAD"
     return
   fi
-  local transcript_pattern='"transcript_path"[[:space:]]*:[[:space:]]*"([^"]*)"'
-  [[ $GUARDRAIL_PAYLOAD =~ $transcript_pattern ]] || return 1
-  local json_escaped_separator='\\'
-  local transcript="${BASH_REMATCH[1]//"$json_escaped_separator"//}"
-  [[ -f $transcript ]] || return 1
-  # The one spawn left on a turn end: bash cannot seek, and reading a multi-MB transcript
-  # in-shell costs more than a tail. Gone for the session once the gate has nudged.
-  local transcript_tail
-  transcript_tail="$(tail -c 20000 "$transcript" 2>/dev/null)"
-  capability_claim_text_could_match "$transcript_tail"
+  # The turn end's shared transcript tail (guardrail-lib.sh); the claim is in the closing turn, so only its last
+  # 20000 characters are searched.
+  guardrail_read_transcript_tail || return 1
+  guardrail_transcript_tail_slice 20000
+  capability_claim_text_could_match "$GUARDRAIL_TRANSCRIPT_TAIL_SLICE"
 }
 
 if guardrail_is_hook_script; then

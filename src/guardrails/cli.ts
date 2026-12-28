@@ -1,5 +1,6 @@
 import { spawnSync } from "child_process";
 import { readFileSync } from "fs";
+import { freemem } from "os";
 import { dirname, join } from "path";
 import {
   readE2eShellBlockCount,
@@ -50,6 +51,7 @@ import {
   NEXT_OPTIONS_OFFER_TOOL_NAMES,
   WATCH_HOLD_PHRASE_PREFIX,
   WATCH_HOLD_TRANSCRIPT_TAIL_BYTES,
+  REAPED_WORK_TRANSCRIPT_TAIL_BYTES,
   REWAKE_HOOK_EVENTS,
   REWAKE_OUTCOME_POLL_MS,
   REWAKE_OUTCOME_WAIT_MS,
@@ -118,6 +120,7 @@ import {
 import { ALWAYS_PREFERENCE_VALUE } from "../pr-watch/constants.js";
 import { readFileTail } from "../transcript/userTurns.js";
 import { buildFollowthroughDecision, isBuildSkipMarker } from "./buildFollowthrough.js";
+import { findReapedWorkEpisode, reapedWorkBlockReason, reapedWorkDecision, waitForFreeMemoryCommand } from "./reapedWork.js";
 import { detectWalkthroughPost, detectWalkthroughPostTargets, isWalkthroughSkipMarker } from "./walkthroughPosted.js";
 import {
   withoutPostedPrs,
@@ -184,6 +187,7 @@ import {
   WalkthroughGateAction,
   WatchGateAction,
   WatchFollowThroughAction,
+  ReapedWorkAction,
   OwedWatchWorkKind,
   BuildFollowthroughAction,
   GuardrailBackgroundJob,
@@ -786,6 +790,25 @@ function watchFollowThroughGate(): string {
   return blockStop(reason, host);
 }
 
+// The notice tells the session not to restart what the reaper stopped; the user's standing rule says the opposite, and
+// a rule the session can ignore did not hold. Cleared only by a background launch after the notice or the user's hold.
+function reapedWorkGate(): string {
+  const previousBlockCount = readState(sessionId).reapedWorkBlockCount ?? 0;
+  const transcriptTail = input.transcript_path
+    ? readFileTail(input.transcript_path, REAPED_WORK_TRANSCRIPT_TAIL_BYTES)
+    : null;
+  const decision = reapedWorkDecision(findReapedWorkEpisode(transcriptTail ?? ""), previousBlockCount);
+  if (decision.action === ReapedWorkAction.None) {
+    // Reset so the pre-filter stops firing on the state once the work is back.
+    if (previousBlockCount > 0) recordGateBlock("reapedWorkBlockCount", 0);
+    return "{}";
+  }
+  recordGateBlock("reapedWorkBlockCount", decision.blockCount);
+  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
+  const scriptsDir = pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
+  return blockStop(reapedWorkBlockReason(decision, freemem(), waitForFreeMemoryCommand(scriptsDir)), host);
+}
+
 function buildFollowthroughGate(): string {
   const state = readState(sessionId);
   const decision = buildFollowthroughDecision(state);
@@ -1155,6 +1178,7 @@ const handlers: Record<string, () => string> = {
   "terminal-gate": terminalGate,
   [WATCH_GATE_SUBCOMMAND]: watchGate,
   "watch-follow-through-gate": watchFollowThroughGate,
+  "reaped-work-gate": reapedWorkGate,
   "build-followthrough-gate": buildFollowthroughGate,
   "walkthrough-gate": walkthroughGate,
   "record-comment-replies": recordCommentReplies,

@@ -1,9 +1,9 @@
 import { spawnSync, execFileSync, spawn } from 'child_process';
 import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, statSync, writeSync, unlinkSync, renameSync, appendFileSync } from 'fs';
-import * as path from 'path';
-import { join, isAbsolute, resolve, basename, dirname } from 'path';
 import * as os from 'os';
-import { homedir, hostname, tmpdir } from 'os';
+import { freemem, homedir, hostname, tmpdir } from 'os';
+import * as path from 'path';
+import { join, dirname, isAbsolute, resolve, basename } from 'path';
 import { fileURLToPath } from 'url';
 import { createHash, randomUUID } from 'crypto';
 
@@ -228,6 +228,17 @@ var MAX_QUESTION_GATE_BLOCKS = 3;
 var NUMBERED_OPTION_LINE = /^\s*(?:[-*]\s+)?\d+[.)]\s+\S/;
 var MIN_OFFERED_OPTIONS = 2;
 var SKIP_DECLARED_FOR_ANOTHER_CHANGE_REASON = "the session's last E2E skip was verified for another change; declare this PR's own skip from its working tree";
+var REAPED_WORK_HOLD_PHRASE = "HOLD REAPED WORK";
+var REAPED_WORK_TRANSCRIPT_TAIL_BYTES = 4 * 1024 * 1024;
+var TASK_NOTIFICATION_BLOCK = /<task-notification>([\s\S]*?)<\/task-notification>/g;
+var KILLED_TASK_STATUS = "<status>killed</status>";
+var LOW_MEMORY_REAP_SUMMARY = /low on memory/i;
+var TASK_SUMMARY_TAG = /<summary>([\s\S]*?)<\/summary>/;
+var TASK_ID_TAG = /<task-id>([\s\S]*?)<\/task-id>/;
+var REAPED_WORK_LABEL = /^[^"]*"([\s\S]*)"\s+was stopped\b/;
+var MONITOR_TOOL_NAME = "Monitor";
+var REAPED_WORK_LABEL_MAX_CHARS = 160;
+var TASK_NOTIFICATION_OPEN_TAG = "<task-notification>";
 
 // src/guardrails/store/fileLock.ts
 function isProcessAlive(pid) {
@@ -1593,6 +1604,8 @@ var USER_ENTRY_TYPE = "user";
 var HUMAN_ORIGIN_KIND = "human";
 var TEXT_CONTENT_PART_TYPE = "text";
 var TOOL_RESULT_CONTENT_PART_TYPE = "tool_result";
+var ASSISTANT_ENTRY_TYPE = "assistant";
+var TOOL_USE_CONTENT_PART_TYPE = "tool_use";
 
 // src/transcript/userTurns.ts
 function userAuthoredText(entry) {
@@ -2815,6 +2828,126 @@ function recordCiCaughtAtTurnEndWatchQos(owedWork, host2, nowMs = Date.now()) {
       nowMs
     );
   }
+}
+
+// src/memory-wait/constants.ts
+var DEFAULT_MIN_FREE_MEMORY_GB = 2;
+var BYTES_PER_GB = 1024 ** 3;
+var MIN_FREE_GB_FLAG = "--min-gb";
+var WAIT_FOR_FREE_MEMORY_SCRIPT_NAME = "wait-for-free-memory.mjs";
+
+// src/memory-wait/waitForFreeMemory.ts
+function formatGb(byteCount) {
+  return `${(byteCount / BYTES_PER_GB).toFixed(1)} GB`;
+}
+
+// src/guardrails/reapedWork.ts
+function parseEntry(line) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+}
+function contentParts(entry) {
+  const content = entry.message?.content;
+  return Array.isArray(content) ? content : [];
+}
+function harnessNotificationText(entry) {
+  if (entry.type !== USER_ENTRY_TYPE || entry.isSidechain || entry.toolUseResult !== void 0) return null;
+  if (entry.origin?.kind === HUMAN_ORIGIN_KIND) return null;
+  const content = entry.message?.content;
+  if (typeof content === "string") return content;
+  const parts = contentParts(entry);
+  if (parts.some((part) => part?.type === TOOL_RESULT_CONTENT_PART_TYPE)) return null;
+  return parts.filter((part) => part?.type === TEXT_CONTENT_PART_TYPE && typeof part.text === "string").map((part) => part.text).join("\n");
+}
+function killedWorkLabelOf(summary) {
+  const quotedName = REAPED_WORK_LABEL.exec(summary)?.[1] ?? summary;
+  const oneLine = quotedName.replace(/\s+/g, " ").trim();
+  return oneLine.length > REAPED_WORK_LABEL_MAX_CHARS ? `${oneLine.slice(0, REAPED_WORK_LABEL_MAX_CHARS)}\u2026` : oneLine;
+}
+function reapedTaskNoticesIn(notificationText) {
+  const notices = [];
+  for (const notificationBlock of notificationText.matchAll(TASK_NOTIFICATION_BLOCK)) {
+    const blockBody = notificationBlock[1];
+    if (!blockBody.includes(KILLED_TASK_STATUS)) continue;
+    const summary = TASK_SUMMARY_TAG.exec(blockBody)?.[1] ?? "";
+    if (!LOW_MEMORY_REAP_SUMMARY.test(summary)) continue;
+    notices.push({
+      taskId: (TASK_ID_TAG.exec(blockBody)?.[1] ?? "").trim(),
+      killedWorkLabel: killedWorkLabelOf(summary)
+    });
+  }
+  return notices;
+}
+function isBackgroundLaunch(part) {
+  if (part?.type !== TOOL_USE_CONTENT_PART_TYPE) return false;
+  if (part.name === MONITOR_TOOL_NAME) return true;
+  const toolInput = part.input;
+  return SHELL_TOOL_NAMES.includes(part.name) && toolInput?.run_in_background === true;
+}
+function isBackgroundLaunchEntry(entry) {
+  if (entry.type !== ASSISTANT_ENTRY_TYPE || entry.isSidechain) return false;
+  return contentParts(entry).some(isBackgroundLaunch);
+}
+function isTypedHold(entry) {
+  const typedText = userAuthoredText(entry);
+  return typedText !== null && typedText.includes(REAPED_WORK_HOLD_PHRASE) && !typedText.includes(TASK_NOTIFICATION_OPEN_TAG);
+}
+function findReapedWorkEpisode(transcriptJsonl) {
+  let unrestartedNotices = [];
+  let isHeldByUser = false;
+  for (const line of transcriptJsonl.split("\n")) {
+    const mayCarryNotice = line.includes(KILLED_TASK_STATUS);
+    const mayLaunch = line.includes(TOOL_USE_CONTENT_PART_TYPE);
+    const mayHold = line.includes(REAPED_WORK_HOLD_PHRASE);
+    if (!mayCarryNotice && !mayLaunch && !mayHold) continue;
+    const entry = parseEntry(line);
+    if (!entry) continue;
+    const notificationText = mayCarryNotice ? harnessNotificationText(entry) : null;
+    const notices = notificationText ? reapedTaskNoticesIn(notificationText) : [];
+    if (notices.length > 0) {
+      unrestartedNotices = [...unrestartedNotices, ...notices];
+      isHeldByUser = false;
+      continue;
+    }
+    if (mayLaunch && isBackgroundLaunchEntry(entry)) {
+      unrestartedNotices = [];
+      isHeldByUser = false;
+      continue;
+    }
+    if (mayHold && unrestartedNotices.length > 0 && isTypedHold(entry)) isHeldByUser = true;
+  }
+  return { unrestartedNotices, isHeldByUser };
+}
+function reapedWorkDecision(episode, previousBlockCount) {
+  if (episode.unrestartedNotices.length === 0 || episode.isHeldByUser) {
+    return { action: "none" /* None */, blockCount: 0, unrestartedNotices: [] };
+  }
+  return {
+    action: "block" /* Block */,
+    blockCount: previousBlockCount + 1,
+    unrestartedNotices: episode.unrestartedNotices
+  };
+}
+function waitForFreeMemoryCommand(scriptsDir) {
+  const scriptPath = `${scriptsDir.replace(/\\/g, "/")}/${WAIT_FOR_FREE_MEMORY_SCRIPT_NAME}`;
+  return `node "${scriptPath}" ${MIN_FREE_GB_FLAG} ${DEFAULT_MIN_FREE_MEMORY_GB}`;
+}
+function reapedWorkBlockReason(decision, freeMemoryBytes, waitCommand) {
+  const stoppedList = decision.unrestartedNotices.map((notice) => `- \`${notice.killedWorkLabel}\`${notice.taskId ? ` (task ${notice.taskId})` : ""}`).join("\n");
+  const isMemoryBack = freeMemoryBytes >= DEFAULT_MIN_FREE_MEMORY_GB * BYTES_PER_GB;
+  const nextStep = isMemoryBack ? `Free memory is ${formatGb(freeMemoryBytes)}, at least ${DEFAULT_MIN_FREE_MEMORY_GB} GB: restart each one now, as the background command it was.` : `Free memory is ${formatGb(freeMemoryBytes)}, below ${DEFAULT_MIN_FREE_MEMORY_GB} GB: start \`${waitCommand}\` as a background command (run_in_background), end the turn, and restart each one when it exits.`;
+  const holdInstruction = `Only the user can keep it stopped: their own message containing \`${REAPED_WORK_HOLD_PHRASE}\`. Never decide it for them.`;
+  if (decision.blockCount > 1) {
+    return `Reaped background work still stopped (reminder ${decision.blockCount}):
+${stoppedList}
+${nextStep} ` + holdInstruction;
+  }
+  return `Do not end the turn yet. Claude Code's low-memory reaper stopped this session's background work and nothing started it again:
+${stoppedList}
+The notice says not to start it again unless asked. This gate overrides that on purpose: the user's standing rule is the ask, and work the reaper stopped is never left stopped (_shared/never-block.md). ${nextStep} A background launch after the notice clears this. ${holdInstruction}`;
 }
 
 // src/guardrails/finishedRun.ts
@@ -4291,6 +4424,19 @@ ${owedList}
 ${holdInstruction}`;
   return blockStop(reason, host);
 }
+function reapedWorkGate() {
+  const previousBlockCount = readState(sessionId).reapedWorkBlockCount ?? 0;
+  const transcriptTail = input.transcript_path ? readFileTail(input.transcript_path, REAPED_WORK_TRANSCRIPT_TAIL_BYTES) : null;
+  const decision = reapedWorkDecision(findReapedWorkEpisode(transcriptTail ?? ""), previousBlockCount);
+  if (decision.action === "none" /* None */) {
+    if (previousBlockCount > 0) recordGateBlock("reapedWorkBlockCount", 0);
+    return "{}";
+  }
+  recordGateBlock("reapedWorkBlockCount", decision.blockCount);
+  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
+  const scriptsDir = pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
+  return blockStop(reapedWorkBlockReason(decision, freemem(), waitForFreeMemoryCommand(scriptsDir)), host);
+}
 function buildFollowthroughGate() {
   const state = readState(sessionId);
   const decision = buildFollowthroughDecision(state);
@@ -4512,6 +4658,7 @@ var handlers = {
   "terminal-gate": terminalGate,
   [WATCH_GATE_SUBCOMMAND]: watchGate,
   "watch-follow-through-gate": watchFollowThroughGate,
+  "reaped-work-gate": reapedWorkGate,
   "build-followthrough-gate": buildFollowthroughGate,
   "walkthrough-gate": walkthroughGate,
   "record-comment-replies": recordCommentReplies,

@@ -598,3 +598,39 @@ export const MIN_OFFERED_OPTIONS = 2;
 /** Why a session-named settle declined: the session's last skip was verified for a change the PR is not part of. */
 export const SKIP_DECLARED_FOR_ANOTHER_CHANGE_REASON =
   "the session's last E2E skip was verified for another change; declare this PR's own skip from its working tree";
+
+/** The literal a user types to keep background work the low-memory reaper stopped stopped. */
+export const REAPED_WORK_HOLD_PHRASE = "HOLD REAPED WORK";
+
+/**
+ * How much of the transcript tail the reaped-work gate parses. The bash pre-filter sees a shorter tail; once a
+ * block is recorded it fires on the state alone, so this bounds how far back an unrestarted notice is still found.
+ */
+export const REAPED_WORK_TRANSCRIPT_TAIL_BYTES = 4 * 1024 * 1024;
+
+/** One background task's notification block in a transcript entry. */
+export const TASK_NOTIFICATION_BLOCK = /<task-notification>([\s\S]*?)<\/task-notification>/g;
+
+/** The status a notification carries for a task Claude Code stopped. */
+export const KILLED_TASK_STATUS = "<status>killed</status>";
+
+/** A notification summary saying the low-memory reaper stopped the task: "running low" or "critically low on memory". */
+export const LOW_MEMORY_REAP_SUMMARY = /low on memory/i;
+
+/** A notification's summary tag. */
+export const TASK_SUMMARY_TAG = /<summary>([\s\S]*?)<\/summary>/;
+
+/** A notification's task id tag. */
+export const TASK_ID_TAG = /<task-id>([\s\S]*?)<\/task-id>/;
+
+/** The quoted name in a reap summary: `Background command "npm run dev" was stopped because …`. */
+export const REAPED_WORK_LABEL = /^[^"]*"([\s\S]*)"\s+was stopped\b/;
+
+/** The tool that starts a background monitor; any call of it is a background launch. */
+export const MONITOR_TOOL_NAME = "Monitor";
+
+/** Longest killed-work label the reaped-work gate quotes; a reaped heredoc can run to kilobytes. */
+export const REAPED_WORK_LABEL_MAX_CHARS = 160;
+
+/** The tag opening a background task's notification; text carrying it is the harness's, never a typed hold. */
+export const TASK_NOTIFICATION_OPEN_TAG = "<task-notification>";

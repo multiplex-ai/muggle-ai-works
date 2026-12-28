@@ -680,7 +680,7 @@ describe("owner-requests decision file", () => {
     const currentId = "reuses the case's current id, which is the `-2` id once re-requested";
 
     expect(readSkillFile("do/e2e-repair.md")).toContain(currentId);
-    expect(readSkillFile("do/e2e-acceptance.md")).toContain(`A Stage 7.5 re-run or a whole-suite re-run that reaches the same need ${currentId}`);
+    expect(readSkillFile("do/e2e-acceptance.md")).toContain(`A Stage 7.5 re-run or a whole-suite re-run that reaches the same need while its request is still open ${currentId}`);
   });
 
   it("posts the request under a stable id and the re-request under the -2 id", () => {

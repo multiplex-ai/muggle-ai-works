@@ -33,7 +33,7 @@ Run the check for the step. Satisfied means no request.
 
 The evidence leaves the step undone. Id: `owner-<kind>-<subject>`, stable, so the same need hit twice posts once.
 
-- An attended interactive skill with `chatQuestions` not `never` asks in chat, with the question tool ([host equivalents](../host-tool-equivalents.md)) offering `done` and `skip`; a line in its report is not the ask. A muggle-do cycle never asks in chat, attended or not ([`never-block`](../never-block.md)).
+- An attended interactive skill with `chatQuestions` not `never` asks in chat, with the question tool ([host equivalents](../host-tool-equivalents.md)) offering `done` and `skip`; a line in its report is not the ask. A muggle-do cycle posts the request as a decision, which lands in the owner's channel ([decision channels](../decision-channels.md)).
 - A muggle-do slot that owns a PR runs `muggle decision post --slot … --repo … --pr … --id owner-<kind>-<subject> --question … --option done --option skip --default 2 --blocks owner-request`. A `wallet` request takes no `--default` and no `--default-after`.
 - Otherwise, including a muggle-do cycle with no PR and every unattended run with no PR ([unattended](project-resolution.md#ask-when)), the run reports `Open: owner request — <what> — <link or command>`.
 

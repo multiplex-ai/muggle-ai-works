@@ -2,7 +2,7 @@
 
 Where a decision posted with `muggle decision post` lands. Allowed values: `chat` / `document`. Default `document`.
 
-**Not gated.** No skill fires this key and it has no picker or silent footer. The decision flow reads the saved value where it posts a decision.
+**Not gated.** No skill fires this key and it has no picker or silent footer. The decision flow reads the saved value where it posts a decision ([decision channels](../../_shared/decision-channels.md)).
 
 ## Under `document`
 

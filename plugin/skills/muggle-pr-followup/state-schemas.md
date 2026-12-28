@@ -216,10 +216,13 @@ Free-form markdown. No required schema beyond a few well-known fields the caller
   - <area|uncovered> @ <ring> → open: <reason>
 - Test credentials: <existing | new | skip>
 - Auth status: <ok | re-authed | N/A>
-- Working tree: <path>
+- Spec document: <repo-relative path> | none
+- Working tree: <absolute path>
 
 ...free-form notes added by muggle-do and bootstrap...
 ```
+
+`Spec document:` and `Working tree:` are the two lines `muggle decision post` reads ([decision channels](../_shared/decision-channels.md)). `Spec document:` is recorded only for a path in the PR's repo, and is `none` otherwise — Muggle's own specs live in the muggle-ai-brain repo, so for Muggle's own work it is `none`. `Working tree:` is the slot's checkout; `post` picks the one whose origin and branch match the PR.
 
 The `## Pre-flight answers` block is the **E2E validation context** consumed by `do/e2e-acceptance.md` Step 0 — seeded by bootstrap (Step 6.5) or by pre-flight's output block. Fields: [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md#persisted-fields).
 

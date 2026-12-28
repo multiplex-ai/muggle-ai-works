@@ -2,7 +2,7 @@
 
 Which document carries a decision when [`decisionChannel`](decisionChannel.md) is `document`. Allowed values: `auto` / `spec` / `pr`. Default `auto`.
 
-**Not gated.** No skill fires this key and it has no picker or silent footer. The decision flow reads the saved value where it posts a decision. It has no effect under `decisionChannel = chat`.
+**Not gated.** No skill fires this key and it has no picker or silent footer. The decision flow reads the saved value where it posts a decision ([decision channels](../../_shared/decision-channels.md)). It has no effect under `decisionChannel = chat`.
 
 ## Under `auto`
 

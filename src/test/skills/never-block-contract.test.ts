@@ -66,8 +66,8 @@ describe("_shared/never-block.md — the rule", () => {
   });
 
   it("turns a user-only choice into a decision comment and ends the turn", () => {
-    expect(neverBlock).toMatch(/becomes a \*\*decision comment\*\* on the PR, posted with `muggle decision post … --blocks <directive>`/);
-    expect(neverBlock).toMatch(/No question tool, no closing line that ends in `\?` or starts with `needs input:`/);
+    expect(neverBlock).toMatch(/becomes a \*\*decision\*\*, posted with `muggle decision post … --blocks <directive>`, which lands in the owner's channel \(\[decision channels\]\(decision-channels\.md\)\)/);
+    expect(neverBlock).toMatch(/No question tool outside the owner's chat channel, no closing line that ends in `\?` or starts with `needs input:`/);
     expect(neverBlock).toMatch(/An open decision blocks only its own work/);
   });
 

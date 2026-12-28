@@ -1,0 +1,36 @@
+# Decision channels
+
+A decision posted with `muggle decision post` lands in the owner's channel. The agent posts it once and follows what `post` prints; it never picks the channel itself. One decision, one place: `post` is idempotent per id, so a recorded id is returned as posted whatever the current preference says.
+
+## Channels
+
+`decisionChannel` is `chat` or `document`, default `document`. `decisionDocument` is `auto`, `spec` or `pr`, default `auto`.
+
+- `auto`: the spec document when the slot records one in the PR's repo and it exists at the PR head; otherwise the PR, silently.
+- `spec`: as `auto`, but the fallback to the PR is noted.
+- `pr`: the pull request.
+- `chat`: asked in the session, only when someone can answer there. Chat is unreachable when `MUGGLE_UNATTENDED=1` or `CI` is set, or when `chatQuestions=never`; the post then falls back to the document, noted.
+
+`post` prints one line:
+
+- `DECISION-POSTED id=<id> channel=pr comment=<n> url=<url>`
+- `DECISION-POSTED id=<id> channel=spec doc=<path> push=required`
+- `DECISION-CHAT id=<id>`
+
+A fallback appends ` fallback-from=<channel>` to the line and renders `_Asked here because <reason>._` in the decision.
+
+The slot's `state.md` tells `post` where to look: `Spec document:` and `Working tree:`, both under `## Pre-flight answers`. `post` picks the slot working tree whose origin and branch match the PR.
+
+## After posting
+
+- `channel=pr`: end the turn. The watcher resumes the blocked work on the answer.
+- `channel=spec push=required`: the block is written under `## Open decisions` in the working tree's spec file. Commit and push it per [`push-to-branch.md`](vcs/common/push-to-branch.md) before the work waits. When the push fails, re-post with `--channel pr --fallback-reason "<why>"`; that replaces the record and removes the block from the working-tree file itself, so nothing is dropped by hand.
+- `DECISION-CHAT`: no record is written. Ask in chat with the question tool ([host equivalents](host-tool-equivalents.md)), carrying the decision's shape: question, options, default, what it blocks, and when the default applies. The question tool is allowed in an active muggle-do slot only on a turn that printed `DECISION-CHAT`; chat is the one channel in which a muggle-do cycle asks in the session.
+
+## Answers
+
+- PR comment: tick a single box, or reply `/muggle <n>`.
+- Spec block: tick a single box and commit it to the branch.
+- Any channel: reply `/muggle <id> <n>` or `/muggle <id> other: <text>` on the PR. A bare `/muggle <n>` never answers a spec block.
+
+The watcher wakes when the PR head moves and a spec block shows one ticked box. `muggle decision read` settles the decision.

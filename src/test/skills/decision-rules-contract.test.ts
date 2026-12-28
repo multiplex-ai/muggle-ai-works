@@ -610,10 +610,11 @@ describe("owner-requests decision file", () => {
     expect(section(/^## Ask when$/m)).toMatch(/attended interactive skill with `chatQuestions` not `never` asks in chat/);
   });
 
-  it("never asks in chat from a muggle-do cycle, attended or not", () => {
+  it("hands a muggle-do cycle's request to the owner's channel instead of owning a chat rule", () => {
     const askWhen = section(/^## Ask when$/m);
 
-    expect(askWhen).toMatch(/A muggle-do cycle never asks in chat, attended or not \(\[`never-block`\]\(\.\.\/never-block\.md\)\)/);
+    expect(askWhen).toContain("](../decision-channels.md)");
+    expect(askWhen).not.toContain("never asks in chat");
     expect(askWhen).toContain("including a muggle-do cycle with no PR");
   });
 
@@ -829,5 +830,126 @@ describe("an answered owner request reaches muggle-do", () => {
     expect(readWhy).toContain("Drop the cases the marker records with reason `owner open <id>` too");
     expect(headingAnchors(readSkillFile("do/fix-ci.md"))).toContain("step-25--red-e2e-walkthrough-check");
     expect(readSkillFile("do/e2e-repair.md")).toContain("](fix-ci.md#step-25--red-e2e-walkthrough-check)");
+  });
+});
+
+describe("decision-channels rule", () => {
+  const CHANNELS_LINK = "decision-channels.md";
+  const channelsRule = (): string => readSkillFile("_shared/decision-channels.md");
+  const PUSH_TO_BRANCH_LINK = "vcs/common/push-to-branch.md";
+  const CHANNEL_RULE_MARKERS = ["DECISION-CHAT", "DECISION-POSTED", "decisionChannel", "decisionDocument", "channel=spec", "fallback-from"];
+
+  it("carries its three headings in order", () => {
+    const headingLines = channelsRule()
+      .split("\n")
+      .filter((line) => line.startsWith("## "))
+      .map((line) => line.trimEnd());
+
+    expect(headingLines).toEqual(["## Channels", "## After posting", "## Answers"]);
+  });
+
+  it("names both preferences", () => {
+    const rule = channelsRule();
+
+    expect(rule).toContain("`decisionChannel`");
+    expect(rule).toContain("`decisionDocument`");
+  });
+
+  it.each(["decisionChannel", "decisionDocument"])("the %s gate doc links the rule", (key) => {
+    expect(readSkillFile(`muggle-preferences/preference-gates/${key}.md`)).toContain("](../../_shared/decision-channels.md)");
+  });
+
+  it("states the default and fallback of each document choice", () => {
+    const channels = sectionBody(channelsRule(), /^## Channels$/m);
+
+    expect(channels).toMatch(/`auto`[^\n]*spec document[^\n]*PR head[^\n]*silently/);
+    expect(channels).toMatch(/`spec`[^\n]*fallback to the PR is noted/);
+    expect(channels).toMatch(/`MUGGLE_UNATTENDED=1`[^\n]*`CI`[^\n]*`chatQuestions=never`/);
+  });
+
+  it("names the three output lines and the fallback marks", () => {
+    const rule = channelsRule();
+
+    expect(rule).toContain("DECISION-POSTED id=<id> channel=pr comment=<n> url=<url>");
+    expect(rule).toContain("DECISION-POSTED id=<id> channel=spec doc=<path> push=required");
+    expect(rule).toContain("DECISION-CHAT id=<id>");
+    expect(rule).toContain("fallback-from=<channel>");
+    expect(rule).toContain("_Asked here because <reason>._");
+  });
+
+  it("keeps one decision in one place", () => {
+    const rule = channelsRule();
+
+    expect(rule).toMatch(/one decision, one place/i);
+    expect(rule).toMatch(/idempotent per id/i);
+  });
+
+  it("pushes a spec block before the work waits, and re-posts on the PR when the push fails", () => {
+    const afterPosting = sectionBody(channelsRule(), /^## After posting$/m);
+
+    expect(afterPosting).toContain("channel=spec");
+    expect(afterPosting).toContain("push=required");
+    expect(afterPosting).toContain(`](${PUSH_TO_BRANCH_LINK})`);
+    expect(afterPosting).toContain("--channel pr --fallback-reason");
+    expect(afterPosting).toMatch(/removes the block from the working-tree file itself/);
+  });
+
+  it("asks in chat with the question tool on DECISION-CHAT, carrying the decision's shape", () => {
+    const afterPosting = sectionBody(channelsRule(), /^## After posting$/m);
+
+    expect(afterPosting).toMatch(/`DECISION-CHAT`[^\n]*question tool/);
+    for (const shapePart of ["question", "options", "default", "what it blocks", "when the default applies"]) {
+      expect(afterPosting, shapePart).toContain(shapePart);
+    }
+    expect(channelsRule()).toMatch(/chat is the one channel in which a muggle-do cycle asks in the session/);
+  });
+
+  it("answers a decision by tick, reply or id-qualified reply, and never by a bare reply on a spec block", () => {
+    const answers = sectionBody(channelsRule(), /^## Answers$/m);
+
+    expect(answers).toContain("/muggle <id> <n>");
+    expect(answers).toContain("/muggle <id> other: <text>");
+    expect(answers).toMatch(/bare `\/muggle <n>` never answers a spec block/);
+    expect(answers).toContain("muggle decision read");
+  });
+
+  it.each(["_shared/never-block.md", "_shared/decisions/owner-requests.md"])("%s links the rule and keeps no channel rule of its own", (relativePath) => {
+    const doc = readSkillFile(relativePath);
+
+    expect(doc).toContain(CHANNELS_LINK);
+    for (const marker of CHANNEL_RULE_MARKERS) expect(doc, marker).not.toContain(marker);
+  });
+
+  it("pre-flight records Spec document only for a path in the PR's repo", () => {
+    const preFlight = readSkillFile("do/pre-flight.md");
+
+    expect(preFlight).toContain("- Spec document: <repo-relative path> | none");
+    expect(preFlight).toMatch(/only for a path in the PR's repo/);
+    expect(preFlight).toContain("](../_shared/decision-channels.md)");
+  });
+
+  it("the design slot and the build slot record the design doc as Spec document", () => {
+    const design = readSkillFile("do/design.md");
+
+    expect(design).toContain("`Spec document: <repo-relative home path>`");
+    expect(design).toMatch(/build slot[^\n]*`Spec document:`/);
+  });
+
+  it("state-schemas documents both slot lines post reads", () => {
+    const stateSchemas = readSkillFile("muggle-pr-followup/state-schemas.md");
+
+    expect(stateSchemas).toContain("- Spec document: <repo-relative path> | none");
+    expect(stateSchemas).toContain("- Working tree: <absolute path>");
+  });
+
+  it("the watcher wakes on a spec-block answer at a new head", () => {
+    expect(readSkillFile("muggle-pr-followup/arm-watcher.md")).toMatch(/spec block[^\n]*one ticked box[^\n]*new head/);
+  });
+
+  it("push-to-branch integrates the remote head and never force-pushes over another author's commit", () => {
+    const push = readSkillFile(`_shared/${PUSH_TO_BRANCH_LINK}`);
+
+    expect(push).toMatch(/integrates? the remote head before pushing/i);
+    expect(push).toMatch(/never force-push(?:es)? over another author's commit/i);
   });
 });

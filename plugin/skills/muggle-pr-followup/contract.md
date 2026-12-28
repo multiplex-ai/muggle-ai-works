@@ -104,7 +104,7 @@ Only when `last_seen[<pr>].decisions` is present ([`state-schemas.md`](state-sch
    ```sh
    muggle decision read --slot <abs slot> --repo <owner/repo> --pr <n>
    ```
-   It prints one `DECISION id=<id> state=<open|answered|defaulted> choice=<n|other|none> blocks=<directive>` line per decision. A non-zero exit is a broken install: report it and go on to Step 4.
+   It prints one `DECISION id=<id> state=<open|answered|defaulted> choice=<n|other|none> blocks=<directive> channel=<pr|spec>` line per decision. A non-zero exit is a broken install: report it and go on to Step 4.
 2. A decision is **due** when its state is `answered` or `defaulted` and `followup.log` has no `decision-dispatched id=<id>` line. None due → Step 4.
 3. Handle each due decision by its `blocks`, oldest first, appending `decision-dispatched id=<id> choice=<choice>` to `followup.log` for each one handled:
    - `preflight` — nothing to dispatch: the build reads the answer when the design PR merges. Continue.

@@ -1,3 +1,4 @@
+import type { PreferenceKey, PreferenceValue } from "../../packages/mcps/src/shared/preferences-types.js";
 import type { GhRunner } from "../pr-walkthrough/types.js";
 
 /** Where a decision posted on a PR stands, spelled as `last_seen.json` records it. */
@@ -7,12 +8,20 @@ export enum DecisionState {
   Defaulted = "defaulted",
 }
 
+/** Where a decision is asked, spelled as `last_seen.json` records it and `--channel` names it. */
+export enum DecisionChannel {
+  Chat = "chat",
+  PullRequest = "pr",
+  SpecDocument = "spec",
+}
+
 /**
  * One decision as `last_seen.json` records it under its PR entry's `decisions`, keyed by decision id.
  *
  * Output shape: `{ state: "open", question: "Ship with E2E failing?", options: ["Repair", "Waive"], defaultOption: 1,
  * defaultAfterEpochSeconds: 1764700000, commentId: 6809364360, choice: null, choiceText: null, answeredBy: null,
- * answeredAtEpochSeconds: null, blocks: "e2e-decision" }`
+ * answeredAtEpochSeconds: null, blocks: "e2e-decision", channel: "pr", documentPath: null, fallbackFrom: null,
+ * fallbackReason: null }`
  */
 export interface DecisionRecord {
   state: DecisionState;
@@ -22,6 +31,7 @@ export interface DecisionRecord {
   defaultOption: number | null;
   /** When the default is taken, or null when it never is automatically. */
   defaultAfterEpochSeconds: number | null;
+  /** The decision comment's id, or `NO_DECISION_COMMENT_ID` for a decision asked in the spec document. */
   commentId: number;
   /** The 1-based option chosen, or null while open or for a free-text `other` answer. */
   choice: number | null;
@@ -32,6 +42,14 @@ export interface DecisionRecord {
   answeredAtEpochSeconds: number | null;
   /** The directive dispatched once answered, e.g. `e2e-decision`, `fix-ci`, `rebase`, `bootstrap-context`. */
   blocks: string;
+  /** Where the decision was asked; a record written before channels existed reads as the pull request. */
+  channel: DecisionChannel;
+  /** The repo-relative spec document carrying the decision, or null when it is not asked in one. */
+  documentPath: string | null;
+  /** The channel the decision was meant for when it had to be asked elsewhere, or null when it was not. */
+  fallbackFrom: DecisionChannel | null;
+  /** Why the decision was asked away from `fallbackFrom`, or null when it was not. */
+  fallbackReason: string | null;
 }
 
 /** What a decision comment renders: the decision, the slot it belongs to, and its default. */
@@ -42,6 +60,9 @@ export interface DecisionCommentSpec {
   options: string[];
   defaultOption: number | null;
   defaultAfterEpochSeconds: number | null;
+  blocks: string;
+  /** Why the decision is asked here and not in the owner's channel, or null when it is asked where they chose. */
+  fallbackReason: string | null;
 }
 
 /** The marker's identity of a decision comment. */
@@ -93,6 +114,12 @@ export interface DecisionPostRequest {
   defaultOption: number | null;
   defaultAfterSeconds: number | null;
   blocks: string;
+  /** The channel `--channel` names, or null to resolve the owner's channel from their preferences. */
+  channelOverride: DecisionChannel | null;
+  /** Why a spec decision is re-posted under `--channel`, or null for a first post. */
+  fallbackReason: string | null;
+  /** The checkout to write a spec decision into when the slot's `state.md` records no working tree. */
+  workingDirectory: string;
 }
 
 /** `muggle decision read`'s request, flags already parsed. */
@@ -101,12 +128,60 @@ export interface DecisionReadRequest {
   repo: string;
   prNumber: number;
   decisionId: string | null;
+  /** The checkout holding the spec document when the slot's `state.md` records no working tree. */
+  workingDirectory: string;
 }
 
-/** The provider and clock a decision command runs against; tests substitute both. */
+/** The provider, clock, preferences and environment a decision command runs against; tests substitute each. */
 export interface DecisionDeps {
   runGh: GhRunner;
   nowEpochSeconds: () => number;
+  /** One preference as the user's file over the shipped defaults sets it, or undefined when neither does. */
+  readPreference: (preferenceKey: PreferenceKey) => string | undefined;
+  /** The environment the unattended-run variables are read from. */
+  environment: Record<string, string | undefined>;
+}
+
+/** What `resolveDecisionChannel` weighs: the owner's two preferences, the slot's spec document, and who can answer. */
+export interface DecisionChannelInput {
+  preferredChannel: PreferenceValue;
+  preferredDocument: PreferenceValue;
+  /** The repo-relative spec document the slot records, or null when it records none. */
+  specDocumentPath: string | null;
+  isSpecDocumentAtHead: boolean;
+  isChatReachable: boolean;
+}
+
+/**
+ * Where a decision goes, and the fallback it took to get there.
+ *
+ * Output shape: `{ channel: "pr", documentPath: null, fallbackFrom: "spec", fallbackReason: "the slot records no spec document" }`
+ */
+export interface ResolvedDecisionChannel {
+  channel: DecisionChannel;
+  documentPath: string | null;
+  fallbackFrom: DecisionChannel | null;
+  fallbackReason: string | null;
+}
+
+/** What a slot's `state.md` records for its decisions, under `## Pre-flight answers`. */
+export interface DecisionSlotState {
+  /** The `Spec document:` line's repo-relative path, or null for `none` or no line. */
+  specDocumentPath: string | null;
+  /** The `Working tree:` line's checkout, or null when there is none. */
+  workingTreePath: string | null;
+}
+
+/** What `muggle decision post` did: the channel, and the comment or document the decision lives in. */
+export interface DecisionPostOutcome {
+  decisionId: string;
+  channel: DecisionChannel;
+  /** The decision comment, or null when the decision is not asked on the pull request. */
+  posted: PostedDecisionComment | null;
+  documentPath: string | null;
+  fallbackFrom: DecisionChannel | null;
+  /** Whether the decision was already recorded or posted, and is returned as it stands. */
+  isExisting: boolean;
 }
 
 /** A decision comment on the PR: its id and link. */

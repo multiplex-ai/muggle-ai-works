@@ -17,6 +17,8 @@ const spec: DecisionCommentSpec = {
   options: ["Repair again", "Ship with [E2E FAILING]", "Stop the cycle"],
   defaultOption: 2,
   defaultAfterEpochSeconds: DEADLINE_EPOCH_SECONDS,
+  blocks: "e2e-decision",
+  fallbackReason: null,
 };
 
 describe("renderDecisionComment", () => {
@@ -33,8 +35,18 @@ describe("renderDecisionComment", () => {
       "- [ ] 3. Stop the cycle",
       "",
     ]);
-    expect(lines[8]).toBe("Default: 2 — Ship with [E2E FAILING] (taken automatically after 2026-12-02T18:00:00.000Z)");
-    expect(lines[9]).toBe("Answer by ticking one box, or reply `/muggle <n>` (or `/muggle other: <text>`).");
+    expect(lines[8]).toBe("Blocks: e2e-decision");
+    expect(lines[9]).toBe("Default: 2 — Ship with [E2E FAILING] (taken automatically after 2026-12-02T18:00:00.000Z)");
+    expect(lines[10]).toBe("Answer by ticking one box, or reply `/muggle <n>` (or `/muggle other: <text>`).");
+  });
+
+  it("notes a fallback between the default and the answer line", () => {
+    const lines = renderDecisionComment({ ...spec, fallbackReason: "no one can answer in chat during this run" }).split("\n");
+    expect(lines.slice(9, 12)).toEqual([
+      "Default: 2 — Ship with [E2E FAILING] (taken automatically after 2026-12-02T18:00:00.000Z)",
+      "_Asked here because no one can answer in chat during this run._",
+      "Answer by ticking one box, or reply `/muggle <n>` (or `/muggle other: <text>`).",
+    ]);
   });
 
   it("is signed with the loop marker so the watcher never reads it as feedback", () => {
@@ -62,6 +74,8 @@ describe("renderDecisionComment", () => {
 describe("parseDecisionComment", () => {
   it("reads back everything it rendered", () => {
     expect(parseDecisionComment(renderDecisionComment(spec))).toEqual(spec);
+    const fallenBack = { ...spec, fallbackReason: "the slot records no spec document" };
+    expect(parseDecisionComment(renderDecisionComment(fallenBack))).toEqual(fallenBack);
   });
 
   it("returns null for a comment whose first line is no marker", () => {

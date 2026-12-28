@@ -583,8 +583,8 @@ export const NEEDS_INPUT_LINE = /^needs input:/i;
 /** Markdown emphasis or code that may trail a closing question: `**Which one?**`. */
 export const TRAILING_MARKDOWN = /[*_`\s]+$/;
 
-/** `muggle decision post`'s output line, as a tool result carries it into the transcript. */
-export const DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+) comment=(\d+)/g;
+/** `muggle decision post`'s output line for a PR comment, as a tool result carries it into the transcript. */
+export const DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+)(?: channel=pr)? comment=(\d+)/g;
 
 /** How many times the question gate blocks a closing question before letting the turn end. */
 export const MAX_QUESTION_GATE_BLOCKS = 3;

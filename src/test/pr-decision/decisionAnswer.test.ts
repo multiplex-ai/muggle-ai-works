@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isEligibleAnswerComment, parseReplyAnswer, resolveDecisionRecord } from "../../pr-decision/decisionAnswer.js";
 import { renderDecisionComment } from "../../pr-decision/decisionComment.js";
 import { signLoopBody } from "../../pr-decision/postSignature.js";
-import { DecisionState, type DecisionRecord, type GithubIssueComment } from "../../pr-decision/types.js";
+import { DecisionChannel, DecisionState, type DecisionRecord, type GithubIssueComment } from "../../pr-decision/types.js";
 
 const DECISION_COMMENT_ID = 500;
 const POSTED_AT = "2026-12-01T10:00:00Z";
@@ -21,6 +21,10 @@ const openRecord: DecisionRecord = {
   answeredBy: null,
   answeredAtEpochSeconds: null,
   blocks: "e2e-decision",
+  channel: DecisionChannel.PullRequest,
+  documentPath: null,
+  fallbackFrom: null,
+  fallbackReason: null,
 };
 
 function decisionComment(tickedOption: number | null, updatedAt: string = POSTED_AT): GithubIssueComment {
@@ -31,6 +35,8 @@ function decisionComment(tickedOption: number | null, updatedAt: string = POSTED
     options: openRecord.options,
     defaultOption: openRecord.defaultOption,
     defaultAfterEpochSeconds: openRecord.defaultAfterEpochSeconds,
+    blocks: openRecord.blocks,
+    fallbackReason: null,
   });
   return {
     id: DECISION_COMMENT_ID,

@@ -1,4 +1,5 @@
 import { defaultGhRunner } from "../pr-walkthrough/gh.js";
+import { resolvePreferenceValue } from "../pr-watch/watchPreferences.js";
 import { parseDurationSeconds, resolveSlotPath } from "../pr-decision/decisionFlags.js";
 import {
   DecisionRequestError,
@@ -7,7 +8,7 @@ import {
   postDecision,
   readDecisions,
 } from "../pr-decision/decisionService.js";
-import type { DecisionDeps } from "../pr-decision/types.js";
+import { DecisionChannel, type DecisionDeps } from "../pr-decision/types.js";
 import type { DecisionPostFlags, DecisionReadFlags } from "./decision-types.js";
 
 function failWith(message: string): void {
@@ -16,7 +17,12 @@ function failWith(message: string): void {
 }
 
 function defaultDecisionDeps(): DecisionDeps {
-  return { runGh: defaultGhRunner, nowEpochSeconds: () => Math.floor(Date.now() / 1000) };
+  return {
+    runGh: defaultGhRunner,
+    nowEpochSeconds: () => Math.floor(Date.now() / 1000),
+    readPreference: (preferenceKey) => resolvePreferenceValue(preferenceKey),
+    environment: process.env,
+  };
 }
 
 function parsePrNumber(prFlag: string): number {
@@ -39,7 +45,17 @@ function parseDefaultAfter(defaultAfterFlag: string | undefined): number | null 
   return seconds;
 }
 
-/** `muggle decision post` — post a decision comment on a PR and record it open in the slot; prints `DECISION-POSTED`. */
+function parseChannel(channelFlag: string | undefined): DecisionChannel | null {
+  if (channelFlag === undefined) return null;
+  const channel = Object.values(DecisionChannel).find((candidate) => candidate === channelFlag);
+  if (!channel) throw new DecisionRequestError(`--channel must be one of ${Object.values(DecisionChannel).sort().join(", ")}`);
+  return channel;
+}
+
+/**
+ * `muggle decision post` — ask a decision in the owner's channel: prints `DECISION-POSTED` for a PR comment or a
+ * spec-document block (recorded open in the slot), or `DECISION-CHAT` for a question to ask in chat.
+ */
 export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
   try {
     const outcome = postDecision(
@@ -53,16 +69,19 @@ export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps
         defaultOption: parseDefaultOption(flags.default),
         defaultAfterSeconds: parseDefaultAfter(flags.defaultAfter),
         blocks: flags.blocks,
+        channelOverride: parseChannel(flags.channel),
+        fallbackReason: flags.fallbackReason ?? null,
+        workingDirectory: process.cwd(),
       },
       deps,
     );
-    process.stdout.write(`${formatDecisionPostedLine(flags.id, outcome.posted)}\n`);
+    process.stdout.write(`${formatDecisionPostedLine(outcome)}\n`);
   } catch (error) {
     failWith(error instanceof Error ? error.message : String(error));
   }
 }
 
-/** `muggle decision read` — settle a slot's decisions from the PR's answers; prints one `DECISION` line each. */
+/** `muggle decision read` — settle a slot's decisions from the PR's answers and spec blocks; prints one `DECISION` line each. */
 export function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
   try {
     const outcome = readDecisions(
@@ -71,6 +90,7 @@ export function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps
         repo: flags.repo,
         prNumber: parsePrNumber(flags.pr),
         decisionId: flags.id ?? null,
+        workingDirectory: process.cwd(),
       },
       deps,
     );

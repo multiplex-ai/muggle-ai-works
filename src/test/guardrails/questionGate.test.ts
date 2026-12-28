@@ -105,6 +105,11 @@ describe("decisionCommentIdsPostedThisTurn", () => {
     expect(decisionCommentIdsPostedThisTurn([prompt, postedResult, ""].join("\n"))).toEqual([4242]);
   });
 
+  it("reads a post that names its pr channel", () => {
+    const channelResult = postedResult.replace("id=e2e comment=4242", "id=e2e channel=pr comment=4242 url=https://x fallback-from=spec");
+    expect(decisionCommentIdsPostedThisTurn([prompt, channelResult].join("\n"))).toEqual([4242]);
+  });
+
   it("ignores a post from an earlier turn", () => {
     expect(decisionCommentIdsPostedThisTurn([postedResult, prompt].join("\n"))).toEqual([]);
   });

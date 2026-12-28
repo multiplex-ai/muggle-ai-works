@@ -1,0 +1,39 @@
+import { NO_AUTOMATIC_DEFAULT_TEXT } from "./constants.js";
+
+/**
+ * A value on one line. A decision is read back line by line, so a value spanning lines would break its own option or
+ * question line.
+ */
+export function asSingleLine(text: string): string {
+  return text.replace(/\s*[\r\n]+\s*/g, " ").trim();
+}
+
+/** One unticked checkbox line per option, numbered from 1: `- [ ] 2. Waive the failure`. */
+export function renderOptionLines(options: string[]): string[] {
+  return options.map((option, index) => `- [ ] ${index + 1}. ${asSingleLine(option)}`);
+}
+
+/** The line naming what the decision blocks: `Blocks: e2e-decision`. */
+export function renderBlocksLine(blocks: string): string {
+  return `Blocks: ${asSingleLine(blocks)}`;
+}
+
+/** The default line: the option taken when nobody answers, and when, or that the decision waits. */
+export function renderDefaultLine(
+  options: string[],
+  defaultOption: number | null,
+  defaultAfterEpochSeconds: number | null,
+): string {
+  const defaultText = defaultOption === null ? undefined : options[defaultOption - 1];
+  if (defaultText === undefined) return `Default: none ${NO_AUTOMATIC_DEFAULT_TEXT}`;
+  const deadline =
+    defaultAfterEpochSeconds === null
+      ? NO_AUTOMATIC_DEFAULT_TEXT
+      : `(taken automatically after ${new Date(defaultAfterEpochSeconds * 1000).toISOString()})`;
+  return `Default: ${defaultOption} — ${asSingleLine(defaultText)} ${deadline}`;
+}
+
+/** The fallback note, `_Asked here because <reason>._`, as a list of none or one line. */
+export function renderFallbackLines(fallbackReason: string | null): string[] {
+  return fallbackReason === null ? [] : [`_Asked here because ${asSingleLine(fallbackReason)}._`];
+}

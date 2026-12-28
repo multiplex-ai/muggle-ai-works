@@ -31,3 +31,37 @@ export function listIssueComments(pr: PrCoordinates, runGh: GhRunner): GithubIss
     (comment): comment is GithubIssueComment => typeof comment?.id === "number" && typeof comment.body === "string",
   );
 }
+
+/** The pull request's head branch, or null when it could not be read. */
+export function readPrHeadRef(pr: PrCoordinates, runGh: GhRunner): string | null {
+  return runGh(["api", `repos/${pr.repo}/pulls/${pr.prNumber}`, "--jq", ".head.ref"])?.trim() || null;
+}
+
+/** One repo file's text at a branch, or null when it is missing there, is no file, or could not be read. */
+export function readRepoFileAtRef(repo: string, filePath: string, ref: string, runGh: GhRunner): string | null {
+  const encodedPath = filePath.split("/").map(encodeURIComponent).join("/");
+  const response = runGh(["api", `repos/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`]);
+  try {
+    const contents = JSON.parse(response ?? "null") as { type?: unknown; encoding?: unknown; content?: unknown } | null;
+    if (contents?.type !== "file" || contents.encoding !== "base64" || typeof contents.content !== "string") return null;
+    return Buffer.from(contents.content, "base64").toString("utf-8");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A reader of repo files at the pull request's head branch: the branch is looked up on the first read, and each path
+ * is fetched once. A read yields null when the branch or the file could not be read.
+ */
+export function createHeadFileReader(pr: PrCoordinates, runGh: GhRunner): (filePath: string) => string | null {
+  let headRef: string | null | undefined;
+  const fileTextByPath = new Map<string, string | null>();
+  return (filePath) => {
+    if (!fileTextByPath.has(filePath)) {
+      if (headRef === undefined) headRef = readPrHeadRef(pr, runGh);
+      fileTextByPath.set(filePath, headRef === null ? null : readRepoFileAtRef(pr.repo, filePath, headRef, runGh));
+    }
+    return fileTextByPath.get(filePath) ?? null;
+  };
+}

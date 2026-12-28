@@ -223,7 +223,7 @@ var PERMISSION_REQUEST_EVENT_NAME = "PermissionRequest";
 var PERMISSION_ALLOW_BEHAVIOR = "allow";
 var NEEDS_INPUT_LINE = /^needs input:/i;
 var TRAILING_MARKDOWN = /[*_`\s]+$/;
-var DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+) comment=(\d+)/g;
+var DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+)(?: channel=pr)? comment=(\d+)/g;
 var MAX_QUESTION_GATE_BLOCKS = 3;
 var NUMBERED_OPTION_LINE = /^\s*(?:[-*]\s+)?\d+[.)]\s+\S/;
 var MIN_OFFERED_OPTIONS = 2;

@@ -12,10 +12,16 @@ export interface FakePullRequest {
   isPostRefused: boolean;
   isListingRefused: boolean;
   nextCommentId: number;
+  headRef: string;
+  /** Repo-relative path to text, as the PR's head branch holds each file. */
+  headFiles: Record<string, string>;
+  /** Every path the contents API was asked for, in order. */
+  contentReads: string[];
 }
 
 export const FAKE_REPO = "acme/web";
 export const FAKE_PR_NUMBER = 7;
+export const FAKE_HEAD_REF = "users/me/fix-login";
 
 /** A fake PR with no comments yet. */
 export function createFakePullRequest(): FakePullRequest {
@@ -26,13 +32,33 @@ export function createFakePullRequest(): FakePullRequest {
     isPostRefused: false,
     isListingRefused: false,
     nextCommentId: 1000,
+    headRef: FAKE_HEAD_REF,
+    headFiles: {},
+    contentReads: [],
   };
 }
 
-/** A `gh` stand-in answering the issue-comment listing, comment posts, and the PR author lookup from `pullRequest`. */
+/**
+ * A `gh` stand-in answering the issue-comment listing, comment posts, the PR author and head-branch lookups, and the
+ * contents API at the head branch from `pullRequest`.
+ */
 export function fakeGhRunner(pullRequest: FakePullRequest): GhRunner {
   const commentsPath = `repos/${FAKE_REPO}/issues/${FAKE_PR_NUMBER}/comments`;
+  const contentsPrefix = `repos/${FAKE_REPO}/contents/`;
   return (args, input) => {
+    const headRefQuery = `?ref=${encodeURIComponent(pullRequest.headRef)}`;
+    const contentsArg = args.find((arg) => arg.startsWith(contentsPrefix));
+    if (contentsArg !== undefined) {
+      if (!contentsArg.endsWith(headRefQuery)) return null;
+      const path = decodeURIComponent(contentsArg.slice(contentsPrefix.length, -headRefQuery.length));
+      pullRequest.contentReads.push(path);
+      const fileText = pullRequest.headFiles[path];
+      if (fileText === undefined) return null;
+      return JSON.stringify({ type: "file", encoding: "base64", content: Buffer.from(fileText, "utf-8").toString("base64") });
+    }
+    if (args.includes(`repos/${FAKE_REPO}/pulls/${FAKE_PR_NUMBER}`) && args.includes(".head.ref")) {
+      return `${pullRequest.headRef}\n`;
+    }
     if (args.includes("--paginate") && args.includes(commentsPath)) {
       return pullRequest.isListingRefused ? null : JSON.stringify(pullRequest.comments);
     }

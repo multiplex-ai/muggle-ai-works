@@ -66,3 +66,60 @@ export const NO_CHOICE_LABEL = "none";
 
 /** A `--repo` value: `<owner>/<repo>`. */
 export const REPO_SLUG_PATTERN = /^[\w.-]+\/[\w.-]+$/;
+
+/** The `commentId` of a decision asked in the spec document, where no comment carries it. */
+export const NO_DECISION_COMMENT_ID = 0;
+
+/** The line naming what a decision blocks: `Blocks: e2e-decision`. */
+export const DECISION_BLOCKS_LINE = /^Blocks: (.+)$/;
+
+/** The line noting why a decision is asked away from the owner's channel: `_Asked here because <reason>._`. */
+export const DECISION_FALLBACK_LINE = /^_Asked here because (.+)\._$/;
+
+/** The spec document's heading its decision blocks are written under. */
+export const DOCUMENT_DECISIONS_HEADING = "## Open decisions";
+
+/** How an open spec block's answer line starts. */
+export const DOCUMENT_ANSWER_HINT_PREFIX = "Answer by ticking one box in this file";
+
+/** How a settled spec block's answer line starts: `Decided: 2 — Waive the failure.`. */
+export const DOCUMENT_DECIDED_PREFIX = "Decided: ";
+
+/** A markdown heading of level 1 or 2, which ends the `## Open decisions` section. */
+export const SECTION_HEADING_LINE = /^#{1,2}\s/;
+
+/** A line opening or closing a fenced code block. */
+export const CODE_FENCE_LINE = /^\s*(```|~~~)/;
+
+/** Why a decision meant for chat is asked in the document. */
+export const CHAT_UNREACHABLE_REASON = "no one can answer in chat during this run";
+
+/** Why a decision meant for the spec document is asked on the pull request when the slot names none. */
+export const NO_SPEC_DOCUMENT_REASON = "the slot records no spec document";
+
+/** What joins the chat fallback's reason to the document fallback's when both applied. */
+export const FALLBACK_REASON_JOINER = ", and ";
+
+/** The variable an unattended muggle run sets to `1`. */
+export const UNATTENDED_ENVIRONMENT_VARIABLE = "MUGGLE_UNATTENDED";
+
+/** The `MUGGLE_UNATTENDED` value marking a run unattended. */
+export const UNATTENDED_FLAG_VALUE = "1";
+
+/** The variable CI providers set. */
+export const CI_ENVIRONMENT_VARIABLE = "CI";
+
+/** `CI` values that say the run is not in CI. */
+export const CI_UNSET_VALUES = ["", "0", "false"];
+
+/** The slot `state.md` heading whose lines record the spec document and working tree. */
+export const SLOT_PREFLIGHT_ANSWERS_HEADING = /^##\s+Pre-flight answers\s*$/;
+
+/** The slot `state.md` line naming the spec document: `- Spec document: docs/specs/x.md`. */
+export const SLOT_SPEC_DOCUMENT_LINE = /^\s*[-*]\s*Spec document:\s*(.+?)\s*$/;
+
+/** The slot `state.md` line naming the checkout: `- Working tree: /home/me/wt`. */
+export const SLOT_WORKING_TREE_LINE = /^\s*[-*]\s*Working tree:\s*(.+?)\s*$/;
+
+/** The `Spec document:` value recording that the change has none. */
+export const NO_SPEC_DOCUMENT_VALUE = "none";

@@ -82,27 +82,7 @@ function replyAnswers(
   return answers;
 }
 
-/**
- * The record after reading the PR: answered by the newest eligible answer — a single ticked box in the decision
- * comment, or a `/muggle` reply posted after it — else defaulted once its default's deadline has passed, else
- * unchanged. A record already settled is returned as it is.
- */
-export function resolveDecisionRecord(
-  record: DecisionRecord,
-  comments: GithubIssueComment[],
-  eligibility: AnswerEligibility,
-  nowEpochSeconds: number,
-): DecisionRecord {
-  if (record.state !== DecisionState.Open) return record;
-  const decisionComment = comments.find((comment) => comment.id === record.commentId);
-  const candidates = [tickedAnswer(record, decisionComment), ...replyAnswers(record, comments, eligibility)].filter(
-    (answer): answer is DecisionAnswer => answer !== null,
-  );
-  // Ties go to the later candidate: a reply posted the same second as a tick was typed after seeing it.
-  const newest = candidates.reduce<DecisionAnswer | null>(
-    (latest, answer) => (latest === null || answer.answeredAtEpochSeconds >= latest.answeredAtEpochSeconds ? answer : latest),
-    null,
-  );
+function settleDecisionRecord(record: DecisionRecord, newest: DecisionAnswer | null, nowEpochSeconds: number): DecisionRecord {
   if (newest) {
     return {
       ...record,
@@ -127,4 +107,48 @@ export function resolveDecisionRecord(
     answeredBy: null,
     answeredAtEpochSeconds: nowEpochSeconds,
   };
+}
+
+/**
+ * The record after reading the PR: answered by the newest eligible answer — a single ticked box in the decision
+ * comment, or a `/muggle` reply posted after it — else defaulted once its default's deadline has passed, else
+ * unchanged. A record already settled is returned as it is.
+ */
+export function resolveDecisionRecord(
+  record: DecisionRecord,
+  comments: GithubIssueComment[],
+  eligibility: AnswerEligibility,
+  nowEpochSeconds: number,
+): DecisionRecord {
+  if (record.state !== DecisionState.Open) return record;
+  const decisionComment = comments.find((comment) => comment.id === record.commentId);
+  const candidates = [tickedAnswer(record, decisionComment), ...replyAnswers(record, comments, eligibility)].filter(
+    (answer): answer is DecisionAnswer => answer !== null,
+  );
+  // Ties go to the later candidate: a reply posted the same second as a tick was typed after seeing it.
+  const newest = candidates.reduce<DecisionAnswer | null>(
+    (latest, answer) => (latest === null || answer.answeredAtEpochSeconds >= latest.answeredAtEpochSeconds ? answer : latest),
+    null,
+  );
+  return settleDecisionRecord(record, newest, nowEpochSeconds);
+}
+
+/**
+ * The record of a spec-document decision after reading its block at the PR head: answered by the block's single
+ * ticked box, else defaulted once its default's deadline has passed, else unchanged. A record already settled is
+ * returned as it is.
+ * @param tickedChoice - The block's one ticked option, or null when none or several are ticked.
+ */
+export function resolveDocumentDecisionRecord(
+  record: DecisionRecord,
+  tickedChoice: number | null,
+  nowEpochSeconds: number,
+): DecisionRecord {
+  if (record.state !== DecisionState.Open) return record;
+  // The contents API says nothing of who ticked the box or when, so the read that saw it dates the answer.
+  const documentAnswer =
+    tickedChoice !== null && isOptionOf(record, tickedChoice)
+      ? { choice: tickedChoice, choiceText: record.options[tickedChoice - 1], answeredBy: null, answeredAtEpochSeconds: nowEpochSeconds }
+      : null;
+  return settleDecisionRecord(record, documentAnswer, nowEpochSeconds);
 }

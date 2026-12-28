@@ -12,6 +12,13 @@
 
 MUGGLE_PR_WATCH_REPORTED_FILE="watch-reported.env"
 
+# The head the watched spec documents were last read at. A tick committed to a
+# spec file moves the head, so a loop reads the files only when the head moved
+# off this one. It lives on disk because a loop restarted after the commit
+# landed would otherwise take the moved head as its starting point and never
+# read the answer.
+MUGGLE_PR_WATCH_DOC_READ_FILE="watch-doc-read.env"
+
 # Prints the value of `key` in a slot file of `KEY="value"` lines, quotes
 # stripped, the last match winning; nothing when the file or key is absent.
 # Read with builtins, never sourced: THREADS holds bare semicolons, which a
@@ -73,4 +80,11 @@ watch_threads_still_unresolved() {
         esac
     done
     printf '%s' "$kept"
+}
+
+# Writes <slot>/watch-doc-read.env: the head the watched spec documents were
+# last read at.
+watch_record_doc_read_head() {
+    local slot="$1" head_sha="$2"
+    printf 'HEAD="%s"\n' "$head_sha" > "${slot}/${MUGGLE_PR_WATCH_DOC_READ_FILE}"
 }

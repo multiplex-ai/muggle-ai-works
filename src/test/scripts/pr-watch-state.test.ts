@@ -52,9 +52,10 @@ enum Field {
   UnansweredThreadComments = 14,
   DecisionTicks = 15,
   DecisionReplies = 16,
+  DecisionIdReplies = 17,
 }
 
-const STATE_FIELD_COUNT = 17;
+const STATE_FIELD_COUNT = 18;
 
 interface ReviewFixture {
   databaseId: number;
@@ -456,6 +457,21 @@ describe.skipIf(!hasJq)("pr-watch-state projection", () => {
       ]);
       expect(fields[Field.LatestConversationComment]).toBe("70");
       expect(fields[Field.ConversationCommentIds]).toBe("70");
+    });
+
+    it("an id-qualified reply in the state projection answers that id", () => {
+      const fields = decisionFields([
+        { databaseId: 501, body: "/muggle spec-q 2", authorAssociation: "OWNER", createdAt: "2026-12-01T02:00:00Z" },
+        { databaseId: 502, body: "/muggle fix-ci.ab12 other: ship it", authorLogin: "pr-author", createdAt: "2026-12-01T03:00:00Z" },
+        { databaseId: 503, body: "/muggle spec-q 1", authorAssociation: "CONTRIBUTOR" },
+        { databaseId: 504, body: "/muggle spec-q other:", authorAssociation: "OWNER" },
+        { databaseId: 505, body: "/muggle 1", authorAssociation: "OWNER", createdAt: "2026-12-01T04:00:00Z" },
+      ]);
+      expect(fields[Field.DecisionIdReplies]).toBe(
+        `spec-q:2:${epochOf("2026-12-01T02:00:00Z")}:501,fix-ci.ab12:other:${epochOf("2026-12-01T03:00:00Z")}:502`,
+      );
+      expect(fields[Field.DecisionReplies]).toBe(`505:1:${epochOf("2026-12-01T04:00:00Z")}`);
+      expect(fields[Field.ConversationCommentIds]).toBe("");
     });
   });
 

@@ -202,6 +202,7 @@ while :; do
     watermark_rebase_held=$(read_watermark REBASE_HELD)
     watermark_ci_retry_at=$(read_watermark CI_RETRY_AT)
     watermark_decisions=$(read_watermark DECISIONS)
+    watermark_doc_decisions=$(read_watermark DOC_DECISIONS)
     is_forward_held=""
     forward_stages_in_flight && is_forward_held=1
 
@@ -253,6 +254,7 @@ while :; do
     latest_conversation="${STATE_FIELDS[11]-}"
     decision_ticks="${STATE_FIELDS[15]-}"
     decision_replies="${STATE_FIELDS[16]-}"
+    decision_id_replies="${STATE_FIELDS[17]-}"
 
     if [ "$pr_state" = "MERGED" ] || [ "$pr_state" = "CLOSED" ]; then
         echo "TERMINAL pr=$pr_number state=$pr_state"
@@ -373,12 +375,56 @@ while :; do
         for watched_decision in ${watched_decisions[@]+"${watched_decisions[@]}"}; do
             decision_id="${watched_decision%%:*}"
             decision_choice="$(watch_decision_choice "$decision_id" "${watched_decision#*:}" \
-                "$decision_ticks" "$decision_replies" "$watermark_decisions")" || continue
+                "$decision_ticks" "$decision_replies" "$watermark_decisions" "$decision_id_replies")" || continue
             if watch_wake_decision_answered "$pr_number" "$decision_id" "$decision_choice" "$reported_decisions"; then
                 reported_decisions="${reported_decisions:+${reported_decisions},}${decision_id}"
                 has_reported=1
             fi
         done
+    fi
+
+    # A decision asked in a spec document is answered by a reply naming it, on
+    # the state line, or by a box ticked in its file. Ticking one is a commit, so
+    # the files are read only when the head moved off the one they were last
+    # read at, each once however many decisions it holds. A failed read leaves
+    # that head unrecorded, so the next poll reads again.
+    if [ -n "$watermark_doc_decisions" ]; then
+        is_doc_read_due=""
+        [ "$head_sha" != "$(watch_read_slot_value "$slot" "$MUGGLE_PR_WATCH_DOC_READ_FILE" HEAD)" ] && is_doc_read_due=1
+        is_doc_read_failed=""
+        read_doc_paths=()
+        read_doc_texts=()
+        read_doc_count=0
+        IFS=',' read -ra watched_doc_decisions <<< "$watermark_doc_decisions"
+        for watched_doc_decision in ${watched_doc_decisions[@]+"${watched_doc_decisions[@]}"}; do
+            decision_id="${watched_doc_decision%%:*}"
+            doc_path="${watched_doc_decision#*:}"
+            case ",${reported_decisions}," in
+                *",${decision_id},"*) continue ;;
+            esac
+            decision_choice="$(watch_decision_choice "$decision_id" 0 "" "" "" "$decision_id_replies")"
+            if [ -z "$decision_choice" ] && [ -n "$is_doc_read_due" ]; then
+                doc_text=""
+                doc_index=0
+                while [ "$doc_index" -lt "$read_doc_count" ] && [ "${read_doc_paths[$doc_index]}" != "$doc_path" ]; do
+                    doc_index=$((doc_index + 1))
+                done
+                if [ "$doc_index" -lt "$read_doc_count" ]; then
+                    doc_text="${read_doc_texts[$doc_index]}"
+                else
+                    doc_text="$(watch_fetch_doc_text "$repo" "$head_sha" "$doc_path" "$slot")" || { is_doc_read_failed=1; doc_text=""; }
+                    read_doc_paths[$read_doc_count]="$doc_path"
+                    read_doc_texts[$read_doc_count]="$doc_text"
+                    read_doc_count=$((read_doc_count + 1))
+                fi
+                decision_choice="$(watch_doc_decision_choice "$doc_text" "$decision_id")"
+            fi
+            if watch_wake_decision_answered "$pr_number" "$decision_id" "$decision_choice" "$reported_decisions"; then
+                reported_decisions="${reported_decisions:+${reported_decisions},}${decision_id}"
+                has_reported=1
+            fi
+        done
+        [ -n "$is_doc_read_due" ] && [ -z "$is_doc_read_failed" ] && watch_record_doc_read_head "$slot" "$head_sha"
     fi
 
     if [ -n "$has_reported" ]; then

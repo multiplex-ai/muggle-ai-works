@@ -46,7 +46,7 @@ describe("runPrWatchVerdictCommand", () => {
       stdout:
         "REBASE_ATTEMPTED=1\nCI_SETTLED=0\nBLOCKED_CIDIGEST=\nCI_RETRY_AT=\nREBASE_BUDGET_EXHAUSTED=0\n" +
         "UNHANDLED_REVIEW_IDS=\nUNHANDLED_CONVERSATION_IDS=\nREVIEW_FLOOR_CEILING=\nCOMMENT_FLOOR_CEILING=\nCONVERSATION_FLOOR_CEILING=\n" +
-        "FORWARD_HOLD=0\nOPEN_DECISIONS=\n",
+        "FORWARD_HOLD=0\nOPEN_DECISIONS=\nOPEN_DOC_DECISIONS=\n",
       stderr: "",
       exitCode: 0,
     });
@@ -98,11 +98,18 @@ describe("runPrWatchVerdictCommand", () => {
           "fix-ci": { state: "answered", commentId: 6809364300 },
           "not posted": { state: "open", commentId: 6809364500 },
           unposted: { state: "open", commentId: null },
+          "spec-q": { state: "open", commentId: 0, channel: "spec", documentPath: "docs/specs/retry.md" },
+          "spec-comma": { state: "open", commentId: 0, channel: "spec", documentPath: "docs/a,b.md" },
+          "spec-unpathed": { state: "open", commentId: 0, channel: "spec" },
+          "spec-done": { state: "answered", commentId: 0, channel: "spec", documentPath: "docs/specs/retry.md" },
+          "chat-q": { state: "open", commentId: 6809364600, channel: "chat" },
         },
       }),
       preferences,
     );
-    expect(outcome.stdout).toContain("FORWARD_HOLD=1\nOPEN_DECISIONS=e2e-repair:6809364360,rebase-budget:6809364411\n");
+    expect(outcome.stdout).toContain(
+      "FORWARD_HOLD=1\nOPEN_DECISIONS=e2e-repair:6809364360,rebase-budget:6809364411\nOPEN_DOC_DECISIONS=spec-q:docs/specs/retry.md\n",
+    );
   });
 
   it("tick prints the verdict", () => {
@@ -193,7 +200,7 @@ describe("the shipped pr-watch-verdict.mjs", () => {
     expect(run.stdout).toBe(
       "REBASE_ATTEMPTED=0\nCI_SETTLED=0\nBLOCKED_CIDIGEST=\nCI_RETRY_AT=\nREBASE_BUDGET_EXHAUSTED=0\n" +
         "UNHANDLED_REVIEW_IDS=\nUNHANDLED_CONVERSATION_IDS=\nREVIEW_FLOOR_CEILING=\nCOMMENT_FLOOR_CEILING=\nCONVERSATION_FLOOR_CEILING=\n" +
-        "FORWARD_HOLD=0\nOPEN_DECISIONS=\n",
+        "FORWARD_HOLD=0\nOPEN_DECISIONS=\nOPEN_DOC_DECISIONS=\n",
     );
   });
 });

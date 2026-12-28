@@ -176,15 +176,19 @@ watch_wake_ci_retry_due() {
 }
 
 # Prints the answer to decision `decision_id`, posted as comment `comment_id`,
-# from the state line's decision-ticks and decision-replies; returns 1 when it
-# has none. `watched` is the watermark's DECISIONS (`<id>:<comment-id>,...`).
+# from the state line's decision-ticks, decision-replies and
+# decision-id-replies; returns 1 when it has none. `watched` is the watermark's
+# DECISIONS (`<id>:<comment-id>,...`). A spec-document decision has no comment,
+# so it passes 0 and empty ticks and replies: only a reply naming it answers it
+# here, and watch_doc_decision_choice reads its ticked box.
 #
-# A `/muggle` reply names no decision, so it answers the newest watched
+# A bare `/muggle` reply names no decision, so it answers the newest watched
 # decision posted before it: one posted after another decision is that one's.
+# A reply naming the decision answers it whenever it was posted after it.
 # Between a tick and a reply the newer wins.
 watch_decision_choice() {
-    local decision_id="$1" comment_id="$2" ticks="$3" replies="$4" watched="$5"
-    local choice="" chosen_at=-1 entry entry_key entry_choice entry_at rest watched_entry other_comment is_newer_decision
+    local decision_id="$1" comment_id="$2" ticks="$3" replies="$4" watched="$5" id_replies="${6-}"
+    local choice="" chosen_at=-1 entry entry_key entry_choice entry_at entry_comment rest watched_entry other_comment is_newer_decision
     local -a entries watched_entries
     IFS=',' read -ra entries <<< "$ticks"
     # Bash 3.2 (macOS) reads an empty array as unbound under `set -u`.
@@ -210,6 +214,53 @@ watch_decision_choice() {
         choice="$entry_choice"
         chosen_at="$entry_at"
     done
+    IFS=',' read -ra entries <<< "$id_replies"
+    for entry in ${entries[@]+"${entries[@]}"}; do
+        entry_key="${entry%%:*}"; rest="${entry#*:}"; entry_choice="${rest%%:*}"; rest="${rest#*:}"
+        entry_at="${rest%%:*}"; entry_comment="${rest#*:}"
+        [ "$entry_key" = "$decision_id" ] || continue
+        [ "$entry_comment" -gt "$comment_id" ] 2>/dev/null || continue
+        [ "$entry_at" -ge "$chosen_at" ] 2>/dev/null || continue
+        choice="$entry_choice"
+        chosen_at="$entry_at"
+    done
+    [ -n "$choice" ] || return 1
+    printf '%s' "$choice"
+}
+
+# Prints the option ticked in decision `decision_id`'s block of a spec
+# document's text; returns 1 unless the block is there, closed by its end
+# marker, with exactly one box ticked. The grammar is the PR comment's:
+# src/pr-decision/decisionDocument.ts finds the block and decisionComment.ts
+# reads its ticks, and this mirrors both, so the loop and `muggle decision
+# read` agree on what counts as an answer. The id is compared as text: a `.` in
+# it is not a pattern.
+watch_doc_decision_choice() {
+    local document_text="$1" decision_id="$2" choice
+    choice="$(printf '%s\n' "$document_text" | awk -v start_prefix="<!-- muggle-decision:v1 id=${decision_id} slot=" \
+        -v end_marker="<!-- /muggle-decision id=${decision_id} -->" '
+        {
+            sub(/\r$/, "")
+            line = $0
+            sub(/^[ \t]+/, "", line)
+            sub(/[ \t]+$/, "", line)
+        }
+        !is_in_block {
+            if (index(line, start_prefix) == 1 && substr(line, length(start_prefix) + 1) ~ /^[^ \t]+ -->$/) is_in_block = 1
+            next
+        }
+        line == end_marker { is_closed = 1; exit }
+        {
+            option_line = $0
+            gsub(/^[ \t\f\v]+|[ \t\f\v]+$/, "", option_line)
+            if (option_line ~ /^- \[[xX]\] [0-9]+\. /) {
+                ticked_count++
+                ticked_option = substr(option_line, 7)
+                sub(/\..*$/, "", ticked_option)
+            }
+        }
+        END { if (is_closed && ticked_count == 1) print ticked_option }
+    ')"
     [ -n "$choice" ] || return 1
     printf '%s' "$choice"
 }

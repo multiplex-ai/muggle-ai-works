@@ -69,7 +69,7 @@ describe.skipIf(!hasBash)("pr-watch-arm.sh contract", () => {
   // separately, because performing them separately is how the watermark got
   // dropped and the watch became a silent no-op.
   it("seeds every watermark key the loop reads", () => {
-    ["REV=", "COM=", "CONV=", "THREADS=", "CIRED=", "REBASED=", "BLOCKED_CIDIGEST=", "REBASE_HELD=", "CI_RETRY_AT=", "DECISIONS="].forEach((key) => {
+    ["REV=", "COM=", "CONV=", "THREADS=", "CIRED=", "REBASED=", "BLOCKED_CIDIGEST=", "REBASE_HELD=", "CI_RETRY_AT=", "DECISIONS=", "DOC_DECISIONS="].forEach((key) => {
       expect(body).toContain(key);
     });
   });
@@ -1582,9 +1582,10 @@ describe.skipIf(!hasBash || !hasJq)("pr-watch-loop.sh rate limit", () => {
   }, 60_000);
 });
 
-// A quiet PR's state line whose decision fields carry `decisionTicks` and `decisionReplies`.
-const decisionStateLine = (decisionTicks: string, decisionReplies = ""): string =>
-  `OPEN\tHEAD1\tBASE1\tMERGEABLE\t0\t0\t\t0\t0\t\t\t0\t\t\t\t${decisionTicks}\t${decisionReplies}\n`;
+// A quiet PR's state line on `headSha` whose decision fields carry `decisionTicks`, `decisionReplies` and
+// `decisionIdReplies`.
+const decisionStateLine = (decisionTicks: string, decisionReplies = "", headSha = "HEAD1", decisionIdReplies = ""): string =>
+  `OPEN\t${headSha}\tBASE1\tMERGEABLE\t0\t0\t\t0\t0\t\t\t0\t\t\t\t${decisionTicks}\t${decisionReplies}\t${decisionIdReplies}\n`;
 
 // A decision only the user can make waits on the PR; its answer must reach the session without anyone at the terminal.
 describe.skipIf(!hasBash)("pr-watch decision answers", () => {
@@ -1616,6 +1617,170 @@ describe.skipIf(!hasBash)("pr-watch decision answers", () => {
   it("stays quiet on a decision nobody answered", () => {
     const watermark = `${CONV_FLOORED_WATERMARK}DECISIONS="e2e-repair:500"\n`;
     expect(eventLines(loopOverHeldSlot(decisionStateLine(""), watermark).stdout)).toEqual([]);
+  }, 60_000);
+});
+
+const DOC_READS_FILE = "doc-reads";
+const DOC_EXPRESSIONS_FILE = "doc-expressions";
+const SPEC_PATH = "docs/specs/retry.md";
+
+// A spec document whose `spec-q` block has `ticks` as its option lines.
+const specDocument = (ticks: string): string =>
+  [
+    "# Retry design",
+    "",
+    "## Open decisions",
+    "",
+    "<!-- muggle-decision:v1 id=spec-q slot=s1 -->",
+    "**Retry on a 5xx?**",
+    "",
+    ticks,
+    "",
+    "Answer by ticking one box in this file and committing it to `feature`, or reply `/muggle spec-q <n>` on the pull request.",
+    "<!-- /muggle-decision id=spec-q -->",
+    "",
+  ].join("\n");
+
+// A gh whose state reads serve `stateLine` and whose spec-file reads (a graphql call naming an `expression`) serve
+// `documentText` through the caller's `--jq`, counting each one and logging its expression. The loop watching `slot`
+// steps down after STATE_READS_BEFORE_SUPERSEDE state reads.
+function stubGhWithSpecDocument(stateLine: string, documentText: string, slot: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "pr-watch-gh-"));
+  writeFileSync(join(dir, "state.tsv"), stateLine);
+  const blobPath = join(dir, "blob.json");
+  writeFileSync(blobPath, JSON.stringify({ data: { repository: { object: { text: documentText } } } }));
+  const docReadsPath = toBash(join(dir, DOC_READS_FILE));
+  const gh = join(dir, "gh");
+  writeFileSync(
+    gh,
+    [
+      "#!/usr/bin/env bash",
+      'if [ "$1" = "auth" ]; then echo stub-token; exit 0; fi',
+      'expression="" projection=""',
+      'for arg in "$@"; do case "$arg" in expression=*) expression="${arg#expression=}" ;; esac; done',
+      'while [ $# -gt 0 ]; do [ "$1" = "--jq" ] && projection="$2"; shift; done',
+      'if [ -n "$expression" ]; then',
+      `  echo $(( $(cat "${docReadsPath}" 2>/dev/null || echo 0) + 1 )) > "${docReadsPath}"`,
+      `  echo "$expression" >> "${toBash(join(dir, DOC_EXPRESSIONS_FILE))}"`,
+      `  jq -r "$projection" "${toBash(blobPath)}" | tr -d '\\r'`,
+      "  exit 0",
+      "fi",
+      'if [ -n "$projection" ]; then',
+      ...supersedeAfterStateReads(dir, slot),
+      `  cat "${toBash(join(dir, "state.tsv"))}"`,
+      "  exit 0",
+      "fi",
+      "echo 0",
+      "",
+    ].join("\n"),
+  );
+  chmodSync(gh, 0o755);
+  return dir;
+}
+
+const specFileReads = (stubDir: string): number => {
+  const docReadsPath = join(stubDir, DOC_READS_FILE);
+  return existsSync(docReadsPath) ? Number(readFileSync(docReadsPath, "utf8")) : 0;
+};
+
+// Runs the loop over a slot watching `watermarkDecisions` whose spec files were last read at `readHead` (none
+// recorded when undefined), while the PR reads `stateLine` and the spec file holds `documentText`.
+function loopOverSpecDecision(
+  stateLine: string,
+  documentText: string,
+  readHead: string | undefined,
+  watermarkDecisions = `DOC_DECISIONS="spec-q:${SPEC_PATH}"\n`,
+): { slot: string; stubDir: string; stdout: string } {
+  const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+  writeFileSync(join(slot, "watch-watermark.env"), `${CONV_FLOORED_WATERMARK}${watermarkDecisions}`);
+  if (readHead !== undefined) writeFileSync(join(slot, "watch-doc-read.env"), `HEAD="${readHead}"\n`);
+  const stubDir = stubGhWithSpecDocument(stateLine, documentText, slot);
+  return { slot: slot, stubDir: stubDir, stdout: runLoopOverSlot(slot, stubDir) };
+}
+
+// A decision asked in the spec document is answered by a commit ticking its box, which moves the head. The loop reads
+// the file only then, so a quiet PR costs no reads beyond its one state poll.
+describe.skipIf(!hasBash || !hasJq)("pr-watch spec-document decisions", () => {
+  it("arm writes DOC_DECISIONS for open spec records only", () => {
+    const { slot } = armOverFeedback(
+      {
+        decisions: {
+          "spec-q": { state: "open", commentId: 0, channel: "spec", documentPath: SPEC_PATH },
+          "spec-done": { state: "answered", commentId: 0, channel: "spec", documentPath: SPEC_PATH },
+          "e2e-repair": { state: "open", commentId: 500, channel: "pr" },
+          "legacy-q": { state: "open", commentId: 400 },
+          "chat-q": { state: "open", commentId: 0, channel: "chat" },
+        },
+      },
+      decisionStateLine(""),
+    );
+    const watermark = readSlotFile(slot, "watch-watermark.env");
+    expect(watermark).toContain(`DOC_DECISIONS="spec-q:${SPEC_PATH}"\n`);
+    expect(watermark).toContain('DECISIONS="e2e-repair:500,legacy-q:400"\n');
+  }, 60_000);
+
+  it("a head move with one ticked box in the spec block reports decision answered", () => {
+    const { slot, stubDir, stdout } = loopOverSpecDecision(
+      decisionStateLine("", "", "HEAD2"),
+      specDocument("- [ ] 1. Retry three times\n- [x] 2. Fail fast"),
+      "HEAD1",
+    );
+    expect(eventLines(stdout)).toEqual(["EVENT pr=1 decision answered id=spec-q choice=2"]);
+    expect(readFileSync(join(stubDir, DOC_EXPRESSIONS_FILE), "utf8")).toBe(`HEAD2:${SPEC_PATH}\n`);
+    expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="spec-q"\n');
+    expect(readSlotFile(slot, "watch-doc-read.env")).toBe('HEAD="HEAD2"\n');
+  }, 60_000);
+
+  it("two ticked boxes report nothing", () => {
+    const { stubDir, stdout } = loopOverSpecDecision(
+      decisionStateLine("", "", "HEAD2"),
+      specDocument("- [x] 1. Retry three times\n- [X] 2. Fail fast"),
+      "HEAD1",
+    );
+    expect(eventLines(stdout)).toEqual([]);
+    expect(specFileReads(stubDir)).toBe(1);
+  }, 60_000);
+
+  it("no head move fetches no file", () => {
+    const { stubDir, stdout } = loopOverSpecDecision(
+      decisionStateLine(""),
+      specDocument("- [ ] 1. Retry three times\n- [x] 2. Fail fast"),
+      "HEAD1",
+    );
+    expect(eventLines(stdout)).toEqual([]);
+    expect(stateReadsServed(stubDir)).toBe(STATE_READS_BEFORE_SUPERSEDE);
+    expect(specFileReads(stubDir)).toBe(0);
+  }, 60_000);
+
+  it("reads each watched file once when no read is recorded yet", () => {
+    const { stubDir, stdout } = loopOverSpecDecision(
+      decisionStateLine(""),
+      specDocument("- [ ] 1. Retry three times\n- [ ] 2. Fail fast"),
+      undefined,
+      `DOC_DECISIONS="spec-q:${SPEC_PATH},spec-r:${SPEC_PATH}"\n`,
+    );
+    expect(eventLines(stdout)).toEqual([]);
+    expect(specFileReads(stubDir)).toBe(1);
+  }, 60_000);
+
+  it("wakes on an id-qualified reply without reading the file", () => {
+    const { stubDir, stdout } = loopOverSpecDecision(
+      decisionStateLine("", "", "HEAD2", "spec-q:1:300:501"),
+      specDocument("- [ ] 1. Retry three times\n- [ ] 2. Fail fast"),
+      "HEAD1",
+    );
+    expect(eventLines(stdout)).toEqual(["EVENT pr=1 decision answered id=spec-q choice=1"]);
+    expect(specFileReads(stubDir)).toBe(0);
+  }, 60_000);
+
+  it("a bare /muggle reply still answers the newest PR-comment decision", () => {
+    const { stdout } = loopOverSpecDecision(
+      decisionStateLine("", "501:1:300"),
+      specDocument("- [ ] 1. Retry three times\n- [ ] 2. Fail fast"),
+      "HEAD1",
+      `DECISIONS="e2e-repair:500"\nDOC_DECISIONS="spec-q:${SPEC_PATH}"\n`,
+    );
+    expect(eventLines(stdout)).toEqual(["EVENT pr=1 decision answered id=e2e-repair choice=1"]);
   }, 60_000);
 });
 

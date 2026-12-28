@@ -134,7 +134,11 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
         "choiceText": "<text-or-null>",
         "answeredBy": "<login-or-null>",
         "answeredAtEpochSeconds": <int-or-null>,
-        "blocks": "<directive>"
+        "blocks": "<directive>",
+        "channel": "chat" | "pr" | "spec",
+        "documentPath": "<repo-relative path-or-null>",
+        "fallbackFrom": "chat" | "pr" | "spec" | null,
+        "fallbackReason": "<text-or-null>"
       }
     },
     "owner_offline_notice_comment_id": <int-or-null>,
@@ -170,6 +174,9 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
 - `rebase_budget_exhausted`: set by the tick once `catch_up_rebases` reaches the cap, recording why the watch blocks with reason `rebase_budget_exhausted`. The verdict judges exhaustion from the counter and the cap, never from this flag, so raising the preference resumes rebases at once.
 - `e2e_decision`: the walkthrough cases a fix-ci cycle could not repair on `head_sha`, each with its failure bucket and failing step — written alongside the `ci_escalated_shas` entry when `muggle-walkthrough` is among the escalated checks. `waived: true` marks a case the user already waived. The blocked reminder reads it for a `ci_escalated` block whose `head_sha` matches ([`output-templates/blocked-reminder.md`](output-templates/blocked-reminder.md)); one naming another head is stale and ignored. The verdict script never reads it.
 - `decisions`: the decision comments posted on this PR ([`../_shared/never-block.md`](../_shared/never-block.md)), keyed by id. Written only by `muggle decision post` (state `open`) and `muggle decision read` (`answered`, or `defaulted` once `defaultAfterEpochSeconds` passes); never by hand. `blocks` names the work the answer resumes — `e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`, `bootstrap-context` or `preflight` — and [`contract.md`](contract.md) Step 3.6 dispatches it once, logging `decision-dispatched id=<id>` in `followup.log`. Absent means none.
+  - `channel`: where the decision was asked — `pr` (a decision comment), `spec` (a block in the spec document) or `chat` (the session). A record without it was asked on the PR.
+  - `documentPath`: the spec document's repo-relative path for a `spec` decision, `null` otherwise. Its `commentId` is `0`: no comment carries it.
+  - `fallbackFrom` / `fallbackReason`: the channel the owner's preferences picked and why the decision was asked elsewhere, `null` when it was asked where they picked.
 - `owner_offline_notice_comment_id`: the one PR comment the muggle watch service posted saying the owning session is offline and how to adopt the slot; `null` or absent when none was posted. It keeps the notice to one per PR.
 - `ci_wait`: a red head whose E2E repair a **temporary blocker** outside the repo stopped — a provider outage, an API usage limit or quota — with the blocker named in `reason` and the instant it is expected to clear in `retry_at`. Written by the fix-ci cycle that hit the blocker, alongside its `ci_escalated_shas` entry, and deleted by the cycle that resumes the repair. A temporary blocker is a wait, not a stop: once `retry_at` passes, the verdict script dispatches fix-ci on that red head past its escalation and spent budget, the loop wakes the session at that time (`CI_RETRY_AT` below), and a held block resumes ([`blocked-tick.md`](blocked-tick.md)). No prompt from anyone is needed. One naming another head is stale and ignored.
 
@@ -273,7 +280,8 @@ The watch loop's comparison floor — plain `KEY=VALUE` lines, one file per slot
 - `BLOCKED_CIDIGEST` — the head's `ci_digest` at the moment a block was flagged (the same signature `blocked.fingerprint.ci_digest` carries); empty whenever the watch is not blocked. Non-empty arms the loop's blocked-resume probe: while set, the loop wakes on any move of the live digest away from this value, so a block resumes on a green pass, a rerun, or an external deploy check — not only on red. Written by [`blocked-tick.md`](blocked-tick.md) when a block is flagged and cleared to empty when it resumes.
 - `CI_RETRY_AT` — `last_seen.ci_wait.retry_at` in epoch seconds when the wait names the head, empty otherwise. Every arm seeds it. Non-empty arms the loop's retry wake: once the clock passes it, the loop reports the repair as due again, because nothing on the PR moves when a provider recovers.
 - `FORWARD_HOLD` — no longer written. The hold lives only in `last_seen[<pr>].forward_stages_in_flight`, which the loop reads on every poll: while it is set the loop raises no CI-red, rebase, blocked-resume or retry wake, since the pipeline that owns the PR tests and reports its current head itself; reviews, comments, threads, terminal state and decision answers still wake. A watermark still carrying `FORWARD_HOLD="1"` was armed by an earlier release whose loop reads that copy instead, so it never sees the hold lift; [`contract.md`](contract.md) Step 7.5 re-arms it.
-- `DECISIONS` — the open decisions to watch, `<decisionId>:<commentId>` comma-joined; seeded by every arm from `last_seen.decisions`. The loop wakes with `decision answered` when one's comment gains a ticked option or a qualifying `muggle` reply.
+- `DECISIONS` — the open decisions asked on the PR, `<decisionId>:<commentId>` comma-joined; seeded by every arm from `last_seen.decisions`. The loop wakes with `decision answered` when one's comment gains a ticked option or a qualifying `muggle` reply: a bare one, giving only the option, answers the newest decision posted before it, and one naming a decision id answers that decision.
+- `DOC_DECISIONS` — the open decisions asked in a spec document, `<decisionId>:<repo-relative path>` comma-joined; seeded by every arm from the `spec` records in `last_seen.decisions`. The loop wakes with the same `decision answered` line on a qualifying `muggle` reply naming the decision id, or when the decision's block at the PR head has exactly one box ticked. A bare reply never answers one. Ticking a box is a commit, so the loop reads each file once when the head moves off the one recorded in [`watch-doc-read.env`](#watch-doc-readenv), and never on a quiet poll.
 - `REBASE_HELD` — `1` when the PR has spent its catch-up rebase budget (`catch_up_rebases` has reached [`maxCatchUpRebases`](../muggle-preferences/preference-gates/maxCatchUpRebases.md)), empty otherwise. While set, the loop raises no rebase wake and records no rebase as due however far the base moves: the tick's verdict refuses every rebase until the owner raises the cap, so a wake would only ask for work it turns down. Every arm recomputes it, so a raised cap lifts the hold at the next re-arm.
 
 Arming never seeds `REV`, `COM` or `CONV` past feedback `last_seen.json` does not record as handled or escalated: each is capped one below the lowest unhandled body-only review, unanswered thread comment, or conversation comment the arm read, so the loop's first poll reports it ([`arm-watcher.md`](arm-watcher.md)). It caps [`watch-reported.env`](#watch-reportedenv) the same way.
@@ -306,6 +314,10 @@ What the slot's loops already reported to the session — `KEY="value"` lines li
 - `CI_RETRY_AT` — the repair-wait retry time a loop reported elapsed. A failed retry records a later one, which wakes again.
 
 A loop fires only on what sits above both this file and [`watch-watermark.env`](#watch-watermarkenv). Every report ends a loop, so no floor can live in its memory: without this file, anything the session saw and chose not to act on — a red check under `HOLD WATCH` — would end every fresh loop on its first poll. Reported is not handled, though: every arm caps `REV`, `COM` and `CONV` here exactly as it caps the watermark's, one below the lowest feedback `last_seen.json` records neither handled nor escalated, so a re-armed loop reports it again. Feedback the cycle handled or escalated has no cap and stays quiet. The one exception is a muggle watch service arm while a report waits in `watch-service.queued.out`: that report already wakes the owner. Read it as the watermark is read, never by `source`.
+
+## `watch-doc-read.env`
+
+`HEAD="<sha>"`: the PR head the loop last read the `DOC_DECISIONS` spec documents at. Written only by the loop, after a read at a new head succeeded; a failed read leaves it, so the next poll reads again. Absent, the loop's first poll reads them. It outlives the loop, so a loop restarted after the owner's commit landed still reads that head. Read it as the watermark is read, never by `source`.
 
 ## `watch.pid`
 

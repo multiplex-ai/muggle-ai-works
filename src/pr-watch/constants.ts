@@ -88,8 +88,11 @@ export const OPEN_DECISION_STATE = "open";
 /** A decision id the watermark's `<id>:<commentId>` list can carry without a separator inside it. */
 export const WATERMARK_SAFE_DECISION_ID = /^[A-Za-z0-9._-]+$/;
 
-/** Joins a decision id to its comment id in `OPEN_DECISIONS` and the watermark's `DECISIONS`. */
+/** Joins a decision id to its comment id in `OPEN_DECISIONS` and the watermark's `DECISIONS`, and to its document path in `DOC_DECISIONS`. */
 export const DECISION_COMMENT_SEPARATOR = ":";
+
+/** A repo-relative document path the watermark's quoted, comma-joined `DOC_DECISIONS` list can carry intact. */
+export const WATERMARK_SAFE_DOCUMENT_PATH = /^[^,"\r\n]+$/;
 
 /** `pr-watch-verdict.mjs` flags, without their leading dashes. */
 export const PR_KEY_FLAG = "pr-key";

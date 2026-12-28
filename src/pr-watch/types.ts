@@ -25,16 +25,27 @@ export interface LastSeenPrEntry {
   decisions?: Record<string, LastSeenDecision>;
 }
 
-/** One decision comment as `last_seen.json` records it, narrowed to the fields the watch reads. */
+/** One decision as `last_seen.json` records it, narrowed to the fields the watch reads. */
 export interface LastSeenDecision {
   state?: unknown;
   commentId?: unknown;
+  /** Where the decision was asked; absent reads as the pull request. */
+  channel?: unknown;
+  /** The spec document's repo-relative path, for a decision asked there. */
+  documentPath?: unknown;
 }
 
 /** A decision comment awaiting its answer, as the loop watches it. */
 export interface OpenDecision {
   decisionId: string;
   commentId: number;
+}
+
+/** A decision asked in a spec document and awaiting its answer, as the loop watches it. */
+export interface OpenDocumentDecision {
+  decisionId: string;
+  /** Repo-relative path of the spec document holding the decision's block. */
+  documentPath: string;
 }
 
 /**
@@ -116,6 +127,8 @@ export interface ArmFloorEvidence {
   isForwardHold: boolean;
   /** Open decisions whose id and comment id can travel in a watermark line, in decision-id order. */
   openDecisions: OpenDecision[];
+  /** Open spec-document decisions whose id and path can travel in a watermark line, in decision-id order. */
+  openDocumentDecisions: OpenDocumentDecision[];
 }
 
 /** The newest comment of one unresolved thread muggle has not answered, with the review that owns it. */

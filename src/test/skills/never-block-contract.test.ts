@@ -72,8 +72,20 @@ describe("_shared/never-block.md — the rule", () => {
   });
 
   it("treats a harness stop notice as no question: restart in the same turn", () => {
-    expect(neverBlock).toMatch(/harness notice says a watch loop, test run or background agent was stopped/);
-    expect(neverBlock).toMatch(/Re-arm the loop or restart the run in the same turn/);
+    expect(neverBlock).toMatch(/harness notice says background work — a watch loop, test run, background agent or local server — was stopped/);
+    expect(neverBlock).toMatch(/never left stopped/);
+    expect(neverBlock).toMatch(/Restart it in the same turn/);
+  });
+
+  it("says a Stop gate enforces the restart, released only by the user's own hold", () => {
+    expect(neverBlock).toMatch(/a Stop gate holds the turn end until the work restarts/);
+    expect(neverBlock).toMatch(/Only the user's own `HOLD REAPED WORK` keeps it stopped/);
+  });
+
+  it("waits for 2 GB free in the wait-for-free-memory.mjs helper when memory is still low", () => {
+    expect(neverBlock).toMatch(
+      /When free memory is still below 2 GB, start `node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/wait-for-free-memory\.mjs"` as a background command — it exits once free memory is back at 2 GB/,
+    );
   });
 
   it("treats a background agent's interim notice as progress, not a result", () => {

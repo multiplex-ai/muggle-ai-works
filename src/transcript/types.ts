@@ -18,4 +18,8 @@ export interface TranscriptEntry {
 export interface TranscriptContentPart {
   type?: string;
   text?: unknown;
+  /** The tool a `tool_use` part calls. */
+  name?: unknown;
+  /** The arguments a `tool_use` part passes. */
+  input?: unknown;
 }

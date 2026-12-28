@@ -32,7 +32,7 @@ export default defineConfig([
     ],
     noExternal: ["@muggleai/mcp"],
   },
-  // Guardrail hook, guard-run launcher, and PR-watch verdict logic. Bundled
+  // Guardrail hook, guard-run launcher, PR-watch verdict logic, and the free-memory wait. Bundled
   // self-contained (node builtins only) into the plugin tree so the bash hooks
   // and watch scripts can `node scripts/<x>.mjs`; build-plugin then copies
   // plugin/ → dist/plugin/ for publish.
@@ -42,6 +42,7 @@ export default defineConfig([
       "guard-run": "src/guard-run/cli.ts",
       "pr-watch-verdict": "src/pr-watch/cli.ts",
       "watch-qos-record": "src/watch-qos/cli.ts",
+      "wait-for-free-memory": "src/memory-wait/cli.ts",
     },
     format: ["esm"],
     target: "node22",

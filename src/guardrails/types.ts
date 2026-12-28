@@ -104,6 +104,8 @@ export interface GuardrailState {
   debugReleased?: boolean;
   /** Consecutive turn ends the question gate blocked; back to 0 once a turn ends without a question. */
   questionGateBlockCount?: number;
+  /** Consecutive turn ends the reaped-work gate blocked; back to 0 once the stopped work is restarted or held. */
+  reapedWorkBlockCount?: number;
 }
 
 /** A background acceptance-tester or do-runner that drives E2E, and the PRs it owns. */
@@ -621,4 +623,30 @@ export interface QuestionGateEvidence {
   isChatQuestionsNever: boolean;
   isQuestionEnding: boolean;
   isDecisionPostedThisTurn: boolean;
+}
+
+/** A background task Claude Code's low-memory reaper stopped, as its notification names it. */
+export interface ReapedTaskNotice {
+  taskId: string;
+  /** The command or description the notice quotes, on one line. */
+  killedWorkLabel: string;
+}
+
+/** The reap notices nothing restarted since the session last started background work, and whether the user held them. */
+export interface ReapedWorkEpisode {
+  unrestartedNotices: ReapedTaskNotice[];
+  isHeldByUser: boolean;
+}
+
+/** Outcome of the reaped-work Stop gate. It has no release: only a background launch or the user's hold clears it. */
+export enum ReapedWorkAction {
+  Block = "block",
+  None = "none",
+}
+
+/** What the reaped-work gate does at a turn end, its running block count, and the work still stopped. */
+export interface ReapedWorkDecision {
+  action: ReapedWorkAction;
+  blockCount: number;
+  unrestartedNotices: ReapedTaskNotice[];
 }

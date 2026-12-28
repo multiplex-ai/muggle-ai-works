@@ -28,12 +28,21 @@ const PERMISSION_ALLOW_OUTPUT = { hookSpecificOutput: { hookEventName: "Permissi
 
 const guardrailsDir = (home: string): string => join(home, ".muggle-ai", "guardrails");
 
-function setUserChatQuestions(home: string, chatQuestions: string): void {
+function setUserPreferences(home: string, preferences: Record<string, string>): void {
   mkdirSync(join(home, ".muggle-ai"), { recursive: true });
-  writeFileSync(
-    join(home, ".muggle-ai", "preferences.json"),
-    JSON.stringify({ version: 1, preferences: { chatQuestions: chatQuestions } }),
-  );
+  writeFileSync(join(home, ".muggle-ai", "preferences.json"), JSON.stringify({ version: 1, preferences: preferences }));
+}
+
+function setUserChatQuestions(home: string, chatQuestions: string): void {
+  setUserPreferences(home, { chatQuestions: chatQuestions });
+}
+
+// An attended run: chat is reachable only with neither CI nor MUGGLE_UNATTENDED set, whatever the test runner sets.
+function attendedEnvironment(): NodeJS.ProcessEnv {
+  const environment = { ...process.env };
+  delete environment.CI;
+  delete environment.MUGGLE_UNATTENDED;
+  return environment;
 }
 
 describe("question guards (cli entry)", () => {
@@ -42,8 +51,8 @@ describe("question guards (cli entry)", () => {
     home = createHookHome("gr-question-");
   });
 
-  const runHook = (subcommand: string, payload: unknown): string =>
-    runGuardrailCli({ home: home, cliArgs: [subcommand], stdin: event(payload) }).stdout;
+  const runHook = (subcommand: string, payload: unknown, environment: NodeJS.ProcessEnv = attendedEnvironment()): string =>
+    runGuardrailCli({ home: home, cliArgs: [subcommand], stdin: event(payload), env: environment }).stdout;
 
   const invokeMuggleSkill = (sessionId: string): string =>
     runHook("skill-stages", { session_id: sessionId, tool_name: "Skill", tool_input: { skill: "muggle:muggle-status" } });
@@ -54,6 +63,67 @@ describe("question guards (cli entry)", () => {
       const answer = JSON.parse(runHook("ask-question-gate", { session_id: "asker", tool_name: "AskUserQuestion", tool_input: {} }));
       expect(answer.hookSpecificOutput.permissionDecision).toBe("deny");
       expect(answer.hookSpecificOutput.permissionDecisionReason).toBe(ASK_QUESTION_DENY_REASON);
+    });
+
+    it("allows the question in an active slot once muggle decision post printed DECISION-CHAT this turn", () => {
+      seedOwnedOpenSlot(home, "chatter");
+      setUserPreferences(home, { decisionChannel: "chat" });
+      const transcriptPath = join(home, "chat-transcript.jsonl");
+      const chatResult = event({
+        type: "user",
+        toolUseResult: {},
+        message: { content: [{ type: "tool_result", content: "DECISION-CHAT id=e2e-repair" }] },
+      });
+      const prompt = event({ type: "user", message: { content: "continue the cycle" } });
+      const askPayload = { session_id: "chatter", transcript_path: transcriptPath, tool_name: "AskUserQuestion", tool_input: {} };
+      writeFileSync(transcriptPath, [prompt, chatResult, ""].join("\n"));
+      expect(runHook("ask-question-gate", askPayload)).toBe("{}");
+      const renderedChatResult = event({
+        type: "user",
+        toolUseResult: {},
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              content: [
+                "DECISION-CHAT id=e2e-repair",
+                "Ask the owner now in this session with the question tool, then act on the answer; nothing is posted on the PR.",
+                "**Two E2E cases still fail. Proceed how?**",
+                "",
+                "- [ ] 1. Repair again",
+                "",
+                "Blocks: e2e-decision",
+                "Default: none (no automatic default — this waits for you)",
+              ].join("\n"),
+            },
+          ],
+        },
+      });
+      writeFileSync(transcriptPath, [prompt, renderedChatResult, ""].join("\n"));
+      expect(runHook("ask-question-gate", askPayload)).toBe("{}");
+      writeFileSync(transcriptPath, [chatResult, prompt, ""].join("\n"));
+      expect(JSON.parse(runHook("ask-question-gate", askPayload)).hookSpecificOutput.permissionDecision).toBe("deny");
+    });
+
+    it("denies the question when DECISION-CHAT came from a file the turn read, or chat is not the owner's open channel", () => {
+      seedOwnedOpenSlot(home, "reader");
+      setUserPreferences(home, { decisionChannel: "chat" });
+      const transcriptPath = join(home, "reader-transcript.jsonl");
+      const prompt = event({ type: "user", message: { content: "continue the cycle" } });
+      const toolResult = (content: string): string =>
+        event({ type: "user", toolUseResult: {}, message: { content: [{ type: "tool_result", content: content }] } });
+      const askPayload = { session_id: "reader", transcript_path: transcriptPath, tool_name: "AskUserQuestion", tool_input: {} };
+      const isDenied = (environment?: NodeJS.ProcessEnv): boolean =>
+        JSON.parse(runHook("ask-question-gate", askPayload, environment)).hookSpecificOutput?.permissionDecision === "deny";
+      writeFileSync(transcriptPath, [prompt, toolResult("    18\t- `DECISION-CHAT id=<id>`\n    19\t"), ""].join("\n"));
+      expect(isDenied()).toBe(true);
+      writeFileSync(transcriptPath, [prompt, toolResult("DECISION-CHAT id=e2e-repair"), ""].join("\n"));
+      expect(isDenied()).toBe(false);
+      expect(isDenied({ ...attendedEnvironment(), CI: "true" })).toBe(true);
+      setUserPreferences(home, { decisionChannel: "document" });
+      expect(isDenied()).toBe(true);
+      setUserPreferences(home, { decisionChannel: "chat", chatQuestions: "never" });
+      expect(isDenied()).toBe(true);
     });
 
     it("allows the question when no muggle slot is active for the session", () => {
@@ -189,6 +259,39 @@ describe("question guards (cli entry)", () => {
         ].join("\n"),
       );
       expect(runHook("question-gate", { session_id: "decider", transcript_path: transcriptPath })).toBe("{}");
+    });
+
+    it("lets the turn end once a decision was written into the spec document, or sent to chat, this turn", () => {
+      const slotPath = seedOwnedOpenSlot(home, "spec-decider");
+      writeFileSync(
+        join(slotPath, "last_seen.json"),
+        JSON.stringify({
+          "o/r#7": { decisions: { "e2e-repair": { state: "open", commentId: 0, blocks: "e2e-decision", channel: "spec", documentPath: "docs/x.md" } } },
+        }),
+      );
+      const transcriptPath = join(home, "spec-transcript.jsonl");
+      const writeTurn = (toolResult: string): void =>
+        writeFileSync(
+          transcriptPath,
+          [
+            event({ type: "user", message: { content: "continue the cycle" } }),
+            event({ type: "user", toolUseResult: {}, message: { content: [{ type: "tool_result", content: toolResult }] } }),
+            event({ type: "assistant", message: { content: [{ type: "text", text: "Asked it. Which way?" }] } }),
+            "",
+          ].join("\n"),
+        );
+      const stopPayload = { session_id: "spec-decider", transcript_path: transcriptPath };
+      writeTurn("DECISION-POSTED id=e2e-repair channel=spec doc=docs/x.md push=required");
+      expect(runHook("question-gate", stopPayload)).toBe("{}");
+      writeTurn("DECISION-CHAT id=e2e-repair");
+      expect(JSON.parse(runHook("question-gate", stopPayload)).decision).toBe("block");
+      setUserPreferences(home, { decisionChannel: "chat" });
+      expect(runHook("question-gate", stopPayload)).toBe("{}");
+      writeTurn("DECISION-POSTED id=other-id channel=spec doc=docs/x.md push=required");
+      expect(JSON.parse(runHook("question-gate", stopPayload)).decision).toBe("block");
+      writeTurn("DECISION-CHAT id=e2e-repair");
+      setUserPreferences(home, { decisionChannel: "chat", chatQuestions: "never" });
+      expect(JSON.parse(runHook("question-gate", stopPayload)).decision).toBe("block");
     });
 
     it("escalates, then releases after its budget, and re-arms after a turn without a question", () => {

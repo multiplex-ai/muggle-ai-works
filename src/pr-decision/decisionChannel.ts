@@ -2,6 +2,11 @@ import { PreferenceValue } from "../../packages/mcps/src/shared/preferences-type
 import { CHAT_UNREACHABLE_REASON, FALLBACK_REASON_JOINER, NO_SPEC_DOCUMENT_REASON } from "./constants.js";
 import { DecisionChannel, type DecisionChannelInput, type ResolvedDecisionChannel } from "./types.js";
 
+/** The reasons that applied, in order, joined into one: `<reason>, and <reason>`. */
+export function joinFallbackReasons(reasons: (string | null)[]): string {
+  return reasons.filter((reason): reason is string => reason !== null).join(FALLBACK_REASON_JOINER);
+}
+
 function specUnavailableReason(specDocumentPath: string | null): string {
   if (specDocumentPath === null) return NO_SPEC_DOCUMENT_REASON;
   return `the spec document \`${specDocumentPath}\` is not on the pull request's head branch`;
@@ -35,6 +40,9 @@ export function resolveDecisionChannel(input: DecisionChannelInput): ResolvedDec
   }
   const documentChannel = resolveDocumentChannel(input);
   if (input.preferredChannel !== PreferenceValue.Chat) return documentChannel;
-  const reasons = [CHAT_UNREACHABLE_REASON, documentChannel.fallbackReason].filter((reason): reason is string => reason !== null);
-  return { ...documentChannel, fallbackFrom: DecisionChannel.Chat, fallbackReason: reasons.join(FALLBACK_REASON_JOINER) };
+  return {
+    ...documentChannel,
+    fallbackFrom: DecisionChannel.Chat,
+    fallbackReason: joinFallbackReasons([CHAT_UNREACHABLE_REASON, documentChannel.fallbackReason]),
+  };
 }

@@ -1,9 +1,11 @@
-import { readAllDecisionRecords } from "../pr-decision/decisionStore.js";
-import { DecisionState } from "../pr-decision/types.js";
+import { readAllDecisionReadouts, readAllDecisionRecords } from "../pr-decision/decisionStore.js";
+import { DecisionChannel, DecisionState } from "../pr-decision/types.js";
 import { TOOL_RESULT_CONTENT_PART_TYPE, USER_ENTRY_TYPE } from "../transcript/constants.js";
 import type { TranscriptContentPart, TranscriptEntry } from "../transcript/types.js";
 import {
+  DECISION_CHAT_LINE,
   DECISION_POSTED_LINE,
+  DECISION_SPEC_POSTED_LINE,
   MAX_QUESTION_GATE_BLOCKS,
   NEEDS_INPUT_LINE,
   TRAILING_MARKDOWN,
@@ -34,8 +36,7 @@ function isTurnOpening(entry: TranscriptEntry): boolean {
   return !(content as TranscriptContentPart[]).some((part) => part?.type === TOOL_RESULT_CONTENT_PART_TYPE);
 }
 
-/** The comment ids `muggle decision post` printed since the current turn opened, read from a JSONL transcript tail. */
-export function decisionCommentIdsPostedThisTurn(transcriptTail: string): number[] {
+function currentTurnText(transcriptTail: string): string {
   const lines = transcriptTail.split("\n");
   let turnStartIndex = 0;
   for (let index = lines.length - 1; index >= 0; index -= 1) {
@@ -50,8 +51,22 @@ export function decisionCommentIdsPostedThisTurn(transcriptTail: string): number
       continue;
     }
   }
-  const turnText = lines.slice(turnStartIndex + 1).join("\n");
-  return [...turnText.matchAll(DECISION_POSTED_LINE)].map((postedMatch) => Number(postedMatch[2]));
+  return lines.slice(turnStartIndex + 1).join("\n");
+}
+
+/** The comment ids `muggle decision post` printed since the current turn opened, read from a JSONL transcript tail. */
+export function decisionCommentIdsPostedThisTurn(transcriptTail: string): number[] {
+  return [...currentTurnText(transcriptTail).matchAll(DECISION_POSTED_LINE)].map((postedMatch) => Number(postedMatch[2]));
+}
+
+/** The decision ids `muggle decision post` printed as written into the spec document since the current turn opened. */
+export function specDecisionIdsPostedThisTurn(transcriptTail: string): string[] {
+  return [...currentTurnText(transcriptTail).matchAll(DECISION_SPEC_POSTED_LINE)].map((postedMatch) => postedMatch[1]);
+}
+
+/** Whether `muggle decision post` printed `DECISION-CHAT` since the current turn opened: the owner chose to be asked in chat. */
+export function isChatDecisionThisTurn(transcriptTail: string): boolean {
+  return DECISION_CHAT_LINE.test(currentTurnText(transcriptTail));
 }
 
 /** Whether any of the slots records an open decision whose comment is one of `commentIds`. */
@@ -61,6 +76,29 @@ export function hasOpenDecisionAmong(slotPaths: string[], commentIds: number[]):
     readAllDecisionRecords(slotPath).some(
       (record) => record.state === DecisionState.Open && commentIds.includes(record.commentId),
     ),
+  );
+}
+
+/** Whether any of the slots records an open spec-document decision under one of `decisionIds`. */
+export function hasOpenSpecDecisionAmong(slotPaths: string[], decisionIds: string[]): boolean {
+  if (decisionIds.length === 0) return false;
+  return slotPaths.some((slotPath) =>
+    readAllDecisionReadouts(slotPath).some(
+      ({ decisionId, record }) =>
+        record.state === DecisionState.Open && record.channel === DecisionChannel.SpecDocument && decisionIds.includes(decisionId),
+    ),
+  );
+}
+
+/**
+ * Whether a decision `muggle decision post` printed this turn carries the turn's question: an open PR-comment or
+ * spec-document decision a slot records, or a `DECISION-CHAT` line, which sends the question to chat.
+ */
+export function isDecisionCarriedThisTurn(slotPaths: string[], transcriptTail: string): boolean {
+  return (
+    isChatDecisionThisTurn(transcriptTail) ||
+    hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) ||
+    hasOpenSpecDecisionAmong(slotPaths, specDecisionIdsPostedThisTurn(transcriptTail))
   );
 }
 

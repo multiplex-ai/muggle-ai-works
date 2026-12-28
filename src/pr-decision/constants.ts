@@ -115,11 +115,15 @@ export const CI_UNSET_VALUES = ["", "0", "false"];
 /** The slot `state.md` heading whose lines record the spec document and working tree. */
 export const SLOT_PREFLIGHT_ANSWERS_HEADING = /^##\s+Pre-flight answers\s*$/;
 
-/** The slot `state.md` line naming the spec document: `- Spec document: docs/specs/x.md`. */
-export const SLOT_SPEC_DOCUMENT_LINE = /^\s*[-*]\s*Spec document:\s*(.+?)\s*$/;
+/** The slot `state.md` line naming the spec document: `- Spec document: docs/specs/x.md` or `**Spec document:** \`x.md\``. */
+export const SLOT_SPEC_DOCUMENT_LINE = /^\s*[-*]?\s*(?:\*\*)?Spec document(?:\*\*)?:\s*(?:\*\*)?\s*(.+?)\s*$/i;
 
-/** The slot `state.md` line naming the checkout: `- Working tree: /home/me/wt`. */
-export const SLOT_WORKING_TREE_LINE = /^\s*[-*]\s*Working tree:\s*(.+?)\s*$/;
+/** The path at the start of a `Spec document:` value, backticked or up to the first space. */
+export const SPEC_DOCUMENT_PATH_IN_VALUE = /^(?:`([^`]+)`|(\S+))/;
+
+/** Reads one file's text at a revision expression, `<branch>:<path>`; `object` is null when it is missing there. */
+export const REPO_FILE_AT_REF_QUERY =
+  "query($owner: String!, $name: String!, $expression: String!) { repository(owner: $owner, name: $name) { object(expression: $expression) { ... on Blob { text } } } }";
 
 /** The `Spec document:` value recording that the change has none. */
 export const NO_SPEC_DOCUMENT_VALUE = "none";

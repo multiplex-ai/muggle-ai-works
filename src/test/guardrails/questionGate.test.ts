@@ -9,7 +9,11 @@ import {
   closingMessageEndsOnQuestion,
   decisionCommentIdsPostedThisTurn,
   hasOpenDecisionAmong,
+  hasOpenSpecDecisionAmong,
+  isChatDecisionThisTurn,
+  isDecisionCarriedThisTurn,
   questionGateDecision,
+  specDecisionIdsPostedThisTurn,
 } from "../../guardrails/questionGate.js";
 import { QuestionGateAction } from "../../guardrails/types.js";
 
@@ -74,6 +78,10 @@ describe("findActiveMuggleSlots", () => {
     ).toEqual(["C:\\repo\\wt", "/home/me/wt"]);
   });
 
+  it("reads a backticked working tree without its quotes", () => {
+    expect(slotWorkingTrees("- **Working tree:** `C:\\wt` (branch x)\n- Worktree: `/home/me/wt`")).toEqual(["C:\\wt", "/home/me/wt"]);
+  });
+
   it("owns nothing when the sessions dir is missing", () => {
     expect(findActiveMuggleSlots(SESSION_ID, "/x", NOW_MS, join(createSessionsDir(), "absent"))).toEqual([]);
   });
@@ -112,6 +120,36 @@ describe("decisionCommentIdsPostedThisTurn", () => {
 
   it("ignores a post from an earlier turn", () => {
     expect(decisionCommentIdsPostedThisTurn([postedResult, prompt].join("\n"))).toEqual([]);
+  });
+});
+
+describe("decisions posted this turn beyond PR comments", () => {
+  const entry = (record: unknown): string => JSON.stringify(record);
+  const prompt = entry({ type: "user", message: { content: "go" } });
+  const toolResult = (content: string): string =>
+    entry({ type: "user", toolUseResult: {}, message: { content: [{ type: "tool_result", content: content }] } });
+  const specResult = toolResult("DECISION-POSTED id=e2e channel=spec doc=docs/x.md push=required fallback-from=chat");
+  const chatResult = toolResult("DECISION-CHAT id=e2e");
+
+  it("reads the spec-document decision ids and a chat decision posted since the turn opened", () => {
+    expect(specDecisionIdsPostedThisTurn([prompt, specResult].join("\n"))).toEqual(["e2e"]);
+    expect(specDecisionIdsPostedThisTurn([specResult, prompt].join("\n"))).toEqual([]);
+    expect(decisionCommentIdsPostedThisTurn([prompt, specResult].join("\n"))).toEqual([]);
+    expect(isChatDecisionThisTurn([prompt, chatResult].join("\n"))).toBe(true);
+    expect(isChatDecisionThisTurn([chatResult, prompt].join("\n"))).toBe(false);
+  });
+
+  it("matches an open spec decision by its id, and lets a chat decision carry the question", () => {
+    const decisions = {
+      e2e: { state: "open", commentId: 0, question: "q", options: ["a"], blocks: "fix-ci", channel: "spec", documentPath: "docs/x.md" },
+      done: { state: "answered", commentId: 0, question: "q", options: ["a"], blocks: "fix-ci", channel: "spec", documentPath: "docs/x.md" },
+    };
+    const slotPath = writeSlot(createSessionsDir(), "s", { "last_seen.json": JSON.stringify({ "o/r#7": { decisions: decisions } }) });
+    expect(hasOpenSpecDecisionAmong([slotPath], ["e2e"])).toBe(true);
+    expect(hasOpenSpecDecisionAmong([slotPath], ["done"])).toBe(false);
+    expect(isDecisionCarriedThisTurn([slotPath], [prompt, specResult].join("\n"))).toBe(true);
+    expect(isDecisionCarriedThisTurn([], [prompt, chatResult].join("\n"))).toBe(true);
+    expect(isDecisionCarriedThisTurn([slotPath], prompt)).toBe(false);
   });
 });
 

@@ -28,8 +28,8 @@ import {
 import { findActiveMuggleSlots } from "./muggleSlotActivity.js";
 import {
   closingMessageEndsOnQuestion,
-  decisionCommentIdsPostedThisTurn,
-  hasOpenDecisionAmong,
+  isChatDecisionThisTurn,
+  isDecisionCarriedThisTurn,
   questionGateDecision,
 } from "./questionGate.js";
 import {
@@ -1083,9 +1083,16 @@ function capabilityClaimGate(): string {
 // watch service never wakes a session waiting on its user, so one question would
 // idle the PR and silence every watch the session owns. Under chatQuestions=never
 // the user asked to be asked nothing at all.
+// `muggle decision post` prints DECISION-CHAT only when the owner chose chat and someone can answer, so that one
+// question may be asked in the session even while a slot is active.
+function isChatDecisionAskedThisTurn(): boolean {
+  if (!input.transcript_path) return false;
+  return isChatDecisionThisTurn(readFileTail(input.transcript_path, REWAKE_TRANSCRIPT_TAIL_BYTES) ?? "");
+}
+
 function askQuestionGate(): string {
   if (!(NEXT_OPTIONS_OFFER_TOOL_NAMES as readonly string[]).includes(input.tool_name ?? "")) return "{}";
-  if (isMuggleSlotActive()) return denyTool(ASK_QUESTION_DENY_REASON, host);
+  if (isMuggleSlotActive() && !isChatDecisionAskedThisTurn()) return denyTool(ASK_QUESTION_DENY_REASON, host);
   if (isChatQuestionsNever()) return denyTool(CHAT_QUESTION_DENY_REASON, host);
   return "{}";
 }
@@ -1124,7 +1131,7 @@ function questionGate(): string {
     isSlotActive: activeSlots.length > 0,
     isChatQuestionsNever: isChatQuestionsBarred,
     isQuestionEnding: isQuestionEnding,
-    isDecisionPostedThisTurn: hasOpenDecisionAmong(activeSlots, decisionCommentIdsPostedThisTurn(transcriptTail ?? "")),
+    isDecisionPostedThisTurn: isDecisionCarriedThisTurn(activeSlots, transcriptTail ?? ""),
   });
   if (decision.action === QuestionGateAction.None) {
     if ((state.questionGateBlockCount ?? 0) > 0) recordGateBlock("questionGateBlockCount", 0);

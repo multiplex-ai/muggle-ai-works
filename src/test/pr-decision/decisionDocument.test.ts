@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   markDocumentDecisionAnswered,
   readDocumentDecisionChoice,
+  removeDocumentDecision,
   renderDocumentDecisionBlock,
   upsertDocumentDecision,
 } from "../../pr-decision/decisionDocument.js";
@@ -123,5 +124,20 @@ describe("markDocumentDecisionAnswered", () => {
     const fileText = upsertDocumentDecision("# Spec\n", "e2e-repair", block());
     expect(markDocumentDecisionAnswered(fileText, "e2e-repair", null, "try staging")).toContain("Decided: other — try staging.");
     expect(markDocumentDecisionAnswered("# Spec\n", "e2e-repair", 1, "Repair again")).toBe("# Spec\n");
+  });
+});
+
+describe("removeDocumentDecision", () => {
+  it("undoes an append into the section and leaves the rest byte-identical", () => {
+    const before = `# Fix login\r\n\r\n## Open decisions\r\n\r\n${block("first").replace(/\n/g, "\r\n")}\r\n\r\n## Testing\r\nRun it.`;
+    const withBlock = upsertDocumentDecision(before, "e2e-repair", block());
+    expect(withBlock).not.toBe(before);
+    expect(removeDocumentDecision(withBlock, "e2e-repair")).toBe(before);
+  });
+
+  it("leaves an emptied Open decisions heading, and a file without the block alone", () => {
+    const withBlock = upsertDocumentDecision("# Spec\n", "e2e-repair", block());
+    expect(removeDocumentDecision(withBlock, "e2e-repair")).toBe("# Spec\n\n## Open decisions\n");
+    expect(removeDocumentDecision("# Spec\n", "e2e-repair")).toBe("# Spec\n");
   });
 });

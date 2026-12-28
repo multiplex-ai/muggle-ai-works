@@ -118,7 +118,7 @@ export interface DecisionPostRequest {
   channelOverride: DecisionChannel | null;
   /** Why a spec decision is re-posted under `--channel`, or null for a first post. */
   fallbackReason: string | null;
-  /** The checkout to write a spec decision into when the slot's `state.md` records no working tree. */
+  /** The command's own checkout, tried after the slot's working trees for the one on the PR's repo and branch. */
   workingDirectory: string;
 }
 
@@ -128,7 +128,7 @@ export interface DecisionReadRequest {
   repo: string;
   prNumber: number;
   decisionId: string | null;
-  /** The checkout holding the spec document when the slot's `state.md` records no working tree. */
+  /** The command's own checkout, tried after the slot's working trees for the one on the PR's repo and branch. */
   workingDirectory: string;
 }
 
@@ -164,12 +164,27 @@ export interface ResolvedDecisionChannel {
   fallbackReason: string | null;
 }
 
-/** What a slot's `state.md` records for its decisions, under `## Pre-flight answers`. */
+/** What a slot's `state.md` records for its decisions. */
 export interface DecisionSlotState {
-  /** The `Spec document:` line's repo-relative path, or null for `none` or no line. */
+  /** The `Spec document:` line's repo-relative path under `## Pre-flight answers`, or null for `none` or no line. */
   specDocumentPath: string | null;
-  /** The `Working tree:` line's checkout, or null when there is none. */
-  workingTreePath: string | null;
+  /** Every working tree the slot names, as absolute paths; a multi-repo slot names one per repo. */
+  workingTreePaths: string[];
+}
+
+/** How reading one repo file at a branch went. */
+export enum RepoFileReadStatus {
+  Found = "found",
+  /** The branch holds no text file at the path. */
+  Missing = "missing",
+  /** The provider could not be read, so whether the file exists is unknown. */
+  Unreadable = "unreadable",
+}
+
+/** One repo file read at a branch: its text when found. */
+export interface RepoFileRead {
+  status: RepoFileReadStatus;
+  fileText: string | null;
 }
 
 /** What `muggle decision post` did: the channel, and the comment or document the decision lives in. */

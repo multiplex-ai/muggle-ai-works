@@ -125,3 +125,19 @@ export function markDocumentDecisionAnswered(fileText: string, decisionId: strin
     .replace(answerLine, (_matched, indentation: string) => `${indentation}${decidedLine}`);
   return `${fileText.slice(0, block.start)}${markedBlock}${fileText.slice(block.end)}`;
 }
+
+/**
+ * The file without the decision's block and the blank line `upsertDocumentDecision` set before it; every other byte
+ * is kept, an emptied `## Open decisions` heading included. A file without the block is returned unchanged.
+ */
+export function removeDocumentDecision(fileText: string, decisionId: string): string {
+  const block = findDecisionBlock(fileText, decisionId);
+  if (!block) return fileText;
+  const lineEnding = lineEndingOf(fileText);
+  const blankLineBefore = `${lineEnding}${lineEnding}`;
+  const isAfterBlankLine = fileText.slice(0, block.start).endsWith(blankLineBefore);
+  const removedFrom = isAfterBlankLine ? block.start - blankLineBefore.length : block.start;
+  const isLineEndingAfter = fileText.slice(block.end).startsWith(lineEnding);
+  const removedTo = !isAfterBlankLine && isLineEndingAfter ? block.end + lineEnding.length : block.end;
+  return `${fileText.slice(0, removedFrom)}${fileText.slice(removedTo)}`;
+}

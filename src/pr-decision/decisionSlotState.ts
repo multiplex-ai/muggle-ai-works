@@ -1,41 +1,39 @@
 import { join } from "path";
 import { SLOT_STATE_FILE_NAME } from "../guardrails/constants.js";
+import { slotWorkingTrees } from "../guardrails/muggleSlotActivity.js";
 import { readSlotText } from "../pr-watch/slotFiles.js";
 import {
   NO_SPEC_DOCUMENT_VALUE,
   SECTION_HEADING_LINE,
   SLOT_PREFLIGHT_ANSWERS_HEADING,
   SLOT_SPEC_DOCUMENT_LINE,
-  SLOT_WORKING_TREE_LINE,
+  SPEC_DOCUMENT_PATH_IN_VALUE,
 } from "./constants.js";
 import type { DecisionSlotState } from "./types.js";
 
-function stripCodeTicks(text: string): string {
-  return text.replace(/^`(.*)`$/, "$1").trim();
+function readSpecDocumentPath(stateText: string): string | null {
+  const lines = stateText.split(/\r?\n/);
+  const headingAt = lines.findIndex((line) => SLOT_PREFLIGHT_ANSWERS_HEADING.test(line));
+  if (headingAt < 0) return null;
+  const nextHeadingAt = lines.findIndex((line, index) => index > headingAt && SECTION_HEADING_LINE.test(line));
+  const answerLines = lines.slice(headingAt + 1, nextHeadingAt < 0 ? undefined : nextHeadingAt);
+  const recordedValue = answerLines.map((line) => SLOT_SPEC_DOCUMENT_LINE.exec(line)?.[1]).find((value) => value !== undefined);
+  const pathMatch = recordedValue === undefined ? null : SPEC_DOCUMENT_PATH_IN_VALUE.exec(recordedValue);
+  const specDocumentPath = pathMatch ? (pathMatch[1] ?? pathMatch[2]).trim() : "";
+  return specDocumentPath === "" || specDocumentPath.toLowerCase() === NO_SPEC_DOCUMENT_VALUE ? null : specDocumentPath;
 }
 
 /**
- * The spec document and working tree a slot's `state.md` records under `## Pre-flight answers`.
+ * The spec document a slot's `state.md` records under `## Pre-flight answers`, and every working tree it names,
+ * read the way the guardrails read them.
  *
- * Output shape: `{ specDocumentPath: "docs/specs/fix-login.md", workingTreePath: "/home/me/wt/fix-login" }`
+ * Output shape: `{ specDocumentPath: "docs/specs/fix-login.md", workingTreePaths: ["/home/me/wt/web", "/home/me/wt/api"] }`
  */
 export function parseDecisionSlotState(stateText: string): DecisionSlotState {
-  const lines = stateText.split(/\r?\n/);
-  const headingAt = lines.findIndex((line) => SLOT_PREFLIGHT_ANSWERS_HEADING.test(line));
-  const nextHeadingAt = lines.findIndex((line, index) => index > headingAt && SECTION_HEADING_LINE.test(line));
-  const answerLines = headingAt < 0 ? [] : lines.slice(headingAt + 1, nextHeadingAt < 0 ? undefined : nextHeadingAt);
-  const lineValue = (pattern: RegExp): string | null => {
-    const recorded = answerLines.map((line) => pattern.exec(line)?.[1]).find((value) => value !== undefined);
-    return recorded === undefined ? null : stripCodeTicks(recorded);
-  };
-  const specDocumentPath = lineValue(SLOT_SPEC_DOCUMENT_LINE);
-  return {
-    specDocumentPath: specDocumentPath === null || specDocumentPath === NO_SPEC_DOCUMENT_VALUE ? null : specDocumentPath,
-    workingTreePath: lineValue(SLOT_WORKING_TREE_LINE),
-  };
+  return { specDocumentPath: readSpecDocumentPath(stateText), workingTreePaths: slotWorkingTrees(stateText) };
 }
 
-/** What a slot's `state.md` records for its decisions; both null when the file is missing. */
+/** What a slot's `state.md` records for its decisions; nothing when the file is missing. */
 export function readDecisionSlotState(slotPath: string): DecisionSlotState {
   return parseDecisionSlotState(readSlotText(join(slotPath, SLOT_STATE_FILE_NAME)));
 }

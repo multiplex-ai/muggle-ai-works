@@ -215,7 +215,7 @@ var SLOT_WAVE_MEMBER_LINE = /^\s*[-*]\s*`?([\w.-]+\/[\w.-]+)`?\s*(?:→|->).*?\(
 var WAVE_MEMBER_HOST = "github.com";
 var STAGE_8_DONE_MARKER = /\bStage 8 done\b/;
 var SLOT_WORKING_TREE_LINE = /^\s*[-*]?\s*(?:\*\*)?(?:Working tree|Worktree)(?:\*\*)?:\s*(.+)$/gim;
-var ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()]*|\/[^\s,()]+)/;
+var ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()`]*|\/[^\s,()`]+)/;
 var FORWARD_CYCLE_ACTIVE_WINDOW_MS = 24 * 60 * 6e4;
 var ASK_QUESTION_DENY_REASON = "Muggle: questions go on the PR. Post one with `muggle decision post ...` and end the turn; the watcher resumes when it is answered.";
 var CHAT_QUESTION_DENY_REASON = "Muggle: chatQuestions=never \u2014 ask nothing in chat. Take the best-effort default (the shipped default, else the recommended option, else the one that changes nothing outside this session), record `Defaulted: <question> \u2192 <choice> (<reason>)`, and keep going. A decision only the user may make stays undone and is stated as `Open: <decision>` in the report.";
@@ -224,6 +224,8 @@ var PERMISSION_ALLOW_BEHAVIOR = "allow";
 var NEEDS_INPUT_LINE = /^needs input:/i;
 var TRAILING_MARKDOWN = /[*_`\s]+$/;
 var DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+)(?: channel=pr)? comment=(\d+)/g;
+var DECISION_SPEC_POSTED_LINE = /DECISION-POSTED id=(\S+) channel=spec doc=\S+ push=required/g;
+var DECISION_CHAT_LINE = /DECISION-CHAT id=\S+/;
 var MAX_QUESTION_GATE_BLOCKS = 3;
 var NUMBERED_OPTION_LINE = /^\s*(?:[-*]\s+)?\d+[.)]\s+\S/;
 var MIN_OFFERED_OPTIONS = 2;
@@ -2328,6 +2330,12 @@ var DecisionState = /* @__PURE__ */ ((DecisionState2) => {
   DecisionState2["Defaulted"] = "defaulted";
   return DecisionState2;
 })(DecisionState || {});
+var DecisionChannel = /* @__PURE__ */ ((DecisionChannel2) => {
+  DecisionChannel2["Chat"] = "chat";
+  DecisionChannel2["PullRequest"] = "pr";
+  DecisionChannel2["SpecDocument"] = "spec";
+  return DecisionChannel2;
+})(DecisionChannel || {});
 
 // src/pr-decision/decisionStore.ts
 function nullableNumber(candidate) {
@@ -2335,6 +2343,9 @@ function nullableNumber(candidate) {
 }
 function nullableString(candidate) {
   return typeof candidate === "string" ? candidate : null;
+}
+function nullableChannel(candidate) {
+  return Object.values(DecisionChannel).find((channel) => channel === candidate) ?? null;
 }
 function toDecisionRecord(candidate) {
   const fields = asRecord(candidate);
@@ -2352,7 +2363,11 @@ function toDecisionRecord(candidate) {
     choiceText: nullableString(fields.choiceText),
     answeredBy: nullableString(fields.answeredBy),
     answeredAtEpochSeconds: nullableNumber(fields.answeredAtEpochSeconds),
-    blocks: nullableString(fields.blocks) ?? ""
+    blocks: nullableString(fields.blocks) ?? "",
+    channel: nullableChannel(fields.channel) ?? "pr" /* PullRequest */,
+    documentPath: nullableString(fields.documentPath),
+    fallbackFrom: nullableChannel(fields.fallbackFrom),
+    fallbackReason: nullableString(fields.fallbackReason)
   };
 }
 function decisionRecordsIn(prEntry) {
@@ -2367,6 +2382,12 @@ function readAllDecisionRecords(slotPath) {
   const lastSeen = readJsonRecord(join(slotPath, LAST_SEEN_FILE_NAME));
   return Object.values(lastSeen).flatMap((prEntry) => Object.values(decisionRecordsIn(prEntry)));
 }
+function readAllDecisionReadouts(slotPath) {
+  const lastSeen = readJsonRecord(join(slotPath, LAST_SEEN_FILE_NAME));
+  return Object.values(lastSeen).flatMap(
+    (prEntry) => Object.entries(decisionRecordsIn(prEntry)).map(([decisionId, record]) => ({ decisionId, record }))
+  );
+}
 
 // src/guardrails/questionGate.ts
 function closingMessageEndsOnQuestion(closingMessage) {
@@ -2380,7 +2401,7 @@ function isTurnOpening(entry) {
   if (!Array.isArray(content)) return true;
   return !content.some((part) => part?.type === TOOL_RESULT_CONTENT_PART_TYPE);
 }
-function decisionCommentIdsPostedThisTurn(transcriptTail) {
+function currentTurnText(transcriptTail) {
   const lines = transcriptTail.split("\n");
   let turnStartIndex = 0;
   for (let index = lines.length - 1; index >= 0; index -= 1) {
@@ -2395,8 +2416,16 @@ function decisionCommentIdsPostedThisTurn(transcriptTail) {
       continue;
     }
   }
-  const turnText = lines.slice(turnStartIndex + 1).join("\n");
-  return [...turnText.matchAll(DECISION_POSTED_LINE)].map((postedMatch) => Number(postedMatch[2]));
+  return lines.slice(turnStartIndex + 1).join("\n");
+}
+function decisionCommentIdsPostedThisTurn(transcriptTail) {
+  return [...currentTurnText(transcriptTail).matchAll(DECISION_POSTED_LINE)].map((postedMatch) => Number(postedMatch[2]));
+}
+function specDecisionIdsPostedThisTurn(transcriptTail) {
+  return [...currentTurnText(transcriptTail).matchAll(DECISION_SPEC_POSTED_LINE)].map((postedMatch) => postedMatch[1]);
+}
+function isChatDecisionThisTurn(transcriptTail) {
+  return DECISION_CHAT_LINE.test(currentTurnText(transcriptTail));
 }
 function hasOpenDecisionAmong(slotPaths, commentIds) {
   if (commentIds.length === 0) return false;
@@ -2405,6 +2434,17 @@ function hasOpenDecisionAmong(slotPaths, commentIds) {
       (record) => record.state === "open" /* Open */ && commentIds.includes(record.commentId)
     )
   );
+}
+function hasOpenSpecDecisionAmong(slotPaths, decisionIds) {
+  if (decisionIds.length === 0) return false;
+  return slotPaths.some(
+    (slotPath) => readAllDecisionReadouts(slotPath).some(
+      ({ decisionId, record }) => record.state === "open" /* Open */ && record.channel === "spec" /* SpecDocument */ && decisionIds.includes(decisionId)
+    )
+  );
+}
+function isDecisionCarriedThisTurn(slotPaths, transcriptTail) {
+  return isChatDecisionThisTurn(transcriptTail) || hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) || hasOpenSpecDecisionAmong(slotPaths, specDecisionIdsPostedThisTurn(transcriptTail));
 }
 function questionGateDecision(state, evidence, maxBlocks = MAX_QUESTION_GATE_BLOCKS) {
   const blockCount = state.questionGateBlockCount ?? 0;
@@ -4598,9 +4638,13 @@ function capabilityClaimGate() {
   const reason = `Do not end the turn yet. This turn tells the user that a login- or code-gated flow cannot be tested, reached, or verified \u2014 the one class of blocker Muggle clears. Every managed login profile owns a live inbox, so magic-link and sign-in-link logins, emailed OTPs, email-based 2FA, verification mail, and password resets run end to end with no mail stub and no test-only backdoor. An SMS code is read from the profile's provisioned number, an authenticator code is derived offline from its stored TOTP secret, and stored credentials and CAPTCHA solving are covered too. Re-read plugin/skills/_shared/identity-and-inbox.md, then correct the claim or run the flow. Genuine limits stay sayable: a voice call, an OAuth-only provider, or an account with no phone number provisioned (the runner cannot mint one) \u2014 name the one that applies and move on.`;
   return blockStop(reason, host);
 }
+function isChatDecisionAskedThisTurn() {
+  if (!input.transcript_path) return false;
+  return isChatDecisionThisTurn(readFileTail(input.transcript_path, REWAKE_TRANSCRIPT_TAIL_BYTES) ?? "");
+}
 function askQuestionGate() {
   if (!NEXT_OPTIONS_OFFER_TOOL_NAMES.includes(input.tool_name ?? "")) return "{}";
-  if (isMuggleSlotActive()) return denyTool(ASK_QUESTION_DENY_REASON, host);
+  if (isMuggleSlotActive() && !isChatDecisionAskedThisTurn()) return denyTool(ASK_QUESTION_DENY_REASON, host);
   if (isChatQuestionsNever()) return denyTool(CHAT_QUESTION_DENY_REASON, host);
   return "{}";
 }
@@ -4623,7 +4667,7 @@ function questionGate() {
     isSlotActive: activeSlots.length > 0,
     isChatQuestionsNever: isChatQuestionsBarred,
     isQuestionEnding,
-    isDecisionPostedThisTurn: hasOpenDecisionAmong(activeSlots, decisionCommentIdsPostedThisTurn(transcriptTail ?? ""))
+    isDecisionPostedThisTurn: isDecisionCarriedThisTurn(activeSlots, transcriptTail ?? "")
   });
   if (decision.action === "none" /* None */) {
     if ((state.questionGateBlockCount ?? 0) > 0) recordGateBlock("questionGateBlockCount", 0);

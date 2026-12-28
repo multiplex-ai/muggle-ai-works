@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { decisionPostCommand, decisionReadCommand } from "../../cli/decision.js";
@@ -8,6 +7,7 @@ import { PreferenceKey } from "../../../packages/mcps/src/shared/preferences-typ
 import { readDecisionRecords } from "../../pr-decision/decisionStore.js";
 import { DecisionChannel, DecisionState, type DecisionDeps } from "../../pr-decision/types.js";
 import {
+  createFakeCheckout,
   createFakePullRequest,
   createSlotDirectory,
   fakeGhRunner,
@@ -58,7 +58,7 @@ describe("muggle decision", () => {
     nowEpochSeconds = NOW_EPOCH_SECONDS;
     preferences = {};
     environment = {};
-    workingTreePath = mkdtempSync(join(tmpdir(), "pr-decision-tree-"));
+    workingTreePath = createFakeCheckout();
     deps = {
       runGh: fakeGhRunner(pullRequest),
       nowEpochSeconds: () => nowEpochSeconds,
@@ -70,10 +70,13 @@ describe("muggle decision", () => {
     process.exitCode = undefined;
   });
 
-  const recordSpecDocument = (options: { isAtHead: boolean } = { isAtHead: true }): void => {
+  const recordSpecDocument = (
+    options: { isAtHead: boolean; workingTreeLines?: string[] } = { isAtHead: true },
+  ): void => {
+    const workingTreeLines = options.workingTreeLines ?? [`- Working tree: ${workingTreePath}`];
     writeFileSync(
       join(slotPath, "state.md"),
-      `# Session state\n\n## Pre-flight answers\n\n- Task: fix login\n- Spec document: ${SPEC_PATH}\n- Working tree: ${workingTreePath}\n`,
+      `# Session state\n\n## Pre-flight answers\n\n- Task: fix login\n- Spec document: ${SPEC_PATH}\n${workingTreeLines.join("\n")}\n`,
     );
     const specFilePath = join(workingTreePath, SPEC_PATH);
     mkdirSync(dirname(specFilePath), { recursive: true });
@@ -313,6 +316,23 @@ describe("muggle decision", () => {
       });
       decisionPostCommand(postFlags({ channel: "pr", fallbackReason: reason }), deps);
       expect(pullRequest.postedBodies).toHaveLength(1);
+      expect(worktreeSpecText()).toBe(`${SPEC_TEXT}\n## Open decisions\n`);
+    });
+
+    it("keeps an earlier chat fallback in the reason when a spec decision is re-posted on the PR", () => {
+      preferences[PreferenceKey.DecisionChannel] = "chat";
+      environment.MUGGLE_UNATTENDED = "1";
+      recordSpecDocument();
+      decisionPostCommand(postFlags({ id: "first" }), deps);
+      decisionPostCommand(postFlags(), deps);
+      const sectionWithBoth = worktreeSpecText();
+      decisionPostCommand(postFlags({ channel: "pr", fallbackReason: "the push was rejected" }), deps);
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        channel: DecisionChannel.PullRequest,
+        fallbackFrom: DecisionChannel.SpecDocument,
+        fallbackReason: "no one can answer in chat during this run, and the push was rejected",
+      });
+      expect(worktreeSpecText()).toBe(sectionWithBoth.slice(0, sectionWithBoth.indexOf("\n\n<!-- muggle-decision:v1 id=e2e-repair")) + "\n");
     });
 
     it("refuses --fallback-reason with no spec decision to replace, and an unknown --channel", () => {
@@ -354,15 +374,79 @@ describe("muggle decision", () => {
       });
     });
 
-    it("keeps a spec decision open when its file cannot be read at the head", () => {
+    it("keeps a spec decision open when its file is gone from the head or cannot be read there", () => {
       recordSpecDocument();
       decisionPostCommand(postFlags(), deps);
       delete pullRequest.headFiles[SPEC_PATH];
       stdoutSpy.mockClear();
       nowEpochSeconds = NOW_EPOCH_SECONDS + 24 * 3600;
       decisionReadCommand(readFlags, deps);
-      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=spec"]);
+      pullRequest.isFileReadRefused = true;
+      decisionReadCommand(readFlags, deps);
+      pullRequest.isHeadRefRefused = true;
+      decisionReadCommand(readFlags, deps);
+      const openLine = "DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=spec";
+      expect(stdoutLines()).toEqual([openLine, openLine, openLine]);
+      expect(stderrText()).toContain(`${SPEC_PATH} is not on the head branch of ${PR_KEY}; decision e2e-repair stays open`);
       expect(stderrText()).toContain(`could not read ${SPEC_PATH} at the head of ${PR_KEY}`);
+      expect(stderrText()).toContain(`could not read the head branch of ${PR_KEY}; its spec decisions stay open`);
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"].state).toBe(DecisionState.Open);
+    });
+
+    it("--channel chat in an unattended run falls back to the document, noted, and asks in chat when attended", () => {
+      recordSpecDocument();
+      environment.CI = "true";
+      decisionPostCommand(postFlags({ channel: "chat" }), deps);
+      delete environment.CI;
+      decisionPostCommand(postFlags({ id: "attended", channel: "chat" }), deps);
+      expect(stdoutLines()).toEqual([`${specPostedLine} fallback-from=chat`, "DECISION-CHAT id=attended"]);
+      expect(worktreeSpecText()).toContain("_Asked here because no one can answer in chat during this run._");
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        channel: DecisionChannel.SpecDocument,
+        fallbackFrom: DecisionChannel.Chat,
+      });
+    });
+
+    it("writes into the slot's working tree on the PR's repo and branch, read the guardrails' way", () => {
+      const otherRepoTree = createFakeCheckout("acme/api");
+      const otherBranchTree = createFakeCheckout(FAKE_REPO, "master");
+      recordSpecDocument({
+        isAtHead: true,
+        workingTreeLines: [
+          `- Wave members: acme/api → ${otherRepoTree} (branch x)`,
+          `- **Working tree:** \`${otherRepoTree}\` (branch x)`,
+          `- Worktree: ${otherBranchTree}`,
+          `- Working tree: \`${workingTreePath}\` (branch ${FAKE_HEAD_REF})`,
+        ],
+      });
+      decisionPostCommand(postFlags(), deps);
+      expect(stdoutLines()).toEqual([specPostedLine]);
+      expect(worktreeSpecText()).toContain("<!-- muggle-decision:v1 id=e2e-repair slot=fix-login -->");
+    });
+
+    it("posts on the PR, noted, when no working tree in the slot is on the PR's repo and branch", () => {
+      const otherRepoTree = createFakeCheckout("acme/api");
+      recordSpecDocument({ isAtHead: true, workingTreeLines: [`- Working tree: ${otherRepoTree}`] });
+      decisionPostCommand(postFlags(), deps);
+      const reason = `no working tree in the slot is a checkout of ${FAKE_REPO} on \`${FAKE_HEAD_REF}\``;
+      expect(stdoutLines()).toEqual([`DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=spec`]);
+      expect(pullRequest.postedBodies[0]).toContain(`_Asked here because ${reason}._`);
+      expect(worktreeSpecText()).toBe(SPEC_TEXT);
+    });
+
+    it("refuses to post when the head branch or the spec file cannot be read, rather than reading it as absent", () => {
+      recordSpecDocument();
+      pullRequest.isHeadRefRefused = true;
+      decisionPostCommand(postFlags(), deps);
+      pullRequest.isHeadRefRefused = false;
+      pullRequest.isFileReadRefused = true;
+      decisionPostCommand(postFlags(), deps);
+      expect(stdoutLines()).toEqual([]);
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(existsSync(join(slotPath, "last_seen.json"))).toBe(false);
+      expect(process.exitCode).toBe(1);
+      expect(stderrText()).toContain(`could not read the head branch of ${PR_KEY}; nothing was posted`);
+      expect(stderrText()).toContain(`could not read ${SPEC_PATH} at the head of ${PR_KEY}; nothing was posted`);
     });
 
     it("a record without channel reads as pr", () => {

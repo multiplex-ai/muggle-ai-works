@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync } from "fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import type { GithubIssueComment } from "../../pr-decision/types.js";
@@ -15,8 +15,10 @@ export interface FakePullRequest {
   headRef: string;
   /** Repo-relative path to text, as the PR's head branch holds each file. */
   headFiles: Record<string, string>;
-  /** Every path the contents API was asked for, in order. */
+  /** Every path read at a branch, in order. */
   contentReads: string[];
+  isHeadRefRefused: boolean;
+  isFileReadRefused: boolean;
 }
 
 export const FAKE_REPO = "acme/web";
@@ -35,29 +37,35 @@ export function createFakePullRequest(): FakePullRequest {
     headRef: FAKE_HEAD_REF,
     headFiles: {},
     contentReads: [],
+    isHeadRefRefused: false,
+    isFileReadRefused: false,
   };
 }
 
 /**
  * A `gh` stand-in answering the issue-comment listing, comment posts, the PR author and head-branch lookups, and the
- * contents API at the head branch from `pullRequest`.
+ * GraphQL file read at the head branch from `pullRequest`.
  */
 export function fakeGhRunner(pullRequest: FakePullRequest): GhRunner {
   const commentsPath = `repos/${FAKE_REPO}/issues/${FAKE_PR_NUMBER}/comments`;
-  const contentsPrefix = `repos/${FAKE_REPO}/contents/`;
+  const [fakeOwner, fakeName] = FAKE_REPO.split("/");
   return (args, input) => {
-    const headRefQuery = `?ref=${encodeURIComponent(pullRequest.headRef)}`;
-    const contentsArg = args.find((arg) => arg.startsWith(contentsPrefix));
-    if (contentsArg !== undefined) {
-      if (!contentsArg.endsWith(headRefQuery)) return null;
-      const path = decodeURIComponent(contentsArg.slice(contentsPrefix.length, -headRefQuery.length));
-      pullRequest.contentReads.push(path);
-      const fileText = pullRequest.headFiles[path];
-      if (fileText === undefined) return null;
-      return JSON.stringify({ type: "file", encoding: "base64", content: Buffer.from(fileText, "utf-8").toString("base64") });
+    if (args[1] === "graphql") {
+      if (pullRequest.isFileReadRefused) return null;
+      const field = (name: string): string | undefined =>
+        args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+      if (field("owner") !== fakeOwner || field("name") !== fakeName) {
+        return JSON.stringify({ data: { repository: null }, errors: [{ type: "NOT_FOUND" }] });
+      }
+      const expression = field("expression") ?? "";
+      const branchPrefix = `${pullRequest.headRef}:`;
+      const path = expression.startsWith(branchPrefix) ? expression.slice(branchPrefix.length) : null;
+      if (path !== null) pullRequest.contentReads.push(path);
+      const fileText = path === null ? undefined : pullRequest.headFiles[path];
+      return JSON.stringify({ data: { repository: { object: fileText === undefined ? null : { text: fileText } } } });
     }
     if (args.includes(`repos/${FAKE_REPO}/pulls/${FAKE_PR_NUMBER}`) && args.includes(".head.ref")) {
-      return `${pullRequest.headRef}\n`;
+      return pullRequest.isHeadRefRefused ? null : `${pullRequest.headRef}\n`;
     }
     if (args.includes("--paginate") && args.includes(commentsPath)) {
       return pullRequest.isListingRefused ? null : JSON.stringify(pullRequest.comments);
@@ -84,6 +92,18 @@ export function fakeGhRunner(pullRequest: FakePullRequest): GhRunner {
     }
     return null;
   };
+}
+
+/**
+ * A throwaway checkout as git's own files describe it: `origin` at `repo` on GitHub, `branch` checked out. The
+ * working-tree match reads these files without running git.
+ */
+export function createFakeCheckout(repo: string = FAKE_REPO, branch: string = FAKE_HEAD_REF): string {
+  const checkoutPath = mkdtempSync(join(tmpdir(), "pr-decision-tree-"));
+  mkdirSync(join(checkoutPath, ".git"));
+  writeFileSync(join(checkoutPath, ".git", "HEAD"), `ref: refs/heads/${branch}\n`);
+  writeFileSync(join(checkoutPath, ".git", "config"), `[remote "origin"]\n\turl = https://github.com/${repo}.git\n`);
+  return checkoutPath;
 }
 
 /** A fresh slot dir named `slug` inside a throwaway sessions tree. */

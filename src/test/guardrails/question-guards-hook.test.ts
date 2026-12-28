@@ -50,6 +50,22 @@ describe("question guards (cli entry)", () => {
       expect(answer.hookSpecificOutput.permissionDecisionReason).toBe(ASK_QUESTION_DENY_REASON);
     });
 
+    it("allows the question in an active slot once muggle decision post printed DECISION-CHAT this turn", () => {
+      seedOwnedOpenSlot(home, "chatter");
+      const transcriptPath = join(home, "chat-transcript.jsonl");
+      const chatResult = event({
+        type: "user",
+        toolUseResult: {},
+        message: { content: [{ type: "tool_result", content: "DECISION-CHAT id=e2e-repair" }] },
+      });
+      const prompt = event({ type: "user", message: { content: "continue the cycle" } });
+      const askPayload = { session_id: "chatter", transcript_path: transcriptPath, tool_name: "AskUserQuestion", tool_input: {} };
+      writeFileSync(transcriptPath, [prompt, chatResult, ""].join("\n"));
+      expect(runHook("ask-question-gate", askPayload)).toBe("{}");
+      writeFileSync(transcriptPath, [chatResult, prompt, ""].join("\n"));
+      expect(JSON.parse(runHook("ask-question-gate", askPayload)).hookSpecificOutput.permissionDecision).toBe("deny");
+    });
+
     it("allows the question when no muggle slot is active for the session", () => {
       expect(runHook("ask-question-gate", { session_id: "interactive", tool_name: "AskUserQuestion", tool_input: {} })).toBe("{}");
       seedOwnedOpenSlot(home, "someone-else");
@@ -149,6 +165,34 @@ describe("question guards (cli entry)", () => {
         ].join("\n"),
       );
       expect(runHook("question-gate", { session_id: "decider", transcript_path: transcriptPath })).toBe("{}");
+    });
+
+    it("lets the turn end once a decision was written into the spec document, or sent to chat, this turn", () => {
+      const slotPath = seedOwnedOpenSlot(home, "spec-decider");
+      writeFileSync(
+        join(slotPath, "last_seen.json"),
+        JSON.stringify({
+          "o/r#7": { decisions: { "e2e-repair": { state: "open", commentId: 0, blocks: "e2e-decision", channel: "spec", documentPath: "docs/x.md" } } },
+        }),
+      );
+      const transcriptPath = join(home, "spec-transcript.jsonl");
+      const writeTurn = (toolResult: string): void =>
+        writeFileSync(
+          transcriptPath,
+          [
+            event({ type: "user", message: { content: "continue the cycle" } }),
+            event({ type: "user", toolUseResult: {}, message: { content: [{ type: "tool_result", content: toolResult }] } }),
+            event({ type: "assistant", message: { content: [{ type: "text", text: "Asked it. Which way?" }] } }),
+            "",
+          ].join("\n"),
+        );
+      const stopPayload = { session_id: "spec-decider", transcript_path: transcriptPath };
+      writeTurn("DECISION-POSTED id=e2e-repair channel=spec doc=docs/x.md push=required");
+      expect(runHook("question-gate", stopPayload)).toBe("{}");
+      writeTurn("DECISION-CHAT id=e2e-repair");
+      expect(runHook("question-gate", stopPayload)).toBe("{}");
+      writeTurn("DECISION-POSTED id=other-id channel=spec doc=docs/x.md push=required");
+      expect(JSON.parse(runHook("question-gate", stopPayload)).decision).toBe("block");
     });
 
     it("escalates, then releases after its budget, and re-arms after a turn without a question", () => {

@@ -554,8 +554,8 @@ export const STAGE_8_DONE_MARKER = /\bStage 8 done\b/;
 /** A `state.md` line naming the cycle's working tree: `- Working tree: C:\repo\.claude\worktrees\x` or `- Worktree: /repo/x`. */
 export const SLOT_WORKING_TREE_LINE = /^\s*[-*]?\s*(?:\*\*)?(?:Working tree|Worktree)(?:\*\*)?:\s*(.+)$/gim;
 
-/** An absolute path inside a `state.md` working-tree line, Windows or POSIX. */
-export const ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()]*|\/[^\s,()]+)/;
+/** An absolute path inside a `state.md` working-tree line, Windows or POSIX, without a backtick quoting it. */
+export const ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()`]*|\/[^\s,()`]+)/;
 
 /**
  * How recently a pre-handoff slot must have been touched to count as a forward cycle in flight. A cycle abandoned
@@ -585,6 +585,12 @@ export const TRAILING_MARKDOWN = /[*_`\s]+$/;
 
 /** `muggle decision post`'s output line for a PR comment, as a tool result carries it into the transcript. */
 export const DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+)(?: channel=pr)? comment=(\d+)/g;
+
+/** `muggle decision post`'s output line for a spec-document block: `DECISION-POSTED id=<id> channel=spec doc=<path> push=required`. */
+export const DECISION_SPEC_POSTED_LINE = /DECISION-POSTED id=(\S+) channel=spec doc=\S+ push=required/g;
+
+/** `muggle decision post`'s output line when the owner's channel is chat and someone can answer there. */
+export const DECISION_CHAT_LINE = /DECISION-CHAT id=\S+/;
 
 /** How many times the question gate blocks a closing question before letting the turn end. */
 export const MAX_QUESTION_GATE_BLOCKS = 3;

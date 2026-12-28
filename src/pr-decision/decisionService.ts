@@ -5,7 +5,6 @@ import { readPrAuthorLogin } from "../pr-walkthrough/gh.js";
 import type { PrCoordinates } from "../pr-walkthrough/types.js";
 import { WATERMARK_SAFE_DECISION_ID } from "../pr-watch/constants.js";
 import {
-  FALLBACK_REASON_JOINER,
   NO_CHOICE_LABEL,
   NO_DECISION_COMMENT_ID,
   OTHER_CHOICE_LABEL,
@@ -13,29 +12,25 @@ import {
 } from "./constants.js";
 import { isChatReachable } from "./chatReachability.js";
 import { resolveDecisionRecord, resolveDocumentDecisionRecord } from "./decisionAnswer.js";
-import { resolveDecisionChannel } from "./decisionChannel.js";
+import { joinFallbackReasons, resolveDecisionChannel } from "./decisionChannel.js";
 import { parseDecisionComment, parseDecisionMarker, renderDecisionComment } from "./decisionComment.js";
 import {
   markDocumentDecisionAnswered,
   readDocumentDecisionChoice,
+  removeDocumentDecision,
   renderDocumentDecisionBlock,
   upsertDocumentDecision,
 } from "./decisionDocument.js";
 import { isRepoRelativePath, readWorkingTreeDocument, writeWorkingTreeDocument } from "./decisionDocumentStore.js";
-import {
-  createHeadFileReader,
-  issueCommentUrl,
-  listIssueComments,
-  postIssueComment,
-  readPrHeadRef,
-  readRepoFileAtRef,
-} from "./decisionGithub.js";
+import { issueCommentUrl, listIssueComments, postIssueComment, readPrHeadRef, readRepoFileAtRef } from "./decisionGithub.js";
 import { readDecisionSlotState } from "./decisionSlotState.js";
+import { selectPrWorkingTree } from "./decisionWorkingTree.js";
 import { lastSeenPrKey, readDecisionRecords, writeDecisionRecord } from "./decisionStore.js";
 import { isMuggleSignedBody, signLoopBody } from "./postSignature.js";
 import {
   DecisionChannel,
   DecisionState,
+  RepoFileReadStatus,
   type DecisionDeps,
   type DecisionPostOutcome,
   type DecisionPostRequest,
@@ -45,6 +40,7 @@ import {
   type DecisionRecord,
   type DecisionSlotState,
   type GithubIssueComment,
+  type RepoFileRead,
   type ResolvedDecisionChannel,
 } from "./types.js";
 
@@ -127,6 +123,18 @@ function existingOutcome(pr: PrCoordinates, decisionId: string, record: Decision
   };
 }
 
+function readHeadRefOrRefuse(pr: PrCoordinates, deps: DecisionDeps): string {
+  const headRef = readPrHeadRef(pr, deps.runGh);
+  if (headRef === null) {
+    throw new DecisionRequestError(`could not read the head branch of ${lastSeenPrKey(pr.repo, pr.prNumber)}; nothing was posted`);
+  }
+  return headRef;
+}
+
+function workingTreeCandidates(slotState: DecisionSlotState, workingDirectory: string): string[] {
+  return [...slotState.workingTreePaths, workingDirectory];
+}
+
 interface PostTarget {
   resolved: ResolvedDecisionChannel;
   /** The PR's head branch, read only when the spec document had to be looked up. */
@@ -140,23 +148,25 @@ function resolvePostTarget(
   pr: PrCoordinates,
   deps: DecisionDeps,
 ): PostTarget {
-  if (request.channelOverride === DecisionChannel.Chat) {
-    return { resolved: { channel: DecisionChannel.Chat, documentPath: null, fallbackFrom: null, fallbackReason: null }, headRef: null };
-  }
   if (request.channelOverride === DecisionChannel.PullRequest) {
     const isFallback = request.fallbackReason !== null && existing !== undefined;
     return {
       resolved: {
         channel: DecisionChannel.PullRequest,
         documentPath: null,
-        fallbackFrom: isFallback ? existing.channel : null,
-        fallbackReason: isFallback ? request.fallbackReason : null,
+        fallbackFrom: isFallback ? DecisionChannel.SpecDocument : null,
+        // `fallbackFrom` holds one channel, so an earlier fallback (chat to spec) survives only in the reason.
+        fallbackReason: isFallback ? joinFallbackReasons([existing.fallbackReason, request.fallbackReason]) : null,
       },
       headRef: null,
     };
   }
   const isSpecPinned = request.channelOverride === DecisionChannel.SpecDocument;
-  const preferredChannel = isSpecPinned ? PreferenceValue.Document : readChannelPreference(deps, PreferenceKey.DecisionChannel);
+  // A pinned chat still goes through reachability, so an unattended run falls back to the document, noted.
+  const pinnedChannel = request.channelOverride === DecisionChannel.Chat ? PreferenceValue.Chat : null;
+  const preferredChannel = isSpecPinned
+    ? PreferenceValue.Document
+    : (pinnedChannel ?? readChannelPreference(deps, PreferenceKey.DecisionChannel));
   const preferredDocument = isSpecPinned ? PreferenceValue.Spec : readChannelPreference(deps, PreferenceKey.DecisionDocument);
   const isChatOpen = isChatReachable(deps.environment, deps.readPreference(PreferenceKey.ChatQuestions));
   const specDocumentPath = slotState.specDocumentPath;
@@ -165,9 +175,14 @@ function resolvePostTarget(
     isRepoRelativePath(specDocumentPath) &&
     preferredDocument !== PreferenceValue.Pr &&
     !(preferredChannel === PreferenceValue.Chat && isChatOpen);
-  const headRef = isSpecLookupNeeded ? readPrHeadRef(pr, deps.runGh) : null;
-  const isSpecDocumentAtHead =
-    specDocumentPath !== null && headRef !== null && readRepoFileAtRef(pr.repo, specDocumentPath, headRef, deps.runGh) !== null;
+  const headRef = isSpecLookupNeeded ? readHeadRefOrRefuse(pr, deps) : null;
+  const headFile = headRef === null || specDocumentPath === null ? null : readRepoFileAtRef(pr.repo, specDocumentPath, headRef, deps.runGh);
+  // Only a file the provider says is missing reads as "not at head"; an unreadable provider must not move the
+  // decision to the PR for good.
+  if (headFile?.status === RepoFileReadStatus.Unreadable) {
+    throw new DecisionRequestError(`could not read ${specDocumentPath} at the head of ${lastSeenPrKey(pr.repo, pr.prNumber)}; nothing was posted`);
+  }
+  const isSpecDocumentAtHead = headFile?.status === RepoFileReadStatus.Found;
   const resolved = resolveDecisionChannel({
     preferredChannel: preferredChannel,
     preferredDocument: preferredDocument,
@@ -244,18 +259,21 @@ function postToDocument(
 ): DecisionPostOutcome {
   const { resolved, headRef } = target;
   const documentPath = resolved.documentPath ?? "";
-  const workingTreePath = slotState.workingTreePath ?? request.workingDirectory;
-  const fileText = readWorkingTreeDocument(workingTreePath, documentPath);
-  if (fileText === null || headRef === null) {
-    const absentReason = `the spec document \`${documentPath}\` is not in the working tree \`${workingTreePath}\``;
-    const reasons = [resolved.fallbackReason, absentReason].filter((reason): reason is string => reason !== null);
+  const workingTreePath =
+    headRef === null ? null : selectPrWorkingTree(workingTreeCandidates(slotState, request.workingDirectory), pr, headRef);
+  const fileText = workingTreePath === null ? null : readWorkingTreeDocument(workingTreePath, documentPath);
+  if (headRef === null || workingTreePath === null || fileText === null) {
+    const unavailableReason =
+      workingTreePath === null
+        ? `no working tree in the slot is a checkout of ${pr.repo} on \`${headRef ?? ""}\``
+        : `the spec document \`${documentPath}\` is not in the working tree \`${workingTreePath}\``;
     return postToPullRequest(
       request,
       {
         channel: DecisionChannel.PullRequest,
         documentPath: null,
         fallbackFrom: resolved.fallbackFrom ?? DecisionChannel.SpecDocument,
-        fallbackReason: reasons.join(FALLBACK_REASON_JOINER),
+        fallbackReason: joinFallbackReasons([resolved.fallbackReason, unavailableReason]),
       },
       pr,
       deps,
@@ -288,15 +306,37 @@ function postToDocument(
   };
 }
 
+// Removed before the PR post: should the post fail, the record stays a replaceable spec decision and a retry posts it.
+function removeSpecBlock(
+  request: DecisionPostRequest,
+  existing: DecisionRecord,
+  slotState: DecisionSlotState,
+  pr: PrCoordinates,
+  deps: DecisionDeps,
+): void {
+  const documentPath = existing.documentPath;
+  if (documentPath === null) return;
+  const headRef = readHeadRefOrRefuse(pr, deps);
+  const workingTreePath = selectPrWorkingTree(workingTreeCandidates(slotState, request.workingDirectory), pr, headRef);
+  const fileText = workingTreePath === null ? null : readWorkingTreeDocument(workingTreePath, documentPath);
+  if (workingTreePath === null || fileText === null) return;
+  const withoutBlock = removeDocumentDecision(fileText, request.decisionId);
+  if (withoutBlock !== fileText && !writeWorkingTreeDocument(workingTreePath, documentPath, withoutBlock)) {
+    throw new DecisionRequestError(`could not remove decision ${request.decisionId} from ${documentPath} under ${workingTreePath}; nothing was posted`);
+  }
+}
+
 /**
  * Asks a decision where the owner's `decisionChannel` and `decisionDocument` preferences send it, or where
- * `--channel` names: in chat (no record), as a comment on the PR, or as a block in the working tree's spec document
- * (which the caller must push). Every post but chat records the decision open in the slot's `last_seen.json`.
+ * `--channel` names (a named chat still falls back when nobody can answer there): in chat (no record), as a comment
+ * on the PR, or as a block in the spec document of the working tree on the PR's repo and head branch (which the
+ * caller must push). Every post but chat records the decision open in the slot's `last_seen.json`.
  *
  * Idempotent per decision id: an id the slot already records, or whose comment is already on the PR, is returned as
  * it stands whatever the current preferences. The one re-post is `--channel pr` with `--fallback-reason` for an open
- * spec decision whose push failed; it replaces the record.
- * @throws {DecisionRequestError} When the request is malformed or the PR or document cannot be read or written.
+ * spec decision whose push failed; it removes the spec block from the working tree and replaces the record.
+ * @throws {DecisionRequestError} When the request is malformed, or the PR, its head branch, the spec document at the
+ *   head, or the working-tree copy cannot be read or written.
  */
 export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): DecisionPostOutcome {
   validatePostRequest(request);
@@ -309,6 +349,7 @@ export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): 
   const isReplaceable = existing?.channel === DecisionChannel.SpecDocument && existing.state === DecisionState.Open;
   if (existing && !(isFallbackRepost && isReplaceable)) return existingOutcome(pr, request.decisionId, existing);
   const slotState = readDecisionSlotState(request.slotPath);
+  if (existing) removeSpecBlock(request, existing, slotState, pr, deps);
   const target = resolvePostTarget(request, existing, slotState, pr, deps);
   if (target.resolved.channel === DecisionChannel.Chat) {
     return {
@@ -336,37 +377,76 @@ function hasPostedReceipt(comments: GithubIssueComment[], decisionId: string): b
 }
 
 interface DocumentReadContext {
+  pr: PrCoordinates;
   prKey: string;
-  workingTreePath: string;
-  readHeadFile: (filePath: string) => string | null;
+  /** The PR's head branch, or null when no spec decision is open or it could not be read. */
+  headRef: string | null;
+  /** The checkout on the PR's repo and head branch, or null when the slot names none. */
+  workingTreePath: string | null;
+  headFileByPath: Map<string, RepoFileRead>;
   failures: string[];
 }
 
 // The worktree copy is marked before the record is written, as a receipt is posted first; a failed mark is reported
 // but still records the answer, since the owner's tick is already on the branch.
 function settleDocumentDecision(
-  request: DecisionReadRequest,
   decisionId: string,
   record: DecisionRecord,
+  request: DecisionReadRequest,
   context: DocumentReadContext,
   deps: DecisionDeps,
 ): DecisionReadout {
+  const unchanged = { decisionId: decisionId, record: record };
+  const { headRef, workingTreePath } = context;
   const documentPath = record.documentPath;
-  const headText = documentPath === null ? null : context.readHeadFile(documentPath);
-  if (documentPath === null || headText === null) {
-    context.failures.push(`could not read ${documentPath ?? "the spec document"} at the head of ${context.prKey}`);
-    return { decisionId: decisionId, record: record };
+  if (headRef === null) return unchanged;
+  if (documentPath === null) {
+    context.failures.push(`decision ${decisionId} names no spec document`);
+    return unchanged;
   }
-  const resolved = resolveDocumentDecisionRecord(record, readDocumentDecisionChoice(headText, decisionId), deps.nowEpochSeconds());
+  const headFile = context.headFileByPath.get(documentPath) ?? readRepoFileAtRef(context.pr.repo, documentPath, headRef, deps.runGh);
+  context.headFileByPath.set(documentPath, headFile);
+  if (headFile.fileText === null) {
+    context.failures.push(
+      headFile.status === RepoFileReadStatus.Missing
+        ? `${documentPath} is not on the head branch of ${context.prKey}; decision ${decisionId} stays open`
+        : `could not read ${documentPath} at the head of ${context.prKey}`,
+    );
+    return unchanged;
+  }
+  const resolved = resolveDocumentDecisionRecord(record, readDocumentDecisionChoice(headFile.fileText, decisionId), deps.nowEpochSeconds());
   if (resolved.state === DecisionState.Open) return { decisionId: decisionId, record: resolved };
-  const worktreeText = readWorkingTreeDocument(context.workingTreePath, documentPath);
+  const worktreeText = workingTreePath === null ? null : readWorkingTreeDocument(workingTreePath, documentPath);
   const markedText =
     worktreeText === null ? null : markDocumentDecisionAnswered(worktreeText, decisionId, resolved.choice, resolved.choiceText ?? "");
-  if (markedText === null || !writeWorkingTreeDocument(context.workingTreePath, documentPath, markedText)) {
-    context.failures.push(`could not mark decision ${decisionId} settled in ${documentPath} under ${context.workingTreePath}`);
+  if (workingTreePath === null || markedText === null || !writeWorkingTreeDocument(workingTreePath, documentPath, markedText)) {
+    context.failures.push(
+      `could not mark decision ${decisionId} settled in ${documentPath}: no working tree of ${context.pr.repo} on \`${headRef}\` holds it`,
+    );
   }
   writeDecisionRecord(request.slotPath, context.prKey, decisionId, resolved);
   return { decisionId: decisionId, record: resolved };
+}
+
+function documentReadContext(
+  request: DecisionReadRequest,
+  pr: PrCoordinates,
+  isAnySpecOpen: boolean,
+  failures: string[],
+  deps: DecisionDeps,
+): DocumentReadContext {
+  const prKey = lastSeenPrKey(request.repo, request.prNumber);
+  const headRef = isAnySpecOpen ? readPrHeadRef(pr, deps.runGh) : null;
+  if (isAnySpecOpen && headRef === null) failures.push(`could not read the head branch of ${prKey}; its spec decisions stay open`);
+  const candidates = headRef === null ? [] : workingTreeCandidates(readDecisionSlotState(request.slotPath), request.workingDirectory);
+  return {
+    pr: pr,
+    prKey: prKey,
+    headRef: headRef,
+    workingTreePath: headRef === null ? null : selectPrWorkingTree(candidates, pr, headRef),
+    headFileByPath: new Map<string, RepoFileRead>(),
+    failures: failures,
+  };
 }
 
 /**
@@ -388,14 +468,7 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
   const comments = isAnyCommentOpen ? listIssueComments(pr, deps.runGh) : [];
   if (comments === null) failures.push(`could not read the comments of ${prKey}`);
   const eligibility = { prAuthorLogin: isAnyCommentOpen && comments !== null ? readPrAuthorLogin(pr, deps.runGh) : null };
-  const documentContext: DocumentReadContext = {
-    prKey: prKey,
-    workingTreePath: isAnyOpenOn(DecisionChannel.SpecDocument)
-      ? (readDecisionSlotState(request.slotPath).workingTreePath ?? request.workingDirectory)
-      : request.workingDirectory,
-    readHeadFile: createHeadFileReader(pr, deps.runGh),
-    failures: failures,
-  };
+  const documentContext = documentReadContext(request, pr, isAnyOpenOn(DecisionChannel.SpecDocument), failures, deps);
   for (const decisionId of decisionIds) {
     const record = records[decisionId];
     if (!record) {
@@ -407,7 +480,7 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
       continue;
     }
     if (record.channel === DecisionChannel.SpecDocument) {
-      readouts.push(settleDocumentDecision(request, decisionId, record, documentContext, deps));
+      readouts.push(settleDocumentDecision(decisionId, record, request, documentContext, deps));
       continue;
     }
     if (comments === null) {

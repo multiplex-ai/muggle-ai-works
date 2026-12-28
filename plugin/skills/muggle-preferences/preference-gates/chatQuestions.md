@@ -1,8 +1,12 @@
 # `chatQuestions`
 
-Whether the agent may ask the user anything in chat. Allowed values: `ask` / `never` — there is no `always`. Default `ask`.
+Whether the agent may ask the user anything in chat during Muggle work. Allowed values: `ask` / `never` — there is no `always`. Default `ask`.
 
-**Not gated.** No skill fires this key and it has no picker or silent footer. Works' hooks enforce it in every session, and only a value set in the user's own `~/.muggle-ai/preferences.json` switches it on, because `never` also approves permission prompts.
+**Not gated.** No skill fires this key and it has no picker or silent footer. Works' hooks enforce it, and only a value set in the user's own `~/.muggle-ai/preferences.json` switches it on, because `never` also approves permission prompts.
+
+## Scope
+
+`never` applies while the session does Muggle work: from a Muggle skill's invocation until the user's next prompt, and for as long as a muggle-do slot is active. In any other session, or once the user moves on to something else, question popups, closing questions and permission prompts reach the user as if the key were `ask`.
 
 ## Under `never`
 

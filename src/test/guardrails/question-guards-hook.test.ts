@@ -4,6 +4,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ASK_QUESTION_DENY_REASON, CHAT_QUESTION_DENY_REASON } from "../../guardrails/constants.js";
+import { isMuggleWorkMarked, markMuggleWorkActive } from "../../guardrails/sessionState.js";
 import {
   createHookHome,
   createStubProgramDirectory,
@@ -25,6 +26,8 @@ function seedOwnedOpenSlot(home: string, sessionId: string, slug: string = "fix-
 
 const PERMISSION_ALLOW_OUTPUT = { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } };
 
+const guardrailsDir = (home: string): string => join(home, ".muggle-ai", "guardrails");
+
 function setUserChatQuestions(home: string, chatQuestions: string): void {
   mkdirSync(join(home, ".muggle-ai"), { recursive: true });
   writeFileSync(
@@ -41,6 +44,9 @@ describe("question guards (cli entry)", () => {
 
   const runHook = (subcommand: string, payload: unknown): string =>
     runGuardrailCli({ home: home, cliArgs: [subcommand], stdin: event(payload) }).stdout;
+
+  const invokeMuggleSkill = (sessionId: string): string =>
+    runHook("skill-stages", { session_id: sessionId, tool_name: "Skill", tool_input: { skill: "muggle:muggle-status" } });
 
   describe("ask-question-gate (PreToolUse AskUserQuestion)", () => {
     it("denies an in-session question while the session owns an open PR's slot", () => {
@@ -66,9 +72,36 @@ describe("question guards (cli entry)", () => {
     });
   });
 
-  describe("chatQuestions=never with no slot active", () => {
+  describe("chatQuestions=never in a session not using Muggle", () => {
     beforeEach(() => {
       setUserChatQuestions(home, "never");
+      invokeMuggleSkill("another-session");
+    });
+
+    it("leaves the question popup, a closing question and permission prompts to the user", () => {
+      expect(runHook("ask-question-gate", { session_id: "plain", tool_name: "AskUserQuestion", tool_input: {} })).toBe("{}");
+      expect(runHook("question-gate", { session_id: "plain", last_assistant_message: "Want me to continue?" })).toBe("{}");
+      expect(runHook("permission-gate", { session_id: "plain", tool_name: "Bash", tool_input: { command: "ls" } })).toBe("{}");
+    });
+
+    it("takes the question popup as the post-merge offer", () => {
+      const session = "plain-merger";
+      runHook("pr-terminal", {
+        session_id: session,
+        tool_name: "Bash",
+        tool_input: { command: "gh pr merge 556 --squash" },
+        tool_response: { stdout: "", stderr: "✓ Merged pull request #556 (Fix)\n" },
+      });
+      expect(JSON.parse(runHook("terminal-gate", { session_id: session })).reason).toContain("via AskUserQuestion");
+      runHook("offer-ran", { session_id: session, tool_name: "AskUserQuestion", tool_input: {} });
+      expect(runHook("terminal-gate", { session_id: session })).toBe("{}");
+    });
+  });
+
+  describe("chatQuestions=never during Muggle work with no slot active", () => {
+    beforeEach(() => {
+      setUserChatQuestions(home, "never");
+      invokeMuggleSkill("solo");
     });
 
     it("denies an in-session question and points it at a default", () => {
@@ -95,11 +128,18 @@ describe("question guards (cli entry)", () => {
       const answer = JSON.parse(runHook("permission-gate", { session_id: "solo", tool_name: "Bash", tool_input: { command: "ls" } }));
       expect(answer).toEqual(PERMISSION_ALLOW_OUTPUT);
     });
+
+    it("counts an active slot as Muggle work without a skill invocation", () => {
+      seedOwnedOpenSlot(home, "resumed");
+      const answer = JSON.parse(runHook("permission-gate", { session_id: "resumed", tool_name: "Bash", tool_input: { command: "ls" } }));
+      expect(answer).toEqual(PERMISSION_ALLOW_OUTPUT);
+    });
   });
 
   describe("chatQuestions=ask", () => {
     it("leaves questions and permission prompts to the user", () => {
       setUserChatQuestions(home, "ask");
+      invokeMuggleSkill("solo");
       expect(runHook("ask-question-gate", { session_id: "solo", tool_name: "AskUserQuestion", tool_input: {} })).toBe("{}");
       expect(runHook("question-gate", { session_id: "solo", last_assistant_message: "Continue?" })).toBe("{}");
       expect(runHook("permission-gate", { session_id: "solo", tool_name: "Bash", tool_input: { command: "ls" } })).toBe("{}");
@@ -216,20 +256,40 @@ describe.skipIf(process.platform === "win32")("question guard wrapper pre-filter
     expect(runWrapper("guardrail-ask-question-gate.sh", ask)).toBe(NODE_RAN);
   });
 
-  it("ask-question-gate and question-gate start Node under chatQuestions=never with no slot", () => {
+  it("ask-question-gate and question-gate start Node under chatQuestions=never only during Muggle work", () => {
     setUserChatQuestions(home, "never");
+    expect(runWrapper("guardrail-ask-question-gate.sh", { session_id: "s4", tool_name: "AskUserQuestion" })).toBe("{}");
+    expect(runWrapper("guardrail-question-gate.sh", { session_id: "s4", last_assistant_message: "Merge it?" })).toBe("{}");
+    markMuggleWorkActive("s4", guardrailsDir(home));
     expect(runWrapper("guardrail-ask-question-gate.sh", { session_id: "s4", tool_name: "AskUserQuestion" })).toBe(NODE_RAN);
     expect(runWrapper("guardrail-question-gate.sh", { session_id: "s4", last_assistant_message: "Merge it?" })).toBe(NODE_RAN);
     expect(runWrapper("guardrail-question-gate.sh", { session_id: "s4", last_assistant_message: "Merged." })).toBe("{}");
   });
 
-  it("permission-gate answers allow in-shell under chatQuestions=never, and nothing otherwise", () => {
+  it("permission-gate answers allow in-shell under chatQuestions=never during Muggle work, and nothing otherwise", () => {
     const prompt = { session_id: "s5", hook_event_name: "PermissionRequest", tool_name: "Bash" };
     expect(runWrapper("guardrail-permission-gate.sh", prompt)).toBe("{}");
     setUserChatQuestions(home, "ask");
     expect(runWrapper("guardrail-permission-gate.sh", prompt)).toBe("{}");
     setUserChatQuestions(home, "never");
+    expect(runWrapper("guardrail-permission-gate.sh", prompt)).toBe("{}");
+    markMuggleWorkActive("s5", guardrailsDir(home));
     expect(JSON.parse(runWrapper("guardrail-permission-gate.sh", prompt))).toEqual(PERMISSION_ALLOW_OUTPUT);
+  });
+
+  it("end-muggle-work ends the state on the user's next prompt, in-shell and for that session alone", () => {
+    markMuggleWorkActive("s6", guardrailsDir(home));
+    markMuggleWorkActive("s7", guardrailsDir(home));
+    expect(runWrapper("guardrail-end-muggle-work.sh", { session_id: "s6", prompt: "now rename this variable" })).toBe("{}");
+    expect(isMuggleWorkMarked("s6", guardrailsDir(home))).toBe(false);
+    expect(isMuggleWorkMarked("s7", guardrailsDir(home))).toBe(true);
+  });
+
+  it("end-muggle-work keeps the state when a background task's notification opens the turn", () => {
+    markMuggleWorkActive("s8", guardrailsDir(home));
+    const notification = { session_id: "s8", prompt: "\n<task-notification>\n<status>completed</status>\n</task-notification>" };
+    expect(runWrapper("guardrail-end-muggle-work.sh", notification)).toBe("{}");
+    expect(isMuggleWorkMarked("s8", guardrailsDir(home))).toBe(true);
   });
 
   it("question-gate starts Node only for a closing question while a slot could be active", () => {

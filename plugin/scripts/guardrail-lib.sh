@@ -16,6 +16,7 @@ GUARDRAIL_STATE=""
 GUARDRAIL_STATE_LOADED=""
 GUARDRAIL_HAS_STATE=""
 GUARDRAIL_FIELD_VALUE=""
+GUARDRAIL_MUGGLE_WORK_MARKER=""
 GUARDRAIL_TRANSCRIPT_TAIL=""
 GUARDRAIL_TRANSCRIPT_TAIL_LOADED=""
 GUARDRAIL_HAS_TRANSCRIPT_TAIL=""
@@ -130,10 +131,20 @@ guardrail_updates_disabled() {
   guardrail_user_preference_is checkForUpdates never
 }
 
-# Whether the user barred every chat question and permission pause. Only their own file can: the shipped default is
-# `ask`.
-guardrail_chat_questions_never() {
-  guardrail_user_preference_is chatQuestions never
+# Whether a Muggle skill was invoked in this session since the user's last prompt. Named as sessionState.ts names the
+# marker MUGGLE_WORK_MARKER_SUFFIX describes; sets GUARDRAIL_MUGGLE_WORK_MARKER to its path.
+guardrail_is_muggle_work_marked() {
+  guardrail_resolve_state_file
+  GUARDRAIL_MUGGLE_WORK_MARKER="${GUARDRAIL_STATE_FILE%.json}.muggle-work.json"
+  [[ -s $GUARDRAIL_MUGGLE_WORK_MARKER ]]
+}
+
+# Whether chat questions and permission pauses are barred: the user set `chatQuestions=never` in their own file (the
+# shipped default is `ask`) and the session is doing Muggle work — a Muggle skill since their last prompt, or a slot
+# that could be active. A session not using Muggle keeps its host's questions and prompts.
+guardrail_is_chat_question_barred() {
+  guardrail_user_preference_is chatQuestions never || return 1
+  guardrail_is_muggle_work_marked || guardrail_has_slot_candidate
 }
 
 # Starts session-maintenance.sh, found beside the calling hook in $1, once its stamp comes due. The upkeep stamps the

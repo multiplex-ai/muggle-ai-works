@@ -402,6 +402,13 @@ export const E2E_STOP_VERDICT_SUFFIX = ".e2e-stop-verdict";
 // Node share one budget and the release still happens after MAX_E2E_BLOCKS.
 export const E2E_SHELL_BLOCKS_SUFFIX = ".e2e-shell-blocks";
 
+/**
+ * The session's Muggle work marker, non-empty from a Muggle skill's invocation until the user's next prompt. A file
+ * beside the state, so guardrail-end-muggle-work.sh empties it with a builtin redirect and the permission gate reads
+ * it without starting Node. Ends in `.json` so gc-state.sh collects it with the session's other files.
+ */
+export const MUGGLE_WORK_MARKER_SUFFIX = ".muggle-work.json";
+
 /** The preference that makes an acceptance run owed whenever a session opens a PR or goes unit-green. */
 export const AUTO_E2E_TEST_PREFERENCE_KEY = "autoE2ETest";
 

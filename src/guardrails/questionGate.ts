@@ -144,7 +144,7 @@ export function isDecisionCarriedThisTurn(slotPaths: string[], transcriptTail: s
 
 /**
  * Decide what the Stop hook does about a turn that ends on a question while questions are barred: a muggle-do slot
- * is active, or the user set `chatQuestions=never`.
+ * is active, or the session is doing Muggle work and the user set `chatQuestions=never`.
  *
  * - `None`    — questions not barred, no closing question, or a decision posted this turn carries it; resets the count.
  * - `Block`   — refuse the turn end so the question moves to the PR or becomes a report; increments blockCount.
@@ -156,7 +156,7 @@ export function questionGateDecision(
   maxBlocks: number = MAX_QUESTION_GATE_BLOCKS,
 ): QuestionGateDecision {
   const blockCount = state.questionGateBlockCount ?? 0;
-  const isQuestionBarred = evidence.isSlotActive || evidence.isChatQuestionsNever;
+  const isQuestionBarred = evidence.isSlotActive || evidence.isChatQuestionBarred;
   if (!isQuestionBarred || !evidence.isQuestionEnding || evidence.isDecisionPostedThisTurn) {
     return { action: QuestionGateAction.None, blockCount: 0 };
   }

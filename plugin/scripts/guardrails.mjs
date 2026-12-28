@@ -162,6 +162,7 @@ var DO_RUNNER_BRIEF_BRANCH_LINE = /^[ \t]*(?:[-*][ \t]*)?Branch:[ \t]*`?([^\s`]+
 var DELEGATED_DO_RUN_WINDOW_MS = 4 * 60 * 6e4;
 var E2E_STOP_VERDICT_SUFFIX = ".e2e-stop-verdict";
 var E2E_SHELL_BLOCKS_SUFFIX = ".e2e-shell-blocks";
+var MUGGLE_WORK_MARKER_SUFFIX = ".muggle-work.json";
 var AUTO_E2E_TEST_PREFERENCE_KEY = "autoE2ETest";
 var POST_PR_VISUAL_WALKTHROUGH_PREFERENCE_KEY = "postPRVisualWalkthrough";
 var CHECK_FOR_UPDATES_PREFERENCE_KEY = "checkForUpdates";
@@ -369,6 +370,17 @@ function readE2eShellBlockCount(sessionId2, dirOverride) {
 }
 function clearE2eShellBlocks(sessionId2, dirOverride) {
   rmSync(fileFor(sessionId2, dirOverride, E2E_SHELL_BLOCKS_SUFFIX), { force: true });
+}
+function markMuggleWorkActive(sessionId2, dirOverride) {
+  mkdirSync(baseDir(dirOverride), { recursive: true });
+  writeFileSync(fileFor(sessionId2, dirOverride, MUGGLE_WORK_MARKER_SUFFIX), "{}");
+}
+function isMuggleWorkMarked(sessionId2, dirOverride) {
+  try {
+    return statSync(fileFor(sessionId2, dirOverride, MUGGLE_WORK_MARKER_SUFFIX)).size > 0;
+  } catch {
+    return false;
+  }
 }
 var syncHookOutputFile = (sessionId2, hookEventName, dirOverride) => fileFor(sessionId2, dirOverride, `.${hookEventName}${SYNC_HOOK_OUTPUT_SUFFIX}`);
 function writeSyncHookOutput(sessionId2, hookEventName, record, dirOverride) {
@@ -2408,7 +2420,7 @@ function hasOpenDecisionAmong(slotPaths, commentIds) {
 }
 function questionGateDecision(state, evidence, maxBlocks = MAX_QUESTION_GATE_BLOCKS) {
   const blockCount = state.questionGateBlockCount ?? 0;
-  const isQuestionBarred = evidence.isSlotActive || evidence.isChatQuestionsNever;
+  const isQuestionBarred = evidence.isSlotActive || evidence.isChatQuestionBarred;
   if (!isQuestionBarred || !evidence.isQuestionEnding || evidence.isDecisionPostedThisTurn) {
     return { action: "none" /* None */, blockCount: 0 };
   }
@@ -4103,14 +4115,17 @@ function muggleSkill(slashCommand) {
 function isMuggleSlotActive() {
   return findActiveMuggleSlots(sessionId, input.cwd).length > 0;
 }
-function isChatQuestionsNever() {
-  return resolveUserPreferenceValue("chatQuestions" /* ChatQuestions */) === "never" /* Never */;
+function isMuggleWorkActive() {
+  return isMuggleWorkMarked(sessionId) || isMuggleSlotActive();
+}
+function isChatQuestionBarred() {
+  return resolveUserPreferenceValue("chatQuestions" /* ChatQuestions */) === "never" /* Never */ && isMuggleWorkActive();
 }
 function isOfferAskedInClosingMessage() {
-  return host === "codex" /* Codex */ || isMuggleSlotActive() || isChatQuestionsNever();
+  return host === "codex" /* Codex */ || isMuggleSlotActive() || isChatQuestionBarred();
 }
 function isOfferAQuestion() {
-  return host === "codex" /* Codex */ && !isChatQuestionsNever();
+  return host === "codex" /* Codex */ && !isChatQuestionBarred();
 }
 function nextOptionsOfferMethod(isAskedInClosingMessage) {
   if (isOfferAQuestion()) return "by asking them in your closing message (request_user_input where it is available)";
@@ -4163,7 +4178,7 @@ function prTerminal() {
 }
 function offerRan() {
   if (!NEXT_OPTIONS_OFFER_TOOL_NAMES.includes(input.tool_name ?? "")) return "{}";
-  if (host !== "codex" /* Codex */ && isMuggleSlotActive() || isChatQuestionsNever()) return "{}";
+  if (host !== "codex" /* Codex */ && isMuggleSlotActive() || isChatQuestionBarred()) return "{}";
   commitStateMutation(sessionId, { kind: "next-options-offered" /* NextOptionsOffered */ }, readState(sessionId));
   return "{}";
 }
@@ -4243,6 +4258,7 @@ function recordDelegation() {
 function skillStages() {
   const skillName = resolveSkillNameFromToolInput(input.tool_input);
   if (!skillName) return "{}";
+  markMuggleWorkActive(sessionId);
   const stagePaths = resolveSkillStagePaths(skillName, resolvePluginSkillsRoot());
   const stateBefore = readState(sessionId);
   const next = commitStateMutation(sessionId, {
@@ -4601,11 +4617,11 @@ function capabilityClaimGate() {
 function askQuestionGate() {
   if (!NEXT_OPTIONS_OFFER_TOOL_NAMES.includes(input.tool_name ?? "")) return "{}";
   if (isMuggleSlotActive()) return denyTool(ASK_QUESTION_DENY_REASON, host);
-  if (isChatQuestionsNever()) return denyTool(CHAT_QUESTION_DENY_REASON, host);
+  if (isChatQuestionBarred()) return denyTool(CHAT_QUESTION_DENY_REASON, host);
   return "{}";
 }
 function permissionGate() {
-  return isChatQuestionsNever() ? allowPermission(host) : "{}";
+  return isChatQuestionBarred() ? allowPermission(host) : "{}";
 }
 function chatQuestionBlockReason(blockCount) {
   if (blockCount > 1) {
@@ -4616,12 +4632,12 @@ function chatQuestionBlockReason(blockCount) {
 function questionGate() {
   const state = readState(sessionId);
   const activeSlots = findActiveMuggleSlots(sessionId, input.cwd);
-  const isChatQuestionsBarred = isChatQuestionsNever();
-  const isQuestionEnding = (activeSlots.length > 0 || isChatQuestionsBarred) && closingMessageEndsOnQuestion(closingAssistantText());
+  const isQuestionBarredInChat = isChatQuestionBarred();
+  const isQuestionEnding = (activeSlots.length > 0 || isQuestionBarredInChat) && closingMessageEndsOnQuestion(closingAssistantText());
   const transcriptTail = isQuestionEnding && activeSlots.length > 0 && input.transcript_path ? readFileTail(input.transcript_path, REWAKE_TRANSCRIPT_TAIL_BYTES) : null;
   const decision = questionGateDecision(state, {
     isSlotActive: activeSlots.length > 0,
-    isChatQuestionsNever: isChatQuestionsBarred,
+    isChatQuestionBarred: isQuestionBarredInChat,
     isQuestionEnding,
     isDecisionPostedThisTurn: hasOpenDecisionAmong(activeSlots, decisionCommentIdsPostedThisTurn(transcriptTail ?? ""))
   });

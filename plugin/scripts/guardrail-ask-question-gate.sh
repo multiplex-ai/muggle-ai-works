@@ -6,11 +6,11 @@ set -uo pipefail
 # yet at Stage 8 — nobody is at the terminal to answer, and the watch service never
 # wakes a session waiting on its user, so the question is denied and pointed at
 # `muggle decision post`, which puts it on the PR. Under `chatQuestions=never` in
-# the user's own preferences it is denied in every session and pointed at a
-# best-effort default. Otherwise interactive skills still ask.
+# the user's own preferences it is denied while the session does Muggle work and
+# pointed at a best-effort default. A session not using Muggle always asks.
 #
 # Synchronous (only a sync PreToolUse hook can deny). The pre-filter is bash
-# builtins only: the preferences file, then a glob over the slots for one this
+# builtins only: the preferences file and work marker, then a glob over the slots for one this
 # session owns or whose name is on the cwd. guardrails.mjs makes the exact call.
 # Degrades to {}.
 
@@ -21,7 +21,7 @@ guardrail_script_dir="${BASH_SOURCE[0]%/*}"
 GUARDRAIL_SUBCOMMAND="ask-question-gate"
 
 guardrail_wants() {
-  guardrail_chat_questions_never || guardrail_has_slot_candidate
+  guardrail_is_chat_question_barred || guardrail_has_slot_candidate
 }
 
 if guardrail_is_hook_script; then

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync } from "fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync, statSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
 import type {
@@ -16,6 +16,7 @@ import {
   DEFERRED_STATE_MUTATION_INFIX,
   E2E_SHELL_BLOCKS_SUFFIX,
   E2E_STOP_VERDICT_SUFFIX,
+  MUGGLE_WORK_MARKER_SUFFIX,
   SESSION_STATE_LOCK_WAIT_MS,
   SYNC_HOOK_OUTPUT_SUFFIX,
   RECONCILED_RECORD_SUFFIX,
@@ -112,6 +113,21 @@ export function readE2eShellBlockCount(sessionId: string, dirOverride?: string):
 /** Forget the shell's e2e Stop blocks, so a later owed run starts with the full budget. */
 export function clearE2eShellBlocks(sessionId: string, dirOverride?: string): void {
   rmSync(fileFor(sessionId, dirOverride, E2E_SHELL_BLOCKS_SUFFIX), { force: true });
+}
+
+/** Mark the session as doing Muggle work, until guardrail-end-muggle-work.sh empties the marker on the user's next prompt. */
+export function markMuggleWorkActive(sessionId: string, dirOverride?: string): void {
+  mkdirSync(baseDir(dirOverride), { recursive: true });
+  writeFileSync(fileFor(sessionId, dirOverride, MUGGLE_WORK_MARKER_SUFFIX), "{}");
+}
+
+/** Whether a Muggle skill was invoked since the user's last prompt in this session. */
+export function isMuggleWorkMarked(sessionId: string, dirOverride?: string): boolean {
+  try {
+    return statSync(fileFor(sessionId, dirOverride, MUGGLE_WORK_MARKER_SUFFIX)).size > 0;
+  } catch {
+    return false;
+  }
 }
 
 const syncHookOutputFile = (sessionId: string, hookEventName: string, dirOverride?: string): string =>

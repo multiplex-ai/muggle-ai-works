@@ -127,6 +127,29 @@ describe("never-block.md — linked from the skills it governs", () => {
   });
 });
 
+describe("the entry skills send decisions to the owner's channel", () => {
+  const CHANNELS_LINK = "[decision channels](../_shared/decision-channels.md)";
+
+  it.each([
+    ["muggle-do", "SKILL.md"],
+    ["muggle-pr-followup", "SKILL.md"],
+  ])("%s/%s links the channel rule, scopes never-asking to the chat channel, and does not call a decision a PR comment", (skillDir, fileName) => {
+    const entrySkill = read(path.join(SKILLS_DIR, skillDir, fileName));
+
+    expect(entrySkill).toContain(CHANNELS_LINK);
+    expect(entrySkill).toContain(`${NEVER_BLOCK_LINK}), except in the owner's chat channel`);
+    expect(entrySkill).toContain("`muggle decision post`");
+    expect(entrySkill).not.toMatch(/decision comment on the PR|waits for them on the PR|Decisions live on the PR/);
+  });
+
+  it("muggle-do posts every user decision to the owner's channel, not as a PR comment", () => {
+    const muggleDo = read(path.join(SKILLS_DIR, "muggle-do", "SKILL.md"));
+
+    expect(muggleDo).toMatch(/is posted with `muggle decision post` into the owner's channel \(\[decision channels\]\(\.\.\/_shared\/decision-channels\.md\)\)/);
+    expect(muggleDo).not.toMatch(/as a decision comment/);
+  });
+});
+
 describe("no cycle or watcher step instructs a question-tool call", () => {
   const files = NEVER_ASK_DIRS.flatMap(markdownFilesUnder);
 

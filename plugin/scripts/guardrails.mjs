@@ -217,15 +217,15 @@ var STAGE_8_DONE_MARKER = /\bStage 8 done\b/;
 var SLOT_WORKING_TREE_LINE = /^\s*[-*]?\s*(?:\*\*)?(?:Working tree|Worktree)(?:\*\*)?:\s*(.+)$/gim;
 var ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()`]*|\/[^\s,()`]+)/;
 var FORWARD_CYCLE_ACTIVE_WINDOW_MS = 24 * 60 * 6e4;
-var ASK_QUESTION_DENY_REASON = "Muggle: questions go on the PR. Post one with `muggle decision post ...` and end the turn; the watcher resumes when it is answered.";
+var ASK_QUESTION_DENY_REASON = "Muggle: a muggle-do slot is active, so a question goes to the owner's decision channel. Post it with `muggle decision post ...`: ask it in chat only on a turn whose post printed `DECISION-CHAT`; otherwise end the turn, and the watcher resumes when it is answered.";
 var CHAT_QUESTION_DENY_REASON = "Muggle: chatQuestions=never \u2014 ask nothing in chat. Take the best-effort default (the shipped default, else the recommended option, else the one that changes nothing outside this session), record `Defaulted: <question> \u2192 <choice> (<reason>)`, and keep going. A decision only the user may make stays undone and is stated as `Open: <decision>` in the report.";
 var PERMISSION_REQUEST_EVENT_NAME = "PermissionRequest";
 var PERMISSION_ALLOW_BEHAVIOR = "allow";
 var NEEDS_INPUT_LINE = /^needs input:/i;
 var TRAILING_MARKDOWN = /[*_`\s]+$/;
 var DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+)(?: channel=pr)? comment=(\d+)/g;
-var DECISION_SPEC_POSTED_LINE = /DECISION-POSTED id=(\S+) channel=spec doc=\S+ push=required/g;
-var DECISION_CHAT_LINE = /DECISION-CHAT id=\S+/;
+var DECISION_SPEC_POSTED_LINE = /^DECISION-POSTED id=([A-Za-z0-9._-]+) channel=spec doc=(.+?) push=required(?: fallback-from=[a-z]+)?$/;
+var DECISION_CHAT_LINE = /^DECISION-CHAT id=[A-Za-z0-9._-]+$/;
 var MAX_QUESTION_GATE_BLOCKS = 3;
 var NUMBERED_OPTION_LINE = /^\s*(?:[-*]\s+)?\d+[.)]\s+\S/;
 var MIN_OFFERED_OPTIONS = 2;
@@ -2401,7 +2401,7 @@ function isTurnOpening(entry) {
   if (!Array.isArray(content)) return true;
   return !content.some((part) => part?.type === TOOL_RESULT_CONTENT_PART_TYPE);
 }
-function currentTurnText(transcriptTail) {
+function currentTurnLines(transcriptTail) {
   const lines = transcriptTail.split("\n");
   let turnStartIndex = 0;
   for (let index = lines.length - 1; index >= 0; index -= 1) {
@@ -2416,16 +2416,39 @@ function currentTurnText(transcriptTail) {
       continue;
     }
   }
-  return lines.slice(turnStartIndex + 1).join("\n");
+  return lines.slice(turnStartIndex + 1);
+}
+function currentTurnText(transcriptTail) {
+  return currentTurnLines(transcriptTail).join("\n");
+}
+function toolResultText(part) {
+  if (typeof part.content === "string") return part.content;
+  if (!Array.isArray(part.content)) return "";
+  return part.content.map((textPart) => typeof textPart?.text === "string" ? textPart.text : "").join("\n");
+}
+function toolResultLinesThisTurn(transcriptTail) {
+  return currentTurnLines(transcriptTail).flatMap((line) => {
+    try {
+      const entry = JSON.parse(line);
+      const content = entry.message?.content;
+      if (entry.type !== USER_ENTRY_TYPE || !Array.isArray(content)) return [];
+      return content.filter((part) => part?.type === TOOL_RESULT_CONTENT_PART_TYPE).flatMap((part) => toolResultText(part).split(/\r?\n/)).map((resultLine) => resultLine.trim());
+    } catch {
+      return [];
+    }
+  });
 }
 function decisionCommentIdsPostedThisTurn(transcriptTail) {
   return [...currentTurnText(transcriptTail).matchAll(DECISION_POSTED_LINE)].map((postedMatch) => Number(postedMatch[2]));
 }
-function specDecisionIdsPostedThisTurn(transcriptTail) {
-  return [...currentTurnText(transcriptTail).matchAll(DECISION_SPEC_POSTED_LINE)].map((postedMatch) => postedMatch[1]);
+function specDecisionsPostedThisTurn(transcriptTail) {
+  return toolResultLinesThisTurn(transcriptTail).flatMap((resultLine) => {
+    const postedMatch = DECISION_SPEC_POSTED_LINE.exec(resultLine);
+    return postedMatch ? [{ decisionId: postedMatch[1], documentPath: postedMatch[2] }] : [];
+  });
 }
 function isChatDecisionThisTurn(transcriptTail) {
-  return DECISION_CHAT_LINE.test(currentTurnText(transcriptTail));
+  return toolResultLinesThisTurn(transcriptTail).some((resultLine) => DECISION_CHAT_LINE.test(resultLine));
 }
 function hasOpenDecisionAmong(slotPaths, commentIds) {
   if (commentIds.length === 0) return false;
@@ -2435,16 +2458,16 @@ function hasOpenDecisionAmong(slotPaths, commentIds) {
     )
   );
 }
-function hasOpenSpecDecisionAmong(slotPaths, decisionIds) {
-  if (decisionIds.length === 0) return false;
+function hasOpenSpecDecisionAmong(slotPaths, posts) {
+  if (posts.length === 0) return false;
   return slotPaths.some(
     (slotPath) => readAllDecisionReadouts(slotPath).some(
-      ({ decisionId, record }) => record.state === "open" /* Open */ && record.channel === "spec" /* SpecDocument */ && decisionIds.includes(decisionId)
+      ({ decisionId, record }) => record.state === "open" /* Open */ && record.channel === "spec" /* SpecDocument */ && posts.some((post) => post.decisionId === decisionId && post.documentPath === record.documentPath)
     )
   );
 }
-function isDecisionCarriedThisTurn(slotPaths, transcriptTail) {
-  return isChatDecisionThisTurn(transcriptTail) || hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) || hasOpenSpecDecisionAmong(slotPaths, specDecisionIdsPostedThisTurn(transcriptTail));
+function isDecisionCarriedThisTurn(slotPaths, transcriptTail, isChatChannelOpen2) {
+  return isChatChannelOpen2 && isChatDecisionThisTurn(transcriptTail) || hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) || hasOpenSpecDecisionAmong(slotPaths, specDecisionsPostedThisTurn(transcriptTail));
 }
 function questionGateDecision(state, evidence, maxBlocks = MAX_QUESTION_GATE_BLOCKS) {
   const blockCount = state.questionGateBlockCount ?? 0;
@@ -2868,6 +2891,142 @@ function recordCiCaughtAtTurnEndWatchQos(owedWork, host2, nowMs = Date.now()) {
       nowMs
     );
   }
+}
+var UNATTENDED_ENVIRONMENT_VARIABLE = "MUGGLE_UNATTENDED";
+var UNATTENDED_FLAG_VALUE = "1";
+var CI_ENVIRONMENT_VARIABLE = "CI";
+var CI_UNSET_VALUES = ["", "0", "false"];
+
+// src/pr-decision/chatReachability.ts
+function isChatReachable(environment, chatQuestions) {
+  if (environment[UNATTENDED_ENVIRONMENT_VARIABLE] === UNATTENDED_FLAG_VALUE) return false;
+  const ciValue = environment[CI_ENVIRONMENT_VARIABLE];
+  if (ciValue !== void 0 && !CI_UNSET_VALUES.includes(ciValue.trim().toLowerCase())) return false;
+  return chatQuestions !== "never" /* Never */;
+}
+
+// packages/mcps/src/shared/preferences-constants.ts
+var DEFAULT_PREFERENCES = {
+  ["autoLogin" /* AutoLogin */]: "always" /* Always */,
+  ["autoSelectProject" /* AutoSelectProject */]: "always" /* Always */,
+  ["autoSelectLocalHost" /* AutoSelectLocalHost */]: "always" /* Always */,
+  ["showElectronBrowser" /* ShowElectronBrowser */]: "always" /* Always */,
+  ["openTestResultsAfterRun" /* OpenTestResultsAfterRun */]: "always" /* Always */,
+  ["defaultExecutionMode" /* DefaultExecutionMode */]: "local" /* Local */,
+  ["suggestRelatedUseCases" /* SuggestRelatedUseCases */]: "always" /* Always */,
+  ["suggestRelatedTestCases" /* SuggestRelatedTestCases */]: "always" /* Always */,
+  ["autoDetectChanges" /* AutoDetectChanges */]: "always" /* Always */,
+  ["postPRVisualWalkthrough" /* PostPRVisualWalkthrough */]: "always" /* Always */,
+  ["autoCreatePR" /* AutoCreatePR */]: "always" /* Always */,
+  ["checkForUpdates" /* CheckForUpdates */]: "always" /* Always */,
+  ["verboseOutput" /* VerboseOutput */]: "never" /* Never */,
+  ["autoUseWorktree" /* AutoUseWorktree */]: "always" /* Always */,
+  ["autoRebase" /* AutoRebase */]: "always" /* Always */,
+  ["autoCleanup" /* AutoCleanup */]: "always" /* Always */,
+  ["autoE2ETest" /* AutoE2ETest */]: "always" /* Always */,
+  ["autoResolveConflicts" /* AutoResolveConflicts */]: "always" /* Always */,
+  ["autoReuseValidationContext" /* AutoReuseValidationContext */]: "always" /* Always */,
+  ["autoRouteBuildToMuggleDo" /* AutoRouteBuildToMuggleDo */]: "always" /* Always */,
+  ["autoWatchPR" /* AutoWatchPR */]: "always" /* Always */,
+  ["autoInstallCiWorkflow" /* AutoInstallCiWorkflow */]: "ask" /* Ask */,
+  ["autoInstallWatchService" /* AutoInstallWatchService */]: "ask" /* Ask */,
+  ["reusePreparePlan" /* ReusePreparePlan */]: "always" /* Always */,
+  ["frontloadQuestions" /* FrontloadQuestions */]: "always" /* Always */,
+  ["chatQuestions" /* ChatQuestions */]: "ask" /* Ask */,
+  ["decisionChannel" /* DecisionChannel */]: "document" /* Document */,
+  ["decisionDocument" /* DecisionDocument */]: "auto" /* Auto */,
+  ["tasteProfileUpload" /* TasteProfileUpload */]: "ask" /* Ask */,
+  ["tasteChatCapture" /* TasteChatCapture */]: "ask" /* Ask */,
+  ["tasteChatUpload" /* TasteChatUpload */]: "ask" /* Ask */,
+  ["tasteReviewCollection" /* TasteReviewCollection */]: "ask" /* Ask */,
+  ["autoRunInBackground" /* AutoRunInBackground */]: "ask" /* Ask */,
+  ["watcherLifetime" /* WatcherLifetime */]: "7d" /* SevenDays */,
+  ["maxCatchUpRebases" /* MaxCatchUpRebases */]: "20" /* TwentyRebases */
+};
+var ALWAYS_ASK_NEVER = [
+  "always" /* Always */,
+  "ask" /* Ask */,
+  "never" /* Never */
+];
+var ALWAYS_NEVER = [
+  "always" /* Always */,
+  "never" /* Never */
+];
+var ASK_NEVER = [
+  "ask" /* Ask */,
+  "never" /* Never */
+];
+var DECISION_CHANNELS = [
+  "chat" /* Chat */,
+  "document" /* Document */
+];
+var DECISION_DOCUMENTS = [
+  "auto" /* Auto */,
+  "spec" /* Spec */,
+  "pr" /* Pr */
+];
+var ALWAYS_ASK = [
+  "always" /* Always */,
+  "ask" /* Ask */
+];
+var LOCAL_REMOTE_ASK = [
+  "local" /* Local */,
+  "remote" /* Remote */,
+  "ask" /* Ask */
+];
+var WATCHER_LIFETIMES = [
+  "1d" /* OneDay */,
+  "7d" /* SevenDays */,
+  "never" /* Never */
+];
+var CATCH_UP_REBASE_BUDGETS = [
+  "10" /* TenRebases */,
+  "20" /* TwentyRebases */,
+  "50" /* FiftyRebases */,
+  "never" /* Never */
+];
+var PREFERENCE_ALLOWED_VALUES = {
+  ["autoLogin" /* AutoLogin */]: ALWAYS_ASK_NEVER,
+  ["autoSelectProject" /* AutoSelectProject */]: ALWAYS_ASK_NEVER,
+  ["autoSelectLocalHost" /* AutoSelectLocalHost */]: ALWAYS_ASK_NEVER,
+  ["showElectronBrowser" /* ShowElectronBrowser */]: ALWAYS_ASK_NEVER,
+  ["openTestResultsAfterRun" /* OpenTestResultsAfterRun */]: ALWAYS_ASK_NEVER,
+  ["defaultExecutionMode" /* DefaultExecutionMode */]: LOCAL_REMOTE_ASK,
+  ["suggestRelatedUseCases" /* SuggestRelatedUseCases */]: ALWAYS_ASK_NEVER,
+  ["suggestRelatedTestCases" /* SuggestRelatedTestCases */]: ALWAYS_ASK_NEVER,
+  ["autoDetectChanges" /* AutoDetectChanges */]: ALWAYS_ASK_NEVER,
+  ["postPRVisualWalkthrough" /* PostPRVisualWalkthrough */]: ALWAYS_ASK_NEVER,
+  ["autoCreatePR" /* AutoCreatePR */]: ALWAYS_ASK_NEVER,
+  ["checkForUpdates" /* CheckForUpdates */]: ALWAYS_ASK_NEVER,
+  ["verboseOutput" /* VerboseOutput */]: ALWAYS_ASK_NEVER,
+  ["autoUseWorktree" /* AutoUseWorktree */]: ALWAYS_ASK_NEVER,
+  ["autoRebase" /* AutoRebase */]: ALWAYS_ASK_NEVER,
+  ["autoCleanup" /* AutoCleanup */]: ALWAYS_ASK_NEVER,
+  ["autoE2ETest" /* AutoE2ETest */]: ALWAYS_ASK,
+  ["autoResolveConflicts" /* AutoResolveConflicts */]: ALWAYS_ASK_NEVER,
+  ["autoReuseValidationContext" /* AutoReuseValidationContext */]: ALWAYS_ASK_NEVER,
+  ["autoRouteBuildToMuggleDo" /* AutoRouteBuildToMuggleDo */]: ALWAYS_ASK_NEVER,
+  ["autoWatchPR" /* AutoWatchPR */]: ALWAYS_ASK_NEVER,
+  ["autoInstallCiWorkflow" /* AutoInstallCiWorkflow */]: ALWAYS_ASK_NEVER,
+  ["autoInstallWatchService" /* AutoInstallWatchService */]: ALWAYS_ASK_NEVER,
+  ["reusePreparePlan" /* ReusePreparePlan */]: ALWAYS_ASK_NEVER,
+  ["frontloadQuestions" /* FrontloadQuestions */]: ALWAYS_NEVER,
+  ["chatQuestions" /* ChatQuestions */]: ASK_NEVER,
+  ["decisionChannel" /* DecisionChannel */]: DECISION_CHANNELS,
+  ["decisionDocument" /* DecisionDocument */]: DECISION_DOCUMENTS,
+  ["tasteProfileUpload" /* TasteProfileUpload */]: ALWAYS_ASK_NEVER,
+  ["tasteChatCapture" /* TasteChatCapture */]: ALWAYS_ASK_NEVER,
+  ["tasteChatUpload" /* TasteChatUpload */]: ALWAYS_ASK_NEVER,
+  ["tasteReviewCollection" /* TasteReviewCollection */]: ALWAYS_ASK_NEVER,
+  ["autoRunInBackground" /* AutoRunInBackground */]: ALWAYS_ASK_NEVER,
+  ["watcherLifetime" /* WatcherLifetime */]: WATCHER_LIFETIMES,
+  ["maxCatchUpRebases" /* MaxCatchUpRebases */]: CATCH_UP_REBASE_BUDGETS
+};
+
+// src/pr-decision/decisionPreferences.ts
+function resolveChannelPreference(readPreference, preferenceKey) {
+  const configuredValue = readPreference(preferenceKey);
+  return PREFERENCE_ALLOWED_VALUES[preferenceKey].find((allowedValue) => allowedValue === configuredValue) ?? DEFAULT_PREFERENCES[preferenceKey];
 }
 
 // src/memory-wait/constants.ts
@@ -4638,8 +4797,12 @@ function capabilityClaimGate() {
   const reason = `Do not end the turn yet. This turn tells the user that a login- or code-gated flow cannot be tested, reached, or verified \u2014 the one class of blocker Muggle clears. Every managed login profile owns a live inbox, so magic-link and sign-in-link logins, emailed OTPs, email-based 2FA, verification mail, and password resets run end to end with no mail stub and no test-only backdoor. An SMS code is read from the profile's provisioned number, an authenticator code is derived offline from its stored TOTP secret, and stored credentials and CAPTCHA solving are covered too. Re-read plugin/skills/_shared/identity-and-inbox.md, then correct the claim or run the flow. Genuine limits stay sayable: a voice call, an OAuth-only provider, or an account with no phone number provisioned (the runner cannot mint one) \u2014 name the one that applies and move on.`;
   return blockStop(reason, host);
 }
+function isChatChannelOpen() {
+  const readPreference = (preferenceKey) => resolvePreferenceValue(preferenceKey);
+  return resolveChannelPreference(readPreference, "decisionChannel" /* DecisionChannel */) === "chat" /* Chat */ && isChatReachable(process.env, readPreference("chatQuestions" /* ChatQuestions */));
+}
 function isChatDecisionAskedThisTurn() {
-  if (!input.transcript_path) return false;
+  if (!input.transcript_path || !isChatChannelOpen()) return false;
   return isChatDecisionThisTurn(readFileTail(input.transcript_path, REWAKE_TRANSCRIPT_TAIL_BYTES) ?? "");
 }
 function askQuestionGate() {
@@ -4667,7 +4830,7 @@ function questionGate() {
     isSlotActive: activeSlots.length > 0,
     isChatQuestionsNever: isChatQuestionsBarred,
     isQuestionEnding,
-    isDecisionPostedThisTurn: isDecisionCarriedThisTurn(activeSlots, transcriptTail ?? "")
+    isDecisionPostedThisTurn: transcriptTail !== null && isDecisionCarriedThisTurn(activeSlots, transcriptTail, isChatChannelOpen())
   });
   if (decision.action === "none" /* None */) {
     if ((state.questionGateBlockCount ?? 0) > 0) recordGateBlock("questionGateBlockCount", 0);

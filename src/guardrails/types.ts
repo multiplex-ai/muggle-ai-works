@@ -617,6 +617,16 @@ export interface QuestionGateDecision {
   blockCount: number;
 }
 
+/**
+ * A spec-document decision `muggle decision post` printed this turn.
+ *
+ * Output shape: `{ decisionId: "e2e-repair", documentPath: "docs/specs/fix login.md" }`
+ */
+export interface SpecDecisionPost {
+  decisionId: string;
+  documentPath: string;
+}
+
 /** What the question gate judges a turn end on. */
 export interface QuestionGateEvidence {
   isSlotActive: boolean;

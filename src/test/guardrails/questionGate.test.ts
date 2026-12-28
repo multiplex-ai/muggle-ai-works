@@ -13,7 +13,7 @@ import {
   isChatDecisionThisTurn,
   isDecisionCarriedThisTurn,
   questionGateDecision,
-  specDecisionIdsPostedThisTurn,
+  specDecisionsPostedThisTurn,
 } from "../../guardrails/questionGate.js";
 import { QuestionGateAction } from "../../guardrails/types.js";
 
@@ -131,25 +131,52 @@ describe("decisions posted this turn beyond PR comments", () => {
   const specResult = toolResult("DECISION-POSTED id=e2e channel=spec doc=docs/x.md push=required fallback-from=chat");
   const chatResult = toolResult("DECISION-CHAT id=e2e");
 
-  it("reads the spec-document decision ids and a chat decision posted since the turn opened", () => {
-    expect(specDecisionIdsPostedThisTurn([prompt, specResult].join("\n"))).toEqual(["e2e"]);
-    expect(specDecisionIdsPostedThisTurn([specResult, prompt].join("\n"))).toEqual([]);
+  it("reads the spec-document decisions and a chat decision posted since the turn opened", () => {
+    expect(specDecisionsPostedThisTurn([prompt, specResult].join("\n"))).toEqual([{ decisionId: "e2e", documentPath: "docs/x.md" }]);
+    expect(specDecisionsPostedThisTurn([specResult, prompt].join("\n"))).toEqual([]);
     expect(decisionCommentIdsPostedThisTurn([prompt, specResult].join("\n"))).toEqual([]);
     expect(isChatDecisionThisTurn([prompt, chatResult].join("\n"))).toBe(true);
     expect(isChatDecisionThisTurn([chatResult, prompt].join("\n"))).toBe(false);
   });
 
-  it("matches an open spec decision by its id, and lets a chat decision carry the question", () => {
+  it("reads a spec document path with spaces, and a tool result given as text parts", () => {
+    const spacedResult = entry({
+      type: "user",
+      toolUseResult: {},
+      message: {
+        content: [
+          { type: "tool_result", content: [{ type: "text", text: "DECISION-POSTED id=e2e channel=spec doc=docs/fix login.md push=required\r\n" }] },
+        ],
+      },
+    });
+    expect(specDecisionsPostedThisTurn([prompt, spacedResult].join("\n"))).toEqual([{ decisionId: "e2e", documentPath: "docs/fix login.md" }]);
+  });
+
+  it("never takes a DECISION-CHAT the turn read from the rule file, quoted inside a line, or wrote itself", () => {
+    const ruleLines = ["- `DECISION-POSTED id=<id> channel=spec doc=<path> push=required`", "- `DECISION-CHAT id=<id>`"];
+    const readRuleFile = toolResult(ruleLines.map((line, index) => `    ${index + 17}\t${line}`).join("\n"));
+    const catRuleFile = toolResult(ruleLines.join("\n"));
+    const quotedExample = toolResult("When `post` prints DECISION-CHAT id=e2e-repair, ask in chat.");
+    const assistantProse = entry({ type: "assistant", message: { content: [{ type: "text", text: "DECISION-CHAT id=e2e" }] } });
+    for (const turnEntry of [readRuleFile, catRuleFile, quotedExample, assistantProse]) {
+      expect(isChatDecisionThisTurn([prompt, turnEntry].join("\n"))).toBe(false);
+      expect(specDecisionsPostedThisTurn([prompt, turnEntry].join("\n"))).toEqual([]);
+    }
+  });
+
+  it("matches an open spec decision by its id and document, and lets a chat decision carry the question only while chat is open", () => {
     const decisions = {
       e2e: { state: "open", commentId: 0, question: "q", options: ["a"], blocks: "fix-ci", channel: "spec", documentPath: "docs/x.md" },
       done: { state: "answered", commentId: 0, question: "q", options: ["a"], blocks: "fix-ci", channel: "spec", documentPath: "docs/x.md" },
     };
     const slotPath = writeSlot(createSessionsDir(), "s", { "last_seen.json": JSON.stringify({ "o/r#7": { decisions: decisions } }) });
-    expect(hasOpenSpecDecisionAmong([slotPath], ["e2e"])).toBe(true);
-    expect(hasOpenSpecDecisionAmong([slotPath], ["done"])).toBe(false);
-    expect(isDecisionCarriedThisTurn([slotPath], [prompt, specResult].join("\n"))).toBe(true);
-    expect(isDecisionCarriedThisTurn([], [prompt, chatResult].join("\n"))).toBe(true);
-    expect(isDecisionCarriedThisTurn([slotPath], prompt)).toBe(false);
+    expect(hasOpenSpecDecisionAmong([slotPath], [{ decisionId: "e2e", documentPath: "docs/x.md" }])).toBe(true);
+    expect(hasOpenSpecDecisionAmong([slotPath], [{ decisionId: "e2e", documentPath: "docs/other.md" }])).toBe(false);
+    expect(hasOpenSpecDecisionAmong([slotPath], [{ decisionId: "done", documentPath: "docs/x.md" }])).toBe(false);
+    expect(isDecisionCarriedThisTurn([slotPath], [prompt, specResult].join("\n"), false)).toBe(true);
+    expect(isDecisionCarriedThisTurn([], [prompt, chatResult].join("\n"), true)).toBe(true);
+    expect(isDecisionCarriedThisTurn([], [prompt, chatResult].join("\n"), false)).toBe(false);
+    expect(isDecisionCarriedThisTurn([slotPath], prompt, true)).toBe(false);
   });
 });
 

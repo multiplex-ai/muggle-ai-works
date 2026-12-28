@@ -22,4 +22,6 @@ export interface TranscriptContentPart {
   name?: unknown;
   /** The arguments a `tool_use` part passes. */
   input?: unknown;
+  /** A `tool_result` part's output: a string, or an array of `text` parts. */
+  content?: unknown;
 }

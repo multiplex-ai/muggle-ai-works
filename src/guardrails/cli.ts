@@ -245,6 +245,12 @@ function recordGateBlock(field: keyof GuardrailState, blockCount: number): void 
   commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { [field]: blockCount } });
 }
 
+/** The plugin's scripts directory: under the host's plugin root, else beside this bundle. */
+function pluginScriptsDir(): string {
+  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
+  return pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
+}
+
 /** A Muggle skill invocation as the firing host spells it — see skillInvocation. */
 function muggleSkill(slashCommand: string): string {
   return skillInvocation(slashCommand, host);
@@ -804,9 +810,7 @@ function reapedWorkGate(): string {
     return "{}";
   }
   recordGateBlock("reapedWorkBlockCount", decision.blockCount);
-  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
-  const scriptsDir = pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
-  return blockStop(reapedWorkBlockReason(decision, freemem(), waitForFreeMemoryCommand(scriptsDir)), host);
+  return blockStop(reapedWorkBlockReason(decision, freemem(), waitForFreeMemoryCommand(pluginScriptsDir())), host);
 }
 
 function buildFollowthroughGate(): string {
@@ -1329,10 +1333,8 @@ function awaitSyncHookOutcome(hookEventName: string): SyncHookOutcome {
  * @returns "" when the synchronous run delivered, or there is nothing to say.
  */
 function readGuardrailScript(scriptName: string): string | null {
-  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
-  const scriptsDir = pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
   try {
-    return readFileSync(join(scriptsDir, scriptName), "utf-8");
+    return readFileSync(join(pluginScriptsDir(), scriptName), "utf-8");
   } catch {
     return null;
   }

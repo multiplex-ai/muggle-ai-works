@@ -3,7 +3,7 @@ import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, rea
 import * as os from 'os';
 import { freemem, homedir, hostname, tmpdir } from 'os';
 import * as path from 'path';
-import { join, dirname, isAbsolute, resolve, basename } from 'path';
+import { join, isAbsolute, resolve, dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
 import { createHash, randomUUID } from 'crypto';
 
@@ -4097,6 +4097,10 @@ function releaseGate(field) {
 function recordGateBlock(field, blockCount) {
   commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: { [field]: blockCount } });
 }
+function pluginScriptsDir() {
+  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
+  return pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
+}
 function muggleSkill(slashCommand) {
   return skillInvocation(slashCommand, host);
 }
@@ -4433,9 +4437,7 @@ function reapedWorkGate() {
     return "{}";
   }
   recordGateBlock("reapedWorkBlockCount", decision.blockCount);
-  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
-  const scriptsDir = pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
-  return blockStop(reapedWorkBlockReason(decision, freemem(), waitForFreeMemoryCommand(scriptsDir)), host);
+  return blockStop(reapedWorkBlockReason(decision, freemem(), waitForFreeMemoryCommand(pluginScriptsDir())), host);
 }
 function buildFollowthroughGate() {
   const state = readState(sessionId);
@@ -4778,10 +4780,8 @@ function awaitSyncHookOutcome(hookEventName) {
   }
 }
 function readGuardrailScript(scriptName) {
-  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
-  const scriptsDir = pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
   try {
-    return readFileSync(join(scriptsDir, scriptName), "utf-8");
+    return readFileSync(join(pluginScriptsDir(), scriptName), "utf-8");
   } catch {
     return null;
   }

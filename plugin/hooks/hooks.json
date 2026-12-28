@@ -354,7 +354,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "set -- guardrail-build-router.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
+            "command": "set -- guardrail-dispatch.sh guardrail-end-muggle-work.sh guardrail-build-router.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
             "async": false,
             "timeout": 1,
             "statusMessage": "Muggle Works: Route build requests"

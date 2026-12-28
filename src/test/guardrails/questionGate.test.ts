@@ -125,7 +125,7 @@ describe("hasOpenDecisionAmong", () => {
 });
 
 describe("questionGateDecision", () => {
-  const asking = { isSlotActive: true, isChatQuestionsNever: false, isQuestionEnding: true, isDecisionPostedThisTurn: false };
+  const asking = { isSlotActive: true, isChatQuestionBarred: false, isQuestionEnding: true, isDecisionPostedThisTurn: false };
   const base = { sessionId: SESSION_ID, prsHandled: [] };
 
   it("blocks a closing question while a slot is active, escalating the count", () => {
@@ -134,7 +134,7 @@ describe("questionGateDecision", () => {
   });
 
   it("blocks a closing question under chatQuestions=never with no slot active", () => {
-    const barredByPreference = { ...asking, isSlotActive: false, isChatQuestionsNever: true };
+    const barredByPreference = { ...asking, isSlotActive: false, isChatQuestionBarred: true };
     expect(questionGateDecision(base, barredByPreference)).toEqual({ action: QuestionGateAction.Block, blockCount: 1 });
   });
 

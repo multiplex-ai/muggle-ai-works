@@ -236,7 +236,7 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
     description: "Ask every question a run can foresee in one batch before its first long-running step; after that, take a best-effort default for anything new and list it in the final report instead of blocking — decisions only the user may make stay open and are surfaced, never defaulted",
   },
   [PreferenceKey.ChatQuestions]: {
-    description: "Whether the agent may ask you anything in chat. `never` denies every question tool, holds a turn that would end on a question until it ends on a report instead (defaults taken are listed, decisions only you may make are stated as open), and answers the coding agent's permission prompts with allow — set it only in your own preferences file",
+    description: "Whether the agent may ask you anything in chat while it runs Muggle work. `never` denies every question tool, holds a turn that would end on a question until it ends on a report instead (defaults taken are listed, decisions only you may make are stated as open), and answers the coding agent's permission prompts with allow; a session not using Muggle keeps all three — set it only in your own preferences file",
   },
   [PreferenceKey.TasteProfileUpload]: {
     description: "After the taste profile is distilled from this machine's review comments, E2E feedback and approved requests, upload it (screened for secrets and emails) so Muggle Test runs use it as guidance and your code taste is stored with it — each preference carries its context and short excerpts of the feedback behind it; the rest of the signal journal never leaves the machine",

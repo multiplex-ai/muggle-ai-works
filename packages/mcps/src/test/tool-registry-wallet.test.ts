@@ -139,6 +139,11 @@ describe("muggle-remote-organization-wallet-settings-get", () => {
       path: `${ORGANIZATION_WALLET_PATH}/settings`,
     });
   });
+
+  it("names the low-balance level in dollars as well as tokens", () => {
+    const description = getQaToolByName(ORGANIZATION_WALLET_SETTINGS_GET_TOOL_NAME)!.description;
+    expect(description).toContain("fixedLevelUsd, resolvedLevelUsd, fixedLevelTokens, resolvedLevelTokens");
+  });
 });
 
 describe("muggle-remote-organization-wallet-topup", () => {

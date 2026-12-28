@@ -29,18 +29,6 @@ export function buildOrganizationWalletSettingsPath(organizationId: string): str
 }
 
 /**
- * The read of the low-balance alert: the personal setting, or the organization's wallet settings when given an id.
- * @param organizationId - Organization to read; undefined for the caller's personal wallet.
- * @returns The upstream GET.
- */
-export function buildLowBalanceAlertGetCall(organizationId: string | undefined): IUpstreamCall {
-  return {
-    method: "GET",
-    path: organizationId === undefined ? PERSONAL_LOW_BALANCE_ALERT_PATH : buildOrganizationWalletSettingsPath(organizationId),
-  };
-}
-
-/**
  * Whether a personal update leaves a field to the saved setting, so the current one must be read first.
  * @param alertUpdate - The validated tool input.
  * @returns True when isEnabled or thresholdUsd is omitted.
@@ -112,7 +100,7 @@ export async function updateLowBalanceAlertAsync(params: {
   const credentials = await getCallerCredentialsAsync();
   if (alertUpdate.organizationId !== undefined) {
     const currentSettings = await executeUpstreamAsync<IOrganizationWalletSettingsView>(
-      buildLowBalanceAlertGetCall(alertUpdate.organizationId),
+      { method: "GET", path: buildOrganizationWalletSettingsPath(alertUpdate.organizationId) },
       credentials,
       correlationId,
     );
@@ -127,7 +115,11 @@ export async function updateLowBalanceAlertAsync(params: {
     );
   }
   const currentAlert = isCurrentPersonalAlertNeeded(alertUpdate)
-    ? await executeUpstreamAsync<ILowBalanceAlertSettingsView>(buildLowBalanceAlertGetCall(undefined), credentials, correlationId)
+    ? await executeUpstreamAsync<ILowBalanceAlertSettingsView>(
+        { method: "GET", path: PERSONAL_LOW_BALANCE_ALERT_PATH },
+        credentials,
+        correlationId,
+      )
     : undefined;
   return executeUpstreamAsync(
     {

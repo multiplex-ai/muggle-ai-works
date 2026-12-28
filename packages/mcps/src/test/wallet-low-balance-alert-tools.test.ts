@@ -29,6 +29,7 @@ vi.mock("../shared/auth.js", () => ({
   getCallerCredentialsAsync: vi.fn(async () => ({ bearerToken: "test-token" })),
 }));
 
+import { ORGANIZATION_WALLET_SETTINGS_GET_TOOL_NAME } from "../mcp/tools/e2e/tool-name-constants.js";
 import { executeQaTool, getQaToolByName } from "../mcp/tools/e2e/tool-registry.js";
 
 const GET_TOOL_NAME = "muggle-remote-wallet-low-balance-alert-get";
@@ -78,19 +79,15 @@ beforeEach(() => {
 });
 
 describe(GET_TOOL_NAME, () => {
-  it("reads the personal alert setting without an organization", () => {
+  it("reads the personal alert setting", () => {
     const call = getQaToolByName(GET_TOOL_NAME)!.mapToUpstream({});
     expect(call).toEqual({ method: "GET", path: PERSONAL_PATH });
   });
 
-  it("reads the organization's wallet settings given its id", () => {
-    const call = getQaToolByName(GET_TOOL_NAME)!.mapToUpstream({ organizationId: ORGANIZATION_ID });
-    expect(call).toEqual({ method: "GET", path: ORGANIZATION_SETTINGS_PATH });
-  });
-
-  it("rejects an organizationId that is not a UUID", async () => {
-    const { isError } = await runTool(GET_TOOL_NAME, { organizationId: "../members" });
+  it("refuses an organizationId with a message naming the organization settings tool", async () => {
+    const { isError, output } = await runTool(GET_TOOL_NAME, { organizationId: ORGANIZATION_ID });
     expect(isError).toBe(true);
+    expect(String(output.message)).toContain(ORGANIZATION_WALLET_SETTINGS_GET_TOOL_NAME);
     expect(mockExecute).not.toHaveBeenCalled();
   });
 

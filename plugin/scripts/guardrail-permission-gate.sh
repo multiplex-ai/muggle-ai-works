@@ -3,8 +3,9 @@ set -uo pipefail
 
 # Permission-prompt gate (PermissionRequest). Under `chatQuestions=never` in the
 # user's own preferences, the host's permission prompt for a tool call is answered
-# with allow, so the session never pauses on one. Any other value, or no file,
-# leaves the prompt to the user.
+# with allow while the session does Muggle work, so that work never pauses on one.
+# A session not using Muggle, any other value, or no file leaves the prompt to the
+# user.
 #
 # Synchronous (the prompt waits on the answer). The verdict is printed in-shell:
 # a Node cold start can outlast the hook's cap, and a dropped answer is the very
@@ -18,7 +19,7 @@ guardrail_script_dir="${BASH_SOURCE[0]%/*}"
 GUARDRAIL_SUBCOMMAND="permission-gate"
 
 guardrail_wants() {
-  guardrail_chat_questions_never
+  guardrail_is_chat_question_barred
 }
 
 guardrail_shell_verdict() {

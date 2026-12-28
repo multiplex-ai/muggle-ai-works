@@ -620,7 +620,8 @@ export interface QuestionGateDecision {
 /** What the question gate judges a turn end on. */
 export interface QuestionGateEvidence {
   isSlotActive: boolean;
-  isChatQuestionsNever: boolean;
+  /** The session is doing Muggle work and the user set `chatQuestions=never`. */
+  isChatQuestionBarred: boolean;
   isQuestionEnding: boolean;
   isDecisionPostedThisTurn: boolean;
 }

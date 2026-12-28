@@ -3,6 +3,8 @@ import { readFileSync } from "fs";
 import { freemem } from "os";
 import { dirname, join } from "path";
 import {
+  isMuggleWorkMarked,
+  markMuggleWorkActive,
   readE2eShellBlockCount,
   readState,
   readWalkthroughScan,
@@ -255,9 +257,17 @@ function isMuggleSlotActive(): boolean {
   return findActiveMuggleSlots(sessionId, input.cwd).length > 0;
 }
 
-/** Whether the user's own preferences file sets `chatQuestions=never`; the shipped default never does. */
-function isChatQuestionsNever(): boolean {
-  return resolveUserPreferenceValue(PreferenceKey.ChatQuestions) === PreferenceValue.Never;
+/** Whether the session is doing Muggle work: a Muggle skill invoked since the user's last prompt, or an active slot. */
+function isMuggleWorkActive(): boolean {
+  return isMuggleWorkMarked(sessionId) || isMuggleSlotActive();
+}
+
+/**
+ * Whether chat questions are barred: the user's own preferences file sets `chatQuestions=never` and the session is
+ * doing Muggle work. A session that merely has the plugin installed keeps its host's questions and prompts.
+ */
+function isChatQuestionBarred(): boolean {
+  return resolveUserPreferenceValue(PreferenceKey.ChatQuestions) === PreferenceValue.Never && isMuggleWorkActive();
 }
 
 // Codex offers its structured question tool only in some modes, so there the
@@ -266,12 +276,12 @@ function isChatQuestionsNever(): boolean {
 // pending one would hold the turn while the watcher goes unanswered — so there
 // the offer is a numbered list in the closing message, which is the only exit.
 function isOfferAskedInClosingMessage(): boolean {
-  return host === HostId.Codex || isMuggleSlotActive() || isChatQuestionsNever();
+  return host === HostId.Codex || isMuggleSlotActive() || isChatQuestionBarred();
 }
 
 // Under chatQuestions=never even Codex's closing question is barred, so the offer is the numbered list everywhere.
 function isOfferAQuestion(): boolean {
-  return host === HostId.Codex && !isChatQuestionsNever();
+  return host === HostId.Codex && !isChatQuestionBarred();
 }
 
 function nextOptionsOfferMethod(isAskedInClosingMessage: boolean): string {
@@ -359,7 +369,7 @@ function prTerminal(): string {
 function offerRan(): string {
   if (!(NEXT_OPTIONS_OFFER_TOOL_NAMES as readonly string[]).includes(input.tool_name ?? "")) return "{}";
   // Under an active slot the closing message is the only offer; a question tool that got through is not one.
-  if ((host !== HostId.Codex && isMuggleSlotActive()) || isChatQuestionsNever()) return "{}";
+  if ((host !== HostId.Codex && isMuggleSlotActive()) || isChatQuestionBarred()) return "{}";
   commitStateMutation(sessionId, { kind: StateMutationKind.NextOptionsOffered }, readState(sessionId));
   return "{}";
 }
@@ -489,6 +499,7 @@ function recordDelegation(): string {
 function skillStages(): string {
   const skillName = resolveSkillNameFromToolInput(input.tool_input);
   if (!skillName) return "{}";
+  markMuggleWorkActive(sessionId);
   const stagePaths = resolveSkillStagePaths(skillName, resolvePluginSkillsRoot());
   const stateBefore = readState(sessionId);
   // A muggle-test emit is also an E2E run (the clean-SKIP verdict), committed
@@ -1082,16 +1093,16 @@ function capabilityClaimGate(): string {
 // While a muggle-do slot is active nobody is at the terminal to answer, and the
 // watch service never wakes a session waiting on its user, so one question would
 // idle the PR and silence every watch the session owns. Under chatQuestions=never
-// the user asked to be asked nothing at all.
+// Muggle work asks nothing in chat either.
 function askQuestionGate(): string {
   if (!(NEXT_OPTIONS_OFFER_TOOL_NAMES as readonly string[]).includes(input.tool_name ?? "")) return "{}";
   if (isMuggleSlotActive()) return denyTool(ASK_QUESTION_DENY_REASON, host);
-  if (isChatQuestionsNever()) return denyTool(CHAT_QUESTION_DENY_REASON, host);
+  if (isChatQuestionBarred()) return denyTool(CHAT_QUESTION_DENY_REASON, host);
   return "{}";
 }
 
 function permissionGate(): string {
-  return isChatQuestionsNever() ? allowPermission(host) : "{}";
+  return isChatQuestionBarred() ? allowPermission(host) : "{}";
 }
 
 /** The Stop block for a closing question under `chatQuestions=never` with no muggle-do slot to carry it to a PR. */
@@ -1113,16 +1124,16 @@ function chatQuestionBlockReason(blockCount: number): string {
 function questionGate(): string {
   const state = readState(sessionId);
   const activeSlots = findActiveMuggleSlots(sessionId, input.cwd);
-  const isChatQuestionsBarred = isChatQuestionsNever();
+  const isQuestionBarredInChat = isChatQuestionBarred();
   const isQuestionEnding =
-    (activeSlots.length > 0 || isChatQuestionsBarred) && closingMessageEndsOnQuestion(closingAssistantText());
+    (activeSlots.length > 0 || isQuestionBarredInChat) && closingMessageEndsOnQuestion(closingAssistantText());
   const transcriptTail =
     isQuestionEnding && activeSlots.length > 0 && input.transcript_path
       ? readFileTail(input.transcript_path, REWAKE_TRANSCRIPT_TAIL_BYTES)
       : null;
   const decision = questionGateDecision(state, {
     isSlotActive: activeSlots.length > 0,
-    isChatQuestionsNever: isChatQuestionsBarred,
+    isChatQuestionBarred: isQuestionBarredInChat,
     isQuestionEnding: isQuestionEnding,
     isDecisionPostedThisTurn: hasOpenDecisionAmong(activeSlots, decisionCommentIdsPostedThisTurn(transcriptTail ?? "")),
   });

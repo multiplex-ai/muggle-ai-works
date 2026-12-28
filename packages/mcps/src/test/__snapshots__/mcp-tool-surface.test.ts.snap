@@ -283,7 +283,7 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-organization-wallet-balance-get",
   },
   {
-    "description": "Read an organization wallet's low-balance and auto top-up settings; any active member may. Auto top-up charges savedCard amountUsd whenever the balance falls below resolvedLevelTokens, the low-balance level muggle-remote-wallet-low-balance-alert-update sets. Response shape: { lowBalanceLevelMode, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp: { isEnabled, amountUsd, savedCard: { brand, last4 } | null }, purchase: { tokensPerUsd, minAmountUsd, maxAmountUsd } }.",
+    "description": "Read an organization wallet's low-balance and auto top-up settings; any active member may. Owners and Admins are alerted when the balance falls below resolvedLevelUsd (resolvedLevelTokens in tokens), and auto top-up then charges savedCard amountUsd; change that level with muggle-remote-wallet-low-balance-alert-update. Response shape: { lowBalanceLevelMode, fixedLevelUsd, resolvedLevelUsd, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp: { isEnabled, amountUsd, savedCard: { brand, last4 } | null }, purchase: { tokensPerUsd, minAmountUsd, maxAmountUsd } }.",
     "name": "muggle-remote-organization-wallet-settings-get",
   },
   {
@@ -695,11 +695,11 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-wallet-balance-get",
   },
   {
-    "description": "Get the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet, or of an organization's wallet when organizationId is given. The alert opens when the balance drops below the threshold and notifies the wallet owner, or the organization's Owners and Admins. Response shape (personal): { isEnabled, thresholdUsd, thresholdTokens, isDefault, defaultThresholdUsd }, thresholdUsd being the threshold in force. Response shape (organization): { lowBalanceLevelMode, fixedLevelUsd, resolvedLevelUsd, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp, purchase }, resolvedLevelUsd being the threshold in force. Change it with muggle-remote-wallet-low-balance-alert-update.",
+    "description": "Get the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet. The alert opens when the balance drops below the threshold and notifies the wallet owner. Response shape: { isEnabled, thresholdUsd, thresholdTokens, isDefault, defaultThresholdUsd }, thresholdUsd being the threshold in force. Change it with muggle-remote-wallet-low-balance-alert-update. For an organization's threshold, call muggle-remote-organization-wallet-settings-get.",
     "name": "muggle-remote-wallet-low-balance-alert-get",
   },
   {
-    "description": "Set the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet, or of an organization's wallet when organizationId is given. thresholdUsd null resets it to the default. Personal: isEnabled switches the alert on or off, and an omitted field keeps its saved value. Organization: only its Owners may change the threshold, which is also its auto top-up level; its alert cannot be switched off, so isEnabled is refused. Separate from the personal auto top-up trigger (muggle-remote-wallet-auto-topup-update). A balance already below the new threshold alerts at once; one at or above it clears an open alert. Response shape: as muggle-remote-wallet-low-balance-alert-get, after the save (thresholdUsd or resolvedLevelUsd is the threshold now in force).",
+    "description": "Set the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet, or of an organization's wallet when organizationId is given. thresholdUsd null resets it to the default. Personal: isEnabled switches the alert on or off, and an omitted field keeps its saved value. Organization: only its Owners may change the threshold, which is also its auto top-up level; its alert cannot be switched off, so isEnabled is refused. Separate from the personal auto top-up trigger (muggle-remote-wallet-auto-topup-update). A balance already below the new threshold alerts at once; one at or above it clears an open alert. Response shape, after the save: personal as muggle-remote-wallet-low-balance-alert-get (thresholdUsd is the threshold now in force), organization as muggle-remote-organization-wallet-settings-get (resolvedLevelUsd is).",
     "name": "muggle-remote-wallet-low-balance-alert-update",
   },
   {

@@ -123,7 +123,6 @@ import {
 } from "./test-state-upstream.js";
 import { uploadTasteProfileAsync } from "./taste-profile-upload.js";
 import {
-  buildLowBalanceAlertGetCall,
   buildOrganizationWalletSettingsPath,
   updateLowBalanceAlertAsync,
 } from "./wallet-low-balance-alert-upstream.js";
@@ -136,6 +135,7 @@ import {
   SLACK_CHANNELS_PATH,
   SLACK_CONNECTION_PATH,
   TASTE_PROFILE_PATH,
+  PERSONAL_LOW_BALANCE_ALERT_PATH,
   WALLET_AUTO_TOP_UP_PATH,
 } from "./upstream-route-constants.js";
 import type { IOrganizationWalletSettingsUpdateBody } from "./wallet-low-balance-alert-types.js";
@@ -1809,16 +1809,11 @@ const walletTools: IQaToolDefinition[] = [
   {
     name: "muggle-remote-wallet-low-balance-alert-get",
     description:
-      "Get the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet, or of an organization's wallet when organizationId is given. " +
-      "The alert opens when the balance drops below the threshold and notifies the wallet owner, or the organization's Owners and Admins. " +
-      "Response shape (personal): { isEnabled, thresholdUsd, thresholdTokens, isDefault, defaultThresholdUsd }, thresholdUsd being the threshold in force. " +
-      "Response shape (organization): { lowBalanceLevelMode, fixedLevelUsd, resolvedLevelUsd, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp, purchase }, resolvedLevelUsd being the threshold in force. " +
-      "Change it with muggle-remote-wallet-low-balance-alert-update.",
+      "Get the low-balance alert threshold, in US dollars, of the signed-in user's personal wallet. The alert opens when the balance drops below the threshold and notifies the wallet owner. " +
+      "Response shape: { isEnabled, thresholdUsd, thresholdTokens, isDefault, defaultThresholdUsd }, thresholdUsd being the threshold in force. " +
+      "Change it with muggle-remote-wallet-low-balance-alert-update. For an organization's threshold, call muggle-remote-organization-wallet-settings-get.",
     inputSchema: schemas.WalletLowBalanceAlertGetInputSchema,
-    mapToUpstream: (input) => {
-      const toolInput = input as z.infer<typeof schemas.WalletLowBalanceAlertGetInputSchema>;
-      return buildLowBalanceAlertGetCall(toolInput.organizationId);
-    },
+    mapToUpstream: () => ({ method: "GET", path: PERSONAL_LOW_BALANCE_ALERT_PATH }),
   },
   {
     name: "muggle-remote-wallet-low-balance-alert-update",
@@ -1827,7 +1822,7 @@ const walletTools: IQaToolDefinition[] = [
       "thresholdUsd null resets it to the default. Personal: isEnabled switches the alert on or off, and an omitted field keeps its saved value. " +
       "Organization: only its Owners may change the threshold, which is also its auto top-up level; its alert cannot be switched off, so isEnabled is refused. " +
       "Separate from the personal auto top-up trigger (muggle-remote-wallet-auto-topup-update). A balance already below the new threshold alerts at once; one at or above it clears an open alert. " +
-      "Response shape: as muggle-remote-wallet-low-balance-alert-get, after the save (thresholdUsd or resolvedLevelUsd is the threshold now in force).",
+      "Response shape, after the save: personal as muggle-remote-wallet-low-balance-alert-get (thresholdUsd is the threshold now in force), organization as muggle-remote-organization-wallet-settings-get (resolvedLevelUsd is).",
     inputSchema: schemas.WalletLowBalanceAlertUpdateInputSchema,
     mapToUpstream: () => {
       throw new Error("LOCAL_HANDLER_ONLY");
@@ -1875,8 +1870,8 @@ const walletTools: IQaToolDefinition[] = [
   {
     name: ORGANIZATION_WALLET_SETTINGS_GET_TOOL_NAME,
     description:
-      "Read an organization wallet's low-balance and auto top-up settings; any active member may. Auto top-up charges savedCard amountUsd whenever the balance falls below resolvedLevelTokens, the low-balance level muggle-remote-wallet-low-balance-alert-update sets. " +
-      "Response shape: { lowBalanceLevelMode, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp: { isEnabled, amountUsd, savedCard: { brand, last4 } | null }, purchase: { tokensPerUsd, minAmountUsd, maxAmountUsd } }.",
+      "Read an organization wallet's low-balance and auto top-up settings; any active member may. Owners and Admins are alerted when the balance falls below resolvedLevelUsd (resolvedLevelTokens in tokens), and auto top-up then charges savedCard amountUsd; change that level with muggle-remote-wallet-low-balance-alert-update. " +
+      "Response shape: { lowBalanceLevelMode, fixedLevelUsd, resolvedLevelUsd, fixedLevelTokens, resolvedLevelTokens, isLowBalanceEmailEnabled, autoTopUp: { isEnabled, amountUsd, savedCard: { brand, last4 } | null }, purchase: { tokensPerUsd, minAmountUsd, maxAmountUsd } }.",
     inputSchema: schemas.OrganizationWalletTargetInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.OrganizationWalletTargetInputSchema>;

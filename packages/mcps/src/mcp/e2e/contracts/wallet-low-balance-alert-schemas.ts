@@ -2,12 +2,16 @@ import { z } from "zod";
 
 import { MuggleEntityIdSchema } from "../../contracts/muggle-entity-id-schema.js";
 
-/** Input of muggle-remote-wallet-low-balance-alert-get. */
-export const WalletLowBalanceAlertGetInputSchema = z.object({
-  organizationId: MuggleEntityIdSchema.optional().describe(
-    "Organization (UUID) whose wallet settings to read; omit for the signed-in user's personal wallet. List memberships with muggle-remote-organization-list.",
-  ),
-});
+/** Input of muggle-remote-wallet-low-balance-alert-get: none. Strict, so an organizationId is refused instead of answered with the personal alert. */
+export const WalletLowBalanceAlertGetInputSchema = z.strictObject(
+  {},
+  {
+    error: (issue) =>
+      issue.code === "unrecognized_keys"
+        ? "This tool reads only the personal wallet's alert and takes no input. For an organization's threshold, call muggle-remote-organization-wallet-settings-get."
+        : undefined,
+  },
+);
 
 /** Input of muggle-remote-wallet-low-balance-alert-update; a personal update needs isEnabled or thresholdUsd, an organization update needs thresholdUsd. */
 export const WalletLowBalanceAlertUpdateInputSchema = z

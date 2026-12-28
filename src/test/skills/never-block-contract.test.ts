@@ -78,7 +78,7 @@ describe("_shared/never-block.md — the rule", () => {
   });
 
   it("waits for free memory in a background command when memory is still low", () => {
-    expect(neverBlock).toMatch(/memory is still low, start a background shell command that exits once free memory is back above 8 GB/);
+    expect(neverBlock).toMatch(/memory is still low, start a background shell command that exits once free memory is back above 2 GB/);
   });
 
   it("treats a background agent's interim notice as progress, not a result", () => {

@@ -453,6 +453,7 @@ describe("state-file pre-filters match the state guardrails.mjs writes", () => {
     stageReleased: true,
     debugReleased: true,
     questionGateBlockCount: 1,
+    reapedWorkBlockCount: 1,
   };
 
   // A gate reads "nothing owed" as an empty array and pre-filters on the

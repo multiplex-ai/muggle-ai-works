@@ -77,8 +77,15 @@ describe("_shared/never-block.md — the rule", () => {
     expect(neverBlock).toMatch(/Restart it in the same turn/);
   });
 
-  it("waits for free memory in a background command when memory is still low", () => {
-    expect(neverBlock).toMatch(/memory is still low, start a background shell command that exits once free memory is back above 2 GB/);
+  it("says a Stop gate enforces the restart, released only by the user's own hold", () => {
+    expect(neverBlock).toMatch(/a Stop gate holds the turn end until the work restarts/);
+    expect(neverBlock).toMatch(/Only the user's own `HOLD REAPED WORK` keeps it stopped/);
+  });
+
+  it("waits for 2 GB free in the wait-for-free-memory.mjs helper when memory is still low", () => {
+    expect(neverBlock).toMatch(
+      /When free memory is still below 2 GB, start `node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/wait-for-free-memory\.mjs"` as a background command — it exits once free memory is back at 2 GB/,
+    );
   });
 
   it("treats a background agent's interim notice as progress, not a result", () => {

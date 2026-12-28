@@ -92,6 +92,8 @@ export interface DecisionAnswer {
 
 /** A reply's answer as its `/muggle` line spells it, before the option is checked against the decision. */
 export interface ReplyAnswer {
+  /** The decision the reply names (`/muggle <id> <n>`), or null for a bare reply. */
+  decisionId: string | null;
   /** The 1-based option named, or null for `/muggle other: <text>`. */
   choice: number | null;
   /** The free text of an `other` answer; empty for a numbered one. */

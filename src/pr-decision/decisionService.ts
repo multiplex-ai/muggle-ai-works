@@ -31,6 +31,7 @@ import {
   DecisionChannel,
   DecisionState,
   RepoFileReadStatus,
+  type AnswerEligibility,
   type DecisionDeps,
   type DecisionPostOutcome,
   type DecisionPostRequest,
@@ -384,6 +385,9 @@ interface DocumentReadContext {
   /** The checkout on the PR's repo and head branch, or null when the slot names none. */
   workingTreePath: string | null;
   headFileByPath: Map<string, RepoFileRead>;
+  /** The PR's comments, where `/muggle <id> <n>` replies to a spec decision are read; empty when none could be listed. */
+  comments: GithubIssueComment[];
+  eligibility: AnswerEligibility;
   failures: string[];
 }
 
@@ -414,7 +418,14 @@ function settleDocumentDecision(
     );
     return unchanged;
   }
-  const resolved = resolveDocumentDecisionRecord(record, readDocumentDecisionChoice(headFile.fileText, decisionId), deps.nowEpochSeconds());
+  const resolved = resolveDocumentDecisionRecord(
+    record,
+    decisionId,
+    readDocumentDecisionChoice(headFile.fileText, decisionId),
+    context.comments,
+    context.eligibility,
+    deps.nowEpochSeconds(),
+  );
   if (resolved.state === DecisionState.Open) return { decisionId: decisionId, record: resolved };
   const worktreeText = workingTreePath === null ? null : readWorkingTreeDocument(workingTreePath, documentPath);
   const markedText =
@@ -432,6 +443,8 @@ function documentReadContext(
   request: DecisionReadRequest,
   pr: PrCoordinates,
   isAnySpecOpen: boolean,
+  comments: GithubIssueComment[],
+  eligibility: AnswerEligibility,
   failures: string[],
   deps: DecisionDeps,
 ): DocumentReadContext {
@@ -445,6 +458,8 @@ function documentReadContext(
     headRef: headRef,
     workingTreePath: headRef === null ? null : selectPrWorkingTree(candidates, pr, headRef),
     headFileByPath: new Map<string, RepoFileRead>(),
+    comments: comments,
+    eligibility: eligibility,
     failures: failures,
   };
 }
@@ -464,11 +479,12 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
   const readouts: DecisionReadout[] = [];
   const isAnyOpenOn = (channel: DecisionChannel): boolean =>
     decisionIds.some((decisionId) => records[decisionId]?.state === DecisionState.Open && records[decisionId].channel === channel);
-  const isAnyCommentOpen = isAnyOpenOn(DecisionChannel.PullRequest);
-  const comments = isAnyCommentOpen ? listIssueComments(pr, deps.runGh) : [];
+  const isAnySpecOpen = isAnyOpenOn(DecisionChannel.SpecDocument);
+  const isAnyCommentRead = isAnyOpenOn(DecisionChannel.PullRequest) || isAnySpecOpen;
+  const comments = isAnyCommentRead ? listIssueComments(pr, deps.runGh) : [];
   if (comments === null) failures.push(`could not read the comments of ${prKey}`);
-  const eligibility = { prAuthorLogin: isAnyCommentOpen && comments !== null ? readPrAuthorLogin(pr, deps.runGh) : null };
-  const documentContext = documentReadContext(request, pr, isAnyOpenOn(DecisionChannel.SpecDocument), failures, deps);
+  const eligibility = { prAuthorLogin: isAnyCommentRead && comments !== null ? readPrAuthorLogin(pr, deps.runGh) : null };
+  const documentContext = documentReadContext(request, pr, isAnySpecOpen, comments ?? [], eligibility, failures, deps);
   for (const decisionId of decisionIds) {
     const record = records[decisionId];
     if (!record) {
@@ -487,7 +503,7 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
       readouts.push({ decisionId: decisionId, record: record });
       continue;
     }
-    const resolved = resolveDecisionRecord(record, comments, eligibility, deps.nowEpochSeconds());
+    const resolved = resolveDecisionRecord(record, decisionId, comments, eligibility, deps.nowEpochSeconds());
     if (resolved.state === DecisionState.Open) {
       readouts.push({ decisionId: decisionId, record: resolved });
       continue;

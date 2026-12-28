@@ -374,6 +374,39 @@ describe("muggle decision", () => {
       });
     });
 
+    it("read settles a spec decision from a /muggle <id> <n> reply on the PR, never from a bare one", () => {
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      pullRequest.headFiles[SPEC_PATH] = worktreeSpecText();
+      const replyFrom = (id: number, body: string, authorAssociation: string): void => {
+        pullRequest.comments.push({
+          id: id,
+          body: body,
+          created_at: "2026-12-01T11:00:00Z",
+          author_association: authorAssociation,
+          user: { login: "owner", type: "User" },
+        });
+      };
+      replyFrom(1001, "/muggle 1", "OWNER");
+      replyFrom(1002, "/muggle e2e-repair 1", "NONE");
+      stdoutSpy.mockClear();
+      decisionReadCommand(readFlags, deps);
+      replyFrom(1003, "/muggle e2e-repair 2", "OWNER");
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual([
+        "DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=spec",
+        "DECISION id=e2e-repair state=answered choice=2 blocks=e2e-decision channel=spec",
+      ]);
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(worktreeSpecText()).toContain("\nDecided: 2 — Ship with [E2E FAILING].\n<!-- /muggle-decision id=e2e-repair -->");
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        state: DecisionState.Answered,
+        choice: 2,
+        answeredBy: "owner",
+        channel: DecisionChannel.SpecDocument,
+      });
+    });
+
     it("keeps a spec decision open when its file is gone from the head or cannot be read there", () => {
       recordSpecDocument();
       decisionPostCommand(postFlags(), deps);

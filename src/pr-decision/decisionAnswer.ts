@@ -2,6 +2,8 @@ import {
   BOT_LOGIN_SUFFIX,
   BOT_USER_TYPE,
   DECISION_MARKER_PREFIX,
+  REPLY_ID_OPTION_ANSWER,
+  REPLY_ID_OTHER_ANSWER,
   REPLY_OPTION_ANSWER,
   REPLY_OTHER_ANSWER,
   WRITER_AUTHOR_ASSOCIATIONS,
@@ -9,6 +11,7 @@ import {
 import { readTickedOption } from "./decisionComment.js";
 import { isMuggleSignedBody } from "./postSignature.js";
 import {
+  DecisionChannel,
   DecisionState,
   type AnswerEligibility,
   type DecisionAnswer,
@@ -36,13 +39,24 @@ export function isEligibleAnswerComment(comment: GithubIssueComment, eligibility
   return isWriter || isPrAuthor;
 }
 
-/** The answer a reply's body spells — `/muggle <n>` or `/muggle other: <text>` — or null when it spells none. */
+/**
+ * The answer a reply's body spells — `/muggle <id> <n>`, `/muggle <id> other: <text>`, or the bare `/muggle <n>` and
+ * `/muggle other: <text>` — or null when it spells none. The id-qualified forms are matched first.
+ */
 export function parseReplyAnswer(body: string): ReplyAnswer | null {
   const trimmedBody = body.trim();
+  const idOtherMatch = REPLY_ID_OTHER_ANSWER.exec(trimmedBody);
+  if (idOtherMatch?.groups) {
+    return { decisionId: idOtherMatch.groups.id, choice: null, otherText: idOtherMatch.groups.text.trim() };
+  }
+  const idOptionMatch = REPLY_ID_OPTION_ANSWER.exec(trimmedBody);
+  if (idOptionMatch?.groups) {
+    return { decisionId: idOptionMatch.groups.id, choice: Number(idOptionMatch.groups.option), otherText: "" };
+  }
   const otherMatch = REPLY_OTHER_ANSWER.exec(trimmedBody);
-  if (otherMatch) return { choice: null, otherText: otherMatch[1].trim() };
+  if (otherMatch) return { decisionId: null, choice: null, otherText: otherMatch[1].trim() };
   const optionMatch = REPLY_OPTION_ANSWER.exec(trimmedBody);
-  return optionMatch ? { choice: Number(optionMatch[1]), otherText: "" } : null;
+  return optionMatch ? { decisionId: null, choice: Number(optionMatch[1]), otherText: "" } : null;
 }
 
 function isOptionOf(record: DecisionRecord, choice: number): boolean {
@@ -61,8 +75,16 @@ function tickedAnswer(record: DecisionRecord, decisionComment: GithubIssueCommen
   };
 }
 
+// An id-qualified reply answers only the decision it names, in any channel. A bare reply answers a PR-comment
+// decision and never a spec block, whose answer is its ticked box or a reply naming its id.
+function isReplyForRecord(reply: ReplyAnswer, record: DecisionRecord, decisionId: string): boolean {
+  if (reply.decisionId !== null) return reply.decisionId === decisionId;
+  return record.channel === DecisionChannel.PullRequest;
+}
+
 function replyAnswers(
   record: DecisionRecord,
+  decisionId: string,
   comments: GithubIssueComment[],
   eligibility: AnswerEligibility,
 ): DecisionAnswer[] {
@@ -70,7 +92,7 @@ function replyAnswers(
   for (const comment of comments) {
     if (comment.id <= record.commentId || !isEligibleAnswerComment(comment, eligibility)) continue;
     const reply = parseReplyAnswer(comment.body);
-    if (!reply) continue;
+    if (!reply || !isReplyForRecord(reply, record, decisionId)) continue;
     if (reply.choice !== null && !isOptionOf(record, reply.choice)) continue;
     answers.push({
       choice: reply.choice,
@@ -80,6 +102,15 @@ function replyAnswers(
     });
   }
   return answers;
+}
+
+// Ties go to the later candidate: a reply posted the same second as a tick was typed after seeing it.
+function newestAnswer(candidates: Array<DecisionAnswer | null>): DecisionAnswer | null {
+  return candidates.reduce<DecisionAnswer | null>(
+    (latest, answer) =>
+      answer !== null && (latest === null || answer.answeredAtEpochSeconds >= latest.answeredAtEpochSeconds) ? answer : latest,
+    null,
+  );
 }
 
 function settleDecisionRecord(record: DecisionRecord, newest: DecisionAnswer | null, nowEpochSeconds: number): DecisionRecord {
@@ -111,37 +142,39 @@ function settleDecisionRecord(record: DecisionRecord, newest: DecisionAnswer | n
 
 /**
  * The record after reading the PR: answered by the newest eligible answer — a single ticked box in the decision
- * comment, or a `/muggle` reply posted after it — else defaulted once its default's deadline has passed, else
- * unchanged. A record already settled is returned as it is.
+ * comment, or a `/muggle` reply posted after it (bare, or naming `decisionId`) — else defaulted once its default's
+ * deadline has passed, else unchanged. A record already settled is returned as it is.
  */
 export function resolveDecisionRecord(
   record: DecisionRecord,
+  decisionId: string,
   comments: GithubIssueComment[],
   eligibility: AnswerEligibility,
   nowEpochSeconds: number,
 ): DecisionRecord {
   if (record.state !== DecisionState.Open) return record;
   const decisionComment = comments.find((comment) => comment.id === record.commentId);
-  const candidates = [tickedAnswer(record, decisionComment), ...replyAnswers(record, comments, eligibility)].filter(
-    (answer): answer is DecisionAnswer => answer !== null,
-  );
-  // Ties go to the later candidate: a reply posted the same second as a tick was typed after seeing it.
-  const newest = candidates.reduce<DecisionAnswer | null>(
-    (latest, answer) => (latest === null || answer.answeredAtEpochSeconds >= latest.answeredAtEpochSeconds ? answer : latest),
-    null,
-  );
+  const newest = newestAnswer([
+    tickedAnswer(record, decisionComment),
+    ...replyAnswers(record, decisionId, comments, eligibility),
+  ]);
   return settleDecisionRecord(record, newest, nowEpochSeconds);
 }
 
 /**
  * The record of a spec-document decision after reading its block at the PR head: answered by the block's single
- * ticked box, else defaulted once its default's deadline has passed, else unchanged. A record already settled is
- * returned as it is.
+ * ticked box or by a `/muggle <id> <n>` reply naming it, whichever is newer, else defaulted once its default's
+ * deadline has passed, else unchanged. A bare `/muggle <n>` never answers it. A record already settled is returned
+ * as it is.
  * @param tickedChoice - The block's one ticked option, or null when none or several are ticked.
+ * @param comments - The PR's conversation, read for replies naming the decision.
  */
 export function resolveDocumentDecisionRecord(
   record: DecisionRecord,
+  decisionId: string,
   tickedChoice: number | null,
+  comments: GithubIssueComment[],
+  eligibility: AnswerEligibility,
   nowEpochSeconds: number,
 ): DecisionRecord {
   if (record.state !== DecisionState.Open) return record;
@@ -150,5 +183,6 @@ export function resolveDocumentDecisionRecord(
     tickedChoice !== null && isOptionOf(record, tickedChoice)
       ? { choice: tickedChoice, choiceText: record.options[tickedChoice - 1], answeredBy: null, answeredAtEpochSeconds: nowEpochSeconds }
       : null;
-  return settleDecisionRecord(record, documentAnswer, nowEpochSeconds);
+  const newest = newestAnswer([documentAnswer, ...replyAnswers(record, decisionId, comments, eligibility)]);
+  return settleDecisionRecord(record, newest, nowEpochSeconds);
 }

@@ -31,6 +31,12 @@ export const REPLY_OPTION_ANSWER = /^\/muggle\s+(\d+)(?:\s|$)/;
 /** A reply answering in free text: `/muggle other: use staging instead`. */
 export const REPLY_OTHER_ANSWER = /^\/muggle\s+other:\s*(\S[\s\S]*)$/;
 
+/** A reply answering a named decision with an option number, in any channel: `/muggle fix-ci-ab12 2`. */
+export const REPLY_ID_OPTION_ANSWER = /^\/muggle\s+(?<id>[A-Za-z][A-Za-z0-9._-]*)\s+(?<option>[0-9]+)\b/;
+
+/** A reply answering a named decision in free text, in any channel: `/muggle fix-ci-ab12 other: use staging`. */
+export const REPLY_ID_OTHER_ANSWER = /^\/muggle\s+(?<id>[A-Za-z][A-Za-z0-9._-]*)\s+other:\s*(?<text>.+)/s;
+
 /** The `author_association` values that carry write access to the repo. */
 export const WRITER_AUTHOR_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"] as const;
 

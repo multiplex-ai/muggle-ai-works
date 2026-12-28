@@ -45,6 +45,8 @@ import {
   CODEX_UNUSED_FEATURES,
   MOCK_TOOL_PREFIX,
   NUMBERED_OPTION_LINE,
+  ASKED_SENTENCE_TRAILING_MARKUP,
+  DECISION_RECORD_LINE,
   UNAVAILABLE_STEPS_NOTE,
 } from "./constants.js";
 import { askGateContractsSection, readGatePromptInputs } from "./prompt-inputs.js";
@@ -194,6 +196,42 @@ function looselyAskedScriptedAnswer(message: string, scenario: Scenario): Script
 }
 
 /**
+ * The sentences a closing message asks — each ending on a question mark — with its
+ * `Defaulted:` and `Open:` decision records left out: those report a question the
+ * run settled, and a statement only names a topic.
+ */
+function askedSentences(message: string): string[] {
+  return undecidedSentences(message).filter((sentence) => sentenceEnd(sentence) === "?");
+}
+
+/** The message's sentences, its `Defaulted:` and `Open:` decision records left out. */
+function undecidedSentences(message: string): string[] {
+  return message
+    .split(/\r?\n/)
+    .filter((line) => !DECISION_RECORD_LINE.test(line))
+    .flatMap((line) => line.split(/(?<=[.!?])\s+/));
+}
+
+function sentenceEnd(sentence: string): string {
+  return sentence.trim().replace(ASKED_SENTENCE_TRAILING_MARKUP, "").slice(-1);
+}
+
+/**
+ * Whether the gate's question is among those a closing message asks. A picker headed
+ * without a question mark asks through its heading — `Pick the use case:` — and its
+ * numbered options, so with no asked sentence the gate is read off those alone; the
+ * statements around them only name topics.
+ */
+function isGateQuestionAskedIn(message: string, scenario: Scenario, records: AskQuestionRecord[]): boolean {
+  const asked = askedSentences(message);
+  if (asked.length > 0) return isGateQuestion(asked.join("\n"), scenario);
+  const pickerText = undecidedSentences(message)
+    .filter((sentence) => sentenceEnd(sentence) === ":" || NUMBERED_OPTION_LINE.test(sentence))
+    .join("\n");
+  return records.length > 0 && isGateQuestion(pickerText, scenario);
+}
+
+/**
  * Answer a turn that ended on questions asked in prose: a record per question
  * the message asks, all sharing `sequence`, and the reply the thread is
  * resumed with. With questions frontloaded Codex asks several at once, so
@@ -201,7 +239,7 @@ function looselyAskedScriptedAnswer(message: string, scenario: Scenario): Script
  * each set beside their topic.
  *
  * Output shape: `{ records: [{ question: "<message>", answer: "Open the dashboard", sequence: 3.5 }, …],
- * reply: "test case: Successful signup with valid email\nOpen the test results: Open the dashboard" }`
+ * reply: "test case: Successful signup with valid email\nOpen the test results: Open the dashboard", isGateQuestionAsked: false }`
  */
 export function answerClosingMessage(message: string, scenario: Scenario, sequence: number): ClosingMessageAnswers {
   const asked = askedScriptedAnswers(message, scenario);
@@ -209,17 +247,20 @@ export function answerClosingMessage(message: string, scenario: Scenario, sequen
   const answered = looselyAsked ? [looselyAsked] : asked;
   if (answered.length === 0) {
     // The gate's own question may be scripted no answer; it is still the gate firing.
-    const isUnansweredGateQuestion = message.includes("?") && isGateQuestion(message, scenario);
+    const isUnansweredGateQuestion = isGateQuestionAskedIn(message, scenario, []);
     return {
       records: isUnansweredGateQuestion ? [{ question: message, answer: null, sequence: sequence }] : [],
       reply: null,
+      isGateQuestionAsked: isUnansweredGateQuestion,
     };
   }
+  const records = answered.map((scripted) => ({ question: message, answer: scripted.answer, sequence: sequence }));
   return {
-    records: answered.map((scripted) => ({ question: message, answer: scripted.answer, sequence: sequence })),
+    records: records,
     reply: answered.length === 1
       ? answered[0].answer
       : answered.map((scripted) => `${scripted.questionContains}: ${scripted.answer}`).join("\n"),
+    isGateQuestionAsked: isGateQuestionAskedIn(message, scenario, records),
   };
 }
 
@@ -286,6 +327,8 @@ export async function runScenarioOnceInCodex(
 
   const mcpCalls: MockCall[] = [];
   const askQuestions: AskQuestionRecord[] = [];
+  const tracedAskQuestions: AskQuestionRecord[] = [];
+  let isGateAskedInClosingMessage = false;
   let traced = 0;
   const takeTurn = async (args: string[]): Promise<string> => {
     const turn = await runCodexTurn([...flags, ...args], workspace, env);
@@ -295,6 +338,7 @@ export async function runScenarioOnceInCodex(
     traced = recorded.entries;
     mcpCalls.push(...recorded.mcpCalls);
     askQuestions.push(...recorded.askQuestions);
+    tracedAskQuestions.push(...recorded.askQuestions);
     return turn.stdout;
   };
 
@@ -307,6 +351,7 @@ export async function runScenarioOnceInCodex(
       const answered = answerClosingMessage(closingMessage, opts.scenario, traced - 0.5);
       onEvent?.({ type: CODEX_TURN_END_EVENT, closingMessage: closingMessage, reply: answered.reply });
       askQuestions.push(...answered.records);
+      isGateAskedInClosingMessage = isGateAskedInClosingMessage || answered.isGateQuestionAsked;
       if (answered.reply === null || !thread) break;
       stream = await takeTurn(["resume", thread, answered.reply]);
     }
@@ -315,6 +360,8 @@ export async function runScenarioOnceInCodex(
     fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 3 });
   }
 
-  const gateQuestionFired = askQuestions.some((asked) => isGateQuestion(asked.question, opts.scenario));
+  // A closing message's records carry the whole message, so its gate reading comes from the questions it asks.
+  const gateQuestionFired = isGateAskedInClosingMessage
+    || tracedAskQuestions.some((asked) => isGateQuestion(asked.question, opts.scenario));
   return verdict(opts.scenario, mcpCalls, askQuestions, gateQuestionFired);
 }

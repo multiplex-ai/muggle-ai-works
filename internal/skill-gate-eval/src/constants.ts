@@ -92,6 +92,12 @@ export const CODEX_TURN_END_EVENT = "gate_eval.turn_end";
 /** One numbered option of a question asked in prose: `1. Sign up flow`, `2) **Show full list**`. */
 export const NUMBERED_OPTION_LINE = /^\s*\d+[.)]\s+\S/;
 
+/** A line recording a decision instead of asking it: `- Defaulted: <question> → <choice>`, `**Open:** <question>`. */
+export const DECISION_RECORD_LINE = /^\s*(?:[-*>]\s+)?(?:\*\*|`)?(?:Defaulted|Open)(?:\*\*|`)?:/;
+
+/** Markup that may close an asked sentence after its question mark: `**Open the results?**`. */
+export const ASKED_SENTENCE_TRAILING_MARKUP = /[*_`"'”’)\]]+$/;
+
 /** `muggle-remote-test-case-ancestors-get`'s answer when the scenario scripts none: a root case with no prerequisites. */
 export const DEFAULT_TEST_CASE_ANCESTORS = { testCaseId: "tc-stub", ancestors: [], orphan: false };
 

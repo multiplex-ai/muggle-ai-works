@@ -93,7 +93,7 @@ A case `state.md` already records as waived never reaches the decision again.
 
 **Unattended runs.** Every run of this stage is one: nobody is asked in the session. Run Steps 1–3 in full first, then leave a surviving `ask` as an **open decision**, never a waiver, and every unrepaired case on the PR per [Unrepaired cases](#unrepaired-cases):
 
-1. Post the decision. No default: a waiver takes the user's own pick, and nothing else is safe to take for them.
+1. Post the decision, acting on the line `post` prints per [decision channels](../_shared/decision-channels.md). No default: a waiver takes the user's own pick, and nothing else is safe to take for them.
    ```bash
    muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id e2e-<short head sha>      --question "E2E on <short sha>: <case> (<bucket>, step <n>: <what failed>, <run link>); … — how should the cycle proceed?"      --option repair --option feedback --option waive --option stop --blocks e2e-decision
    ```

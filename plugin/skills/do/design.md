@@ -35,7 +35,7 @@ The design is approved by merging a PR that carries it, never by a prompt. This 
    ```bash
    muggle decision post --slot <abs design slot> --repo <owner/repo> --pr <n> --id preflight-<item>      --question "<question> (merging this PR without answering takes the default)"      --option "<option 1>" --option "<option 2>" ... --default <n> --blocks preflight
    ```
-   Then arm its watch per [`../muggle-pr-followup/arm-watcher.md`](../muggle-pr-followup/arm-watcher.md).
+   Act on the line `post` prints per [decision channels](../_shared/decision-channels.md). Then arm its watch per [`../muggle-pr-followup/arm-watcher.md`](../muggle-pr-followup/arm-watcher.md).
 6. **Record** `Design: pending — design PR <url>` in the build slot's `state.md`, with its `Spec document:` line set to the repo-relative home path when the home repo is the change's PR repo, else `none`, and notify the user with a push notification where the host has one: `Design PR open for <slug> — merge it to start the build`.
 
 ## While the PR is open

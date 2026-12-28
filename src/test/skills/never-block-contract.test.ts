@@ -73,6 +73,13 @@ describe("_shared/never-block.md — the rule", () => {
     expect(neverBlock).toMatch(/An open decision blocks only its own work/);
   });
 
+  it("acts on a non-posted line per the decision-channels rule, linked and not restated", () => {
+    const decisionRow = neverBlock.split("\n").find((line) => line.startsWith("| A choice only the user can make |")) ?? "";
+
+    expect(decisionRow).toContain("Any other line it prints is acted on per [decision channels](decision-channels.md).");
+    expect(neverBlock).not.toContain("DECISION-CHAT");
+  });
+
   it("treats a harness stop notice as no question: restart in the same turn", () => {
     expect(neverBlock).toMatch(/harness notice says background work — a watch loop, test run, background agent or local server — was stopped/);
     expect(neverBlock).toMatch(/never left stopped/);

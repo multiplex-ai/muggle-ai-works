@@ -72,6 +72,30 @@ describe("question guards (cli entry)", () => {
       const askPayload = { session_id: "chatter", transcript_path: transcriptPath, tool_name: "AskUserQuestion", tool_input: {} };
       writeFileSync(transcriptPath, [prompt, chatResult, ""].join("\n"));
       expect(runHook("ask-question-gate", askPayload)).toBe("{}");
+      const renderedChatResult = event({
+        type: "user",
+        toolUseResult: {},
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              content: [
+                "DECISION-CHAT id=e2e-repair",
+                "Ask the owner now in this session with the question tool, then act on the answer; nothing is posted on the PR.",
+                "**Two E2E cases still fail. Proceed how?**",
+                "",
+                "- [ ] 1. Repair again",
+                "",
+                "Blocks: e2e-decision",
+                "Default: none (no automatic default — this waits for you)",
+              ].join("\n"),
+            },
+          ],
+        },
+      });
+      writeFileSync(transcriptPath, [prompt, renderedChatResult, ""].join("\n"));
+      expect(runHook("ask-question-gate", askPayload)).toBe("{}");
+      writeFileSync(transcriptPath, [prompt, chatResult, ""].join("\n"));
       writeFileSync(transcriptPath, [chatResult, prompt, ""].join("\n"));
       expect(JSON.parse(runHook("ask-question-gate", askPayload)).hookSpecificOutput.permissionDecision).toBe("deny");
     });

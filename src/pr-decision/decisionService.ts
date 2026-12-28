@@ -22,6 +22,7 @@ import {
 } from "./decisionDocument.js";
 import { isRepoRelativePath, readWorkingTreeDocument, writeWorkingTreeDocument } from "./decisionDocumentStore.js";
 import { issueCommentUrl, listIssueComments, postIssueComment, readPrHead, readRepoFileAtRevision } from "./decisionGithub.js";
+import { renderChatDecisionLines } from "./decisionLines.js";
 import { resolveChannelPreference } from "./decisionPreferences.js";
 import { readDecisionSlotState } from "./decisionSlotState.js";
 import { selectPrWorkingTree } from "./decisionWorkingTree.js";
@@ -115,6 +116,7 @@ function existingOutcome(pr: PrCoordinates, decisionId: string, record: Decision
     fallbackFrom: record.fallbackFrom,
     isExisting: true,
     warnings: [],
+    chatQuestionLines: [],
   };
 }
 
@@ -219,6 +221,7 @@ function postToPullRequest(
     fallbackFrom: resolved.fallbackFrom,
     isExisting: isExisting,
     warnings: [],
+    chatQuestionLines: [],
   });
   const alreadyPosted = findPostedDecisionComment(comments, request.decisionId, slotSlug);
   const postedSpec = alreadyPosted ? parseDecisionComment(alreadyPosted.body) : null;
@@ -306,6 +309,7 @@ function postToDocument(
     fallbackFrom: resolved.fallbackFrom,
     isExisting: false,
     warnings: [],
+    chatQuestionLines: [],
   };
 }
 
@@ -371,6 +375,13 @@ export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): 
       fallbackFrom: null,
       isExisting: false,
       warnings: [],
+      chatQuestionLines: renderChatDecisionLines({
+        question: request.question,
+        options: request.options,
+        defaultOption: request.defaultOption,
+        defaultAfterEpochSeconds: request.defaultAfterSeconds === null ? null : deps.nowEpochSeconds() + request.defaultAfterSeconds,
+        blocks: request.blocks,
+      }),
     };
   }
   const outcome =

@@ -139,6 +139,28 @@ describe("decisions posted this turn beyond PR comments", () => {
     expect(isChatDecisionThisTurn([chatResult, prompt].join("\n"))).toBe(false);
   });
 
+  it("reads a DECISION-CHAT line followed by the rendered question as one tool result, and nothing the question quotes", () => {
+    const renderedQuestionResult = toolResult(
+      [
+        "DECISION-CHAT id=e2e-repair",
+        "Ask the owner now in this session with the question tool, then act on the answer; nothing is posted on the PR.",
+        "**Two E2E cases still fail. Proceed how?**",
+        "",
+        "- [ ] 1. Repair again",
+        "- [ ] 2. Ship with [E2E FAILING]",
+        "",
+        "Blocks: e2e-decision",
+        "Default: 2 — Ship with [E2E FAILING] (taken automatically after 2026-12-02T10:00:00.000Z)",
+      ].join("\n"),
+    );
+    const questionOnly = toolResult("**Which one?**\n- [ ] 1. a");
+    expect(isChatDecisionThisTurn([prompt, renderedQuestionResult].join("\n"))).toBe(true);
+    expect(isChatDecisionThisTurn([renderedQuestionResult, prompt].join("\n"))).toBe(false);
+    expect(isChatDecisionThisTurn([prompt, questionOnly].join("\n"))).toBe(false);
+    expect(specDecisionsPostedThisTurn([prompt, renderedQuestionResult].join("\n"))).toEqual([]);
+    expect(decisionCommentIdsPostedThisTurn([prompt, renderedQuestionResult].join("\n"))).toEqual([]);
+  });
+
   it("reads a spec document path with spaces, and a tool result given as text parts", () => {
     const spacedResult = entry({
       type: "user",

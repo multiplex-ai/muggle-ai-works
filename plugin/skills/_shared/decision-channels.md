@@ -11,7 +11,7 @@ A decision posted with `muggle decision post` lands in the owner's channel. The 
 - `pr`: the pull request.
 - `chat`: asked in the session, only when someone can answer there. Chat is unreachable when `MUGGLE_UNATTENDED=1` or `CI` is set, or when `chatQuestions=never`; the post then falls back to the document, noted.
 
-`post` prints one line:
+`post` prints one status line:
 
 - `DECISION-POSTED id=<id> channel=pr comment=<n> url=<url>`
 - `DECISION-POSTED id=<id> channel=spec doc=<path> push=required`
@@ -25,7 +25,7 @@ The slot's `state.md` tells `post` where to look: `Spec document:` and `Working 
 
 - `channel=pr`: end the turn. The watcher resumes the blocked work on the answer.
 - `channel=spec push=required`: the block is written under `## Open decisions` in the working tree's spec file. Commit and push it per [`push-to-branch.md`](vcs/common/push-to-branch.md) before the work waits. When the push fails, re-post with `--channel pr --fallback-reason "<why>"`; that replaces the record and removes the block from the working-tree file. The commit that added the block is still unpushed: commit the removal, or reset that commit, before the next push, so no push publishes a block nothing reads. When `post` warns that it could not remove the block, remove it from the file the warning names the same way.
-- `DECISION-CHAT`: no record is written. Ask in chat with the question tool ([host equivalents](host-tool-equivalents.md)), carrying the decision's shape: question, options, default, what it blocks, and when the default applies. The question tool is allowed in an active muggle-do slot only on a turn that printed `DECISION-CHAT`; chat is the one channel in which a muggle-do cycle asks in the session.
+- `DECISION-CHAT`: no record is written, and the lines printed under it are the question to ask. Ask in chat with the question tool ([host equivalents](host-tool-equivalents.md)), carrying the decision's shape from those lines: question, options, default, what it blocks, and when the default applies. Never answer it with a line in the report or a note on the PR. The question tool is allowed in an active muggle-do slot only on a turn that printed `DECISION-CHAT`; chat is the one channel in which a muggle-do cycle asks in the session.
 
 ## Answers
 

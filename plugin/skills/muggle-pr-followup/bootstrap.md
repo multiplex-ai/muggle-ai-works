@@ -95,7 +95,7 @@ Only when Step 6.5 owes one. Post it before arming, so the arm watches it:
 muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id bootstrap-context   --question "E2E context for this PR: <what detection found> — missing <fields>. How should the watcher validate it? (supply values with muggle other: local-e2e url=<url> project=<name>)"   --option local-e2e --option staging-replay --option unit-only --option skip --default 4 --blocks bootstrap-context
 ```
 
-The watcher runs poll-only until it is answered.
+Act on the line `post` prints per [decision channels](../_shared/decision-channels.md). The watcher runs poll-only until it is answered.
 
 #### Context decision answered
 

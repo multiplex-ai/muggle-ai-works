@@ -93,6 +93,10 @@ export const DECISION_BLOCKS_LINE = /^Blocks: (.+)$/;
 /** The line noting why a decision is asked away from the owner's channel: `_Asked here because <reason>._`. */
 export const DECISION_FALLBACK_LINE = /^_Asked here because (.+)\._$/;
 
+/** The first line under `DECISION-CHAT`: what the agent does with the question printed below it. */
+export const CHAT_DECISION_INSTRUCTION =
+  "Ask the owner now in this session with the question tool, then act on the answer; nothing is posted on the PR.";
+
 /** The spec document's heading its decision blocks are written under. */
 export const DOCUMENT_DECISIONS_HEADING = "## Open decisions";
 

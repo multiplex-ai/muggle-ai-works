@@ -919,6 +919,49 @@ describe("decision-channels rule", () => {
     expect(channelsRule()).toMatch(/chat is the one channel in which a muggle-do cycle asks in the session/);
   });
 
+  it("makes the lines printed under DECISION-CHAT the question to ask, never a report line or a PR note", () => {
+    const chatBullet = sectionBody(channelsRule(), /^## After posting$/m).split("\n").find((line) => line.startsWith("- `DECISION-CHAT`")) ?? "";
+
+    expect(chatBullet).toMatch(/the lines printed under it are the question to ask/);
+    expect(chatBullet).toMatch(/carrying the decision's shape from those lines/);
+    expect(chatBullet).toMatch(/Never answer it with a line in the report or a note on the PR/);
+  });
+
+  it("never-block acts on any non-posted line per the rule, without stating the channel rule", () => {
+    const neverBlock = readSkillFile("_shared/never-block.md");
+
+    expect(neverBlock).toContain("Any other line it prints is acted on per [decision channels](decision-channels.md).");
+  });
+
+  it("the owner-request ask acts on the line post prints per the rule", () => {
+    const askWhen = sectionBody(readSkillFile("_shared/decisions/owner-requests.md"), /^## Ask when$/m);
+
+    expect(askWhen).toContain("then acts on the line `post` prints per [decision channels](../decision-channels.md)");
+  });
+
+  it.each([
+    ["do/e2e-acceptance.md", "../_shared/decision-channels.md"],
+    ["do/design.md", "../_shared/decision-channels.md"],
+    ["do/e2e-repair.md", "../_shared/decision-channels.md"],
+    ["do/fix-ci.md", "../_shared/decision-channels.md"],
+    ["do/resolve-conflicts.md", "../_shared/decision-channels.md"],
+    ["do/respawn-watcher.md", "../_shared/decision-channels.md"],
+    ["muggle-pr-followup/bootstrap.md", "../_shared/decision-channels.md"],
+  ])("%s tells the agent to act on the line post prints, per the rule", (relativePath, channelsLink) => {
+    const doc = readSkillFile(relativePath);
+    const postCount = (doc.match(/^\s*muggle decision post /gm) ?? []).length;
+    const clauseCount = (doc.match(new RegExp(`[Aa]ct(?:ing)? on the line \`post\` prints per \\[decision channels\\]\\(${channelsLink.replace(/\./g, "\\.")}\\)`, "g")) ?? []).length;
+
+    expect(postCount).toBeGreaterThan(0);
+    expect(clauseCount).toBeGreaterThanOrEqual(postCount);
+  });
+
+  it("Stage 6's owner steps act on the line post prints per the rule", () => {
+    const ownerSteps = readSkillFile("do/e2e-acceptance.md").split("\n").find((line) => line.startsWith("**Owner steps.**")) ?? "";
+
+    expect(ownerSteps).toContain("(act on the line `post` prints per [decision channels](../_shared/decision-channels.md))");
+  });
+
   it("answers a decision by tick, reply or id-qualified reply, and never by a bare reply on a spec block", () => {
     const answers = sectionBody(channelsRule(), /^## Answers$/m);
 

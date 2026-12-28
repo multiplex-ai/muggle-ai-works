@@ -21,6 +21,14 @@ const PR_KEY = `${FAKE_REPO}#${FAKE_PR_NUMBER}`;
 const NOW_EPOCH_SECONDS = Date.parse("2026-12-01T10:00:00Z") / 1000;
 const SPEC_PATH = "docs/specs/fix-login.md";
 const SPEC_TEXT = "# Fix login\n\nThe login form drops the session cookie.\n";
+const CHAT_QUESTION_LINES = [
+  "Ask the owner now in this session with the question tool, then act on the answer; nothing is posted on the PR.",
+  "**Two E2E cases still fail. Proceed how?**",
+  "- [ ] 1. Repair again",
+  "- [ ] 2. Ship with [E2E FAILING]",
+  "Blocks: e2e-decision",
+  "Default: 2 — Ship with [E2E FAILING] (taken automatically after 2026-12-02T10:00:00.000Z)",
+];
 const COMMENT_URL = `https://github.com/${FAKE_REPO}/pull/${FAKE_PR_NUMBER}#issuecomment-1000`;
 
 describe("muggle decision", () => {
@@ -282,9 +290,36 @@ describe("muggle decision", () => {
     it("asks in chat when the owner chose chat and someone is there, writing no record", () => {
       preferences[PreferenceKey.DecisionChannel] = "chat";
       decisionPostCommand(postFlags(), deps);
-      expect(stdoutLines()).toEqual(["DECISION-CHAT id=e2e-repair"]);
+      expect(stdoutLines()).toEqual(["DECISION-CHAT id=e2e-repair", ...CHAT_QUESTION_LINES]);
       expect(pullRequest.postedBodies).toEqual([]);
       expect(existsSync(join(slotPath, "last_seen.json"))).toBe(false);
+    });
+
+    it("prints the chat question's lines with the PR comment's shape, the default's wait noted when none is set", () => {
+      preferences[PreferenceKey.DecisionChannel] = "chat";
+      decisionPostCommand(postFlags({ default: undefined, defaultAfter: undefined, option: ["Repair again"] }), deps);
+      expect(stdoutLines()).toEqual([
+        "DECISION-CHAT id=e2e-repair",
+        CHAT_QUESTION_LINES[0],
+        CHAT_QUESTION_LINES[1],
+        "- [ ] 1. Repair again",
+        "Blocks: e2e-decision",
+        "Default: none (no automatic default — this waits for you)",
+      ]);
+      expect(stdoutLines()[0]).toMatch(/^DECISION-CHAT id=[A-Za-z0-9._-]+$/);
+      expect(stdoutSpy.mock.calls.map(([chunk]) => String(chunk)).join("")).toBe(
+        [
+          "DECISION-CHAT id=e2e-repair",
+          CHAT_QUESTION_LINES[0],
+          CHAT_QUESTION_LINES[1],
+          "",
+          "- [ ] 1. Repair again",
+          "",
+          "Blocks: e2e-decision",
+          "Default: none (no automatic default — this waits for you)",
+          "",
+        ].join("\n"),
+      );
     });
 
     it("chat in an unattended run goes to the document, noted", () => {
@@ -531,7 +566,7 @@ describe("muggle decision", () => {
       decisionPostCommand(postFlags({ channel: "chat" }), deps);
       delete environment.CI;
       decisionPostCommand(postFlags({ id: "attended", channel: "chat" }), deps);
-      expect(stdoutLines()).toEqual([`${specPostedLine} fallback-from=chat`, "DECISION-CHAT id=attended"]);
+      expect(stdoutLines()).toEqual([`${specPostedLine} fallback-from=chat`, "DECISION-CHAT id=attended", ...CHAT_QUESTION_LINES]);
       expect(worktreeSpecText()).toContain("_Asked here because no one can answer in chat during this run._");
       expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
         channel: DecisionChannel.SpecDocument,

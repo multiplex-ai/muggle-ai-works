@@ -1,4 +1,5 @@
-import { NO_AUTOMATIC_DEFAULT_TEXT } from "./constants.js";
+import { CHAT_DECISION_INSTRUCTION, NO_AUTOMATIC_DEFAULT_TEXT } from "./constants.js";
+import type { DecisionCommentSpec } from "./types.js";
 
 /**
  * A value on one line. A decision is read back line by line, so a value spanning lines would break its own option or
@@ -36,4 +37,24 @@ export function renderDefaultLine(
 /** The fallback note, `_Asked here because <reason>._`, as a list of none or one line. */
 export function renderFallbackLines(fallbackReason: string | null): string[] {
   return fallbackReason === null ? [] : [`_Asked here because ${asSingleLine(fallbackReason)}._`];
+}
+
+/**
+ * The lines printed under `DECISION-CHAT`: the instruction to ask the owner, then the decision as the PR comment and
+ * the spec block carry it.
+ *
+ * Output shape: `["Ask the owner now ...", "**Proceed how?**", "", "- [ ] 1. Repair", "", "Blocks: e2e-decision", "Default: 1 — Repair (no automatic default — this waits for you)"]`
+ */
+export function renderChatDecisionLines(
+  spec: Pick<DecisionCommentSpec, "question" | "options" | "defaultOption" | "defaultAfterEpochSeconds" | "blocks">,
+): string[] {
+  return [
+    CHAT_DECISION_INSTRUCTION,
+    `**${asSingleLine(spec.question)}**`,
+    "",
+    ...renderOptionLines(spec.options),
+    "",
+    renderBlocksLine(spec.blocks),
+    renderDefaultLine(spec.options, spec.defaultOption, spec.defaultAfterEpochSeconds),
+  ];
 }

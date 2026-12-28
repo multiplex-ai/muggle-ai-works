@@ -212,6 +212,8 @@ export interface DecisionPostOutcome {
   isExisting: boolean;
   /** What the post could not do that the caller must, such as removing a replaced spec block by hand. */
   warnings: string[];
+  /** The lines printed under `DECISION-CHAT` for the agent to ask the owner; empty for every other channel. */
+  chatQuestionLines: string[];
 }
 
 /** A decision comment on the PR: its id and link. */

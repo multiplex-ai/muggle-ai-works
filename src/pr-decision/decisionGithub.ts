@@ -1,7 +1,13 @@
 import { listPrComments } from "../pr-walkthrough/gh.js";
 import type { GhRunner, PrCoordinates } from "../pr-walkthrough/types.js";
-import { REPO_FILE_AT_REF_QUERY } from "./constants.js";
-import { RepoFileReadStatus, type GithubIssueComment, type PostedDecisionComment, type RepoFileRead } from "./types.js";
+import { PR_HEAD_PROJECTION, REPO_FILE_AT_REVISION_QUERY } from "./constants.js";
+import {
+  RepoFileReadStatus,
+  type GithubIssueComment,
+  type PostedDecisionComment,
+  type PrHead,
+  type RepoFileRead,
+} from "./types.js";
 
 /** The link to one conversation comment of a PR. */
 export function issueCommentUrl(pr: PrCoordinates, commentId: number): string {
@@ -33,37 +39,48 @@ export function listIssueComments(pr: PrCoordinates, runGh: GhRunner): GithubIss
   );
 }
 
-/** The pull request's head branch, or null when it could not be read. */
-export function readPrHeadRef(pr: PrCoordinates, runGh: GhRunner): string | null {
-  return runGh(["api", `repos/${pr.repo}/pulls/${pr.prNumber}`, "--jq", ".head.ref"])?.trim() || null;
+/** The pull request's head branch and commit, or null when either could not be read. */
+export function readPrHead(pr: PrCoordinates, runGh: GhRunner): PrHead | null {
+  const response = runGh(["api", `repos/${pr.repo}/pulls/${pr.prNumber}`, "--jq", PR_HEAD_PROJECTION]);
+  try {
+    const head = JSON.parse(response ?? "null") as { branch?: unknown; commitSha?: unknown } | null;
+    if (typeof head?.branch !== "string" || head.branch === "" || typeof head.commitSha !== "string" || head.commitSha === "") {
+      return null;
+    }
+    return { branch: head.branch, commitSha: head.commitSha };
+  } catch {
+    return null;
+  }
 }
 
 /**
- * One repo file's text at a branch. GraphQL's `object(expression:)` answers a missing file with `null` in a successful
- * response, where the contents API answers 404, which the gh runner cannot tell from a failed call; so a missing file
- * and an unreadable provider stay apart.
+ * One repo file's text at a revision, a commit sha or a branch. GraphQL's `object(expression:)` answers a missing file
+ * with `null` in a successful response, where the contents API answers 404, which the gh runner cannot tell from a
+ * failed call; so a missing file and an unreadable provider stay apart. Text GitHub cut short reads as unreadable, so
+ * a partial block is never taken for the owner's answer.
  */
-export function readRepoFileAtRef(repo: string, filePath: string, ref: string, runGh: GhRunner): RepoFileRead {
+export function readRepoFileAtRevision(repo: string, filePath: string, revision: string, runGh: GhRunner): RepoFileRead {
   const unreadable = { status: RepoFileReadStatus.Unreadable, fileText: null };
   const [owner, name] = repo.split("/");
   const response = runGh([
     "api",
     "graphql",
     "-f",
-    `query=${REPO_FILE_AT_REF_QUERY}`,
+    `query=${REPO_FILE_AT_REVISION_QUERY}`,
     "-f",
     `owner=${owner}`,
     "-f",
     `name=${name}`,
     "-f",
-    `expression=${ref}:${filePath}`,
+    `expression=${revision}:${filePath}`,
   ]);
   try {
     const parsed = JSON.parse(response ?? "null") as {
-      data?: { repository?: { object?: { text?: unknown } | null } | null };
+      data?: { repository?: { object?: { text?: unknown; isTruncated?: unknown } | null } | null };
     } | null;
     const repository = parsed?.data?.repository;
     if (repository === undefined || repository === null) return unreadable;
+    if (repository.object?.isTruncated === true) return unreadable;
     const text = repository.object?.text;
     return typeof text === "string"
       ? { status: RepoFileReadStatus.Found, fileText: text }

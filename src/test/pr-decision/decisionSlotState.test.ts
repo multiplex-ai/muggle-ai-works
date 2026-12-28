@@ -21,6 +21,17 @@ describe("parseDecisionSlotState", () => {
     });
   });
 
+  it("takes the last Spec document line, so one copied from another slot's block never wins", () => {
+    const stateText = [
+      "## Pre-flight answers",
+      "- Spec document: docs/specs/build.md",
+      "- Working tree: /home/me/wt/build",
+      "- Spec document: docs/designs/fix-login.md",
+      "- Working tree: /home/me/wt/design",
+    ].join("\n");
+    expect(parseDecisionSlotState(stateText).specDocumentPath).toBe("docs/designs/fix-login.md");
+  });
+
   it("reads none, or no Pre-flight answers, as no spec document", () => {
     expect(parseDecisionSlotState("## Pre-flight answers\n- Spec document: none\n").specDocumentPath).toBeNull();
     expect(parseDecisionSlotState("- Spec document: docs/x.md\n").specDocumentPath).toBeNull();

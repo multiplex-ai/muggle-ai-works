@@ -163,9 +163,9 @@ export function resolveDecisionRecord(
 
 /**
  * The record of a spec-document decision after reading its block at the PR head: answered by the block's single
- * ticked box or by a `/muggle <id> <n>` reply naming it, whichever is newer, else defaulted once its default's
- * deadline has passed, else unchanged. A bare `/muggle <n>` never answers it. A record already settled is returned
- * as it is.
+ * ticked box, else by a `/muggle <id> <n>` reply naming it, else defaulted once its default's deadline has passed,
+ * else unchanged. The read that sees a tick dates it, so a visible tick wins over any reply posted before that read.
+ * A bare `/muggle <n>` never answers it. A record already settled is returned as it is.
  * @param tickedChoice - The block's one ticked option, or null when none or several are ticked.
  * @param comments - The PR's conversation, read for replies naming the decision.
  */

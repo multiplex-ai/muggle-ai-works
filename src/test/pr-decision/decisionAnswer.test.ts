@@ -230,7 +230,7 @@ describe("id-qualified replies", () => {
     expect(resolveSpec([reply(520, "/muggle 2"), reply(521, "/muggle other: later")])).toBe(specRecord);
   });
 
-  it("/muggle <id> <n> answers a spec-channel decision, and the newest of tick and reply wins", () => {
+  it("/muggle <id> <n> answers a spec-channel decision, and a visible tick wins over an older reply", () => {
     expect(resolveSpec([reply(520, "/muggle e2e-repair 3")])).toMatchObject({
       state: DecisionState.Answered,
       choice: 3,

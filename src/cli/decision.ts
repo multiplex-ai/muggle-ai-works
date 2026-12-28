@@ -11,8 +11,12 @@ import {
 import { DecisionChannel, type DecisionDeps } from "../pr-decision/types.js";
 import type { DecisionPostFlags, DecisionReadFlags } from "./decision-types.js";
 
-function failWith(message: string): void {
+function warnWith(message: string): void {
   process.stderr.write(`muggle decision: ${message}\n`);
+}
+
+function failWith(message: string): void {
+  warnWith(message);
   process.exitCode = 1;
 }
 
@@ -76,12 +80,17 @@ export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps
       deps,
     );
     process.stdout.write(`${formatDecisionPostedLine(outcome)}\n`);
+    for (const warning of outcome.warnings) warnWith(warning);
   } catch (error) {
     failWith(error instanceof Error ? error.message : String(error));
   }
 }
 
-/** `muggle decision read` — settle a slot's decisions from the PR's answers and spec blocks; prints one `DECISION` line each. */
+/**
+ * `muggle decision read` — settle a slot's decisions from the PR's answers and spec blocks; prints one `DECISION` line
+ * each. A decision it could not settle this time is a stderr line with exit 0; exit 1 only for an unknown id or a PR
+ * none of whose answers could be read.
+ */
 export function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
   try {
     const outcome = readDecisions(
@@ -95,6 +104,7 @@ export function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps
       deps,
     );
     for (const readout of outcome.readouts) process.stdout.write(`${formatDecisionReadLine(readout)}\n`);
+    for (const warning of outcome.warnings) warnWith(warning);
     for (const failure of outcome.failures) failWith(failure);
   } catch (error) {
     failWith(error instanceof Error ? error.message : String(error));

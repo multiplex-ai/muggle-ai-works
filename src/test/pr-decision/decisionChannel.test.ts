@@ -43,7 +43,7 @@ describe("resolveDecisionChannel", () => {
     });
   });
 
-  it("auto without a spec resolves to pr, not noted", () => {
+  it("auto with no spec recorded resolves to pr, not noted", () => {
     const withoutSpec = { ...attendedChat, preferredChannel: PreferenceValue.Document, specDocumentPath: null, isSpecDocumentAtHead: false };
     expect(resolveDecisionChannel(withoutSpec)).toEqual({
       channel: DecisionChannel.PullRequest,
@@ -51,7 +51,20 @@ describe("resolveDecisionChannel", () => {
       fallbackFrom: null,
       fallbackReason: null,
     });
-    expect(resolveDecisionChannel({ ...withoutSpec, specDocumentPath: SPEC_PATH }).fallbackFrom).toBeNull();
+  });
+
+  it("auto with a recorded spec it cannot use resolves to pr, noted as under spec", () => {
+    const documentChannel = { ...attendedChat, preferredChannel: PreferenceValue.Document };
+    expect(resolveDecisionChannel({ ...documentChannel, isSpecDocumentAtHead: false })).toEqual({
+      channel: DecisionChannel.PullRequest,
+      documentPath: null,
+      fallbackFrom: DecisionChannel.SpecDocument,
+      fallbackReason: `the spec document \`${SPEC_PATH}\` is not on the pull request's head branch`,
+    });
+    expect(resolveDecisionChannel({ ...documentChannel, specDocumentPath: "../brain/spec.md", isSpecDocumentAtHead: false })).toMatchObject({
+      fallbackFrom: DecisionChannel.SpecDocument,
+      fallbackReason: "the recorded spec document is not a path in the pull request's repo",
+    });
   });
 
   it("spec missing at head resolves to pr, noted", () => {

@@ -174,16 +174,27 @@ export interface DecisionSlotState {
   workingTreePaths: string[];
 }
 
-/** How reading one repo file at a branch went. */
+/** How reading one repo file at a commit went. */
 export enum RepoFileReadStatus {
   Found = "found",
-  /** The branch holds no text file at the path. */
+  /** The commit holds no text file at the path. */
   Missing = "missing",
-  /** The provider could not be read, so whether the file exists is unknown. */
+  /** The provider could not be read, or cut the text short, so what the file holds is unknown. */
   Unreadable = "unreadable",
 }
 
-/** One repo file read at a branch: its text when found. */
+/**
+ * A pull request's head: the branch a spec block is committed to, and the commit its file is read at, which stays
+ * readable after the branch is deleted and for a fork's branch.
+ *
+ * Output shape: `{ branch: "users/me/fix-login", commitSha: "4f1c2e9d0b7a..." }`
+ */
+export interface PrHead {
+  branch: string;
+  commitSha: string;
+}
+
+/** One repo file read at a commit: its text when found. */
 export interface RepoFileRead {
   status: RepoFileReadStatus;
   fileText: string | null;
@@ -199,6 +210,8 @@ export interface DecisionPostOutcome {
   fallbackFrom: DecisionChannel | null;
   /** Whether the decision was already recorded or posted, and is returned as it stands. */
   isExisting: boolean;
+  /** What the post could not do that the caller must, such as removing a replaced spec block by hand. */
+  warnings: string[];
 }
 
 /** A decision comment on the PR: its id and link. */
@@ -213,8 +226,13 @@ export interface DecisionReadout {
   record: DecisionRecord;
 }
 
-/** What `muggle decision read` found: every decision it reports, and why it could not settle any it left open. */
+/**
+ * What `muggle decision read` found: every decision it reports, why it could not settle one this time (`warnings`,
+ * which leave the others to be dispatched), and why the read as a whole failed (`failures`: an unknown id, or a PR
+ * none of whose answers could be read).
+ */
 export interface DecisionReadOutcome {
   readouts: DecisionReadout[];
+  warnings: string[];
   failures: string[];
 }

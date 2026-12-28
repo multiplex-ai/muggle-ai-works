@@ -31,11 +31,22 @@ export const REPLY_OPTION_ANSWER = /^\/muggle\s+(\d+)(?:\s|$)/;
 /** A reply answering in free text: `/muggle other: use staging instead`. */
 export const REPLY_OTHER_ANSWER = /^\/muggle\s+other:\s*(\S[\s\S]*)$/;
 
+/** A decision id a `/muggle <id> <n>` reply can name: a letter, then letters, digits, `.`, `_` or `-`. */
+const REPLY_ADDRESSABLE_DECISION_ID_SOURCE = "[A-Za-z][A-Za-z0-9._-]*";
+
+/** A whole decision id a `/muggle <id> <n>` reply can name; `muggle decision post` refuses any other. */
+export const REPLY_ADDRESSABLE_DECISION_ID = new RegExp(`^${REPLY_ADDRESSABLE_DECISION_ID_SOURCE}$`);
+
 /** A reply answering a named decision with an option number, in any channel: `/muggle fix-ci-ab12 2`. */
-export const REPLY_ID_OPTION_ANSWER = /^\/muggle\s+(?<id>[A-Za-z][A-Za-z0-9._-]*)\s+(?<option>[0-9]+)\b/;
+export const REPLY_ID_OPTION_ANSWER = new RegExp(
+  `^/muggle\\s+(?<id>${REPLY_ADDRESSABLE_DECISION_ID_SOURCE})\\s+(?<option>[0-9]+)\\b`,
+);
 
 /** A reply answering a named decision in free text, in any channel: `/muggle fix-ci-ab12 other: use staging`. */
-export const REPLY_ID_OTHER_ANSWER = /^\/muggle\s+(?<id>[A-Za-z][A-Za-z0-9._-]*)\s+other:\s*(?<text>.+)/s;
+export const REPLY_ID_OTHER_ANSWER = new RegExp(
+  `^/muggle\\s+(?<id>${REPLY_ADDRESSABLE_DECISION_ID_SOURCE})\\s+other:\\s*(?<text>.+)`,
+  "s",
+);
 
 /** The `author_association` values that carry write access to the repo. */
 export const WRITER_AUTHOR_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"] as const;
@@ -127,9 +138,18 @@ export const SLOT_SPEC_DOCUMENT_LINE = /^\s*[-*]?\s*(?:\*\*)?Spec document(?:\*\
 /** The path at the start of a `Spec document:` value, backticked or up to the first space. */
 export const SPEC_DOCUMENT_PATH_IN_VALUE = /^(?:`([^`]+)`|(\S+))/;
 
-/** Reads one file's text at a revision expression, `<branch>:<path>`; `object` is null when it is missing there. */
-export const REPO_FILE_AT_REF_QUERY =
-  "query($owner: String!, $name: String!, $expression: String!) { repository(owner: $owner, name: $name) { object(expression: $expression) { ... on Blob { text } } } }";
+/**
+ * Reads one file's text at a revision expression, `<commit sha>:<path>`; `object` is null when it is missing there,
+ * and `isTruncated` is true when GitHub cut the text short.
+ */
+export const REPO_FILE_AT_REVISION_QUERY =
+  "query($owner: String!, $name: String!, $expression: String!) { repository(owner: $owner, name: $name) { object(expression: $expression) { ... on Blob { text isTruncated } } } }";
+
+/** The `gh api --jq` projection of a pull request's head: its branch and the commit it points at. */
+export const PR_HEAD_PROJECTION = "{branch: .head.ref, commitSha: .head.sha}";
+
+/** Why a decision meant for the spec document is asked on the pull request when its recorded path leaves the repo. */
+export const SPEC_DOCUMENT_OUTSIDE_REPO_REASON = "the recorded spec document is not a path in the pull request's repo";
 
 /** The `Spec document:` value recording that the change has none. */
 export const NO_SPEC_DOCUMENT_VALUE = "none";

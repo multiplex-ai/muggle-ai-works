@@ -17,15 +17,19 @@ function readSpecDocumentPath(stateText: string): string | null {
   if (headingAt < 0) return null;
   const nextHeadingAt = lines.findIndex((line, index) => index > headingAt && SECTION_HEADING_LINE.test(line));
   const answerLines = lines.slice(headingAt + 1, nextHeadingAt < 0 ? undefined : nextHeadingAt);
-  const recordedValue = answerLines.map((line) => SLOT_SPEC_DOCUMENT_LINE.exec(line)?.[1]).find((value) => value !== undefined);
+  // The last line wins: a block copied from another slot keeps that slot's line above the one recorded for this one.
+  const recordedValue = answerLines
+    .map((line) => SLOT_SPEC_DOCUMENT_LINE.exec(line)?.[1])
+    .filter((value): value is string => value !== undefined)
+    .pop();
   const pathMatch = recordedValue === undefined ? null : SPEC_DOCUMENT_PATH_IN_VALUE.exec(recordedValue);
   const specDocumentPath = pathMatch ? (pathMatch[1] ?? pathMatch[2]).trim() : "";
   return specDocumentPath === "" || specDocumentPath.toLowerCase() === NO_SPEC_DOCUMENT_VALUE ? null : specDocumentPath;
 }
 
 /**
- * The spec document a slot's `state.md` records under `## Pre-flight answers`, and every working tree it names,
- * read the way the guardrails read them.
+ * The spec document a slot's `state.md` records under `## Pre-flight answers` (its last `Spec document:` line), and
+ * every working tree it names, read the way the guardrails read them.
  *
  * Output shape: `{ specDocumentPath: "docs/specs/fix-login.md", workingTreePaths: ["/home/me/wt/web", "/home/me/wt/api"] }`
  */

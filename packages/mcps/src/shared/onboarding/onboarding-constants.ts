@@ -204,6 +204,25 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
     ],
   },
   {
+    header: "Decision channel",
+    key: PreferenceKey.DecisionChannel,
+    prompt: "Where should a decision the agent needs from you go?",
+    optionLabels: [
+      { value: PreferenceValue.Document, label: "A document — written where it survives the session" },
+      { value: PreferenceValue.Chat, label: "Chat — asked in the session when you are there to answer" },
+    ],
+  },
+  {
+    header: "Decision document",
+    key: PreferenceKey.DecisionDocument,
+    prompt: "Which document should carry a decision written to a document?",
+    optionLabels: [
+      { value: PreferenceValue.Auto, label: "Auto — the change's spec document when it has one, else the PR" },
+      { value: PreferenceValue.Spec, label: "Spec — always the change's spec document" },
+      { value: PreferenceValue.Pr, label: "PR — always the pull request" },
+    ],
+  },
+  {
     header: "PR watcher",
     key: PreferenceKey.WatcherLifetime,
     prompt: "How long should a PR watcher keep polling for new reviews?",

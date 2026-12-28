@@ -62,6 +62,10 @@ export enum PreferenceKey {
   FrontloadQuestions = "frontloadQuestions",
   /** Whether the agent may ask the user anything in chat — a question tool, a closing question, or a permission prompt. */
   ChatQuestions = "chatQuestions",
+  /** Where a decision posted with `muggle decision post` lands: asked in chat, or written into a document. */
+  DecisionChannel = "decisionChannel",
+  /** Which document carries decisions when `decisionChannel` is `document`: the spec, the pull request, or whichever fits. */
+  DecisionDocument = "decisionDocument",
   /** Upload the distilled taste profile: test runs use its product taste, and Code taste is stored with it. */
   TasteProfileUpload = "tasteProfileUpload",
   /** Capture the user's choices from coding-agent chat into the local taste journal. */
@@ -80,6 +84,8 @@ export enum PreferenceKey {
  * Most knobs use `Always` / `Ask` / `Never`. A few use domain-specific values:
  *  - `DefaultExecutionMode` uses `Local` / `Remote` / `Ask`.
  *  - `WatcherLifetime` uses `OneDay` / `SevenDays` / `Never`.
+ *  - `DecisionChannel` uses `Chat` / `Document`.
+ *  - `DecisionDocument` uses `Auto` / `Spec` / `Pr`.
  *  - `MaxCatchUpRebases` uses `TenRebases` / `TwentyRebases` / `FiftyRebases` / `Never`.
  *
  * Per-key validity is enforced via `PREFERENCE_ALLOWED_VALUES` in preferences-constants.ts.
@@ -99,6 +105,16 @@ export enum PreferenceValue {
   OneDay = "1d",
   /** For WatcherLifetime: retire a PR watch loop after seven days. */
   SevenDays = "7d",
+  /** For DecisionChannel: ask the decision in the session when someone is there to answer. */
+  Chat = "chat",
+  /** For DecisionChannel: write the decision into a document. */
+  Document = "document",
+  /** For DecisionDocument: the change's spec document when one exists at the PR head, else the pull request. */
+  Auto = "auto",
+  /** For DecisionDocument: the change's spec document. */
+  Spec = "spec",
+  /** For DecisionDocument: the pull request. */
+  Pr = "pr",
   /** For MaxCatchUpRebases: ten catch-up rebases per PR. */
   TenRebases = "10",
   /** For MaxCatchUpRebases: twenty catch-up rebases per PR. */

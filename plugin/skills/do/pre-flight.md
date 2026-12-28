@@ -101,6 +101,7 @@ Write **`state.md`** with every resolved value, verbatim, in this format:
 - Sibling changes: <slugs of this session's other changes, or none; see background-e2e.md>
 - Branch: <branch-name>
 - Spec document: <repo-relative path> | none
+- Working tree: <absolute path of the change's worktree>
 - Validation: <strategy>
 - Local URL: <url or N/A>
 - Backend status: <up | down | N/A>
@@ -119,7 +120,7 @@ Write **`state.md`** with every resolved value, verbatim, in this format:
 <none | one line per open item — `preflight-<item>`: <question> — options <1. … | 2. …> — default <n>>
 ```
 
-`Spec document:` is the change's spec file, recorded only for a path in the PR's repo, so `muggle decision post` can write a decision into it ([decision channels](../_shared/decision-channels.md)). A spec that lives in another repo is `none` — Muggle's own specs live in the muggle-ai-brain repo, so for Muggle's own work it is `none`. `Working tree:` is the slot's checkout, an absolute path; with several, `post` picks the one whose origin and branch match the PR.
+`Spec document:` is the change's spec file, recorded only for a path in the PR's repo, so `muggle decision post` can write a decision into it ([decision channels](../_shared/decision-channels.md)). A spec that lives in another repo is `none` — Muggle's own specs live in the muggle-ai-brain repo, so for Muggle's own work it is `none`. `Working tree:` is the slot's checkout, an absolute path, one line per repo when multi-repo; with several, `post` picks the one whose origin and branch match the PR.
 
 Also initialize `iterations/001.md` with a header:
 

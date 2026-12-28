@@ -1,6 +1,6 @@
 # Never block on the session
 
-Once a muggle-do cycle or a PR watcher is in play, the session is a worker, and a channel for questions only where the owner chose chat. It may report; it never ends a turn waiting on a reply. A choice only the user can make becomes a **decision**, posted with `muggle decision post … --blocks <directive>`, which lands in the owner's channel ([decision channels](decision-channels.md)); the turn then ends, and the watcher resumes the blocked work when it is answered. An open decision blocks only its own work.
+Once a muggle-do cycle or a PR watcher is in play, the session is a worker, and a channel for questions only where the owner chose chat. It may report; it never ends a turn waiting on a reply. A choice only the user can make becomes a **decision**, posted with `muggle decision post … --blocks <directive>`, which lands in the owner's channel ([decision channels](decision-channels.md)). When `post` prints a posted line, the turn then ends, and the watcher resumes the blocked work when it is answered. An open decision blocks only its own work.
 
 | Moment | What the session does |
 | :--- | :--- |

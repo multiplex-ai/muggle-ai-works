@@ -907,10 +907,38 @@ describe("decision-channels rule", () => {
   it("answers a decision by tick, reply or id-qualified reply, and never by a bare reply on a spec block", () => {
     const answers = sectionBody(channelsRule(), /^## Answers$/m);
 
+    expect(answers).toMatch(/^- PR and spec channels: reply `\/muggle <id> <n>`/m);
+    expect(answers).not.toMatch(/^- Any channel/m);
+
     expect(answers).toContain("/muggle <id> <n>");
     expect(answers).toContain("/muggle <id> other: <text>");
     expect(answers).toMatch(/bare `\/muggle <n>` never answers a spec block/);
     expect(answers).toContain("muggle decision read");
+  });
+
+  it("answers a chat decision in the session, since chat writes no record", () => {
+    const answers = sectionBody(channelsRule(), /^## Answers$/m);
+
+    expect(answers).toMatch(/^- Chat: answered in the session through the question tool; it writes no record/m);
+  });
+
+  it("never ticks a box for the owner", () => {
+    expect(sectionBody(channelsRule(), /^## Answers$/m)).toMatch(/The agent never ticks a box/);
+  });
+
+  it("never-block ends the turn only when post prints a posted line", () => {
+    const neverBlock = readSkillFile("_shared/never-block.md");
+
+    expect(neverBlock).toContain("When `post` prints a posted line, the turn then ends");
+    expect(neverBlock).not.toMatch(/\)\); the turn then ends/);
+  });
+
+  it("pre-flight's state template writes the Working tree line the note describes", () => {
+    const preFlight = readSkillFile("do/pre-flight.md");
+    const template = preFlight.slice(preFlight.indexOf("# Session state"), preFlight.indexOf("## Blockers\n"));
+
+    expect(template).toContain("- Working tree: <absolute path of the change's worktree>");
+    expect(preFlight).toMatch(/`Working tree:` is the slot's checkout, an absolute path, one line per repo when multi-repo/);
   });
 
   it.each(["_shared/never-block.md", "_shared/decisions/owner-requests.md"])("%s links the rule and keeps no channel rule of its own", (relativePath) => {

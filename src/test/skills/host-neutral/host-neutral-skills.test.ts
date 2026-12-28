@@ -33,6 +33,18 @@ function findHostSpecificMentions(): HostSpecificMention[] {
     );
 }
 
+describe("the slash-command lint", () => {
+  const slashCommand = HOST_SPECIFIC_TOKENS.find((token) => token.label === "slash command")!;
+
+  it.each(["Run `/muggle-do <goal>`", "Run `/muggle-test <url>`", "Run `/muggle-do other: x`"])("flags %s", (text) => {
+    expect(slashCommand.pattern.test(text)).toBe(true);
+  });
+
+  it.each(["reply `/muggle <n>`", "reply `/muggle <id> <n>`", "reply `/muggle other: <text>`"])("lets the PR reply %s through", (text) => {
+    expect(slashCommand.pattern.test(text)).toBe(false);
+  });
+});
+
 describe("skills read the same in every host", () => {
   it("name tools and commands by their neutral terms, leaving host names to host-tool-equivalents.md", () => {
     const mentions = findHostSpecificMentions().map(

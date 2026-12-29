@@ -7,13 +7,12 @@ import {
   PACKAGE_MANAGER_PROGRAMS,
   PACKAGE_RUNNER_PROGRAMS,
   PYTHON_PROGRAMS,
-  SCRIPT_SHELL_FLAGS,
   SCRIPT_SHELL_PROGRAMS,
   SHELL_ASSIGNMENT,
   TEST_RUNNER_PROGRAMS,
   TEST_SUBCOMMAND_PROGRAMS,
 } from "./constants.js";
-import { normalizeProgramName, splitShellCommands } from "./shellCommands.js";
+import { inlineShellScript, normalizeProgramName, splitShellCommands } from "./shellCommands.js";
 
 const FAIL = /\b\d+\s+failed\b|\bFAIL\b|✗/;
 const TEST_SCRIPT = /^test(:|$)/;
@@ -57,8 +56,7 @@ function runsTestSuite(commandWords: readonly string[]): boolean {
     return argumentWords[0] === "-m" && TEST_RUNNER_PROGRAMS.includes(argumentWords[1] ?? "");
   }
   if (SCRIPT_SHELL_PROGRAMS.includes(program)) {
-    const flagIndex = argumentWords.findIndex((word) => SCRIPT_SHELL_FLAGS.includes(word.toLowerCase()));
-    const script = flagIndex < 0 ? undefined : argumentWords[flagIndex + 1];
+    const script = inlineShellScript(words.slice(programIndex));
     return script !== undefined && isTestCommand(script);
   }
   return false;

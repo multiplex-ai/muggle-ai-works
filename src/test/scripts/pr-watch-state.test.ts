@@ -12,6 +12,14 @@ import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import {
+  REGISTRY_DECISION_COMMENT,
+  REGISTRY_QUOTE_REPLY,
+  REPLAY_DECISION_COMMENT,
+  REPLAY_DECISION_RECEIPT,
+  REPLAY_QUOTE_REPLY,
+  REPLAY_QUOTE_REPLY_TEXT,
+} from "../pr-decision/quoteReplyFixtures.js";
 
 const toBash = (p: string) => p.replace(/\\/g, "/");
 
@@ -472,6 +480,65 @@ describe.skipIf(!hasJq)("pr-watch-state projection", () => {
       );
       expect(fields[Field.DecisionReplies]).toBe(`505:1:${epochOf("2026-12-01T04:00:00Z")}`);
       expect(fields[Field.ConversationCommentIds]).toBe("");
+    });
+  });
+
+  // GitHub's quote-reply copies the decision comment's markdown, loop marker and signature included, so only the
+  // lines outside the quote say who wrote the reply and whether it carries feedback.
+  describe("decision quote-replies", () => {
+    const asAuthor = { authorLogin: "pr-author", authorAssociation: "MEMBER" };
+    const quoteOnly = REPLAY_QUOTE_REPLY.body.replace(REPLAY_QUOTE_REPLY_TEXT, "");
+    const humanFeedback = { databaseId: 8167193547, body: "drop the published image", createdAt: "2026-12-28T23:03:00Z" };
+    const fieldsOf = (comments: ConversationCommentFixture[]): string[] =>
+      project(snapshot([], [], [], { target: { oid: "ccc" } }, comments.map((comment) => ({ ...asAuthor, ...comment }))));
+    const epochOf = (iso: string): number => Date.parse(iso) / 1000;
+
+    it("reports a quote-reply carrying text under the quote as conversation feedback", () => {
+      const fields = fieldsOf([REPLAY_DECISION_COMMENT, REPLAY_DECISION_RECEIPT, REPLAY_QUOTE_REPLY]);
+      expect(fields[Field.LatestConversationComment]).toBe(String(REPLAY_QUOTE_REPLY.databaseId));
+      expect(fields[Field.ConversationCommentIds]).toBe(String(REPLAY_QUOTE_REPLY.databaseId));
+    });
+
+    it("lists every such quote-reply, not only the newest feedback", () => {
+      const fields = fieldsOf([
+        REGISTRY_DECISION_COMMENT,
+        REGISTRY_QUOTE_REPLY,
+        humanFeedback,
+        REPLAY_DECISION_COMMENT,
+        REPLAY_DECISION_RECEIPT,
+        REPLAY_QUOTE_REPLY,
+      ]);
+      expect(fields[Field.ConversationCommentIds]).toBe(
+        [REGISTRY_QUOTE_REPLY.databaseId, humanFeedback.databaseId, REPLAY_QUOTE_REPLY.databaseId].join(","),
+      );
+    });
+
+    it("leaves the answer to the decision comment's own tick", () => {
+      const fields = fieldsOf([REPLAY_DECISION_COMMENT, REPLAY_QUOTE_REPLY]);
+      expect(fields[Field.DecisionTicks]).toBe(`design-replay-command:2:${epochOf(REPLAY_DECISION_COMMENT.lastEditedAt)}`);
+      expect(fields[Field.DecisionReplies]).toBe("");
+    });
+
+    it("keeps a quote-reply with nothing under the quote an answer only", () => {
+      const fields = fieldsOf([REPLAY_DECISION_COMMENT, { databaseId: 8167281200, body: quoteOnly }]);
+      expect(fields[Field.LatestConversationComment]).toBe("0");
+      expect(fields[Field.ConversationCommentIds]).toBe("");
+    });
+
+    it("reads a /muggle answer under the quote as a decision reply, not feedback", () => {
+      const answeredAt = "2026-12-28T23:08:00Z";
+      const fields = fieldsOf([
+        REPLAY_DECISION_COMMENT,
+        { databaseId: 8167281300, body: `${quoteOnly}/muggle 1`, createdAt: answeredAt },
+      ]);
+      expect(fields[Field.DecisionReplies]).toBe(`8167281300:1:${epochOf(answeredAt)}`);
+      expect(fields[Field.ConversationCommentIds]).toBe("");
+    });
+
+    it("still excludes muggle's own post that quotes a human", () => {
+      const loopReplyQuotingHuman = `> ${REPLAY_QUOTE_REPLY_TEXT}\n\nAddressed in abc1234.\n\n${LOOP_MARKER}`;
+      const fields = fieldsOf([REPLAY_QUOTE_REPLY, { databaseId: 8170049779, body: loopReplyQuotingHuman }]);
+      expect(fields[Field.ConversationCommentIds]).toBe(String(REPLAY_QUOTE_REPLY.databaseId));
     });
   });
 

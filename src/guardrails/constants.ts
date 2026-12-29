@@ -201,6 +201,24 @@ export const MUGGLE_E2E_RUN_TOOL = mcpToolNamePattern(
 /** A `NAME=value` shell word: an assignment, never the program a command runs. */
 export const SHELL_ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
 
+/** A heredoc's opener, `<<EOF`, `<<-EOF` or `<<'EOF'`, never a here-string (`<<<`) or a shift by a number. */
+export const HEREDOC_OPENER = /<<(?!<)(-?)[ \t]*(?:(["'])(?<quotedDelimiter>[^"'\n]+)\2|\\?(?<bareDelimiter>[A-Za-z_][\w.-]*))/y;
+
+/** Feeds a program one word on its input: `cat <<< word`. */
+export const HERE_STRING_OPERATOR = "<<<";
+
+/** A PowerShell here-string, `@'` to a `'@` that opens a line. */
+export const POWERSHELL_HERE_STRING = /@(['"])\r?\n([\s\S]*?)\r?\n\1@/y;
+
+/** Words that group or negate commands without running anything themselves. */
+export const COMMAND_GROUP_WORDS: readonly string[] = ["{", "}", "!"];
+
+/** Words that may stand in front of the program a simple command runs: `if gh pr merge 5`, `do gh pr merge 5`. */
+export const COMMAND_PREFIX_WORDS: readonly string[] = ["if", "then", "elif", "else", "while", "until", "do", "time", ...COMMAND_GROUP_WORDS];
+
+/** Programs that run the command named among their operands, after options of their own: `timeout 60 gh pr merge 5`. */
+export const COMMAND_LAUNCHER_PROGRAMS: readonly string[] = ["env", "timeout", "xargs", "sudo", "nohup", "command", "exec"];
+
 /** Programs whose every run is a test-suite run, however they are launched. */
 export const TEST_RUNNER_PROGRAMS: readonly string[] = ["jest", "vitest", "pytest"];
 
@@ -219,11 +237,11 @@ export const PACKAGE_RUNNER_PROGRAMS: readonly string[] = ["npx", "pnpx", "bunx"
 /** Interpreters that run a module named after `-m`: `python -m pytest`. */
 export const PYTHON_PROGRAMS: readonly string[] = ["python", "python3", "py"];
 
-/** Shells that run the script passed after one of {@link SCRIPT_SHELL_FLAGS}: `bash -c "pnpm test"`. */
+/** Shells that run the script passed after a {@link SCRIPT_SHELL_FLAG}: `bash -c "pnpm test"`. */
 export const SCRIPT_SHELL_PROGRAMS: readonly string[] = ["bash", "sh", "zsh", "pwsh", "powershell"];
 
-/** The flags, lowercased, that hand a shell its script as the next word. */
-export const SCRIPT_SHELL_FLAGS: readonly string[] = ["-c", "-lc", "-command"];
+/** A flag that hands a shell its script as the next word: `-c`, alone or bundled (`-lc`, `-ec`), or PowerShell's `-Command`. */
+export const SCRIPT_SHELL_FLAG = /^-(?:[a-z]*c|command)$/i;
 
 /** The telemetry emit that carries the Step 6f / debug-path decisions the stage gates key on. */
 export const MUGGLE_EVENT_EMIT_TOOL = mcpToolNamePattern("muggle-local-telemetry-event-emit");
@@ -319,10 +337,16 @@ export const CALL_FAILURE_SIGNALS = [
   /"isError"\s*:\s*true/,
 ];
 
-// The commands that can legitimately produce a forge merge/close/reopen success
-// line. A tool call that merely prints the phrase — a grep, a log tail, a diff
-// of a test fixture — is not evidence that a pull request went terminal.
-export const FORGE_TERMINAL_CMD = /\b(?:gh\s+pr\s+(?:merge|close|reopen)|glab\s+mr\s+(?:merge|close|reopen))\b/;
+/**
+ * The commands that can legitimately produce a forge merge, close or reopen success line, by their first words.
+ *
+ * A tool call that merely prints the phrase — a grep, a log tail, a diff of a
+ * test fixture — is not evidence that a pull request went terminal.
+ */
+export const FORGE_TERMINAL_COMMANDS: readonly (readonly string[])[] = ["merge", "close", "reopen"].flatMap((action) => [
+  ["gh", "pr", action],
+  ["glab", "mr", action],
+]);
 
 // The commands that can legitimately produce the watch's TERMINAL line: the loop,
 // and the arm script that launches every watch — it execs the loop and itself

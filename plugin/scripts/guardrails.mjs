@@ -107,6 +107,12 @@ var MUGGLE_E2E_RUN_TOOL = mcpToolNamePattern(
   "muggle-(local-execute-(test-generation|replay)|remote-workflow-start-test-script-replay)"
 );
 var SHELL_ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
+var HEREDOC_OPENER = /<<(?!<)(-?)[ \t]*(?:(["'])(?<quotedDelimiter>[^"'\n]+)\2|\\?(?<bareDelimiter>[A-Za-z_][\w.-]*))/y;
+var HERE_STRING_OPERATOR = "<<<";
+var POWERSHELL_HERE_STRING = /@(['"])\r?\n([\s\S]*?)\r?\n\1@/y;
+var COMMAND_GROUP_WORDS = ["{", "}", "!"];
+var COMMAND_PREFIX_WORDS = ["if", "then", "elif", "else", "while", "until", "do", "time", ...COMMAND_GROUP_WORDS];
+var COMMAND_LAUNCHER_PROGRAMS = ["env", "timeout", "xargs", "sudo", "nohup", "command", "exec"];
 var TEST_RUNNER_PROGRAMS = ["jest", "vitest", "pytest"];
 var TEST_SUBCOMMAND_PROGRAMS = ["go", "cargo"];
 var PACKAGE_MANAGER_PROGRAMS = ["pnpm", "npm", "yarn"];
@@ -114,7 +120,7 @@ var PACKAGE_EXEC_SUBCOMMANDS = ["exec", "dlx"];
 var PACKAGE_RUNNER_PROGRAMS = ["npx", "pnpx", "bunx"];
 var PYTHON_PROGRAMS = ["python", "python3", "py"];
 var SCRIPT_SHELL_PROGRAMS = ["bash", "sh", "zsh", "pwsh", "powershell"];
-var SCRIPT_SHELL_FLAGS = ["-c", "-lc", "-command"];
+var SCRIPT_SHELL_FLAG = /^-(?:[a-z]*c|command)$/i;
 var MUGGLE_EVENT_EMIT_TOOL = mcpToolNamePattern("muggle-local-telemetry-event-emit");
 var MUGGLE_FEEDBACK_CREATE_TOOL = mcpToolNamePattern("muggle-remote-user-feedback-create");
 var PRE_EXECUTION_CLASSIFICATION_EVENT = "pre-execution-classification";
@@ -143,7 +149,10 @@ var CALL_FAILURE_SIGNALS = [
   /"status"\s*:\s*"?(?:4|5)\d\d/,
   /"isError"\s*:\s*true/
 ];
-var FORGE_TERMINAL_CMD = /\b(?:gh\s+pr\s+(?:merge|close|reopen)|glab\s+mr\s+(?:merge|close|reopen))\b/;
+var FORGE_TERMINAL_COMMANDS = ["merge", "close", "reopen"].flatMap((action) => [
+  ["gh", "pr", action],
+  ["glab", "mr", action]
+]);
 var WATCH_TERMINAL_CMD = /pr-watch-(?:loop|arm)\.sh/;
 var MERGED_GATE_OUTPUT_SEPARATOR = "\n\n";
 var GITHUB_PR_URL = /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/;
@@ -1824,57 +1833,182 @@ function debugGateDecision(state, maxBlocks = MAX_DEBUG_BLOCKS, now = Date.now()
 function resolvePluginRoot(env = process.env) {
   return env.CLAUDE_PLUGIN_ROOT || env.CURSOR_PLUGIN_ROOT || dirname(dirname(fileURLToPath(import.meta.url)));
 }
-var SHELL_COMMAND_SEPARATOR = /[;&|\n]/;
-var SHELL_ESCAPABLE_UNQUOTED = /* @__PURE__ */ new Set([" ", "	", "'", '"', "\\", "$", ";", "&", "|", "\n"]);
+var SHELL_COMMAND_SEPARATOR = /[;&|\n()]/;
+var SHELL_ESCAPABLE_UNQUOTED = /* @__PURE__ */ new Set([" ", "	", "'", '"', "\\", "$", ";", "&", "|"]);
+var LINE_CONTINUATION = /^\\\r?\n/;
+var MAX_LINE_CONTINUATION_LENGTH = "\\\r\n".length;
 var SHELL_ESCAPABLE_DOUBLE_QUOTED = /* @__PURE__ */ new Set(['"', "\\", "$", "`"]);
-function splitShellCommands(command) {
-  const commands = [];
-  let words = [];
-  let word = "";
-  let wordStarted = false;
-  let quote = null;
-  const endWord = () => {
-    if (wordStarted) words.push(word);
-    word = "";
-    wordStarted = false;
-  };
-  const endCommand = () => {
-    endWord();
-    if (words.length > 0) commands.push(words);
-    words = [];
-  };
-  for (let index = 0; index < command.length; index += 1) {
-    const character = command[index];
-    const nextCharacter = command[index + 1];
-    if (quote !== null) {
-      if (character === quote) {
-        quote = null;
-      } else if (character === "\\" && quote === '"' && SHELL_ESCAPABLE_DOUBLE_QUOTED.has(nextCharacter)) {
-        word += nextCharacter;
-        index += 1;
-      } else {
-        word += character;
+var ShellScriptReader = class _ShellScriptReader {
+  constructor(script, start = 0) {
+    this.script = script;
+    this.index = start;
+  }
+  commands = [];
+  substitutedCommands = [];
+  index;
+  words = [];
+  word = "";
+  isWordStarted = false;
+  pendingHeredocs = [];
+  /**
+   * Read up to `closer` at this reader's own nesting level, or to the end of the script.
+   * @returns the index just past the closer.
+   */
+  read(closer) {
+    let openBrackets = 0;
+    while (this.index < this.script.length) {
+      const character = this.script[this.index];
+      if (closer !== void 0 && character === closer && openBrackets === 0) {
+        this.index += 1;
+        break;
       }
-      continue;
+      if (character === "(") openBrackets += 1;
+      if (character === ")") openBrackets -= 1;
+      this.readUnquoted(character);
     }
-    if (character === "'" || character === '"') {
-      quote = character;
-      wordStarted = true;
+    this.endCommand();
+    return this.index;
+  }
+  readUnquoted(character) {
+    const nextCharacter = this.script[this.index + 1];
+    if (character === "@" && !this.isWordStarted && this.readPowerShellHereString()) return;
+    if (character === "<" && nextCharacter === "<" && this.readHeredocOpener()) return;
+    if (this.script.startsWith(HERE_STRING_OPERATOR, this.index)) {
+      this.append(HERE_STRING_OPERATOR, this.index + HERE_STRING_OPERATOR.length);
+    } else if (character === "'") {
+      const closingQuote = this.script.indexOf("'", this.index + 1);
+      const end = closingQuote < 0 ? this.script.length : closingQuote;
+      this.append(this.script.slice(this.index + 1, end), end + 1);
+    } else if (character === '"') {
+      this.readDoubleQuoted();
+    } else if (character === "$" && nextCharacter === "(") {
+      this.readSubstitution();
+    } else if (character === "`") {
+      this.readBacktickSubstitution();
+    } else if (LINE_CONTINUATION.test(this.script.slice(this.index, this.index + MAX_LINE_CONTINUATION_LENGTH))) {
+      this.index = this.script.indexOf("\n", this.index) + 1;
     } else if (character === "\\" && SHELL_ESCAPABLE_UNQUOTED.has(nextCharacter)) {
-      word += nextCharacter;
-      wordStarted = true;
-      index += 1;
+      this.append(nextCharacter, this.index + 2);
+    } else if (character === "#" && !this.isWordStarted) {
+      const lineEnd = this.script.indexOf("\n", this.index);
+      this.index = lineEnd < 0 ? this.script.length : lineEnd;
     } else if (SHELL_COMMAND_SEPARATOR.test(character)) {
-      endCommand();
+      this.endCommand();
+      this.index += 1;
+      if (character === "\n") this.readPendingHeredocBodies();
     } else if (/\s/.test(character)) {
-      endWord();
+      this.endWord();
+      this.index += 1;
+    } else if (character === "{" && !this.isWordStarted && /\s/.test(nextCharacter ?? "")) {
+      this.endCommand();
+      this.index += 1;
     } else {
-      word += character;
-      wordStarted = true;
+      this.append(character, this.index + 1);
     }
   }
-  endCommand();
-  return commands;
+  readDoubleQuoted() {
+    this.append("", this.index + 1);
+    while (this.index < this.script.length) {
+      const character = this.script[this.index];
+      const nextCharacter = this.script[this.index + 1];
+      if (character === '"') {
+        this.index += 1;
+        return;
+      }
+      if (character === "\\" && SHELL_ESCAPABLE_DOUBLE_QUOTED.has(nextCharacter)) {
+        this.append(nextCharacter, this.index + 2);
+      } else if (character === "$" && nextCharacter === "(") {
+        this.readSubstitution();
+      } else if (character === "`") {
+        this.readBacktickSubstitution();
+      } else {
+        this.append(character, this.index + 1);
+      }
+    }
+  }
+  readSubstitution() {
+    const start = this.index;
+    const substitution = new _ShellScriptReader(this.script, start + 2);
+    const end = substitution.read(")");
+    this.substitutedCommands.push(...substitution.commands, ...substitution.substitutedCommands);
+    this.append(this.script.slice(start, end), end);
+  }
+  // PowerShell escapes with a lone backtick, so one with no partner is an ordinary character.
+  readBacktickSubstitution() {
+    const closingBacktick = this.script.indexOf("`", this.index + 1);
+    if (closingBacktick < 0) {
+      this.append("`", this.index + 1);
+      return;
+    }
+    this.substitutedCommands.push(...splitShellCommands(this.script.slice(this.index + 1, closingBacktick)));
+    this.append(this.script.slice(this.index, closingBacktick + 1), closingBacktick + 1);
+  }
+  readPowerShellHereString() {
+    POWERSHELL_HERE_STRING.lastIndex = this.index;
+    const hereString = POWERSHELL_HERE_STRING.exec(this.script);
+    if (!hereString) return false;
+    this.append(hereString[2], this.index + hereString[0].length);
+    return true;
+  }
+  readHeredocOpener() {
+    HEREDOC_OPENER.lastIndex = this.index;
+    const opener = HEREDOC_OPENER.exec(this.script);
+    const delimiter = opener?.groups?.quotedDelimiter ?? opener?.groups?.bareDelimiter;
+    if (!opener || delimiter === void 0) return false;
+    this.endWord();
+    this.pendingHeredocs.push({ delimiter, isIndented: opener[1] === "-", readerWords: this.words });
+    this.index += opener[0].length;
+    return true;
+  }
+  // A heredoc with no closing line may be a `<<` that only looked like one, so its text stays in the script.
+  readPendingHeredocBodies() {
+    for (const heredoc of this.pendingHeredocs.splice(0)) {
+      const bodyLines = [];
+      let lineStart = this.index;
+      while (lineStart < this.script.length) {
+        const newline = this.script.indexOf("\n", lineStart);
+        const lineEnd = newline < 0 ? this.script.length : newline;
+        const line = this.script.slice(lineStart, lineEnd).replace(/\r$/, "");
+        lineStart = lineEnd + 1;
+        if ((heredoc.isIndented ? line.replace(/^\t+/, "") : line) !== heredoc.delimiter) {
+          bodyLines.push(line);
+          continue;
+        }
+        this.index = Math.min(lineStart, this.script.length);
+        if (isScriptShell(heredoc.readerWords)) this.commands.push(...splitShellCommands(bodyLines.join("\n")));
+        break;
+      }
+    }
+  }
+  append(text, nextIndex) {
+    this.word += text;
+    this.isWordStarted = true;
+    this.index = nextIndex;
+  }
+  endWord() {
+    if (this.isWordStarted) this.words.push(this.word);
+    this.word = "";
+    this.isWordStarted = false;
+  }
+  endCommand() {
+    this.endWord();
+    if (this.words.some((word) => !COMMAND_GROUP_WORDS.includes(word))) this.commands.push(this.words);
+    this.words = [];
+  }
+};
+function isScriptShell(commandWords) {
+  const programWord = commandWords.find((word) => !SHELL_ASSIGNMENT.test(word));
+  return programWord !== void 0 && SCRIPT_SHELL_PROGRAMS.includes(normalizeProgramName(programWord));
+}
+function splitShellCommands(command) {
+  const script = new ShellScriptReader(command);
+  script.read();
+  return [...script.commands, ...script.substitutedCommands];
+}
+function inlineShellScript(programWords) {
+  if (!isScriptShell(programWords)) return void 0;
+  const flagIndex = programWords.findIndex((word) => SCRIPT_SHELL_FLAG.test(word));
+  return flagIndex < 0 ? void 0 : programWords[flagIndex + 1];
 }
 function normalizeProgramName(programWord) {
   return basename(programWord.replaceAll("\\", "/")).toLowerCase().replace(/\.exe$/, "");
@@ -2054,12 +2188,31 @@ function stageGateDecision(state, unreadStagePaths, maxBlocks = MAX_STAGE_BLOCKS
   return { action: "block" /* Block */, blockCount: blockCount + 1, unread: unreadStagePaths };
 }
 
+// src/guardrails/invokedCommand.ts
+function invokesCommand(shellCommand, targetCommands) {
+  return splitShellCommands(shellCommand).some((commandWords) => {
+    const programIndex = commandWords.findIndex((word) => !COMMAND_PREFIX_WORDS.includes(word) && !SHELL_ASSIGNMENT.test(word));
+    if (programIndex < 0) return false;
+    const programWords = commandWords.slice(programIndex);
+    if (runsTarget(programWords, targetCommands)) return true;
+    const program = normalizeProgramName(programWords[0]);
+    if (program === "eval") return invokesCommand(programWords.slice(1).join(" "), targetCommands);
+    return COMMAND_LAUNCHER_PROGRAMS.includes(program) && programWords.some((_word, operandIndex) => runsTarget(programWords.slice(operandIndex), targetCommands));
+  });
+}
+function runsTarget(programWords, targetCommands) {
+  const script = inlineShellScript(programWords);
+  if (script !== void 0) return invokesCommand(script, targetCommands);
+  const invokedWords = [normalizeProgramName(programWords[0]), ...programWords.slice(1)];
+  return targetCommands.some((targetWords) => targetWords.every((word, wordIndex) => invokedWords[wordIndex] === word));
+}
+
 // src/guardrails/prTerminal.ts
 function terminalProvenance(input2) {
   const command = input2.tool_input?.command;
   if (command === void 0) return { acceptsForgeLine: true, acceptsMonitorLine: true };
   return {
-    acceptsForgeLine: FORGE_TERMINAL_CMD.test(command),
+    acceptsForgeLine: invokesCommand(command, FORGE_TERMINAL_COMMANDS),
     acceptsMonitorLine: WATCH_TERMINAL_CMD.test(command)
   };
 }
@@ -2611,8 +2764,7 @@ function runsTestSuite(commandWords) {
     return argumentWords[0] === "-m" && TEST_RUNNER_PROGRAMS.includes(argumentWords[1] ?? "");
   }
   if (SCRIPT_SHELL_PROGRAMS.includes(program)) {
-    const flagIndex = argumentWords.findIndex((word) => SCRIPT_SHELL_FLAGS.includes(word.toLowerCase()));
-    const script = flagIndex < 0 ? void 0 : argumentWords[flagIndex + 1];
+    const script = inlineShellScript(words.slice(programIndex));
     return script !== void 0 && isTestCommand(script);
   }
   return false;
@@ -3673,6 +3825,14 @@ function evaluateWalkthroughHeadingPost(input2, state, read = defaultFileReader)
   };
 }
 
+// src/comment-body/constants.ts
+var QUOTE_LINE = /^ *>/;
+
+// src/comment-body/commentBody.ts
+function withoutQuotedLines(body) {
+  return body.split(/\r?\n/).filter((line) => !QUOTE_LINE.test(line)).join("\n");
+}
+
 // src/guardrails/ledger/constants.ts
 var LEDGER_FILE_NAME = "comment-ledger.json";
 var LEDGER_VERSION = 1;
@@ -3800,7 +3960,7 @@ function inChronologicalOrder(comments) {
     (earlier, later) => commentTimestamp(earlier).localeCompare(commentTimestamp(later))
   );
 }
-var isLoopAuthored = (comment) => (comment.body ?? "").includes(LOOP_REPLY_MARKER);
+var isLoopAuthored = (comment) => withoutQuotedLines(comment.body ?? "").includes(LOOP_REPLY_MARKER);
 function commentsAwaitingReply(comments) {
   const ordered = inChronologicalOrder(comments);
   let lastLoopIndex = -1;

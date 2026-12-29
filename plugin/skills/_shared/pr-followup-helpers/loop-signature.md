@@ -14,7 +14,7 @@ Signing a body with `--mode loop` ([`../vcs/post-signature.md`](../vcs/post-sign
 
 ## Detection
 
-- **Loop-authored** — the comment body contains the literal `<!-- muggle-do:bot -->`.
-- **Human** — the body does not contain the marker.
+- **Loop-authored** — the comment body contains the literal `<!-- muggle-do:bot -->` outside its `>` quote lines.
+- **Human** — the body does not contain the marker outside its `>` quote lines. A human quote-reply copies the quoted post's marker into the quote, and is still the human's.
 
 Classify by the marker, never by the author login alone (`github`: `author.login`, `gitlab`: `author.username`) — the login is ambiguous under a shared account. A comment that carries the marker is the loop's own and must never re-trigger a cycle; a comment without it is human intent to act on.

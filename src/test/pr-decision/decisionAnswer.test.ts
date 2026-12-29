@@ -3,6 +3,7 @@ import { isEligibleAnswerComment, parseReplyAnswer, resolveDecisionRecord } from
 import { renderDecisionComment } from "../../pr-decision/decisionComment.js";
 import { signLoopBody } from "../../pr-decision/postSignature.js";
 import { DecisionState, type DecisionRecord, type GithubIssueComment } from "../../pr-decision/types.js";
+import { REPLAY_DECISION_COMMENT, REPLAY_QUOTE_REPLY, REPLAY_QUOTE_REPLY_TEXT } from "./quoteReplyFixtures.js";
 
 const DECISION_COMMENT_ID = 500;
 const POSTED_AT = "2026-12-01T10:00:00Z";
@@ -166,5 +167,62 @@ describe("resolveDecisionRecord", () => {
   it("leaves a settled decision as it is", () => {
     const answered = { ...openRecord, state: DecisionState.Answered, choice: 1, choiceText: "Repair" };
     expect(resolveDecisionRecord(answered, [reply(501, "/muggle 3")], eligibility, NOW_EPOCH_SECONDS)).toBe(answered);
+  });
+});
+
+// GitHub's quote-reply copies the decision comment's markdown, so the quote carries its marker, signature and boxes.
+describe("decision quote-replies", () => {
+  const replayRecord: DecisionRecord = {
+    ...openRecord,
+    question: "How should the guide's run step replay a test?",
+    options: [
+      "Add a muggle replay command to works; the guide runs it, and the teaching-service image switches to it",
+      "No works change; the guide carries the replay runner as files to copy",
+    ],
+    defaultOption: 1,
+    defaultAfterEpochSeconds: Date.parse("2026-12-29T23:05:15Z") / 1000,
+    commentId: REPLAY_DECISION_COMMENT.databaseId,
+  };
+  const quoteOnly = REPLAY_QUOTE_REPLY.body.replace(REPLAY_QUOTE_REPLY_TEXT, "");
+  const asAuthor = { author_association: "MEMBER", user: { login: "pr-author", type: "User" } };
+  const decisionCommentOf = (body: string): GithubIssueComment => ({
+    id: REPLAY_DECISION_COMMENT.databaseId,
+    body: body,
+    created_at: REPLAY_DECISION_COMMENT.createdAt,
+    updated_at: REPLAY_DECISION_COMMENT.lastEditedAt,
+    ...asAuthor,
+  });
+  const quoteReplyOf = (id: number, body: string): GithubIssueComment => ({
+    id: id,
+    body: body,
+    created_at: REPLAY_QUOTE_REPLY.createdAt,
+    ...asAuthor,
+  });
+  const resolveAt = (comments: GithubIssueComment[]): DecisionRecord =>
+    resolveDecisionRecord(replayRecord, comments, eligibility, Date.parse("2026-12-28T23:10:00Z") / 1000);
+
+  it("reads a /muggle answer written under the quote", () => {
+    expect(parseReplyAnswer(`${quoteOnly}/muggle 1`)).toEqual({ choice: 1, otherText: "" });
+  });
+
+  it("counts a writer's quote-reply although the quote carries muggle's marker and signature", () => {
+    expect(isEligibleAnswerComment(quoteReplyOf(REPLAY_QUOTE_REPLY.databaseId, REPLAY_QUOTE_REPLY.body), eligibility)).toBe(true);
+  });
+
+  it("answers from a /muggle reply under the quote", () => {
+    const untickedDecision = decisionCommentOf(REPLAY_DECISION_COMMENT.body.replace("- [x] 2.", "- [ ] 2."));
+    expect(resolveAt([untickedDecision, quoteReplyOf(8167281300, `${quoteOnly}/muggle 1`)])).toMatchObject({
+      state: DecisionState.Answered,
+      choice: 1,
+      answeredBy: "pr-author",
+    });
+  });
+
+  it("leaves the answer to the decision comment's tick when the reply under the quote is feedback", () => {
+    const resolved = resolveAt([
+      decisionCommentOf(REPLAY_DECISION_COMMENT.body),
+      quoteReplyOf(REPLAY_QUOTE_REPLY.databaseId, REPLAY_QUOTE_REPLY.body),
+    ]);
+    expect(resolved).toMatchObject({ state: DecisionState.Answered, choice: 2, answeredBy: null });
   });
 });

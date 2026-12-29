@@ -1,5 +1,13 @@
 import type { DeclaredSkip, SkipProbes } from "../e2e-skip/types.js";
 
+/** A heredoc whose body is still to be read: the line that ends it, and the command it feeds. */
+export interface ShellHeredoc {
+  delimiter: string;
+  /** Opened by `<<-`, so its closing line may be indented with tabs. */
+  isIndented: boolean;
+  readerWords: string[];
+}
+
 /**
  * One change a PR or a skip belongs to: a repo, keyed provider-neutrally, and a branch in it.
  *

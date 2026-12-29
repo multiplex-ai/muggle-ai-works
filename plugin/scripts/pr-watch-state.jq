@@ -23,7 +23,9 @@
 # an empty field rather than a missing one, so no later field shifts.
 #
 # latest-conversation-comment is the newest top-level PR comment (the
-# Conversation tab) a human wrote, `/muggle` decision answers aside.
+# Conversation tab) a human wrote with text of their own outside its quote
+# lines, `/muggle` decision answers aside. A quote-reply to a decision comment
+# with feedback under the quote counts.
 #
 # The last three fields list, rather than take the maximum of, the feedback the
 # arm step checks against what last_seen.json records as handled: one escalated
@@ -47,12 +49,17 @@
 #     PR's author or a writer (OWNER, MEMBER, COLLABORATOR), never a bot or
 #     muggle itself.
 
-def loop_marked: ((.body // "") | contains("<!-- muggle-do:bot -->"));
-
 # A body without its `>` quote lines. GitHub's quote-reply copies the quoted
 # text's markdown, so a human answering one of muggle's posts carries muggle's
-# visible signature inside the quote.
+# loop marker and visible signature inside the quote.
 def unquoted_body: (.body // "") | split("\n") | map(select(test("^ *>") | not)) | join("\n");
+
+def loop_marked: (unquoted_body | contains("<!-- muggle-do:bot -->"));
+
+# A quote-reply that only re-ticks a decision's box quotes it and adds nothing:
+# the tick on the decision comment is the answer, and there is no feedback left
+# to address.
+def has_own_text: (unquoted_body | test("\\S"));
 
 # Anything muggle posts on the Conversation tab: loop replies and reminders,
 # walkthrough and PR sections (each opens with a `<!-- muggle-` marker), and
@@ -71,7 +78,7 @@ def bot_authored:
 
 # A `/muggle ...` command answers a decision comment. It wakes the loop as a
 # decision answer only, never as conversation feedback to address.
-def is_muggle_command: (.body // "") | test("^\\s*/muggle\\s");
+def is_muggle_command: unquoted_body | test("^\\s*/muggle\\s");
 
 .data.repository.pullRequest as $pr
 | (($pr.commits.nodes[0].commit.statusCheckRollup.contexts.nodes) // []) as $contexts
@@ -108,7 +115,8 @@ def is_muggle_command: (.body // "") | test("^\\s*/muggle\\s");
       and (($loopOwnedReviews | index($review.databaseId)) != null)
       and (($humanOwnedReviews | index($review.databaseId)) == null);
 
-  (($pr.comments.nodes // []) | map(select((muggle_posted | not) and (bot_authored | not) and (is_muggle_command | not)) | .databaseId))
+  (($pr.comments.nodes // []) | map(select((muggle_posted | not) and (bot_authored | not) and has_own_text and (is_muggle_command | not))
+    | .databaseId))
     as $humanConversationIds
 
 | def may_answer_decision:
@@ -124,7 +132,7 @@ def is_muggle_command: (.body // "") | test("^\\s*/muggle\\s");
 
 | ([($pr.comments.nodes // [])[]
     | select((muggle_posted | not) and (bot_authored | not) and may_answer_decision)
-    | ((.body // "") | capture("^\\s*/muggle\\s+(?<option>[0-9]+\\b|other:)")) as $reply
+    | (unquoted_body | capture("^\\s*/muggle\\s+(?<option>[0-9]+\\b|other:)")) as $reply
     | "\(.databaseId):\($reply.option | rtrimstr(":")):\(.createdAt // "1970-01-01T00:00:00Z" | fromdate)"]
    | join(",")) as $decisionReplies
 

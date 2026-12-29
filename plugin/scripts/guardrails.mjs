@@ -3626,6 +3626,14 @@ function evaluateWalkthroughHeadingPost(input2, state, read = defaultFileReader)
   };
 }
 
+// src/comment-body/constants.ts
+var QUOTE_LINE = /^ *>/;
+
+// src/comment-body/commentBody.ts
+function withoutQuotedLines(body) {
+  return body.split(/\r?\n/).filter((line) => !QUOTE_LINE.test(line)).join("\n");
+}
+
 // src/guardrails/ledger/constants.ts
 var LEDGER_FILE_NAME = "comment-ledger.json";
 var LEDGER_VERSION = 1;
@@ -3753,7 +3761,7 @@ function inChronologicalOrder(comments) {
     (earlier, later) => commentTimestamp(earlier).localeCompare(commentTimestamp(later))
   );
 }
-var isLoopAuthored = (comment) => (comment.body ?? "").includes(LOOP_REPLY_MARKER);
+var isLoopAuthored = (comment) => withoutQuotedLines(comment.body ?? "").includes(LOOP_REPLY_MARKER);
 function commentsAwaitingReply(comments) {
   const ordered = inChronologicalOrder(comments);
   let lastLoopIndex = -1;

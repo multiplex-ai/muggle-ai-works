@@ -1,3 +1,4 @@
+import { withoutQuotedLines } from "../comment-body/commentBody.js";
 import { isShellToolCall } from "./shellTool.js";
 import { existsSync, readdirSync } from "fs";
 import { homedir } from "os";
@@ -112,8 +113,9 @@ function inChronologicalOrder(comments: ThreadComment[]): ThreadComment[] {
   );
 }
 
+// A human quote-reply copies the loop reply's marker into its quote, so only lines outside the quote say who wrote it.
 const isLoopAuthored = (comment: ThreadComment): boolean =>
-  (comment.body ?? "").includes(LOOP_REPLY_MARKER);
+  withoutQuotedLines(comment.body ?? "").includes(LOOP_REPLY_MARKER);
 
 /**
  * The comments in a thread that post-date its newest loop reply.

@@ -101,6 +101,23 @@ describe("detectUnansweredThreads", () => {
     expect(detectUnansweredThreads(fetchInput(THREAD_QUERY, stdout))).toEqual([]);
   });
 
+  // A quote-reply copies the loop reply's marker into the quote; the reviewer wrote the text under it.
+  it("records a human quote-reply of the loop's reply", () => {
+    const quoteReply = `> ${LOOP_REPLY_MARKER}\n> Addressed in abc1234: done.\n\nthat still leaks on the retry path`;
+    const stdout = githubResponse([
+      {
+        id: "T1",
+        isResolved: false,
+        comments: [
+          comment(11, "this leaks a handle", "2026-08-01T00:00:00Z"),
+          loopReply(12, "2026-08-01T01:00:00Z"),
+          comment(13, quoteReply, "2026-08-01T02:00:00Z"),
+        ],
+      },
+    ]);
+    expect(detectUnansweredThreads(fetchInput(THREAD_QUERY, stdout))[0].humanCommentIds).toEqual(["13"]);
+  });
+
   it("records only the human follow-up that post-dates the loop reply", () => {
     const stdout = githubResponse([
       {

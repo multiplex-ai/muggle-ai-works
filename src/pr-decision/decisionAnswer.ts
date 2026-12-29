@@ -6,6 +6,7 @@ import {
   REPLY_OTHER_ANSWER,
   WRITER_AUTHOR_ASSOCIATIONS,
 } from "./constants.js";
+import { withoutQuotedLines } from "../comment-body/commentBody.js";
 import { readTickedOption } from "./decisionComment.js";
 import { isMuggleSignedBody } from "./postSignature.js";
 import {
@@ -25,20 +26,25 @@ function epochSecondsOf(isoTime: string | undefined): number | null {
 /**
  * Whether a comment may answer a decision: written by the PR's author or a repo writer, never by a bot, and never a
  * muggle post (signed, loop-marked, or itself a decision comment) — under a shared account the login alone cannot
- * tell the loop's posts from the owner's.
+ * tell the loop's posts from the owner's. Only text outside `>` quote lines counts, so a quote-reply to the decision
+ * comment stays the human's.
  */
 export function isEligibleAnswerComment(comment: GithubIssueComment, eligibility: AnswerEligibility): boolean {
   const login = comment.user?.login ?? "";
   if (comment.user?.type === BOT_USER_TYPE || login.endsWith(BOT_LOGIN_SUFFIX)) return false;
-  if (isMuggleSignedBody(comment.body) || comment.body.includes(DECISION_MARKER_PREFIX)) return false;
+  const authoredText = withoutQuotedLines(comment.body);
+  if (isMuggleSignedBody(authoredText) || authoredText.includes(DECISION_MARKER_PREFIX)) return false;
   const isWriter = (WRITER_AUTHOR_ASSOCIATIONS as readonly string[]).includes(comment.author_association ?? "");
   const isPrAuthor = eligibility.prAuthorLogin !== null && login !== "" && login === eligibility.prAuthorLogin;
   return isWriter || isPrAuthor;
 }
 
-/** The answer a reply's body spells — `/muggle <n>` or `/muggle other: <text>` — or null when it spells none. */
+/**
+ * The answer a reply's body spells outside its `>` quote lines — `/muggle <n>` or `/muggle other: <text>` — or null
+ * when it spells none.
+ */
 export function parseReplyAnswer(body: string): ReplyAnswer | null {
-  const trimmedBody = body.trim();
+  const trimmedBody = withoutQuotedLines(body).trim();
   const otherMatch = REPLY_OTHER_ANSWER.exec(trimmedBody);
   if (otherMatch) return { choice: null, otherText: otherMatch[1].trim() };
   const optionMatch = REPLY_OPTION_ANSWER.exec(trimmedBody);

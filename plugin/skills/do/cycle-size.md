@@ -33,7 +33,7 @@ A rebase's full tail pushes first — unit tests → push → E2E → walkthroug
 
 Unit tests → push → declare the skip → the mode's remaining steps. No E2E run, no walkthrough render.
 
-Declare after the push, as one Bash call from the PR's working tree. Only then is local HEAD the head the PR carries: server-signed commits reach the local branch when the push syncs it, and a base sync during the push can rewrite the head.
+Declare after the push, as one Bash call from the PR's working tree, opening with `cd "<full path>" && ` when the session stands elsewhere. Only then is local HEAD the head the PR carries: server-signed commits reach the local branch when the push syncs it, and a base sync during the push can rewrite the head.
 
 ```bash
 echo "MUGGLE_E2E_SKIP: NO_APP_LOGIC_CHANGE: <pre_cycle_sha> <what changed, e.g. README typo, test rename>"

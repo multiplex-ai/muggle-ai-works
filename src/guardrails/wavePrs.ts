@@ -38,7 +38,8 @@ export function parseWaveMembers(stateText: string): WaveMember[] {
   return members;
 }
 
-function isMemberChange(member: WaveMember, change: ChangeIdentity): boolean {
+/** Whether a wave member is on the given repo and branch. */
+export function isMemberChange(member: WaveMember, change: ChangeIdentity): boolean {
   return `${WAVE_MEMBER_HOST}/${member.repo}`.toLowerCase() === change.repo && member.branch === change.branch;
 }
 

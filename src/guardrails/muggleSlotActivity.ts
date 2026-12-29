@@ -36,7 +36,8 @@ function isCwdInsideWorkingTree(cwd: string, workingTrees: string[]): boolean {
   });
 }
 
-function hasOpenPr(slotPath: string): boolean {
+/** Whether a slot tracks a PR it has not recorded as merged or closed. */
+export function hasOpenPr(slotPath: string): boolean {
   const slotPr = readSlotPr(slotPath);
   if (typeof slotPr?.url !== "string") return false;
   const recordedState = typeof slotPr.state === "string" ? slotPr.state.toLowerCase() : "";

@@ -9,6 +9,23 @@ export interface ShellHeredoc {
 }
 
 /**
+ * One simple command of a shell script, placed in it.
+ *
+ * Output shape: `{ words: ["ls", "a b"], operator: "&&", startIndex: 9 }`
+ */
+export interface ShellStep {
+  /** The command's words with quotes removed; a heredoc that feeds a shell is one word holding its body. */
+  words: string[];
+  /** Every separator between the command before and this one: `&&`, `;`, a newline, a subshell's bracket. */
+  operator: string;
+  /** Where the command's first word starts in the script. */
+  startIndex: number;
+}
+
+/** Whether a path is an existing directory. */
+export type DirectoryProbe = (path: string) => boolean;
+
+/**
  * One change a PR or a skip belongs to: a repo, keyed provider-neutrally, and a branch in it.
  *
  * Output shape: `{ repo: "github.com/acme/web", branch: "users/me/fix-login" }`

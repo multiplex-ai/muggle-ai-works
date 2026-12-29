@@ -33,6 +33,10 @@ export enum SkipRejection {
   MissingCode = "missing-code",
   UnknownCode = "unknown-code",
   VerificationFailed = "verification-failed",
+  /** The declaration moved somewhere that cannot be read as a checkout on a branch. */
+  UnreadableCheckout = "unreadable-checkout",
+  /** The declaration moved to a checkout whose change the session neither opened a PR for nor watches. */
+  UnansweredCheckout = "unanswered-checkout",
 }
 
 /** A parsed `MUGGLE_E2E_SKIP` declaration: the cited code and whatever the caller wrote after it. */
@@ -75,9 +79,11 @@ export type SkipVerifier = (context: SkipVerificationContext, detail: string) =>
 /**
  * The outcome of judging a declaration.
  *
- * Output shape: `{ accepted: true, skip }`, or
+ * `checkout` is the working tree the declaration moved to and was judged in, absent when it never left the session's folder.
+ *
+ * Output shape: `{ accepted: true, skip, checkout? }`, or
  * `{ accepted: false, rejection, claimedCode?, failure? }`.
  */
 export type SkipJudgment =
-  | { accepted: true; skip: DeclaredSkip }
+  | { accepted: true; skip: DeclaredSkip; checkout?: string }
   | { accepted: false; rejection: SkipRejection; claimedCode?: string; failure?: string };

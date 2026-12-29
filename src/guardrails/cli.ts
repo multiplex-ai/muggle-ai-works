@@ -419,9 +419,10 @@ function recordTests(): string {
   const stateBefore = readState(sessionId);
   const judgedSkip = judgeE2eSkip(input, stateBefore);
   const acceptedSkip = judgedSkip?.accepted ? judgedSkip.skip : null;
+  const skipCheckout = (judgedSkip?.accepted ? judgedSkip.checkout : undefined) ?? input.cwd;
   const walkthroughPosted = detectWalkthroughPost(input);
   // A cycle-scoped skip is never kept as the declaration, so only an
-  // environment skip may move the declaration's change to this tree's.
+  // environment skip may move the declaration's change to its checkout's.
   const isDeclaredHere = isEnvironmentSkip(acceptedSkip);
   // Every input is captured now, the post's time included, so a commit deferred
   // past a contended lock records exactly what this one would have.
@@ -434,7 +435,7 @@ function recordTests(): string {
       e2eSkipCycleScoped: acceptedSkip !== null && CYCLE_SCOPED_SKIP_CODES.includes(acceptedSkip.code),
     },
     acceptedSkip: acceptedSkip,
-    skipVerifiedChange: isDeclaredHere ? resolveTreeChange(input.cwd) : undefined,
+    skipVerifiedChange: isDeclaredHere ? resolveTreeChange(skipCheckout) : undefined,
     isWatchSkip: isWatchSkipMarker(cmd),
     isBuildSkip: isBuildSkipMarker(cmd),
     isWalkthroughPosted: walkthroughPosted,
@@ -452,7 +453,7 @@ function recordTests(): string {
   }
   if (outcome.run.unitTestPassed) renderE2eStopVerdict(next);
   startWalkthroughScanOnGateArming(stateBefore, next, walkthroughPosted);
-  if (acceptedSkip) recordSkipReasonOnPrs(next, acceptedSkip);
+  if (acceptedSkip) recordSkipReasonOnPrs(next, acceptedSkip, skipCheckout);
   // A rejected declaration is the moment the session is still trying to skip,
   // so it is the moment worth answering — naming the failed check here is what
   // stops the next attempt being the same excuse in different words.
@@ -475,15 +476,15 @@ function recordTests(): string {
 // so not among the handled ones. Any other PR the session opened is a different
 // change, often in another repo, with its own run still owed — or with an
 // earlier skip's record, which this one must not overwrite.
-function recordSkipReasonOnPrs(state: GuardrailState, skip: DeclaredSkip): void {
+function recordSkipReasonOnPrs(state: GuardrailState, skip: DeclaredSkip, checkout: string | undefined): void {
   if (skip.code === E2eSkipCode.NoAppLogicChange) {
-    startBackgroundJob(GuardrailBackgroundJob.SettleWalkthroughNoAppLogicChange, [skip.detail], input.cwd);
+    startBackgroundJob(GuardrailBackgroundJob.SettleWalkthroughNoAppLogicChange, [skip.detail], checkout);
     return;
   }
   for (const prUrl of prsOfSkipChange(state)) {
     startBackgroundJob(GuardrailBackgroundJob.SettleWalkthroughSkipped, [prUrl, skip.code, skip.detail]);
   }
-  startBackgroundJob(GuardrailBackgroundJob.SettleBranchWalkthroughSkipped, [skip.code, skip.detail], input.cwd);
+  startBackgroundJob(GuardrailBackgroundJob.SettleBranchWalkthroughSkipped, [skip.code, skip.detail], checkout);
 }
 
 function recordDelegation(): string {
@@ -893,8 +894,9 @@ function walkthroughGate(): string {
         `reviewers most need to see. If it was not, run E2E for it first: inline via ` +
         `${muggleSkill("/muggle:muggle-test")}, or in a background muggle:acceptance-tester per ` +
         `do/background-e2e.md while other work continues — or, where E2E cannot apply to it, declare the ` +
-        `skip from that PR's own working tree, since a skip settles only the PRs of the repo and branch it ` +
-        `was verified on. If this result genuinely should not be posted ` +
+        `skip from that PR's own working tree, moving there in the same call when the session stands elsewhere ` +
+        `(\`cd "<full path>" && echo "MUGGLE_E2E_SKIP: <CODE>: <detail>"\`), since a skip settles only the PRs of ` +
+        `the repo and branch it was verified on. If this result genuinely should not be posted ` +
         `(postPRVisualWalkthrough=never, someone else's PR, nothing renderable), tell the user why and run ` +
         `\`echo "MUGGLE_WALKTHROUGH_SKIP: <reason>"\` — that records the skip and keeps this gate quiet ` +
         `for the rest of the session.`

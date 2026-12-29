@@ -14,7 +14,7 @@ A comment is **actionable** when all hold:
 - `id > last_seen.lastConversationCommentId`
 - `id` not in `last_seen.escalated_conversation_comment_ids`
 - not posted by muggle: its `ownText` carries no `<!-- muggle-` marker (the loop marker `<!-- muggle-do:bot -->`, `<!-- muggle-works:signature -->`, the walkthrough and PR-section markers) and no visible Muggle Works signature link — see [`../../pr-followup-helpers/loop-signature.md`](../../pr-followup-helpers/loop-signature.md). A human quote-reply copies the quoted post's marker and signature, so quoted lines never count.
-- feedback, not only an answer: its `ownText` has non-blank text and does not open with a decision-answer command (`muggle <n>` or `muggle other: <text>`, slash-prefixed). A quote-reply to a decision comment with text under the quote is feedback: the decision is settled by its tick or answer command, and the text under the quote is addressed like any comment. A quote-reply with nothing under the quote, or with only an answer command, is an answer only.
+- feedback, not only an answer: its `ownText` has non-blank text and does not open with a decision-answer command (`muggle <n>`, `muggle other: <text>`, `muggle <id> <n>` or `muggle <id> other: <text>`, slash-prefixed). A quote-reply to a decision comment with text under the quote is feedback: the decision is settled by its tick or answer command, and the text under the quote is addressed like any comment. A quote-reply with nothing under the quote, or with only an answer command, is an answer only.
 - not a bot: `authorType` is not `Bot`, the login does not end in `[bot]`, and it is not `github-actions`
 - `author` is in the resolved reviewer allow-list
 

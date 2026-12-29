@@ -45,9 +45,9 @@
 #     with exactly one ticked option, timed by its last edit. Only the PR's
 #     author or a writer can edit a comment muggle posted as them.
 #   decision-replies — `<comment-id>:<option|other>:<epoch>` for each
-#     conversation comment opening `/muggle <n>` or `/muggle other:`, from the
-#     PR's author or a writer (OWNER, MEMBER, COLLABORATOR), never a bot or
-#     muggle itself.
+#     conversation comment whose text outside its quote lines opens
+#     `/muggle <n>` or `/muggle other:`, from the PR's author or a writer
+#     (OWNER, MEMBER, COLLABORATOR), never a bot or muggle itself.
 #   decision-id-replies — `<decision-id>:<option|other>:<epoch>:<comment-id>`
 #     for each such comment opening `/muggle <id> <n>` or
 #     `/muggle <id> other: <text>`. A reply naming its decision answers it in
@@ -143,7 +143,7 @@ def is_muggle_command: unquoted_body | test("^\\s*/muggle\\s");
 
 | ([($pr.comments.nodes // [])[]
     | select((muggle_posted | not) and (bot_authored | not) and may_answer_decision)
-    | ((.body // "") | capture("^\\s*/muggle\\s+(?<id>[A-Za-z][A-Za-z0-9._-]*)\\s+(?<option>[0-9]+\\b|other:\\s*\\S)")) as $reply
+    | (unquoted_body | capture("^\\s*/muggle\\s+(?<id>[A-Za-z][A-Za-z0-9._-]*)\\s+(?<option>[0-9]+\\b|other:\\s*\\S)")) as $reply
     | "\($reply.id):\(if ($reply.option | startswith("other:")) then "other" else $reply.option end):\(.createdAt // "1970-01-01T00:00:00Z" | fromdate):\(.databaseId)"]
    | join(",")) as $decisionIdReplies
 

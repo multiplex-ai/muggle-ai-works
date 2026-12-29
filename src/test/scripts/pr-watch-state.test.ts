@@ -517,6 +517,7 @@ describe.skipIf(!hasJq)("pr-watch-state projection", () => {
       const fields = fieldsOf([REPLAY_DECISION_COMMENT, REPLAY_QUOTE_REPLY]);
       expect(fields[Field.DecisionTicks]).toBe(`design-replay-command:2:${epochOf(REPLAY_DECISION_COMMENT.lastEditedAt)}`);
       expect(fields[Field.DecisionReplies]).toBe("");
+      expect(fields[Field.DecisionIdReplies]).toBe("");
     });
 
     it("keeps a quote-reply with nothing under the quote an answer only", () => {
@@ -533,6 +534,18 @@ describe.skipIf(!hasJq)("pr-watch-state projection", () => {
       ]);
       expect(fields[Field.DecisionReplies]).toBe(`8167281300:1:${epochOf(answeredAt)}`);
       expect(fields[Field.ConversationCommentIds]).toBe("");
+    });
+
+    it("reads a reply naming a decision under the quote as a decision id-reply, and never a quoted one", () => {
+      const answeredAt = "2026-12-28T23:08:00Z";
+      const fields = fieldsOf([
+        REPLAY_DECISION_COMMENT,
+        { databaseId: 8167281300, body: `${quoteOnly}/muggle spec-q 1`, createdAt: answeredAt },
+        { databaseId: 8167281400, body: "> /muggle spec-q 2\n\nwhy not 2?", createdAt: answeredAt },
+      ]);
+      expect(fields[Field.DecisionIdReplies]).toBe(`spec-q:1:${epochOf(answeredAt)}:8167281300`);
+      expect(fields[Field.DecisionReplies]).toBe("");
+      expect(fields[Field.ConversationCommentIds]).toBe("8167281400");
     });
 
     it("still excludes muggle's own post that quotes a human", () => {

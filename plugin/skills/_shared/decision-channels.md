@@ -32,6 +32,7 @@ The slot's `state.md` tells `post` where to look: `Spec document:` and `Working 
 - PR comment: tick a single box, or reply `/muggle <n>`.
 - Spec block: tick a single box and commit it to the branch.
 - PR and spec channels: reply `/muggle <id> <n>` or `/muggle <id> other: <text>` on the PR. A bare `/muggle <n>` never answers a spec block.
+- Replies count by their text outside `>` quote lines. A quote-reply with an answer command under the quote answers; text under the quote that is not an answer command is feedback, addressed like any conversation comment, and answers nothing in any channel.
 - Chat: answered in the session through the question tool; it writes no record, so no reply on the PR answers it and no watcher dispatches it. Apply the answer in the same turn through the call site's Answers handler, as if it were dispatched with that choice.
 
 The agent never ticks a box: it commits the block `post` wrote and nothing else, and the owner's tick is the answer.

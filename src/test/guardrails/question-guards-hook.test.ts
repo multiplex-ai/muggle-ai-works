@@ -4,10 +4,11 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ASK_QUESTION_DENY_REASON, CHAT_QUESTION_DENY_REASON } from "../../guardrails/constants.js";
-import { isMuggleWorkMarked, markMuggleWorkActive } from "../../guardrails/sessionState.js";
+import { isMuggleWorkMarked } from "../../guardrails/sessionState.js";
 import {
   createHookHome,
   createStubProgramDirectory,
+  markSessionInMuggleUse,
   pathWithDirectoryFirst,
   runGuardrailCli,
   writeGuardrailState,
@@ -263,7 +264,7 @@ describe.skipIf(process.platform === "win32")("question guard wrapper pre-filter
     setUserChatQuestions(home, "never");
     expect(runWrapper("guardrail-ask-question-gate.sh", { session_id: "s4", tool_name: "AskUserQuestion" })).toBe("{}");
     expect(runWrapper("guardrail-question-gate.sh", { session_id: "s4", last_assistant_message: "Merge it?" })).toBe("{}");
-    markMuggleWorkActive("s4", guardrailsDir(home));
+    markSessionInMuggleUse(home, "s4");
     expect(runWrapper("guardrail-ask-question-gate.sh", { session_id: "s4", tool_name: "AskUserQuestion" })).toBe(NODE_RAN);
     expect(runWrapper("guardrail-question-gate.sh", { session_id: "s4", last_assistant_message: "Merge it?" })).toBe(NODE_RAN);
     expect(runWrapper("guardrail-question-gate.sh", { session_id: "s4", last_assistant_message: "Merged." })).toBe("{}");
@@ -276,20 +277,20 @@ describe.skipIf(process.platform === "win32")("question guard wrapper pre-filter
     expect(runWrapper("guardrail-permission-gate.sh", prompt)).toBe("{}");
     setUserChatQuestions(home, "never");
     expect(runWrapper("guardrail-permission-gate.sh", prompt)).toBe("{}");
-    markMuggleWorkActive("s5", guardrailsDir(home));
+    markSessionInMuggleUse(home, "s5");
     expect(JSON.parse(runWrapper("guardrail-permission-gate.sh", prompt))).toEqual(PERMISSION_ALLOW_OUTPUT);
   });
 
   it("end-muggle-work ends the state on the user's next prompt, in-shell and for that session alone", () => {
-    markMuggleWorkActive("s6", guardrailsDir(home));
-    markMuggleWorkActive("s7", guardrailsDir(home));
+    markSessionInMuggleUse(home, "s6");
+    markSessionInMuggleUse(home, "s7");
     expect(runWrapper("guardrail-end-muggle-work.sh", { session_id: "s6", prompt: "now rename this variable" })).toBe("{}");
     expect(isMuggleWorkMarked("s6", guardrailsDir(home))).toBe(false);
     expect(isMuggleWorkMarked("s7", guardrailsDir(home))).toBe(true);
   });
 
   it("end-muggle-work keeps the state when a background task's notification opens the turn", () => {
-    markMuggleWorkActive("s8", guardrailsDir(home));
+    markSessionInMuggleUse(home, "s8");
     const notification = { session_id: "s8", prompt: "\n<task-notification>\n<status>completed</status>\n</task-notification>" };
     expect(runWrapper("guardrail-end-muggle-work.sh", notification)).toBe("{}");
     expect(isMuggleWorkMarked("s8", guardrailsDir(home))).toBe(true);

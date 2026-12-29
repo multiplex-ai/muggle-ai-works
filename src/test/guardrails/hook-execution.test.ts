@@ -1625,6 +1625,7 @@ describe.skipIf(process.platform === "win32")("walkthrough gate provider lookups
     writeGuardrailState(home, {
       sessionId: sessionId,
       prsHandled: [PR_URL],
+      mugglePrs: [PR_URL],
       e2eSkipped: true,
       e2eSkipDeclaration: { code: E2eSkipCode.NoWebSurface, detail: "a CLI with no web app" },
       e2eSkipVerifiedChange: skipChange,
@@ -1710,7 +1711,7 @@ describe.skipIf(process.platform === "win32")("watch gate provider lookups", () 
     mkdirSync(join(home, ".muggle-ai", "guardrails"), { recursive: true });
     writeFileSync(
       join(home, ".muggle-ai", "guardrails", `${sessionId}.json`),
-      JSON.stringify({ sessionId: sessionId, prsHandled: [PR_URL] }),
+      JSON.stringify({ sessionId: sessionId, prsHandled: [PR_URL], mugglePrs: [PR_URL] }),
     );
     runCli(home, ["scan-watch-pr-states", sessionId], "", prState);
     const scanFile = join(home, ".muggle-ai", "guardrails", `${sessionId}.pr-state-scan.json`);

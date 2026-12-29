@@ -10,6 +10,7 @@ import {
   type CachedWalkthroughScan,
   type GuardrailState,
   type WalkthroughGateDecision,
+  type WalkthroughScope,
 } from "./types.js";
 
 /**
@@ -78,7 +79,8 @@ export function carriesCurrentWalkthrough(rendered: string, acceptsSkip: boolean
  * branch's PR. Neither source alone is enough: `prsHandled` only ever holds PRs
  * this session opened, so change-driven testing against a PR that already
  * existed — the common case — would never be caught; and the branch lookup
- * alone misses a session that opened a PR and then moved on. Where the union
+ * alone misses a session that opened a PR and then moved on. `scope` drops the
+ * PRs that are neither Muggle's nor the tested change's. Where the union still
  * over-reaches, the skip marker clears it for one declaration.
  *
  * Any PR the lookup cannot reach counts as carrying one. A gate that blocks on
@@ -89,11 +91,12 @@ export function carriesCurrentWalkthrough(rendered: string, acceptsSkip: boolean
  */
 export function scanForOwedWalkthroughs(
   state: GuardrailState,
+  scope: WalkthroughScope,
   lookup: PrWalkthroughLookup = defaultPrWalkthroughLookup,
 ): WalkthroughScan {
-  const candidates = new Set(state.prsHandled);
+  const candidates = new Set(state.prsHandled.filter(scope.isPrInScope));
   const branchPrUrl = lookup.branchPrUrl();
-  if (branchPrUrl) candidates.add(branchPrUrl);
+  if (branchPrUrl && (scope.isBranchPrInScope || scope.isPrInScope(branchPrUrl))) candidates.add(branchPrUrl);
 
   // A run owes its walkthrough; a skip's record discharges a PR only when the
   // session skipped E2E outright, or when a skip was applied to that very PR —

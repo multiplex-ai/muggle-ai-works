@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-# tests-green-or-PR-opened → E2E gate (Stop). When unit tests passed this
-# session or a PR was opened, and no E2E acceptance run has happened, offer to
-# run change-driven E2E (gated by autoE2ETest). Fires once per session.
+# tests-green-or-PR-opened → E2E gate (Stop). When unit tests passed on Muggle's
+# work this session or one of Muggle's PRs was opened, and no E2E acceptance run
+# has happened, hold the turn for change-driven E2E. The user's own
+# autoE2ETest=always extends it to ordinary work; the shipped default does not.
 #
 # This must stay synchronous (only a sync Stop hook can block the turn end), and
 # it fires on EVERY turn end. There is no command payload to key off, so the
@@ -13,8 +14,8 @@ set -uo pipefail
 # predicate exactly: a pre-filter narrower than the gate retires the gate
 # silently, and one wider replays a block rendered before the skip landed. On the
 # overwhelming majority of turns (no test run, no PR) the state file is absent,
-# or unitTestsGreen is unset while prsHandled is empty, so we return {} in-shell
-# and never pay Node cold-start. Degrades to {}.
+# or unitTestsGreen is unset and no PR is covered, so we return {} in-shell and
+# never pay Node cold-start. Degrades to {}.
 
 guardrail_script_dir="${BASH_SOURCE[0]%/*}"
 [[ $guardrail_script_dir == "${BASH_SOURCE[0]}" ]] && guardrail_script_dir=.
@@ -24,7 +25,7 @@ GUARDRAIL_SUBCOMMAND="e2e-gate"
 
 guardrail_wants() {
   guardrail_load_state \
-    && { guardrail_state_has '"unitTestsGreen": true' || ! guardrail_state_has '"prsHandled": []'; } \
+    && { guardrail_state_has '"unitTestsGreen": true' || guardrail_has_covered_pr autoE2ETest; } \
     && ! guardrail_state_has '"e2eReleased": true' \
     && ! guardrail_state_has '"e2eRun": true' \
     && ! guardrail_state_has '"e2eSkipped": true'

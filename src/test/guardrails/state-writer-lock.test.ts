@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 
 import { hostname, tmpdir } from "os";
 import { join } from "path";
 import { fileURLToPath } from "url";
-import { commitDeferredStateMutations } from "../../guardrails/sessionState.js";
+import { commitDeferredStateMutations, markMuggleWorkActive } from "../../guardrails/sessionState.js";
 import { applyStateMutation } from "../../guardrails/stateCommit.js";
 import type { GuardrailState } from "../../guardrails/types.js";
 
@@ -107,6 +107,7 @@ describe("a hook that changes session state while another writer holds its lock"
       const stateFile = join(stateDir, `${sessionId}.json`);
       const lockFile = `${stateFile}.lock`;
       mkdirSync(stateDir, { recursive: true });
+      markMuggleWorkActive(sessionId, false, stateDir);
       const seeded = JSON.stringify({ sessionId: sessionId, prsHandled: [], ...seed });
       writeFileSync(stateFile, seeded);
       writeFileSync(lockFile, JSON.stringify({ pid: process.pid, host: hostname(), acquiredAt: new Date().toISOString() }));

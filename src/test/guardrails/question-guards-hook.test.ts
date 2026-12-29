@@ -10,6 +10,7 @@ import {
   createStubProgramDirectory,
   pathWithDirectoryFirst,
   runGuardrailCli,
+  writeGuardrailState,
   writeSessionSlotFiles,
 } from "./hook-harness/hookHarness.js";
 
@@ -86,6 +87,8 @@ describe("question guards (cli entry)", () => {
 
     it("takes the question popup as the post-merge offer", () => {
       const session = "plain-merger";
+      const mergedPr = "https://github.com/o/r/pull/556";
+      writeGuardrailState(home, { sessionId: session, prsHandled: [mergedPr], mugglePrs: [mergedPr] });
       runHook("pr-terminal", {
         session_id: session,
         tool_name: "Bash",

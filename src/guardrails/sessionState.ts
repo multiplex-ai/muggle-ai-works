@@ -8,6 +8,7 @@ import type {
   StateMutation,
   SyncHookOutputRecord,
 } from "./types.js";
+import { MUGGLE_AGENT_USE_MARKER } from "./ownership/constants.js";
 import { replaceFileSync } from "./store/atomicReplace.js";
 import { withFileLock } from "./store/fileLock.js";
 import { HeldFileReplaceError } from "./store/types.js";
@@ -115,16 +116,30 @@ export function clearE2eShellBlocks(sessionId: string, dirOverride?: string): vo
   rmSync(fileFor(sessionId, dirOverride, E2E_SHELL_BLOCKS_SUFFIX), { force: true });
 }
 
-/** Mark the session as doing Muggle work, until guardrail-end-muggle-work.sh empties the marker on the user's next prompt. */
-export function markMuggleWorkActive(sessionId: string, dirOverride?: string): void {
+/**
+ * Mark the session as doing Muggle work, until guardrail-end-muggle-work.sh empties the marker on the user's next
+ * prompt. A Muggle agent's mark says so, and never replaces one the session itself made.
+ */
+export function markMuggleWorkActive(sessionId: string, isMuggleAgent: boolean, dirOverride?: string): void {
+  if (isMuggleAgent && isMuggleWorkMarked(sessionId, dirOverride)) return;
   mkdirSync(baseDir(dirOverride), { recursive: true });
-  writeFileSync(fileFor(sessionId, dirOverride, MUGGLE_WORK_MARKER_SUFFIX), "{}");
+  writeFileSync(fileFor(sessionId, dirOverride, MUGGLE_WORK_MARKER_SUFFIX), isMuggleAgent ? MUGGLE_AGENT_USE_MARKER : "{}");
 }
 
 /** Whether a Muggle skill was invoked since the user's last prompt in this session. */
 export function isMuggleWorkMarked(sessionId: string, dirOverride?: string): boolean {
   try {
     return statSync(fileFor(sessionId, dirOverride, MUGGLE_WORK_MARKER_SUFFIX)).size > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the session itself, not one of Muggle's agents, invoked a Muggle skill since the user's last prompt. */
+export function isMuggleUseMarked(sessionId: string, dirOverride?: string): boolean {
+  try {
+    const marker = readFileSync(fileFor(sessionId, dirOverride, MUGGLE_WORK_MARKER_SUFFIX), "utf-8");
+    return marker !== "" && marker !== MUGGLE_AGENT_USE_MARKER;
   } catch {
     return false;
   }

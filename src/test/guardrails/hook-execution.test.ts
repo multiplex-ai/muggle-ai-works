@@ -12,6 +12,7 @@ import {
   createStubProgramDirectory,
   createWalkthroughProbeGhStub,
   guardrailStateFile,
+  markSessionInMuggleUse,
   pathWithDirectoryFirst,
   runGuardrailCli,
   walkthroughProbeAnswerEnvironment,
@@ -37,7 +38,10 @@ describe("guardrail hook execution (cli entry)", () => {
     home = createHookHome("gr-hook-");
   });
 
+  // Every session here is in Muggle use, so each gate judges Muggle's own work; ownership/ covers whose work is whose.
   function runHook(sub: string, stdin: string): { status: number | null; out: string } {
+    const sessionId = /"session_id":"([^"]+)"/.exec(stdin)?.[1];
+    if (sessionId) markSessionInMuggleUse(home, sessionId);
     const cliRun = runGuardrailCli({ home: home, cliArgs: [sub], stdin: stdin });
     return { status: cliRun.status, out: cliRun.stdout };
   }
@@ -864,7 +868,8 @@ describe("guardrail hook execution under Codex (cli entry)", () => {
     home = createHookHome("gr-codex-hook-");
   });
 
-  function runHook(sub: string, payload: unknown, hookHost: string = "codex"): string {
+  function runHook(sub: string, payload: { session_id: string } & Record<string, unknown>, hookHost: string = "codex"): string {
+    markSessionInMuggleUse(home, payload.session_id);
     return runGuardrailCli({
       home: home,
       cliArgs: [sub],
@@ -1034,9 +1039,16 @@ describe.skipIf(process.platform === "win32")("guardrail wrapper pre-filter (no 
     binDir = createStubProgramDirectory("node", `printf '%s' '${NODE_RAN}'\n`);
   });
 
-  function runWrapper(script: string, stdin: string, seededState?: { sessionId: string } & Record<string, unknown>): string {
+  function runWrapper(
+    script: string,
+    stdin: string,
+    seededState?: { sessionId: string } & Record<string, unknown>,
+    isInMuggleUse: boolean = true,
+  ): string {
     const home = createHookHome("gr-home-");
     if (seededState) writeGuardrailState(home, seededState);
+    const sessionId = /"session_id":"([^"]+)"/.exec(stdin)?.[1];
+    if (sessionId && isInMuggleUse) markSessionInMuggleUse(home, sessionId);
     const r = spawnSync("bash", [join(SCRIPTS, script)], {
       input: stdin,
       encoding: "utf-8",
@@ -1077,6 +1089,11 @@ describe.skipIf(process.platform === "win32")("guardrail wrapper pre-filter (no 
         event({ session_id: "cm-c", transcript_path: null, last_assistant_message: "I can't find that file anywhere." }),
       ),
     ).toBe("{}");
+  });
+
+  it("capability-claim: skips Node on a claim made outside Muggle use", () => {
+    const claim = event({ session_id: "cm-e", transcript_path: null, last_assistant_message: "I cannot test the OTP login flow." });
+    expect(runWrapper("guardrail-capability-claim.sh", claim, undefined, false)).toBe("{}");
   });
 
   it.each([
@@ -1162,6 +1179,26 @@ describe.skipIf(process.platform === "win32")("guardrail wrapper pre-filter (no 
         buildIntentRouted: true,
       }),
     ).toBe("{}");
+  });
+
+  // The advice alone arms nothing, so choosing muggle-do after it must still reach the handler that does.
+  it.each(["/muggle:muggle-do dark mode", "$muggle:mdo dark mode"])(
+    "build-router: spawns Node on %s after the advice, until a build was entered",
+    (prompt) => {
+      const routed = { sessionId: "routed", buildIntentRouted: true };
+      expect(runWrapper("guardrail-build-router.sh", event({ session_id: "routed", prompt: prompt }), routed)).toContain(NODE_RAN);
+      expect(
+        runWrapper("guardrail-build-router.sh", event({ session_id: "routed", prompt: prompt }), { ...routed, muggleBuildEntered: true }),
+      ).toBe("{}");
+    },
+  );
+
+  it("build-followthrough: spawns Node for an entered Muggle build, never for the routing advice alone", () => {
+    const routed = { sessionId: "bf", prsHandled: [], buildIntentRouted: true };
+    expect(runWrapper("guardrail-build-followthrough-gate.sh", event({ session_id: "bf" }), routed)).toBe("{}");
+    expect(
+      runWrapper("guardrail-build-followthrough-gate.sh", event({ session_id: "bf" }), { ...routed, muggleBuildEntered: true }),
+    ).toContain(NODE_RAN);
   });
 
   it("record-delegation: skips Node for any other agent, spawns it for an acceptance-tester or a do-runner", () => {
@@ -1254,7 +1291,8 @@ describe.skipIf(process.platform === "win32")("guardrail wrapper pre-filter (no 
   // unitTestsGreen alone, a session that opened a PR without running tests never
   // spawned Node, so the widened gate would have been dead code.
   it("e2e-gate: spawns Node for a PR opened with no unit run, skips once E2E ran", () => {
-    const openedPr = { sessionId: "pr", prsHandled: ["https://github.com/o/r/pull/7"] };
+    const prUrl = "https://github.com/o/r/pull/7";
+    const openedPr = { sessionId: "pr", prsHandled: [prUrl], mugglePrs: [prUrl] };
     expect(runWrapper("guardrail-e2e-gate.sh", event({ session_id: "pr" }), openedPr)).toContain(
       NODE_RAN,
     );
@@ -1263,11 +1301,28 @@ describe.skipIf(process.platform === "win32")("guardrail wrapper pre-filter (no 
     ).toBe("{}");
   });
 
+  it("e2e-gate and watch-gate: skip Node for a session whose only PR is ordinary", () => {
+    const ordinaryPr = { sessionId: "ordinary", prsHandled: ["https://github.com/o/r/pull/7"], mugglePrs: [] };
+    for (const wrapper of ["guardrail-e2e-gate.sh", "guardrail-watch-gate.sh"]) {
+      expect(runWrapper(wrapper, event({ session_id: "ordinary" }), ordinaryPr), wrapper).toBe("{}");
+    }
+  });
+
+  it("watch-gate: spawns Node once for a session whose PRs predate the ownership record", () => {
+    const beforeOwnership = { sessionId: "old", prsHandled: ["https://github.com/o/r/pull/7"] };
+    expect(runWrapper("guardrail-watch-gate.sh", event({ session_id: "old" }), beforeOwnership)).toContain(NODE_RAN);
+  });
+
   // A Stop hook past its one-second cap is dropped and the turn ends unblocked, so an owed run's block must not wait
   // on Node's cold start.
   it("e2e-gate: returns the rendered block in-shell, without Node, until the shared budget is spent", () => {
     const home = createHookHome("gr-home-");
-    const openedPr = { sessionId: "rendered", prsHandled: ["https://github.com/o/r/pull/7"], e2eBlockCount: 1 };
+    const openedPr = {
+      sessionId: "rendered",
+      prsHandled: ["https://github.com/o/r/pull/7"],
+      mugglePrs: ["https://github.com/o/r/pull/7"],
+      e2eBlockCount: 1,
+    };
     writeGuardrailState(home, openedPr);
     const sidecar = (suffix: string): string => guardrailStateFile(home, "rendered").replace(/\.json$/, suffix);
     const renderedBlock = JSON.stringify({ decision: "block", reason: "run /muggle:muggle-test" });
@@ -1290,7 +1345,12 @@ describe.skipIf(process.platform === "win32")("guardrail wrapper pre-filter (no 
   // shouldRunE2E clears the duty on an accepted skip, so a block rendered before the skip landed must not replay.
   it("e2e-gate: replays no rendered block and skips Node once a skip is accepted", () => {
     const home = createHookHome("gr-home-");
-    const skipped = { sessionId: "skipped", prsHandled: ["https://github.com/o/r/pull/7"], e2eSkipped: true };
+    const skipped = {
+      sessionId: "skipped",
+      prsHandled: ["https://github.com/o/r/pull/7"],
+      mugglePrs: ["https://github.com/o/r/pull/7"],
+      e2eSkipped: true,
+    };
     writeGuardrailState(home, skipped);
     const renderedBlock = JSON.stringify({ decision: "block", reason: "run /muggle:muggle-test" });
     writeFileSync(guardrailStateFile(home, "skipped").replace(/\.json$/, ".e2e-stop-verdict"), `3\n${renderedBlock}`);

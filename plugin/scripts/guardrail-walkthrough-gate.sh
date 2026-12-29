@@ -3,7 +3,9 @@ set -uo pipefail
 
 # acceptance-run → walkthrough gate (Stop). When an E2E acceptance run happened
 # this session and no visual walkthrough has reached the PR, block the turn end
-# until it does or a skip is declared. An accepted E2E skip arms it the same
+# until it does or a skip is declared. The PRs checked are Muggle's and the tested
+# change's, or all of them once the user's own file sets
+# postPRVisualWalkthrough=always. An accepted E2E skip arms it the same
 # way: the PR must show the skip's record, because recording it in session
 # state alone leaves reviewers an empty placeholder if the write never lands.
 #

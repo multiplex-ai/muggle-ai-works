@@ -196,6 +196,14 @@ guardrail_state_has() {
   [[ $GUARDRAIL_STATE == *"$1"* ]]
 }
 
+# Whether the session opened a PR a gate covers: Muggle's own, or any once the user's own file sets preference $1 to
+# `always`. Reads the state the caller loaded.
+guardrail_has_covered_pr() {
+  guardrail_state_has '"prsHandled"' && ! guardrail_state_has '"prsHandled": []' || return 1
+  guardrail_state_has '"mugglePrs": [' && ! guardrail_state_has '"mugglePrs": []' && return 0
+  guardrail_user_preference_is "$1" always
+}
+
 # Whether a slot's result.md records its PR merged or closed — slotFinalized.ts's rule. muggle-do seeds result.md
 # when the PR opens, so a file with no Final state line, or a non-terminal one, leaves the slot live.
 guardrail_slot_is_finalized() {

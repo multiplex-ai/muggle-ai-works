@@ -1,18 +1,12 @@
 import { describe, expect, it } from "vitest";
-import {
-  isEligibleAnswerComment,
-  parseReplyAnswer,
-  resolveDecisionRecord,
-  resolveDocumentDecisionRecord,
-} from "../../pr-decision/decisionAnswer.js";
+import { isEligibleAnswerComment, parseReplyAnswer, resolveDecisionRecord } from "../../pr-decision/decisionAnswer.js";
 import { renderDecisionComment } from "../../pr-decision/decisionComment.js";
 import { signLoopBody } from "../../pr-decision/postSignature.js";
-import { DecisionChannel, DecisionState, type DecisionRecord, type GithubIssueComment } from "../../pr-decision/types.js";
+import { DecisionState, type DecisionRecord, type GithubIssueComment } from "../../pr-decision/types.js";
 
 const DECISION_COMMENT_ID = 500;
 const POSTED_AT = "2026-12-01T10:00:00Z";
 const NOW_EPOCH_SECONDS = Date.parse("2026-12-01T12:00:00Z") / 1000;
-const DECISION_ID = "e2e-repair";
 const eligibility = { prAuthorLogin: "pr-author" };
 
 const openRecord: DecisionRecord = {
@@ -27,10 +21,6 @@ const openRecord: DecisionRecord = {
   answeredBy: null,
   answeredAtEpochSeconds: null,
   blocks: "e2e-decision",
-  channel: DecisionChannel.PullRequest,
-  documentPath: null,
-  fallbackFrom: null,
-  fallbackReason: null,
 };
 
 function decisionComment(tickedOption: number | null, updatedAt: string = POSTED_AT): GithubIssueComment {
@@ -41,8 +31,6 @@ function decisionComment(tickedOption: number | null, updatedAt: string = POSTED
     options: openRecord.options,
     defaultOption: openRecord.defaultOption,
     defaultAfterEpochSeconds: openRecord.defaultAfterEpochSeconds,
-    blocks: openRecord.blocks,
-    fallbackReason: null,
   });
   return {
     id: DECISION_COMMENT_ID,
@@ -67,28 +55,9 @@ function reply(id: number, body: string, overrides: Partial<GithubIssueComment> 
 
 describe("parseReplyAnswer", () => {
   it("reads a numbered and a free-text answer", () => {
-    expect(parseReplyAnswer("/muggle 2")).toEqual({ decisionId: null, choice: 2, otherText: "" });
-    expect(parseReplyAnswer("  /muggle 3 please\n")).toEqual({ decisionId: null, choice: 3, otherText: "" });
-    expect(parseReplyAnswer("/muggle other: run it on staging")).toEqual({
-      decisionId: null,
-      choice: null,
-      otherText: "run it on staging",
-    });
-  });
-
-  it("reads an id-qualified numbered and free-text answer ahead of the bare forms", () => {
-    expect(parseReplyAnswer("/muggle fix-ci-ab12 2")).toEqual({ decisionId: "fix-ci-ab12", choice: 2, otherText: "" });
-    expect(parseReplyAnswer("/muggle owner-secret-x other: later\nor never")).toEqual({
-      decisionId: "owner-secret-x",
-      choice: null,
-      otherText: "later\nor never",
-    });
-  });
-
-  it("reads nothing from an id with no option or an option glued to text", () => {
-    expect(parseReplyAnswer("/muggle fix-ci-ab12")).toBeNull();
-    expect(parseReplyAnswer("/muggle fix-ci-ab12 2x")).toBeNull();
-    expect(parseReplyAnswer("/muggle fix-ci-ab12 other:")).toBeNull();
+    expect(parseReplyAnswer("/muggle 2")).toEqual({ choice: 2, otherText: "" });
+    expect(parseReplyAnswer("  /muggle 3 please\n")).toEqual({ choice: 3, otherText: "" });
+    expect(parseReplyAnswer("/muggle other: run it on staging")).toEqual({ choice: null, otherText: "run it on staging" });
   });
 
   it("reads nothing from a reply that only mentions the command", () => {
@@ -116,7 +85,7 @@ describe("isEligibleAnswerComment", () => {
 
 describe("resolveDecisionRecord", () => {
   const resolve = (comments: GithubIssueComment[], nowEpochSeconds: number = NOW_EPOCH_SECONDS): DecisionRecord =>
-    resolveDecisionRecord(openRecord, DECISION_ID, comments, eligibility, nowEpochSeconds);
+    resolveDecisionRecord(openRecord, comments, eligibility, nowEpochSeconds);
 
   it("stays open with no answer before the default's deadline", () => {
     expect(resolve([decisionComment(null)])).toBe(openRecord);
@@ -191,70 +160,11 @@ describe("resolveDecisionRecord", () => {
     const afterDeadline = openRecord.defaultAfterEpochSeconds! + 1;
     expect(resolve([decisionComment(null), reply(501, "/muggle 3")], afterDeadline).state).toBe(DecisionState.Answered);
     const waiting = { ...openRecord, defaultAfterEpochSeconds: null };
-    expect(resolveDecisionRecord(waiting, DECISION_ID, [decisionComment(null)], eligibility, afterDeadline + 1e6)).toBe(waiting);
+    expect(resolveDecisionRecord(waiting, [decisionComment(null)], eligibility, afterDeadline + 1e6)).toBe(waiting);
   });
 
   it("leaves a settled decision as it is", () => {
     const answered = { ...openRecord, state: DecisionState.Answered, choice: 1, choiceText: "Repair" };
-    expect(resolveDecisionRecord(answered, DECISION_ID, [reply(501, "/muggle 3")], eligibility, NOW_EPOCH_SECONDS)).toBe(answered);
-  });
-});
-
-describe("id-qualified replies", () => {
-  const newerRecord: DecisionRecord = { ...openRecord, commentId: 510 };
-  const specRecord: DecisionRecord = { ...openRecord, commentId: 0, channel: DecisionChannel.SpecDocument, documentPath: "docs/specs/fix.md" };
-  const resolveSpec = (comments: GithubIssueComment[], tickedChoice: number | null = null): DecisionRecord =>
-    resolveDocumentDecisionRecord(specRecord, DECISION_ID, tickedChoice, comments, eligibility, NOW_EPOCH_SECONDS);
-
-  it("/muggle fix-ci-ab12 2 answers fix-ci-ab12 even when a newer decision is open", () => {
-    const comments = [decisionComment(null), reply(520, "/muggle fix-ci-ab12 2")];
-    expect(resolveDecisionRecord(openRecord, "fix-ci-ab12", comments, eligibility, NOW_EPOCH_SECONDS)).toMatchObject({
-      state: DecisionState.Answered,
-      choice: 2,
-      choiceText: "Waive",
-      answeredBy: "reviewer",
-    });
-    expect(resolveDecisionRecord(newerRecord, "later-decision", comments, eligibility, NOW_EPOCH_SECONDS)).toBe(newerRecord);
-  });
-
-  it("/muggle owner-secret-x other: later answers with text", () => {
-    const comments = [reply(520, "/muggle owner-secret-x other: later")];
-    expect(resolveDecisionRecord(openRecord, "owner-secret-x", comments, eligibility, NOW_EPOCH_SECONDS)).toMatchObject({
-      state: DecisionState.Answered,
-      choice: null,
-      choiceText: "later",
-    });
-  });
-
-  it("/muggle 2 never answers a spec-channel decision", () => {
-    expect(resolveSpec([reply(520, "/muggle 2"), reply(521, "/muggle other: later")])).toBe(specRecord);
-  });
-
-  it("/muggle <id> <n> answers a spec-channel decision, and a visible tick wins over an older reply", () => {
-    expect(resolveSpec([reply(520, "/muggle e2e-repair 3")])).toMatchObject({
-      state: DecisionState.Answered,
-      choice: 3,
-      choiceText: "Stop",
-      answeredBy: "reviewer",
-    });
-    expect(resolveSpec([reply(520, "/muggle e2e-repair other: later")])).toMatchObject({ choice: null, choiceText: "later" });
-    expect(resolveSpec([reply(520, "/muggle e2e-repair 3")], 1)).toMatchObject({ choice: 1, answeredBy: null });
-  });
-
-  it("an id-qualified reply from a non-collaborator is ignored", () => {
-    const outsider = { author_association: "NONE", user: { login: "drive-by", type: "User" } };
-    const comments = [decisionComment(null), reply(520, "/muggle e2e-repair 2", outsider)];
-    expect(resolveDecisionRecord(openRecord, DECISION_ID, comments, eligibility, NOW_EPOCH_SECONDS)).toBe(openRecord);
-    expect(resolveSpec([reply(520, "/muggle e2e-repair 2", outsider)])).toBe(specRecord);
-  });
-
-  it("a reply naming another id or an unknown one answers nothing and never falls to the bare rule", () => {
-    const comments = [decisionComment(null), reply(520, "/muggle nonexistent-id 1"), reply(521, "/muggle other-decision 2")];
-    expect(resolveDecisionRecord(openRecord, DECISION_ID, comments, eligibility, NOW_EPOCH_SECONDS)).toBe(openRecord);
-    expect(resolveSpec(comments.slice(1))).toBe(specRecord);
-  });
-
-  it("ignores an out-of-range option of a named decision", () => {
-    expect(resolveSpec([reply(520, "/muggle e2e-repair 9")])).toBe(specRecord);
+    expect(resolveDecisionRecord(answered, [reply(501, "/muggle 3")], eligibility, NOW_EPOCH_SECONDS)).toBe(answered);
   });
 });

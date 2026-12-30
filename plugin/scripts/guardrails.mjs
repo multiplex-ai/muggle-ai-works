@@ -3470,7 +3470,7 @@ The notice says not to start it again unless asked. This gate overrides that on 
 function isMove(commandWords) {
   return CHANGE_DIRECTORY_PROGRAMS.includes(normalizeProgramName(commandWords[0]));
 }
-function readDestination(commandWords) {
+function readDestination2(commandWords) {
   const [destination, ...others] = commandWords.slice(1).filter((word) => !word.startsWith("-"));
   if (destination === void 0 || others.length > 0 || COMPUTED_DIRECTORY.test(destination)) return void 0;
   const drivePath = process.platform === "win32" ? GIT_BASH_PATH.exec(destination) : null;
@@ -3485,7 +3485,7 @@ function resolveCommandDirectory(command, cwd) {
   if (moves.length === 0 || moves.length < commands.filter(isMove).length) return void 0;
   let directory = cwd ?? "";
   for (const move of moves) {
-    const destination = readDestination(move);
+    const destination = readDestination2(move);
     if (destination === void 0) return void 0;
     directory = resolve(directory, destination);
   }

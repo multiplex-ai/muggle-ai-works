@@ -4,7 +4,13 @@ import { join } from "path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { GuardrailState } from "../../guardrails/types.js";
 import { SILENT_HOOK_OUTPUT } from "./hook-harness/constants.js";
-import { createHookHome, guardrailStateFile, runGuardrailCli, writeSessionSlotFiles } from "./hook-harness/hookHarness.js";
+import {
+  createHookHome,
+  guardrailStateFile,
+  markSessionInMuggleUse,
+  runGuardrailCli,
+  writeSessionSlotFiles,
+} from "./hook-harness/hookHarness.js";
 
 const SESSION = "skip-checkout";
 const BRANCH = "users/me/fix-hook";
@@ -28,6 +34,7 @@ describe("a skip declared after moving to a checkout, through the hook entry", (
   let plugin: string;
   beforeEach(() => {
     home = createHookHome("gr-skip-checkout-");
+    markSessionInMuggleUse(home, SESSION);
     website = createCheckout("acme/website", "main", { scripts: { dev: "vite" } });
     plugin = createCheckout("acme/plugin", BRANCH);
   });

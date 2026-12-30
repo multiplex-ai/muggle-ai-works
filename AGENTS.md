@@ -117,7 +117,7 @@ Claude Code: `/muggle:<name>` or the alias. Codex: `$muggle:<name>`. Any other h
 
 ## Pricing
 
-Never quote a price from memory. Read the live catalog: `muggle pricing [--json]` or the `muggle-remote-pricing-get` tool (no sign-in). `muggle-remote-wallet-package-list` lists the token packages the signed-in user can buy; `muggle-remote-wallet-topup` returns a checkout link for one. The `muggle-billing` skill reads the wallet, buys tokens and manages auto top-up, personal or organization, confirming each purchase and change with the user.
+Never quote a price from memory. Read the live catalog: `muggle pricing [--json]` or the `muggle-remote-pricing-get` tool (no sign-in), which also lists the one token price of an advanced feature invocation (a CAPTCHA solve, a test inbox read, an SMS read), charged whatever the model source. `muggle-remote-wallet-package-list` lists the token packages the signed-in user can buy; `muggle-remote-wallet-topup` returns a checkout link for one. The `muggle-billing` skill reads the wallet, buys tokens and manages auto top-up, personal or organization, confirming each purchase and change with the user.
 
 ## Results
 

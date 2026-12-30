@@ -39,10 +39,27 @@ const pricingCatalog = {
   ],
   tokenPackages: [{ packageId: "starter_5000", name: "Starter", tokens: 5_000_000, priceUsd: 25 }],
   tokenPriceUsdPerMillion: 5,
+  advancedFeaturePricing: {
+    tokensPerInvocation: 5_000,
+    features: [
+      {
+        featureId: "captcha-solving",
+        name: "CAPTCHA solving",
+        billingLine: "Advanced feature invocation — CAPTCHA solving",
+        invocationDescription: "One solve that returns a token",
+      },
+      {
+        featureId: "sms-read",
+        name: "SMS read",
+        billingLine: "Advanced feature invocation — SMS read",
+        invocationDescription: "One read on the shared number that returns a message",
+      },
+    ],
+  },
 };
 
 describe("renderPricingText", () => {
-  it("prints one line per plan and package, with the token price", () => {
+  it("prints one line per plan, package and advanced feature, with the token price", () => {
     expect(renderPricingText(pricingCatalog).split("\n")).toEqual([
       "Muggle AI pricing (catalog 2026-10)",
       "",
@@ -54,7 +71,17 @@ describe("renderPricingText", () => {
       "  Starter  5M tokens · $25  (starter_5000)",
       "",
       "Tokens cost $5 per million.",
+      "",
+      "Advanced features · 5,000 tokens per invocation, whatever the model source",
+      "  CAPTCHA solving  One solve that returns a token",
+      "  SMS read         One read on the shared number that returns a message",
     ]);
+  });
+
+  it("omits the advanced features when the catalog names no price for them", () => {
+    const lines = renderPricingText({ ...pricingCatalog, advancedFeaturePricing: null }).split("\n");
+
+    expect(lines.at(-1)).toBe("Tokens cost $5 per million.");
   });
 });
 

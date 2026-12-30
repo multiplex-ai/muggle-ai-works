@@ -906,6 +906,17 @@ describe("muggle decision", () => {
         expect(pullRequest.postedBodies).toEqual([]);
       });
 
+      it("a read naming the Slack decision leaves the PR's other decisions unread and unreceipted", async () => {
+        await decisionPostCommand(postFlags({ id: "fix-ci-4f1c2e9", channel: "pr" }), deps);
+        ownerReply(1001, "/muggle fix-ci-4f1c2e9 1", "2026-12-01T11:00:00Z");
+        nowEpochSeconds = NOW_EPOCH_SECONDS + 24 * 3600;
+        stdoutSpy.mockClear();
+        await decisionReadCommand({ ...readFlags, id: "e2e-repair" }, deps);
+        expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=defaulted choice=2 blocks=e2e-decision channel=im"]);
+        expect(pullRequest.postedBodies).toHaveLength(1);
+        expect(readDecisionRecords(slotPath, PR_KEY)["fix-ci-4f1c2e9"].state).toBe(DecisionState.Open);
+      });
+
       it("the first answer read stands: a later one in the other channel does not re-answer", async () => {
         ownerReply(1001, "/muggle e2e-repair 2", "2026-12-01T11:05:00Z");
         await decisionReadCommand(readFlags, deps);

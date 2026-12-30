@@ -1884,8 +1884,27 @@ describe.skipIf(!hasBash)("pr-watch im decisions", () => {
     expect(eventLines(watched.stdout)).toEqual([]);
     expect(decisionReadsMade(watched.stubDir)).toBe(STATE_READS_BEFORE_SUPERSEDE);
     expect(readFileSync(join(watched.stubDir, DECISION_READ_ARGUMENTS_FILE), "utf8").split("\n")[0]).toBe(
-      `decision read --slot ${toBash(watched.slot)} --repo o/n --pr 1`,
+      `decision read --slot ${toBash(watched.slot)} --repo o/n --pr 1 --id im-q`,
     );
+  }, 60_000);
+
+  // A read of every decision posts PR receipts, writes spec marks into the working tree and takes PR and spec
+  // defaults; naming the Slack decision keeps the loop's read to it.
+  it("reads each unreported Slack decision by its id alone, never the PR's other decisions", () => {
+    const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+    writeFileSync(join(slot, "watch-reported.env"), 'DECISIONS_ANSWERED="im-done"\n');
+    const { stubDir, stdout } = loopOverImDecision(
+      `DECISIONS="e2e-repair:500"\nDOC_DECISIONS="spec-q:${SPEC_PATH}"\nIM_DECISIONS="im-q,im-done,im-r"\n`,
+      [IM_OPEN_LINE],
+      slot,
+    );
+    expect(eventLines(stdout)).toEqual([]);
+    const readArguments = readFileSync(join(stubDir, DECISION_READ_ARGUMENTS_FILE), "utf8").split("\n").filter((line) => line !== "");
+    expect(readArguments.slice(0, 2)).toEqual([
+      `decision read --slot ${toBash(slot)} --repo o/n --pr 1 --id im-q`,
+      `decision read --slot ${toBash(slot)} --repo o/n --pr 1 --id im-r`,
+    ]);
+    expect(readArguments.every((line) => / --id im-[qr]$/.test(line))).toBe(true);
   }, 60_000);
 
   it("wakes once when one is answered, however many loops follow", () => {

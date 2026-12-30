@@ -56,6 +56,30 @@ describe("parseSlotProjectId", () => {
     expect(parseSlotProjectId(stateText)).toBeNull();
   });
 
+  it("is null when two fields name different projects, as a multi-repo slot's per-repo fields can", () => {
+    const stateText = [
+      "## Pre-flight answers",
+      "- Muggle Test projects:",
+      `  - web @ local → Acme Web (${WEB_PROJECT_ID}) [http://localhost:3000] — routing note`,
+      "- Working tree: /home/me/wt/web",
+      "- Muggle Test projects:",
+      `  - api @ local → Acme API (${API_PROJECT_ID}) [http://localhost:4000] — routing note`,
+      "- Working tree: /home/me/wt/api",
+    ].join("\n");
+    expect(parseSlotProjectId(stateText)).toBeNull();
+  });
+
+  it("reads one project when every field names it", () => {
+    const stateText = [
+      "## Pre-flight answers",
+      "- Muggle Test projects:",
+      `  - uncovered @ local → Acme Web (${WEB_PROJECT_ID}) [http://localhost:3000] — provisional: URL match`,
+      "- Muggle Test projects:",
+      `  - web @ local → Acme Web (${WEB_PROJECT_ID}) [http://localhost:3000] — routing note`,
+    ].join("\n");
+    expect(parseSlotProjectId(stateText)).toBe(WEB_PROJECT_ID);
+  });
+
   it("is null with no Muggle Test projects field, or one outside Pre-flight answers", () => {
     expect(parseSlotProjectId("## Pre-flight answers\n- Validation: unit-only\n")).toBeNull();
     expect(parseSlotProjectId(`- Muggle Test projects:\n  - web @ local → Acme Web (${WEB_PROJECT_ID}) [x] — note\n`)).toBeNull();

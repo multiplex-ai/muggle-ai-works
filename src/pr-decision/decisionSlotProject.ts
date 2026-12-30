@@ -7,17 +7,24 @@ import {
 import { readPreflightAnswerLines } from "./decisionPreflightAnswers.js";
 
 function readResolutionLines(answerLines: string[]): string[] {
-  // The last field wins, as for `Spec document:`: a block copied from another slot keeps its field above this slot's.
-  const fieldAt = answerLines.map((line) => SLOT_PROJECTS_FIELD_LINE.test(line)).lastIndexOf(true);
-  if (fieldAt < 0) return [];
-  const followingLines = answerLines.slice(fieldAt + 1);
-  const endAt = followingLines.findIndex((line) => !SLOT_PROJECT_RESOLUTION_LINE.test(line));
-  return followingLines.slice(0, endAt < 0 ? undefined : endAt);
+  // Every field counts: a multi-repo slot writes one per repo and names no repo on its lines, so a decision may use a
+  // project only when all of them agree on it.
+  const resolutionLines: string[] = [];
+  let isInField = false;
+  for (const line of answerLines) {
+    if (SLOT_PROJECTS_FIELD_LINE.test(line)) {
+      isInField = true;
+      continue;
+    }
+    isInField = isInField && SLOT_PROJECT_RESOLUTION_LINE.test(line);
+    if (isInField) resolutionLines.push(line);
+  }
+  return resolutionLines;
 }
 
 /**
- * The Muggle Test project a slot's `state.md` resolves for its change: the one project its `Muggle Test projects:`
- * lines under `## Pre-flight answers` name, `open:` lines aside. Null when they name none, or several different ones.
+ * The Muggle Test project a slot's `state.md` resolves for its change: the one project every `Muggle Test projects:`
+ * field under `## Pre-flight answers` names, `open:` lines aside. Null when they name none, or several different ones.
  *
  * Output shape: `"3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f"`
  */

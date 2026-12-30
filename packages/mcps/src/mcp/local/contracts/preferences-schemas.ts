@@ -23,7 +23,7 @@ export const PreferencesSetInputSchema = z
       key: z.enum(preferenceKeyValues).describe("The preference key to set."),
       value: z
         .enum(preferenceValueValues)
-        .describe("The value. Most keys accept always/ask/never; defaultExecutionMode accepts local/remote/ask; decisionChannel accepts chat/document; decisionDocument accepts auto/spec/pr."),
+        .describe("The value. Most keys accept always/ask/never; defaultExecutionMode accepts local/remote/ask; decisionChannel accepts chat/im/document; decisionDocument accepts auto/spec/pr."),
     },
     {
       error:

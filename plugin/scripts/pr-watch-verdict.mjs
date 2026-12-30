@@ -119,11 +119,17 @@ function resolveOpenDocumentDecisions(lastSeenEntry) {
   }
   return openDocumentDecisions;
 }
+function resolveOpenImDecisionIds(lastSeenEntry) {
+  return openDecisionRecords(lastSeenEntry).filter(([, decision]) => decision.channel === "im" /* Im */).map(([decisionId]) => decisionId);
+}
 function formatOpenDecisions(openDecisions) {
   return openDecisions.map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.commentId}`).join(STATE_LIST_SEPARATOR);
 }
 function formatOpenDocumentDecisions(openDocumentDecisions) {
   return openDocumentDecisions.map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.documentPath}`).join(STATE_LIST_SEPARATOR);
+}
+function formatOpenImDecisionIds(openImDecisionIds) {
+  return openImDecisionIds.join(STATE_LIST_SEPARATOR);
 }
 
 // src/pr-watch/unhandledFeedback.ts
@@ -188,7 +194,8 @@ function resolveArmFloorEvidence(lastSeenEntry, headSha, rebaseKey, maxCatchUpRe
     unhandledFeedback: resolveUnhandledFeedback(lastSeenEntry, feedbackObservation),
     isForwardHold: isForwardStagesInFlight(lastSeenEntry),
     openDecisions: resolveOpenDecisions(lastSeenEntry),
-    openDocumentDecisions: resolveOpenDocumentDecisions(lastSeenEntry)
+    openDocumentDecisions: resolveOpenDocumentDecisions(lastSeenEntry),
+    openImDecisionIds: resolveOpenImDecisionIds(lastSeenEntry)
   };
 }
 function readJsonRecord(filePath) {
@@ -289,6 +296,7 @@ CONVERSATION_FLOOR_CEILING=${unhandledFeedback.conversationFloorCeiling ?? ""}
 FORWARD_HOLD=${evidence.isForwardHold ? 1 : 0}
 OPEN_DECISIONS=${formatOpenDecisions(evidence.openDecisions)}
 OPEN_DOC_DECISIONS=${formatOpenDocumentDecisions(evidence.openDocumentDecisions)}
+OPEN_IM_DECISIONS=${formatOpenImDecisionIds(evidence.openImDecisionIds)}
 `,
       stderr: "",
       exitCode: 0

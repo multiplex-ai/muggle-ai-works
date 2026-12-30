@@ -423,7 +423,7 @@ function createProgram (): Command {
 
   decision
     .command("post")
-    .description("Ask a decision in the owner's channel (chat, the PR, or the spec document) and record it open in the slot")
+    .description("Ask a decision in the owner's channel (chat, Slack, the PR, or the spec document) and record it open in the slot")
     .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
     .requiredOption("--repo <owner/repo>", "The PR's repository")
     .requiredOption("--pr <n>", "The PR number")
@@ -438,7 +438,7 @@ function createProgram (): Command {
     .option("--default <n>", "The option taken when nobody answers")
     .option("--default-after <duration>", "How long to wait before taking the default, e.g. 24h")
     .requiredOption("--blocks <directive>", "The directive dispatched once answered")
-    .option("--channel <chat|pr|spec>", "Ask there instead of in the channel the preferences resolve to")
+    .option("--channel <chat|im|pr|spec>", "Ask there instead of in the channel the preferences resolve to")
     .option("--fallback-reason <text>", "With --channel pr: why an open spec decision is re-posted on the PR")
     .action((flags) => decisionPostCommand(flags));
 

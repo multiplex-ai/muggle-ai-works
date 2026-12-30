@@ -200,6 +200,7 @@ describe("resolveArmFloorEvidence", () => {
       isForwardHold: false,
       openDecisions: [],
       openDocumentDecisions: [],
+      openImDecisionIds: [],
     });
   });
 

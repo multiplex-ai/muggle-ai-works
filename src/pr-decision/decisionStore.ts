@@ -2,7 +2,7 @@ import { renameSync, writeFileSync } from "fs";
 import { join } from "path";
 import { LAST_SEEN_FILE_NAME } from "../pr-watch/constants.js";
 import { asRecord, readJsonRecord } from "../pr-watch/slotFiles.js";
-import { DecisionState, type DecisionRecord } from "./types.js";
+import { DecisionChannel, DecisionState, type DecisionReadout, type DecisionRecord } from "./types.js";
 
 /** The `last_seen.json` key of one PR: `<owner>/<repo>#<n>`. */
 export function lastSeenPrKey(repo: string, prNumber: number): string {
@@ -15,6 +15,10 @@ function nullableNumber(candidate: unknown): number | null {
 
 function nullableString(candidate: unknown): string | null {
   return typeof candidate === "string" ? candidate : null;
+}
+
+function nullableChannel(candidate: unknown): DecisionChannel | null {
+  return Object.values(DecisionChannel).find((channel) => channel === candidate) ?? null;
 }
 
 // Written by hand or by an older build, an entry is read field by field so one bad value cannot crash a read.
@@ -35,6 +39,10 @@ function toDecisionRecord(candidate: unknown): DecisionRecord | null {
     answeredBy: nullableString(fields.answeredBy),
     answeredAtEpochSeconds: nullableNumber(fields.answeredAtEpochSeconds),
     blocks: nullableString(fields.blocks) ?? "",
+    channel: nullableChannel(fields.channel) ?? DecisionChannel.PullRequest,
+    documentPath: nullableString(fields.documentPath),
+    fallbackFrom: nullableChannel(fields.fallbackFrom),
+    fallbackReason: nullableString(fields.fallbackReason),
   };
 }
 
@@ -56,6 +64,14 @@ export function readDecisionRecords(slotPath: string, prKey: string): Record<str
 export function readAllDecisionRecords(slotPath: string): DecisionRecord[] {
   const lastSeen = readJsonRecord(join(slotPath, LAST_SEEN_FILE_NAME));
   return Object.values(lastSeen).flatMap((prEntry) => Object.values(decisionRecordsIn(prEntry)));
+}
+
+/** Every decision a slot's `last_seen.json` records across all of its PR entries, each with its id. */
+export function readAllDecisionReadouts(slotPath: string): DecisionReadout[] {
+  const lastSeen = readJsonRecord(join(slotPath, LAST_SEEN_FILE_NAME));
+  return Object.values(lastSeen).flatMap((prEntry) =>
+    Object.entries(decisionRecordsIn(prEntry)).map(([decisionId, record]) => ({ decisionId: decisionId, record: record })),
+  );
 }
 
 /**

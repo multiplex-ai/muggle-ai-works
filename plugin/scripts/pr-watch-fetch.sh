@@ -91,3 +91,16 @@ watch_fetch_behind_count() {
     local repo="$1" base_branch="$2" head_sha="$3" slot="$4"
     gh api "repos/${repo}/compare/${base_branch}...${head_sha}" --jq '.behind_by' 2>>"${slot}/watch-fetch.log"
 }
+
+# Prints the text of the spec document at `path` as commit `ref` holds it;
+# prints nothing for a file missing there, and fails when the read did. GraphQL
+# answers a missing file with a null object in a successful response, where the
+# contents API answers 404, which a failed call also gives. Text GitHub cut short
+# fails too: a partial block must not read as the owner's answer.
+watch_fetch_doc_text() {
+    local repo="$1" ref="$2" path="$3" slot="$4"
+    gh api graphql -f owner="${repo%%/*}" -f name="${repo##*/}" -f expression="${ref}:${path}" -f query='
+query($owner: String!, $name: String!, $expression: String!) {
+  repository(owner: $owner, name: $name) { object(expression: $expression) { ... on Blob { text isTruncated } } }
+}' --jq 'if .data.repository.object.isTruncated == true then error("spec document text truncated") else (.data.repository.object.text // empty) end' 2>>"${slot}/watch-fetch.log"
+}

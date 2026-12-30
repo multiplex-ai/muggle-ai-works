@@ -38,6 +38,9 @@ export const PREFERENCES_VERSION = 1;
  * making it; a run that cannot ask keeps the work in the session.
  * `chatQuestions` stays `ask` because `never` also answers the host's permission
  * prompts, which only the user's own choice may switch on.
+ * `decisionChannel` defaults to `document` and `decisionDocument` to `auto`: a
+ * decision written into the change's own document survives the session that
+ * posted it, while a chat question needs someone present to answer.
  */
 export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.AutoLogin]: PreferenceValue.Always,
@@ -66,6 +69,8 @@ export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.ReusePreparePlan]: PreferenceValue.Always,
   [PreferenceKey.FrontloadQuestions]: PreferenceValue.Always,
   [PreferenceKey.ChatQuestions]: PreferenceValue.Ask,
+  [PreferenceKey.DecisionChannel]: PreferenceValue.Document,
+  [PreferenceKey.DecisionDocument]: PreferenceValue.Auto,
   [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
   [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
   [PreferenceKey.TasteChatUpload]: PreferenceValue.Ask,
@@ -91,6 +96,17 @@ const ALWAYS_NEVER = [
 const ASK_NEVER = [
   PreferenceValue.Ask,
   PreferenceValue.Never,
+] as const;
+
+const DECISION_CHANNELS = [
+  PreferenceValue.Chat,
+  PreferenceValue.Document,
+] as const;
+
+const DECISION_DOCUMENTS = [
+  PreferenceValue.Auto,
+  PreferenceValue.Spec,
+  PreferenceValue.Pr,
 ] as const;
 
 const ALWAYS_ASK = [
@@ -149,6 +165,8 @@ export const PREFERENCE_ALLOWED_VALUES: Record<PreferenceKey, readonly Preferenc
   [PreferenceKey.ReusePreparePlan]: ALWAYS_ASK_NEVER,
   [PreferenceKey.FrontloadQuestions]: ALWAYS_NEVER,
   [PreferenceKey.ChatQuestions]: ASK_NEVER,
+  [PreferenceKey.DecisionChannel]: DECISION_CHANNELS,
+  [PreferenceKey.DecisionDocument]: DECISION_DOCUMENTS,
   [PreferenceKey.TasteProfileUpload]: ALWAYS_ASK_NEVER,
   [PreferenceKey.TasteChatCapture]: ALWAYS_ASK_NEVER,
   [PreferenceKey.TasteChatUpload]: ALWAYS_ASK_NEVER,
@@ -237,6 +255,12 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
   },
   [PreferenceKey.ChatQuestions]: {
     description: "Whether the agent may ask you anything in chat while it runs Muggle work. `never` denies every question tool, holds a turn that would end on a question until it ends on a report instead (defaults taken are listed, decisions only you may make are stated as open), and answers the coding agent's permission prompts with allow; a session not using Muggle keeps all three — set it only in your own preferences file",
+  },
+  [PreferenceKey.DecisionChannel]: {
+    description: "Where a decision posted with `muggle decision post` lands — `chat` asks it in the session when someone is there to answer, `document` writes it into the document `decisionDocument` names",
+  },
+  [PreferenceKey.DecisionDocument]: {
+    description: "Which document carries a decision when `decisionChannel` is `document` — `auto` uses the change's spec document when the slot records one in the PR's repo and it exists at the PR head, else the pull request; `spec` and `pr` pin one",
   },
   [PreferenceKey.TasteProfileUpload]: {
     description: "After the taste profile is distilled from this machine's review comments, E2E feedback and approved requests, upload it (screened for secrets and emails) so Muggle Test runs use it as guidance and your code taste is stored with it — each preference carries its context and short excerpts of the feedback behind it; the rest of the signal journal never leaves the machine",

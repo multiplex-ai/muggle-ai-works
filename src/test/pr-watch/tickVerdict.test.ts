@@ -199,6 +199,7 @@ describe("resolveArmFloorEvidence", () => {
       unhandledFeedback: { reviewIds: [], conversationCommentIds: [] },
       isForwardHold: false,
       openDecisions: [],
+      openDocumentDecisions: [],
     });
   });
 

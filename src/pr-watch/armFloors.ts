@@ -1,7 +1,7 @@
 import { ciRepairWaitRetryAt, isCiHeadSettled, isRebaseBudgetExhausted, isRebaseKeyAttempted } from "./attempts.js";
 import { LINE_BREAK } from "./constants.js";
 import { isForwardStagesInFlight } from "./forwardHold.js";
-import { resolveOpenDecisions } from "./openDecisions.js";
+import { resolveOpenDecisions, resolveOpenDocumentDecisions } from "./openDecisions.js";
 import type { ArmFeedbackObservation, ArmFloorEvidence, LastSeenPrEntry } from "./types.js";
 import { resolveUnhandledFeedback } from "./unhandledFeedback.js";
 
@@ -42,5 +42,6 @@ export function resolveArmFloorEvidence(
     unhandledFeedback: resolveUnhandledFeedback(lastSeenEntry, feedbackObservation),
     isForwardHold: isForwardStagesInFlight(lastSeenEntry),
     openDecisions: resolveOpenDecisions(lastSeenEntry),
+    openDocumentDecisions: resolveOpenDocumentDecisions(lastSeenEntry),
   };
 }

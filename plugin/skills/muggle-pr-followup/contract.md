@@ -104,7 +104,7 @@ Only when `last_seen[<pr>].decisions` is present ([`state-schemas.md`](state-sch
    ```sh
    muggle decision read --slot <abs slot> --repo <owner/repo> --pr <n>
    ```
-   It prints one `DECISION id=<id> state=<open|answered|defaulted> choice=<n|other|none> blocks=<directive>` line per decision. A non-zero exit is a broken install: report it and go on to Step 4.
+   It prints one `DECISION id=<id> state=<open|answered|defaulted> choice=<n|other|none> blocks=<directive> channel=<pr|spec>` line per decision. A stderr line under exit 0 names a decision this read could not settle; it stays open for the next tick, and the printed lines are still handled below. A non-zero exit means the PR's answers could not be read at all, or the install is broken: report it and go on to Step 4.
 2. A decision is **due** when its state is `answered` or `defaulted` and `followup.log` has no `decision-dispatched id=<id>` line. None due → Step 4.
 3. Handle each due decision by its `blocks`, oldest first, appending `decision-dispatched id=<id> choice=<choice>` to `followup.log` for each one handled:
    - `preflight` — nothing to dispatch: the build reads the answer when the design PR merges. Continue.
@@ -178,7 +178,7 @@ It prints one line, `VERDICT=<verdict>`. A non-zero exit is a broken install: re
 
 **An escalation counts only with an attempt behind it.** An entry in `conflict_escalated_keys` suppresses a rebase only when `conflict_resolve_attempts[rebase_key] >= 1`, and an entry in `ci_escalated_shas` suppresses fix-ci only when `ci_fix_attempts[head_sha] >= 1`: a cycle ran and gave up. An entry with no attempt is ignored, and the work dispatches. Those fields are the executor's record of what its cycles did — never write an escalation entry or an attempt counter by hand.
 
-**The verdict is binding.** The watch exists to drive the PR to merge-ready, and `autoRebase=always` means rebase without asking. How long a CI run or an eval takes is never a reason to hold a dispatch, and neither is a guess that the work is not worth it. The only hold is the user's own: a message they typed containing `HOLD WATCH #<pr-number>` for this PR. A question for them goes on the PR as a decision comment ([`../_shared/never-block.md`](../_shared/never-block.md)); answering a wake with a question instead of the dispatch is not allowed. A Stop gate holds the turn open while work the watch recorded as due has no attempt behind it ([`../../hooks/README.md`](../../hooks/README.md)).
+**The verdict is binding.** The watch exists to drive the PR to merge-ready, and `autoRebase=always` means rebase without asking. How long a CI run or an eval takes is never a reason to hold a dispatch, and neither is a guess that the work is not worth it. The only hold is the user's own: a message they typed containing `HOLD WATCH #<pr-number>` for this PR. A question for them is a decision posted into the owner's channel ([`../_shared/never-block.md`](../_shared/never-block.md)); answering a wake with a question instead of the dispatch is not allowed. A Stop gate holds the turn open while work the watch recorded as due has no attempt behind it ([`../../hooks/README.md`](../../hooks/README.md)).
 
 Act on the verdict:
 

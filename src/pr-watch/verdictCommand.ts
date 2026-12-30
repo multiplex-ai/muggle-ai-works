@@ -13,7 +13,7 @@ import {
   USAGE_EXIT_CODE,
 } from "./constants.js";
 import { isForwardStagesInFlight } from "./forwardHold.js";
-import { formatOpenDecisions } from "./openDecisions.js";
+import { formatOpenDecisions, formatOpenDocumentDecisions } from "./openDecisions.js";
 import { lastSeenEntryFor } from "./slotFiles.js";
 import { resolveWatchTickVerdict } from "./tickVerdict.js";
 import { parseFeedbackIdList, parseUnansweredThreadComments } from "./unhandledFeedback.js";
@@ -51,8 +51,8 @@ const usageFailure = (problem: string): PrWatchVerdictOutcome => ({
  * Output shape: `arm-floors` prints
  * `REBASE_ATTEMPTED=0\nCI_SETTLED=1\nBLOCKED_CIDIGEST=<digest>\nCI_RETRY_AT=<epoch seconds>\nREBASE_BUDGET_EXHAUSTED=0\n` then
  * `UNHANDLED_REVIEW_IDS=41 57\nUNHANDLED_CONVERSATION_IDS=\nREVIEW_FLOOR_CEILING=40\nCOMMENT_FLOOR_CEILING=\n` and
- * `CONVERSATION_FLOOR_CEILING=\nFORWARD_HOLD=0\nOPEN_DECISIONS=e2e-repair:6809364360\n` — a ceiling is empty when
- * nothing below it is unhandled;
+ * `CONVERSATION_FLOOR_CEILING=\nFORWARD_HOLD=0\nOPEN_DECISIONS=e2e-repair:6809364360\nOPEN_DOC_DECISIONS=retry-policy:docs/specs/retry.md\n`
+ * — a ceiling is empty when nothing below it is unhandled;
  * `tick` prints `VERDICT=dispatch-rebase\n`;
  * `forward-hold` prints `FORWARD_HOLD=1\n`.
  */
@@ -90,7 +90,8 @@ export function runPrWatchVerdictCommand(
         `COMMENT_FLOOR_CEILING=${unhandledFeedback.commentFloorCeiling ?? ""}\n` +
         `CONVERSATION_FLOOR_CEILING=${unhandledFeedback.conversationFloorCeiling ?? ""}\n` +
         `FORWARD_HOLD=${evidence.isForwardHold ? 1 : 0}\n` +
-        `OPEN_DECISIONS=${formatOpenDecisions(evidence.openDecisions)}\n`,
+        `OPEN_DECISIONS=${formatOpenDecisions(evidence.openDecisions)}\n` +
+        `OPEN_DOC_DECISIONS=${formatOpenDocumentDecisions(evidence.openDocumentDecisions)}\n`,
       stderr: "",
       exitCode: 0,
     };

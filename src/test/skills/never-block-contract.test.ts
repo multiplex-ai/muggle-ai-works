@@ -65,10 +65,19 @@ describe("_shared/never-block.md — the rule", () => {
     expect(neverBlock.length).toBeGreaterThan(200);
   });
 
-  it("turns a user-only choice into a decision comment and ends the turn", () => {
-    expect(neverBlock).toMatch(/becomes a \*\*decision comment\*\* on the PR, posted with `muggle decision post … --blocks <directive>`/);
-    expect(neverBlock).toMatch(/No question tool, no closing line that ends in `\?` or starts with `needs input:`/);
+  it("turns a user-only choice into a decision in the owner's channel, ending the turn only on a posted line", () => {
+    expect(neverBlock).toMatch(/becomes a \*\*decision\*\*, posted with `muggle decision post … --blocks <directive>`, which lands in the owner's channel \(\[decision channels\]\(decision-channels\.md\)\)/);
+    expect(neverBlock).toMatch(/^\| A choice only the user can make \| `muggle decision post`, then end the turn when it prints a posted line\. /m);
+    expect(neverBlock).not.toMatch(/`muggle decision post`, then end the turn\./);
+    expect(neverBlock).toMatch(/No question tool outside the owner's chat channel, no closing line that ends in `\?` or starts with `needs input:`/);
     expect(neverBlock).toMatch(/An open decision blocks only its own work/);
+  });
+
+  it("acts on a non-posted line per the decision-channels rule, linked and not restated", () => {
+    const decisionRow = neverBlock.split("\n").find((line) => line.startsWith("| A choice only the user can make |")) ?? "";
+
+    expect(decisionRow).toContain("Any other line it prints is acted on per [decision channels](decision-channels.md).");
+    expect(neverBlock).not.toContain("DECISION-CHAT");
   });
 
   it("treats a harness stop notice as no question: restart in the same turn", () => {
@@ -115,6 +124,29 @@ describe("never-block.md — linked from the skills it governs", () => {
     ["muggle-pr-followup", "SKILL.md"],
   ])("%s/%s links it", (skillDir, fileName) => {
     expect(read(path.join(SKILLS_DIR, skillDir, fileName))).toContain(NEVER_BLOCK_LINK);
+  });
+});
+
+describe("the entry skills send decisions to the owner's channel", () => {
+  const CHANNELS_LINK = "[decision channels](../_shared/decision-channels.md)";
+
+  it.each([
+    ["muggle-do", "SKILL.md"],
+    ["muggle-pr-followup", "SKILL.md"],
+  ])("%s/%s links the channel rule, scopes never-asking to the chat channel, and does not call a decision a PR comment", (skillDir, fileName) => {
+    const entrySkill = read(path.join(SKILLS_DIR, skillDir, fileName));
+
+    expect(entrySkill).toContain(CHANNELS_LINK);
+    expect(entrySkill).toContain(`${NEVER_BLOCK_LINK}), except in the owner's chat channel`);
+    expect(entrySkill).toContain("`muggle decision post`");
+    expect(entrySkill).not.toMatch(/decision comment on the PR|waits for them on the PR|Decisions live on the PR/);
+  });
+
+  it("muggle-do posts every user decision to the owner's channel, not as a PR comment", () => {
+    const muggleDo = read(path.join(SKILLS_DIR, "muggle-do", "SKILL.md"));
+
+    expect(muggleDo).toMatch(/is posted with `muggle decision post` into the owner's channel \(\[decision channels\]\(\.\.\/_shared\/decision-channels\.md\)\)/);
+    expect(muggleDo).not.toMatch(/as a decision comment/);
   });
 });
 

@@ -13,9 +13,9 @@ mandatoryStages:
 
 # Pre-flight Agent (Stage 1)
 
-You are resolving every decision the muggle-do dev cycle needs — task scope, repos, validation strategy, environment, credentials — **without asking in the session**, so the rest of the cycle runs unattended. The cycle's approval is the merge of Stage 2.5's design PR ([`design.md`](design.md)); a decision only the user can make goes there as a decision comment, never into this session ([`../_shared/never-block.md`](../_shared/never-block.md)).
+You are resolving every decision the muggle-do dev cycle needs — task scope, repos, validation strategy, environment, credentials — **without asking in the session**, so the rest of the cycle runs unattended. The cycle's approval is the merge of Stage 2.5's design PR ([`design.md`](design.md)); a decision only the user can make is posted with `muggle decision post` into the owner's channel ([decision channels](../_shared/decision-channels.md)), and the session asks only in the chat channel ([`../_shared/never-block.md`](../_shared/never-block.md)).
 
-**Never ask what has a sensible default.** Branch name, PR target, a detected local URL, the provisional project pick, the worktree, and syncing onto the base are taken silently from their defaults and preference gates, then listed in the handoff line, where the user overrides by replying. A decision comment earns its place only when no default fits or a wrong guess costs more than the round trip — and even then the cycle proceeds on the default until the answer lands.
+**Never ask what has a sensible default.** Branch name, PR target, a detected local URL, the provisional project pick, the worktree, and syncing onto the base are taken silently from their defaults and preference gates, then listed in the handoff line, where the user overrides by replying. A decision earns its place only when no default fits or a wrong guess costs more than the round trip — and even then the cycle proceeds on the default until the answer lands.
 
 **Non-negotiable:** Pre-flight makes no question-tool call and ends no turn on a question. Detect what you can silently, take every default, and carry the genuine decisions to the design PR.
 
@@ -100,6 +100,8 @@ Write **`state.md`** with every resolved value, verbatim, in this format:
 - Wave members: <one line per repo when on — `<owner/repo> → <worktree path> (branch <branch>)`; see wave-e2e.md>
 - Sibling changes: <slugs of this session's other changes, or none; see background-e2e.md>
 - Branch: <branch-name>
+- Spec document: <repo-relative path> | none
+- Working tree: <absolute path of the change's worktree>
 - Validation: <strategy>
 - Local URL: <url or N/A>
 - Backend status: <up | down | N/A>
@@ -117,6 +119,8 @@ Write **`state.md`** with every resolved value, verbatim, in this format:
 ## Open decisions
 <none | one line per open item — `preflight-<item>`: <question> — options <1. … | 2. …> — default <n>>
 ```
+
+`Spec document:` is the change's spec file, recorded only for a path in the PR's repo, so `muggle decision post` can write a decision into it ([decision channels](../_shared/decision-channels.md)). A spec that lives in another repo is `none`. `Working tree:` is the slot's checkout, an absolute path, one line per repo when multi-repo; with several, `post` picks the one whose origin and branch match the PR.
 
 Also initialize `iterations/001.md` with a header:
 

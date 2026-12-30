@@ -397,6 +397,62 @@ describe.skipIf(!hasBash)("watch_decision_choice", () => {
   it("leaves a reply after a newer decision to that one", () => {
     expect(choiceOf("", "601:1:200", "e2e-repair:500,fix-ci:600")).toBe("");
   });
+
+  const idChoiceOf = (idReplies: string, replies = "", watched = "e2e-repair:500,fix-ci:600"): string =>
+    wake(`watch_decision_choice e2e-repair 500 "" "${replies}" "${watched}" "${idReplies}"`);
+
+  it("takes a reply naming the decision, after a newer decision too", () => {
+    expect(idChoiceOf("e2e-repair:2:300:601")).toBe("2");
+  });
+
+  it("ignores a reply naming another decision, or posted before this one", () => {
+    expect(idChoiceOf("fix-ci:2:300:601,e2e-repair:1:300:499")).toBe("");
+  });
+
+  it("lets the newer of a bare reply and a reply naming the decision win", () => {
+    expect(idChoiceOf("e2e-repair:2:300:502", "501:1:200", "e2e-repair:500")).toBe("2");
+    expect(idChoiceOf("e2e-repair:2:200:501", "502:1:300", "e2e-repair:500")).toBe("1");
+  });
+});
+
+describe.skipIf(!hasBash)("watch_doc_decision_choice", () => {
+  const block = (decisionId: string, ticks: string, lineEnding = "\n"): string =>
+    [
+      `  <!-- muggle-decision:v1 id=${decisionId} slot=s1 -->`,
+      "**Retry on a 5xx?**",
+      "",
+      ticks,
+      "",
+      `<!-- /muggle-decision id=${decisionId} -->`,
+    ].join(lineEnding);
+  const documentChoice = (documentText: string, decisionId = "spec-q"): string =>
+    wake(`watch_doc_decision_choice "$(printf '%b' '${documentText.replace(/'/g, "")}')" ${decisionId}`);
+
+  it("takes the one ticked box in the decision's block", () => {
+    expect(documentChoice(`# Spec\n\n${block("spec-q", "- [ ] 1. retry\n  - [X] 2. fail fast")}\n`)).toBe("2");
+  });
+
+  it("reads a CRLF file", () => {
+    expect(documentChoice(block("spec-q", "- [ ] 1. retry\r\n- [x] 2. fail fast", "\r\n"))).toBe("2");
+  });
+
+  it("two ticked boxes report nothing", () => {
+    expect(documentChoice(block("spec-q", "- [x] 1. retry\n- [x] 2. fail fast"))).toBe("");
+  });
+
+  it("reads only the named decision's block", () => {
+    const otherBlock = block("spec-r", "- [x] 1. retry\n- [ ] 2. fail fast");
+    expect(documentChoice(`${otherBlock}\n${block("spec-q", "- [ ] 1. retry\n- [ ] 2. fail fast")}`)).toBe("");
+    expect(documentChoice(otherBlock, "spec-r")).toBe("1");
+  });
+
+  it("treats a dot in the id as itself, not as any character", () => {
+    expect(documentChoice(block("fix-ciXab", "- [x] 1. retry"), "fix-ci.ab")).toBe("");
+  });
+
+  it("reads nothing from a block without its end marker", () => {
+    expect(documentChoice("<!-- muggle-decision:v1 id=spec-q slot=s1 -->\n- [x] 1. retry\n")).toBe("");
+  });
 });
 
 describe.skipIf(!hasBash)("watch_wake_decision_answered", () => {

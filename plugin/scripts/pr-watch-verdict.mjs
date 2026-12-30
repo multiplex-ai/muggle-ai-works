@@ -21,6 +21,7 @@ var LINE_BREAK = /[\r\n]/;
 var OPEN_DECISION_STATE = "open";
 var WATERMARK_SAFE_DECISION_ID = /^[A-Za-z0-9._-]+$/;
 var DECISION_COMMENT_SEPARATOR = ":";
+var WATERMARK_SAFE_DOCUMENT_PATH = /^[^,"\r\n]+$/;
 var PR_KEY_FLAG = "pr-key";
 var HEAD_FLAG = "head";
 var REBASE_KEY_FLAG = "rebase-key";
@@ -91,21 +92,38 @@ function isForwardStagesInFlight(lastSeenEntry) {
 }
 
 // src/pr-watch/openDecisions.ts
-function resolveOpenDecisions(lastSeenEntry) {
+function openDecisionRecords(lastSeenEntry) {
   const decisions = lastSeenEntry.decisions;
   if (typeof decisions !== "object" || decisions === null || Array.isArray(decisions)) return [];
+  return Object.entries(decisions).filter(
+    (entry) => typeof entry[1] === "object" && entry[1] !== null && entry[1].state === OPEN_DECISION_STATE && WATERMARK_SAFE_DECISION_ID.test(entry[0])
+  ).sort(([leftId], [rightId]) => leftId.localeCompare(rightId));
+}
+function resolveOpenDecisions(lastSeenEntry) {
   const openDecisions = [];
-  for (const [decisionId, decision] of Object.entries(decisions)) {
-    if (typeof decision !== "object" || decision === null) continue;
-    if (decision.state !== OPEN_DECISION_STATE || !WATERMARK_SAFE_DECISION_ID.test(decisionId)) continue;
+  for (const [decisionId, decision] of openDecisionRecords(lastSeenEntry)) {
+    if ((decision.channel ?? "pr" /* PullRequest */) !== "pr" /* PullRequest */) continue;
     const commentId = decision.commentId;
     if (typeof commentId !== "number" || !Number.isSafeInteger(commentId) || commentId <= 0) continue;
     openDecisions.push({ decisionId, commentId });
   }
-  return openDecisions.sort((left, right) => left.decisionId.localeCompare(right.decisionId));
+  return openDecisions;
+}
+function resolveOpenDocumentDecisions(lastSeenEntry) {
+  const openDocumentDecisions = [];
+  for (const [decisionId, decision] of openDecisionRecords(lastSeenEntry)) {
+    if (decision.channel !== "spec" /* SpecDocument */) continue;
+    const documentPath = decision.documentPath;
+    if (typeof documentPath !== "string" || !WATERMARK_SAFE_DOCUMENT_PATH.test(documentPath)) continue;
+    openDocumentDecisions.push({ decisionId, documentPath });
+  }
+  return openDocumentDecisions;
 }
 function formatOpenDecisions(openDecisions) {
   return openDecisions.map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.commentId}`).join(STATE_LIST_SEPARATOR);
+}
+function formatOpenDocumentDecisions(openDocumentDecisions) {
+  return openDocumentDecisions.map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.documentPath}`).join(STATE_LIST_SEPARATOR);
 }
 
 // src/pr-watch/unhandledFeedback.ts
@@ -169,7 +187,8 @@ function resolveArmFloorEvidence(lastSeenEntry, headSha, rebaseKey, maxCatchUpRe
     ciRetryAt: ciRetryAt === void 0 ? "" : String(ciRetryAt),
     unhandledFeedback: resolveUnhandledFeedback(lastSeenEntry, feedbackObservation),
     isForwardHold: isForwardStagesInFlight(lastSeenEntry),
-    openDecisions: resolveOpenDecisions(lastSeenEntry)
+    openDecisions: resolveOpenDecisions(lastSeenEntry),
+    openDocumentDecisions: resolveOpenDocumentDecisions(lastSeenEntry)
   };
 }
 function readJsonRecord(filePath) {
@@ -269,6 +288,7 @@ COMMENT_FLOOR_CEILING=${unhandledFeedback.commentFloorCeiling ?? ""}
 CONVERSATION_FLOOR_CEILING=${unhandledFeedback.conversationFloorCeiling ?? ""}
 FORWARD_HOLD=${evidence.isForwardHold ? 1 : 0}
 OPEN_DECISIONS=${formatOpenDecisions(evidence.openDecisions)}
+OPEN_DOC_DECISIONS=${formatOpenDocumentDecisions(evidence.openDocumentDecisions)}
 `,
       stderr: "",
       exitCode: 0

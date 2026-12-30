@@ -25,6 +25,8 @@
   "reusePreparePlan": "always",
   "frontloadQuestions": "always",
   "chatQuestions": "ask",
+  "decisionChannel": "document",
+  "decisionDocument": "auto",
   "tasteProfileUpload": "ask",
   "tasteChatCapture": "ask",
   "tasteChatUpload": "ask",

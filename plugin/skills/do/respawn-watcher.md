@@ -10,11 +10,11 @@ Respawn is the **last action on every exit path that leaves the PR open** — th
 
 As the final action of the turn, settle the watch per [`../muggle-pr-followup/arm-watcher.md`](../muggle-pr-followup/arm-watcher.md): its drain tick finalizes a terminal PR (merged or closed — the monitor exits on its own at terminal), dispatches a follow-on cycle if feedback arrived while this one ran, or advances the watermark — arming a fresh monitor only if none is alive.
 
-A cycle is not finished while its per-comment replies are unposted. A reply GitHub refuses — e.g. 422 while the reviewer's own pending review is open — becomes a decision comment, never an in-session question ([`../_shared/never-block.md`](../_shared/never-block.md)):
+A cycle is not finished while its per-comment replies are unposted. A reply GitHub refuses — e.g. 422 while the reviewer's own pending review is open — becomes a decision posted into the owner's channel ([decision channels](../_shared/decision-channels.md)):
 
 1. Record each refused reply in `state.md` under `## Unposted replies` — comment id, review id, the reply body.
 2. Add their review ids to `last_seen.escalated_review_ids` (whole-file rewrite) and run `echo "MUGGLE_REPLY_SKIP: <comment-id> reply refused — decision replies-<review id>"`, so the watch does not re-dispatch the same threads while the decision stands.
-3. Post the decision, then arm as below — the watch is what reads the answer:
+3. Post the decision and act on the line `post` prints per [decision channels](../_shared/decision-channels.md), then arm as below — the watch is what reads the answer:
    ```bash
    muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id replies-<review id>      --question "GitHub refused <count> reply(ies) to review <review id> (<status>: <message>). Submit or discard your pending review, then pick."      --option retry --option drop --default 1 --default-after 24h --blocks replies
    ```

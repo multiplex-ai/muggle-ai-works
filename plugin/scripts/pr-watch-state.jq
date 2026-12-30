@@ -8,7 +8,7 @@
 #   unresolved-thread-ids, pending-checks, failed-checks, check-digest,
 #   red-check-runs, latest-conversation-comment, body-only-review-ids,
 #   conversation-comment-ids, unanswered-thread-comments, decision-ticks,
-#   decision-replies
+#   decision-replies, decision-id-replies
 #
 # red-check-runs names each failed check with its run id (`name#id`, sorted).
 # A settle, a rerun or a comment-triggered re-check publishes a new run on the
@@ -38,16 +38,21 @@
 #     not post: the threads the tick finds actionable.
 # Appended after every earlier field, so each earlier reader keeps its index.
 #
-# The last two carry decision comments' answers, so the loop can wake on one
-# without a request of its own. Each entry ends in the epoch second it was
+# The last three carry decisions' answers, so the loop can wake on one
+# without a request of its own. Each entry carries the epoch second it was
 # given, since the newest answer wins.
 #   decision-ticks — `<decision-id>:<option>:<epoch>` for each decision comment
 #     with exactly one ticked option, timed by its last edit. Only the PR's
 #     author or a writer can edit a comment muggle posted as them.
 #   decision-replies — `<comment-id>:<option|other>:<epoch>` for each
-#     conversation comment opening `/muggle <n>` or `/muggle other:`, from the
-#     PR's author or a writer (OWNER, MEMBER, COLLABORATOR), never a bot or
-#     muggle itself.
+#     conversation comment whose text outside its quote lines opens
+#     `/muggle <n>` or `/muggle other:`, from the PR's author or a writer
+#     (OWNER, MEMBER, COLLABORATOR), never a bot or muggle itself.
+#   decision-id-replies — `<decision-id>:<option|other>:<epoch>:<comment-id>`
+#     for each such comment opening `/muggle <id> <n>` or
+#     `/muggle <id> other: <text>`. A reply naming its decision answers it in
+#     any channel, a spec-document block included; a bare one never answers a
+#     block. The comment id lets a decision comment ignore a reply older than it.
 
 # A body without its `>` quote lines. GitHub's quote-reply copies the quoted
 # text's markdown, so a human answering one of muggle's posts carries muggle's
@@ -136,6 +141,12 @@ def is_muggle_command: unquoted_body | test("^\\s*/muggle\\s");
     | "\(.databaseId):\($reply.option | rtrimstr(":")):\(.createdAt // "1970-01-01T00:00:00Z" | fromdate)"]
    | join(",")) as $decisionReplies
 
+| ([($pr.comments.nodes // [])[]
+    | select((muggle_posted | not) and (bot_authored | not) and may_answer_decision)
+    | (unquoted_body | capture("^\\s*/muggle\\s+(?<id>[A-Za-z][A-Za-z0-9._-]*)\\s+(?<option>[0-9]+\\b|other:\\s*\\S)")) as $reply
+    | "\($reply.id):\(if ($reply.option | startswith("other:")) then "other" else $reply.option end):\(.createdAt // "1970-01-01T00:00:00Z" | fromdate):\(.databaseId)"]
+   | join(",")) as $decisionIdReplies
+
 | [
   $pr.state,
   $pr.headRefOid,
@@ -156,5 +167,6 @@ def is_muggle_command: unquoted_body | test("^\\s*/muggle\\s");
     | select((.pullRequestReview.state // "SUBMITTED") != "PENDING") | select(muggle_posted | not)
     | "\(.databaseId):\(.pullRequestReview.databaseId // "")"] | join(",")),
   $decisionTicks,
-  $decisionReplies
+  $decisionReplies,
+  $decisionIdReplies
 ] | @tsv

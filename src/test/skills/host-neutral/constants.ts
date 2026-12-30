@@ -15,12 +15,13 @@ const SKILL_NAME_ALTERNATION = [...SKILL_NAMES].sort((a, b) => b.length - a.leng
 
 /**
  * Host-specific spellings skills must leave to host-tool-equivalents.md. A slash before a skill name is a
- * Claude Code command; `sign-body.sh --command /muggle-do` is exempt because it is the published signature label.
+ * Claude Code command; `sign-body.sh --command /muggle-do` is exempt because it is the published signature label,
+ * and the bare name `muggle` followed by a placeholder or `other:` (`/muggle <n>`, `/muggle <id> <n>`, `/muggle other: <text>`) is exempt because it is a reply typed on a PR.
  */
 export const HOST_SPECIFIC_TOKENS: HostSpecificToken[] = [
   {
     label: "slash command",
-    pattern: new RegExp(String.raw`(?<![\w.\/~-])(?<!--command )\/(?:muggle:)?(?:${SKILL_NAME_ALTERNATION})(?![\w-])`),
+    pattern: new RegExp(String.raw`(?<![\w.\/~-])(?<!--command )\/(?:muggle:)?(?:${SKILL_NAME_ALTERNATION})(?![\w-])(?!(?<=\/muggle)\s+(?:<\w+>|other:))`),
     neutralTerm: "the bare skill name, e.g. `muggle-test`",
   },
   { label: "Codex skill mention", pattern: /\$muggle:/, neutralTerm: "the bare skill name" },

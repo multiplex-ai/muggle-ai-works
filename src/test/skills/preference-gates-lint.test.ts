@@ -34,6 +34,11 @@ const CANONICAL_VALUES = new Set([
   "ask",
   "local",
   "remote",
+  "chat",
+  "document",
+  "auto",
+  "spec",
+  "pr",
 ]);
 
 interface SkillGateRefs {

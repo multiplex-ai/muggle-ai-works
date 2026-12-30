@@ -1,9 +1,11 @@
-import { readAllDecisionRecords } from "../pr-decision/decisionStore.js";
-import { DecisionState } from "../pr-decision/types.js";
+import { readAllDecisionReadouts, readAllDecisionRecords } from "../pr-decision/decisionStore.js";
+import { DecisionChannel, DecisionState } from "../pr-decision/types.js";
 import { TOOL_RESULT_CONTENT_PART_TYPE, USER_ENTRY_TYPE } from "../transcript/constants.js";
 import type { TranscriptContentPart, TranscriptEntry } from "../transcript/types.js";
 import {
+  DECISION_CHAT_LINE,
   DECISION_POSTED_LINE,
+  DECISION_SPEC_POSTED_LINE,
   MAX_QUESTION_GATE_BLOCKS,
   NEEDS_INPUT_LINE,
   TRAILING_MARKDOWN,
@@ -13,6 +15,7 @@ import {
   type GuardrailState,
   type QuestionGateDecision,
   type QuestionGateEvidence,
+  type SpecDecisionPost,
 } from "./types.js";
 
 /** Whether a closing message hands the turn to the user: its last non-empty line ends on `?` or opens with `needs input:`. */
@@ -34,8 +37,7 @@ function isTurnOpening(entry: TranscriptEntry): boolean {
   return !(content as TranscriptContentPart[]).some((part) => part?.type === TOOL_RESULT_CONTENT_PART_TYPE);
 }
 
-/** The comment ids `muggle decision post` printed since the current turn opened, read from a JSONL transcript tail. */
-export function decisionCommentIdsPostedThisTurn(transcriptTail: string): number[] {
+function currentTurnLines(transcriptTail: string): string[] {
   const lines = transcriptTail.split("\n");
   let turnStartIndex = 0;
   for (let index = lines.length - 1; index >= 0; index -= 1) {
@@ -50,8 +52,58 @@ export function decisionCommentIdsPostedThisTurn(transcriptTail: string): number
       continue;
     }
   }
-  const turnText = lines.slice(turnStartIndex + 1).join("\n");
-  return [...turnText.matchAll(DECISION_POSTED_LINE)].map((postedMatch) => Number(postedMatch[2]));
+  return lines.slice(turnStartIndex + 1);
+}
+
+function currentTurnText(transcriptTail: string): string {
+  return currentTurnLines(transcriptTail).join("\n");
+}
+
+function toolResultText(part: TranscriptContentPart): string {
+  if (typeof part.content === "string") return part.content;
+  if (!Array.isArray(part.content)) return "";
+  return (part.content as TranscriptContentPart[])
+    .map((textPart) => (typeof textPart?.text === "string" ? textPart.text : ""))
+    .join("\n");
+}
+
+// Only a tool's own output, line by line: the agent's prose, or a skill file it read and quoted, cannot print a
+// whole `DECISION-CHAT` line into a tool result the way `muggle decision post` does.
+function toolResultLinesThisTurn(transcriptTail: string): string[] {
+  return currentTurnLines(transcriptTail).flatMap((line) => {
+    try {
+      const entry = JSON.parse(line) as TranscriptEntry;
+      const content = entry.message?.content;
+      if (entry.type !== USER_ENTRY_TYPE || !Array.isArray(content)) return [];
+      return (content as TranscriptContentPart[])
+        .filter((part) => part?.type === TOOL_RESULT_CONTENT_PART_TYPE)
+        .flatMap((part) => toolResultText(part).split(/\r?\n/))
+        .map((resultLine) => resultLine.trim());
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** The comment ids `muggle decision post` printed since the current turn opened, read from a JSONL transcript tail. */
+export function decisionCommentIdsPostedThisTurn(transcriptTail: string): number[] {
+  return [...currentTurnText(transcriptTail).matchAll(DECISION_POSTED_LINE)].map((postedMatch) => Number(postedMatch[2]));
+}
+
+/** The spec-document decisions `muggle decision post` printed, as whole tool-result lines, since the current turn opened. */
+export function specDecisionsPostedThisTurn(transcriptTail: string): SpecDecisionPost[] {
+  return toolResultLinesThisTurn(transcriptTail).flatMap((resultLine) => {
+    const postedMatch = DECISION_SPEC_POSTED_LINE.exec(resultLine);
+    return postedMatch ? [{ decisionId: postedMatch[1], documentPath: postedMatch[2] }] : [];
+  });
+}
+
+/**
+ * Whether `muggle decision post` printed `DECISION-CHAT`, as a whole tool-result line, since the current turn opened.
+ * The line alone is not leave to ask: the gate also checks the owner's channel is chat and that chat is reachable.
+ */
+export function isChatDecisionThisTurn(transcriptTail: string): boolean {
+  return toolResultLinesThisTurn(transcriptTail).some((resultLine) => DECISION_CHAT_LINE.test(resultLine));
 }
 
 /** Whether any of the slots records an open decision whose comment is one of `commentIds`. */
@@ -61,6 +113,32 @@ export function hasOpenDecisionAmong(slotPaths: string[], commentIds: number[]):
     readAllDecisionRecords(slotPath).some(
       (record) => record.state === DecisionState.Open && commentIds.includes(record.commentId),
     ),
+  );
+}
+
+/** Whether any of the slots records an open spec-document decision matching one of `posts` by id and document. */
+export function hasOpenSpecDecisionAmong(slotPaths: string[], posts: SpecDecisionPost[]): boolean {
+  if (posts.length === 0) return false;
+  return slotPaths.some((slotPath) =>
+    readAllDecisionReadouts(slotPath).some(
+      ({ decisionId, record }) =>
+        record.state === DecisionState.Open &&
+        record.channel === DecisionChannel.SpecDocument &&
+        posts.some((post) => post.decisionId === decisionId && post.documentPath === record.documentPath),
+    ),
+  );
+}
+
+/**
+ * Whether a decision `muggle decision post` printed this turn carries the turn's question: an open PR-comment or
+ * spec-document decision a slot records, or a `DECISION-CHAT` line while the owner's channel is chat and reachable.
+ * @param isChatChannelOpen - Whether `decisionChannel` resolves to `chat` and someone can answer in chat now.
+ */
+export function isDecisionCarriedThisTurn(slotPaths: string[], transcriptTail: string, isChatChannelOpen: boolean): boolean {
+  return (
+    (isChatChannelOpen && isChatDecisionThisTurn(transcriptTail)) ||
+    hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) ||
+    hasOpenSpecDecisionAmong(slotPaths, specDecisionsPostedThisTurn(transcriptTail))
   );
 }
 

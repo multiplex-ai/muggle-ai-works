@@ -11,6 +11,10 @@ Resolve the provider per [`../detect-vcs.md`](../detect-vcs.md), then run its si
 
 Never disable signing to make a push go through.
 
+## Before the push
+
+Integrate the remote head before pushing: fetch the branch and, when it moved, rebase or merge onto it per the recipe above, so a commit the owner or a reviewer pushed is kept. Never force-push over another author's commit.
+
 ## After the push
 
 Capture the new head SHA — from the local branch, or from the mutation response on the server-signed path — and append it to `last_seen.pushed_shas[]` so resolve-reminder can recognize it.

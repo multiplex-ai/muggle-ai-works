@@ -65,7 +65,7 @@ When that E2E cannot start — a peer holds the shared stack's lease, a readines
 When `autoResolveConflicts=never`, the resolution failed verification, or this is the key's second attempt (`conflict_resolve_attempts[rebase_key]` reached 2 in Step 1) and it did not push:
 
 1. Add `rebase_key` to `last_seen.conflict_escalated_keys` so the watcher does not re-dispatch this head against this base. Step 1's attempt is what makes the entry count. If the base later moves, the key changes and the branch re-arms on its own — a conflict the user resolved upstream stops being this watcher's dead end.
-2. Post one decision comment naming the conflicting files (or the failing verification, for a behind-only rebase that didn't verify) — never an in-session question ([`../_shared/never-block.md`](../_shared/never-block.md)):
+2. Post one decision naming the conflicting files (or the failing verification, for a behind-only rebase that didn't verify) into the owner's channel; act on the line `post` prints per [decision channels](../_shared/decision-channels.md):
    ```bash
    muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id rebase-<short head>-<short base tip>      --question "Rebase of <short head> onto <base>@<short base tip> stopped: <conflicting files | failing check>. How should the cycle proceed?"      --option resolve --option fix-myself --option stop --default 2 --blocks rebase
    ```
@@ -76,7 +76,7 @@ When `autoResolveConflicts=never`, the resolution failed verification, or this i
 When `catch_up_rebases` has reached [`maxCatchUpRebases`](../muggle-preferences/preference-gates/maxCatchUpRebases.md) (20 unless the user changed it), the PR is out of catch-up budget for good — a different escalation from Step 5, which retires one `rebase_key` and re-arms the moment the base moves.
 
 1. Set `last_seen.rebase_budget_exhausted` to `true`. The watcher stops dispatching rebases for this PR outright, so no base advance re-arms it.
-2. Post one decision comment naming the count, the cap, and `maxCatchUpRebases` as the standing way to raise it. Say what the owner has to decide — keep rebasing, rebase onto a different base, split the branch, or close it — because the harness has stopped trying and silence here reads as a healthy watcher:
+2. Post one decision naming the count, the cap, and `maxCatchUpRebases` as the standing way to raise it. Say what the owner has to decide — keep rebasing, rebase onto a different base, split the branch, or close it — because the harness has stopped trying and silence here reads as a healthy watcher. Act on the line `post` prints per [decision channels](../_shared/decision-channels.md):
    ```bash
    muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id rebase-budget-<catch_up_rebases>      --question "This PR spent its catch-up budget (<count> of <cap> rebases, maxCatchUpRebases). How should it proceed?"      --option continue --option fix-myself --option stop --default 2 --blocks rebase
    ```

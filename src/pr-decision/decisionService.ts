@@ -1,31 +1,59 @@
 import { basename } from "path";
+import { PreferenceKey, PreferenceValue } from "../../packages/mcps/src/shared/preferences-types.js";
 import { readPrAuthorLogin } from "../pr-walkthrough/gh.js";
 import type { PrCoordinates } from "../pr-walkthrough/types.js";
-import { WATERMARK_SAFE_DECISION_ID } from "../pr-watch/constants.js";
-import { NO_CHOICE_LABEL, OTHER_CHOICE_LABEL, REPO_SLUG_PATTERN } from "./constants.js";
-import { resolveDecisionRecord } from "./decisionAnswer.js";
+import {
+  NO_CHOICE_LABEL,
+  NO_DECISION_COMMENT_ID,
+  OTHER_CHOICE_LABEL,
+  REPLY_ADDRESSABLE_DECISION_ID,
+  REPO_SLUG_PATTERN,
+} from "./constants.js";
+import { isChatReachable } from "./chatReachability.js";
+import { resolveDecisionRecord, resolveDocumentDecisionRecord } from "./decisionAnswer.js";
+import { joinFallbackReasons, resolveDecisionChannel } from "./decisionChannel.js";
 import { parseDecisionComment, parseDecisionMarker, renderDecisionComment } from "./decisionComment.js";
-import { issueCommentUrl, listIssueComments, postIssueComment } from "./decisionGithub.js";
+import {
+  markDocumentDecisionAnswered,
+  readDocumentDecisionChoice,
+  removeDocumentDecision,
+  renderDocumentDecisionBlock,
+  upsertDocumentDecision,
+} from "./decisionDocument.js";
+import { isRepoRelativePath, readWorkingTreeDocument, writeWorkingTreeDocument } from "./decisionDocumentStore.js";
+import { issueCommentUrl, listIssueComments, postIssueComment, readPrHead, readRepoFileAtRevision } from "./decisionGithub.js";
+import { renderChatDecisionLines } from "./decisionLines.js";
+import { resolveChannelPreference } from "./decisionPreferences.js";
+import { readDecisionSlotState } from "./decisionSlotState.js";
+import { selectPrWorkingTree } from "./decisionWorkingTree.js";
 import { lastSeenPrKey, readDecisionRecords, writeDecisionRecord } from "./decisionStore.js";
 import { isMuggleSignedBody, signLoopBody } from "./postSignature.js";
 import {
+  DecisionChannel,
   DecisionState,
+  RepoFileReadStatus,
+  type AnswerEligibility,
   type DecisionDeps,
+  type DecisionPostOutcome,
   type DecisionPostRequest,
   type DecisionReadOutcome,
   type DecisionReadRequest,
   type DecisionReadout,
   type DecisionRecord,
+  type DecisionSlotState,
   type GithubIssueComment,
-  type PostedDecisionComment,
+  type PrHead,
+  type RepoFileRead,
+  type ResolvedDecisionChannel,
 } from "./types.js";
 
 /** A request the decision commands refuse before touching the PR or the slot. */
 export class DecisionRequestError extends Error {}
 
 function validatePostRequest(request: DecisionPostRequest): void {
-  if (!WATERMARK_SAFE_DECISION_ID.test(request.decisionId)) {
-    throw new DecisionRequestError(`--id must match ${WATERMARK_SAFE_DECISION_ID}`);
+  // An id a `/muggle <id> <n>` reply cannot name could be answered on the PR by a bare reply alone, never in a spec block.
+  if (!REPLY_ADDRESSABLE_DECISION_ID.test(request.decisionId)) {
+    throw new DecisionRequestError(`--id must match ${REPLY_ADDRESSABLE_DECISION_ID}`);
   }
   if (!REPO_SLUG_PATTERN.test(request.repo)) throw new DecisionRequestError("--repo must be <owner>/<repo>");
   if (request.question.trim() === "") throw new DecisionRequestError("--question is empty");
@@ -37,6 +65,13 @@ function validatePostRequest(request: DecisionPostRequest): void {
   }
   if (request.defaultAfterSeconds !== null && defaultOption === null) {
     throw new DecisionRequestError("--default-after needs --default");
+  }
+  if (request.fallbackReason !== null) {
+    if (request.channelOverride === null) throw new DecisionRequestError("--fallback-reason needs --channel");
+    if (request.channelOverride !== DecisionChannel.PullRequest) {
+      throw new DecisionRequestError("--fallback-reason re-posts on the pull request: use --channel pr");
+    }
+    if (request.fallbackReason.trim() === "") throw new DecisionRequestError("--fallback-reason is empty");
   }
 }
 
@@ -53,6 +88,10 @@ function openRecord(fields: Omit<DecisionRecord, "state" | "choice" | "choiceTex
     answeredBy: null,
     answeredAtEpochSeconds: null,
     blocks: fields.blocks,
+    channel: fields.channel,
+    documentPath: fields.documentPath,
+    fallbackFrom: fields.fallbackFrom,
+    fallbackReason: fields.fallbackReason,
   };
 }
 
@@ -67,27 +106,123 @@ function findPostedDecisionComment(
   });
 }
 
-/**
- * Posts a decision comment and records it open in the slot's `last_seen.json`.
- *
- * Idempotent per decision id: an id the slot already records, or whose comment is already on the PR (a post whose
- * record never landed), is returned as it stands rather than posted again.
- * @throws {DecisionRequestError} When the request is malformed or the PR cannot be read or posted to.
- */
-export function postDecision(
-  request: DecisionPostRequest,
-  deps: DecisionDeps,
-): { posted: PostedDecisionComment; isExisting: boolean } {
-  validatePostRequest(request);
-  const pr: PrCoordinates = { repo: request.repo, prNumber: request.prNumber };
-  const prKey = lastSeenPrKey(request.repo, request.prNumber);
-  const existing = readDecisionRecords(request.slotPath, prKey)[request.decisionId];
-  if (existing) {
-    return { posted: { commentId: existing.commentId, url: issueCommentUrl(pr, existing.commentId) }, isExisting: true };
+function existingOutcome(pr: PrCoordinates, decisionId: string, record: DecisionRecord): DecisionPostOutcome {
+  const isOnPullRequest = record.channel === DecisionChannel.PullRequest;
+  return {
+    decisionId: decisionId,
+    channel: record.channel,
+    posted: isOnPullRequest ? { commentId: record.commentId, url: issueCommentUrl(pr, record.commentId) } : null,
+    documentPath: record.documentPath,
+    fallbackFrom: record.fallbackFrom,
+    isExisting: true,
+    warnings: [],
+    chatQuestionLines: [],
+  };
+}
+
+function readHeadOrRefuse(pr: PrCoordinates, deps: DecisionDeps): PrHead {
+  const head = readPrHead(pr, deps.runGh);
+  if (head === null) {
+    throw new DecisionRequestError(`could not read the head branch of ${lastSeenPrKey(pr.repo, pr.prNumber)}; nothing was posted`);
   }
+  return head;
+}
+
+function workingTreeCandidates(slotState: DecisionSlotState, workingDirectory: string): string[] {
+  return [...slotState.workingTreePaths, workingDirectory];
+}
+
+interface PostTarget {
+  resolved: ResolvedDecisionChannel;
+  /** The PR's head, read only when the spec document had to be looked up. */
+  head: PrHead | null;
+}
+
+function resolvePostTarget(
+  request: DecisionPostRequest,
+  existing: DecisionRecord | undefined,
+  slotState: DecisionSlotState,
+  pr: PrCoordinates,
+  deps: DecisionDeps,
+): PostTarget {
+  if (request.channelOverride === DecisionChannel.PullRequest) {
+    const isFallback = request.fallbackReason !== null && existing !== undefined;
+    return {
+      resolved: {
+        channel: DecisionChannel.PullRequest,
+        documentPath: null,
+        fallbackFrom: isFallback ? DecisionChannel.SpecDocument : null,
+        // `fallbackFrom` holds one channel, so an earlier fallback (chat to spec) survives only in the reason.
+        fallbackReason: isFallback ? joinFallbackReasons([existing.fallbackReason, request.fallbackReason]) : null,
+      },
+      head: null,
+    };
+  }
+  const isSpecPinned = request.channelOverride === DecisionChannel.SpecDocument;
+  // A pinned chat still goes through reachability, so an unattended run falls back to the document, noted.
+  const pinnedChannel = request.channelOverride === DecisionChannel.Chat ? PreferenceValue.Chat : null;
+  const preferredChannel = isSpecPinned
+    ? PreferenceValue.Document
+    : (pinnedChannel ?? resolveChannelPreference(deps.readPreference, PreferenceKey.DecisionChannel));
+  const preferredDocument = isSpecPinned
+    ? PreferenceValue.Spec
+    : resolveChannelPreference(deps.readPreference, PreferenceKey.DecisionDocument);
+  const isChatOpen = isChatReachable(deps.environment, deps.readPreference(PreferenceKey.ChatQuestions));
+  const specDocumentPath = slotState.specDocumentPath;
+  const isSpecLookupNeeded =
+    specDocumentPath !== null &&
+    isRepoRelativePath(specDocumentPath) &&
+    preferredDocument !== PreferenceValue.Pr &&
+    !(preferredChannel === PreferenceValue.Chat && isChatOpen);
+  const head = isSpecLookupNeeded ? readHeadOrRefuse(pr, deps) : null;
+  const headFile =
+    head === null || specDocumentPath === null ? null : readRepoFileAtRevision(pr.repo, specDocumentPath, head.commitSha, deps.runGh);
+  // Only a file the provider says is missing reads as "not at head"; an unreadable provider must not move the
+  // decision to the PR for good.
+  if (headFile?.status === RepoFileReadStatus.Unreadable) {
+    throw new DecisionRequestError(`could not read ${specDocumentPath} at the head of ${lastSeenPrKey(pr.repo, pr.prNumber)}; nothing was posted`);
+  }
+  const isSpecDocumentAtHead = headFile?.status === RepoFileReadStatus.Found;
+  const resolved = resolveDecisionChannel({
+    preferredChannel: preferredChannel,
+    preferredDocument: preferredDocument,
+    specDocumentPath: specDocumentPath,
+    isSpecDocumentAtHead: isSpecDocumentAtHead,
+    isChatReachable: isChatOpen,
+  });
+  if (isSpecPinned && resolved.channel !== DecisionChannel.SpecDocument) {
+    throw new DecisionRequestError(`--channel spec cannot be used: ${resolved.fallbackReason ?? "no spec document"}`);
+  }
+  return { resolved: resolved, head: head };
+}
+
+function postToPullRequest(
+  request: DecisionPostRequest,
+  resolved: ResolvedDecisionChannel,
+  pr: PrCoordinates,
+  deps: DecisionDeps,
+): DecisionPostOutcome {
+  const prKey = lastSeenPrKey(request.repo, request.prNumber);
   const comments = listIssueComments(pr, deps.runGh);
   if (comments === null) throw new DecisionRequestError(`could not read the comments of ${prKey}`);
   const slotSlug = basename(request.slotPath);
+  const channelFields = {
+    blocks: request.blocks,
+    channel: DecisionChannel.PullRequest,
+    documentPath: null,
+    fallbackFrom: resolved.fallbackFrom,
+    fallbackReason: resolved.fallbackReason,
+  };
+  const outcomeOf = (commentId: number, url: string, isExisting: boolean): DecisionPostOutcome => ({
+    decisionId: request.decisionId,
+    channel: DecisionChannel.PullRequest,
+    posted: { commentId: commentId, url: url },
+    documentPath: null,
+    fallbackFrom: resolved.fallbackFrom,
+    isExisting: isExisting,
+    warnings: [],
+    chatQuestionLines: [],
+  });
   const alreadyPosted = findPostedDecisionComment(comments, request.decisionId, slotSlug);
   const postedSpec = alreadyPosted ? parseDecisionComment(alreadyPosted.body) : null;
   if (alreadyPosted && postedSpec) {
@@ -95,12 +230,9 @@ export function postDecision(
       request.slotPath,
       prKey,
       request.decisionId,
-      openRecord({ ...postedSpec, commentId: alreadyPosted.id, blocks: request.blocks }),
+      openRecord({ ...postedSpec, ...channelFields, commentId: alreadyPosted.id }),
     );
-    return {
-      posted: { commentId: alreadyPosted.id, url: alreadyPosted.html_url ?? issueCommentUrl(pr, alreadyPosted.id) },
-      isExisting: true,
-    };
+    return outcomeOf(alreadyPosted.id, alreadyPosted.html_url ?? issueCommentUrl(pr, alreadyPosted.id), true);
   }
   const defaultAfterEpochSeconds =
     request.defaultAfterSeconds === null ? null : deps.nowEpochSeconds() + request.defaultAfterSeconds;
@@ -111,16 +243,151 @@ export function postDecision(
     options: request.options,
     defaultOption: request.defaultOption,
     defaultAfterEpochSeconds: defaultAfterEpochSeconds,
+    blocks: request.blocks,
+    fallbackReason: resolved.fallbackReason,
   };
   const posted = postIssueComment(pr, renderDecisionComment(spec), deps.runGh);
   if (!posted) throw new DecisionRequestError(`could not post the decision comment on ${prKey}`);
-  writeDecisionRecord(
-    request.slotPath,
-    prKey,
-    request.decisionId,
-    openRecord({ ...spec, commentId: posted.commentId, blocks: request.blocks }),
-  );
-  return { posted: posted, isExisting: false };
+  writeDecisionRecord(request.slotPath, prKey, request.decisionId, openRecord({ ...spec, ...channelFields, commentId: posted.commentId }));
+  return outcomeOf(posted.commentId, posted.url, false);
+}
+
+function postToDocument(
+  request: DecisionPostRequest,
+  target: PostTarget,
+  slotState: DecisionSlotState,
+  pr: PrCoordinates,
+  deps: DecisionDeps,
+): DecisionPostOutcome {
+  const { resolved, head } = target;
+  const documentPath = resolved.documentPath ?? "";
+  const workingTreePath =
+    head === null ? null : selectPrWorkingTree(workingTreeCandidates(slotState, request.workingDirectory), pr, head.branch);
+  const fileText = workingTreePath === null ? null : readWorkingTreeDocument(workingTreePath, documentPath);
+  if (head === null || workingTreePath === null || fileText === null) {
+    const unavailableReason =
+      workingTreePath === null
+        ? `no working tree in the slot is a checkout of ${pr.repo} on \`${head?.branch ?? ""}\``
+        : `the spec document \`${documentPath}\` is not in the working tree \`${workingTreePath}\``;
+    if (request.channelOverride === DecisionChannel.SpecDocument) {
+      throw new DecisionRequestError(`--channel spec cannot be used: ${unavailableReason}`);
+    }
+    return postToPullRequest(
+      request,
+      {
+        channel: DecisionChannel.PullRequest,
+        documentPath: null,
+        fallbackFrom: resolved.fallbackFrom ?? DecisionChannel.SpecDocument,
+        fallbackReason: joinFallbackReasons([resolved.fallbackReason, unavailableReason]),
+      },
+      pr,
+      deps,
+    );
+  }
+  const record = openRecord({
+    question: request.question,
+    options: request.options,
+    defaultOption: request.defaultOption,
+    defaultAfterEpochSeconds: request.defaultAfterSeconds === null ? null : deps.nowEpochSeconds() + request.defaultAfterSeconds,
+    commentId: NO_DECISION_COMMENT_ID,
+    blocks: request.blocks,
+    channel: DecisionChannel.SpecDocument,
+    documentPath: documentPath,
+    fallbackFrom: resolved.fallbackFrom,
+    fallbackReason: resolved.fallbackReason,
+  });
+  const block = renderDocumentDecisionBlock(record, request.decisionId, basename(request.slotPath), head.branch);
+  if (!writeWorkingTreeDocument(workingTreePath, documentPath, upsertDocumentDecision(fileText, request.decisionId, block))) {
+    throw new DecisionRequestError(`could not write the decision into ${documentPath} under ${workingTreePath}`);
+  }
+  writeDecisionRecord(request.slotPath, lastSeenPrKey(request.repo, request.prNumber), request.decisionId, record);
+  return {
+    decisionId: request.decisionId,
+    channel: DecisionChannel.SpecDocument,
+    posted: null,
+    documentPath: documentPath,
+    fallbackFrom: resolved.fallbackFrom,
+    isExisting: false,
+    warnings: [],
+    chatQuestionLines: [],
+  };
+}
+
+// Removed before the PR post: should the post fail, the record stays a replaceable spec decision and a retry posts it.
+// With no checkout to remove it from, the re-post still goes ahead, and the warning says where the block is left.
+function removeSpecBlock(
+  request: DecisionPostRequest,
+  existing: DecisionRecord,
+  slotState: DecisionSlotState,
+  pr: PrCoordinates,
+  deps: DecisionDeps,
+): string | null {
+  const documentPath = existing.documentPath;
+  if (documentPath === null) return null;
+  const head = readHeadOrRefuse(pr, deps);
+  const workingTreePath = selectPrWorkingTree(workingTreeCandidates(slotState, request.workingDirectory), pr, head.branch);
+  const fileText = workingTreePath === null ? null : readWorkingTreeDocument(workingTreePath, documentPath);
+  if (workingTreePath === null || fileText === null) {
+    return (
+      `the block of decision ${request.decisionId} was not removed: it was recorded in ${documentPath}, and no working tree ` +
+      `of ${pr.repo} on \`${head.branch}\` holds that file; remove the block there before the next push`
+    );
+  }
+  const withoutBlock = removeDocumentDecision(fileText, request.decisionId);
+  if (withoutBlock !== fileText && !writeWorkingTreeDocument(workingTreePath, documentPath, withoutBlock)) {
+    throw new DecisionRequestError(`could not remove decision ${request.decisionId} from ${documentPath} under ${workingTreePath}; nothing was posted`);
+  }
+  return null;
+}
+
+/**
+ * Asks a decision where the owner's `decisionChannel` and `decisionDocument` preferences send it, or where
+ * `--channel` names (a named chat still falls back when nobody can answer there): in chat (no record), as a comment
+ * on the PR, or as a block in the spec document of the working tree on the PR's repo and head branch (which the
+ * caller must push). Every post but chat records the decision open in the slot's `last_seen.json`.
+ *
+ * Idempotent per decision id: an id the slot already records, or whose comment is already on the PR, is returned as
+ * it stands whatever the current preferences. The one re-post is `--channel pr` with `--fallback-reason` for an open
+ * spec decision whose push failed; it removes the spec block from the working tree, or warns where it is left when
+ * no checkout holds it, and replaces the record.
+ * @throws {DecisionRequestError} When the request is malformed, or the PR, its head branch, the spec document at the
+ *   head, or the working-tree copy cannot be read or written.
+ */
+export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): DecisionPostOutcome {
+  validatePostRequest(request);
+  const pr: PrCoordinates = { repo: request.repo, prNumber: request.prNumber };
+  const existing = readDecisionRecords(request.slotPath, lastSeenPrKey(request.repo, request.prNumber))[request.decisionId];
+  const isFallbackRepost = request.fallbackReason !== null;
+  if (isFallbackRepost && existing === undefined) {
+    throw new DecisionRequestError(`--fallback-reason replaces a spec decision; none is recorded for ${request.decisionId}`);
+  }
+  const isReplaceable = existing?.channel === DecisionChannel.SpecDocument && existing.state === DecisionState.Open;
+  if (existing && !(isFallbackRepost && isReplaceable)) return existingOutcome(pr, request.decisionId, existing);
+  const slotState = readDecisionSlotState(request.slotPath);
+  const removalWarning = existing ? removeSpecBlock(request, existing, slotState, pr, deps) : null;
+  const target = resolvePostTarget(request, existing, slotState, pr, deps);
+  if (target.resolved.channel === DecisionChannel.Chat) {
+    return {
+      decisionId: request.decisionId,
+      channel: DecisionChannel.Chat,
+      posted: null,
+      documentPath: null,
+      fallbackFrom: null,
+      isExisting: false,
+      warnings: [],
+      chatQuestionLines: renderChatDecisionLines({
+        question: request.question,
+        options: request.options,
+        defaultOption: request.defaultOption,
+        blocks: request.blocks,
+      }),
+    };
+  }
+  const outcome =
+    target.resolved.channel === DecisionChannel.SpecDocument
+      ? postToDocument(request, target, slotState, pr, deps)
+      : postToPullRequest(request, target.resolved, pr, deps);
+  return removalWarning === null ? outcome : { ...outcome, warnings: [removalWarning, ...outcome.warnings] };
 }
 
 /** The receipt posted under a settled decision: `Decision <id>: chose <n> — <option text>. Resuming.` */
@@ -134,32 +401,140 @@ function hasPostedReceipt(comments: GithubIssueComment[], decisionId: string): b
   return comments.some((comment) => isMuggleSignedBody(comment.body) && comment.body.startsWith(receiptOpening));
 }
 
+interface DocumentReadContext {
+  pr: PrCoordinates;
+  prKey: string;
+  /** The PR's head, or null when no spec decision is open or it could not be read. */
+  head: PrHead | null;
+  /** The checkout on the PR's repo and head branch, or null when the slot names none. */
+  workingTreePath: string | null;
+  headFileByPath: Map<string, RepoFileRead>;
+  /** The PR's comments, where `/muggle <id> <n>` replies to a spec decision are read; empty when none could be listed. */
+  comments: GithubIssueComment[];
+  eligibility: AnswerEligibility;
+  warnings: string[];
+}
+
+// The worktree copy is marked before the record is written, as a receipt is posted first; a failed mark is reported
+// but still records the answer, since the owner's tick is already on the branch. A file gone from the head holds no
+// tick, yet a `/muggle <id> <n>` reply or the due default still settles its decision.
+function settleDocumentDecision(
+  decisionId: string,
+  record: DecisionRecord,
+  request: DecisionReadRequest,
+  context: DocumentReadContext,
+  deps: DecisionDeps,
+): DecisionReadout {
+  const unchanged = { decisionId: decisionId, record: record };
+  const { head, workingTreePath } = context;
+  const documentPath = record.documentPath;
+  if (head === null) return unchanged;
+  if (documentPath === null) {
+    context.warnings.push(`decision ${decisionId} names no spec document; it stays open`);
+    return unchanged;
+  }
+  const headFile =
+    context.headFileByPath.get(documentPath) ?? readRepoFileAtRevision(context.pr.repo, documentPath, head.commitSha, deps.runGh);
+  context.headFileByPath.set(documentPath, headFile);
+  if (headFile.status === RepoFileReadStatus.Unreadable) {
+    context.warnings.push(`could not read ${documentPath} at the head of ${context.prKey}; decision ${decisionId} stays open`);
+    return unchanged;
+  }
+  if (headFile.fileText === null) {
+    context.warnings.push(
+      `${documentPath} is not on the head of ${context.prKey}; decision ${decisionId} is read from its replies and its default only`,
+    );
+  }
+  const resolved = resolveDocumentDecisionRecord(
+    record,
+    decisionId,
+    headFile.fileText === null ? null : readDocumentDecisionChoice(headFile.fileText, decisionId),
+    context.comments,
+    context.eligibility,
+    deps.nowEpochSeconds(),
+  );
+  if (resolved.state === DecisionState.Open) return { decisionId: decisionId, record: resolved };
+  const worktreeText = workingTreePath === null ? null : readWorkingTreeDocument(workingTreePath, documentPath);
+  const markedText =
+    worktreeText === null ? null : markDocumentDecisionAnswered(worktreeText, decisionId, resolved.choice, resolved.choiceText ?? "");
+  const isMarked = workingTreePath !== null && markedText !== null && writeWorkingTreeDocument(workingTreePath, documentPath, markedText);
+  if (!isMarked && headFile.fileText !== null) {
+    context.warnings.push(
+      `could not mark decision ${decisionId} settled in ${documentPath}: no working tree of ${context.pr.repo} on \`${head.branch}\` holds it`,
+    );
+  }
+  writeDecisionRecord(request.slotPath, context.prKey, decisionId, resolved);
+  return { decisionId: decisionId, record: resolved };
+}
+
+function documentReadContext(
+  request: DecisionReadRequest,
+  pr: PrCoordinates,
+  head: PrHead | null,
+  comments: GithubIssueComment[],
+  eligibility: AnswerEligibility,
+  warnings: string[],
+): DocumentReadContext {
+  const candidates = head === null ? [] : workingTreeCandidates(readDecisionSlotState(request.slotPath), request.workingDirectory);
+  return {
+    pr: pr,
+    prKey: lastSeenPrKey(request.repo, request.prNumber),
+    head: head,
+    workingTreePath: head === null ? null : selectPrWorkingTree(candidates, pr, head.branch),
+    headFileByPath: new Map<string, RepoFileRead>(),
+    comments: comments,
+    eligibility: eligibility,
+    warnings: warnings,
+  };
+}
+
 /**
- * Reads the answers to a slot's decisions from the PR, records each one answered or defaulted, and posts its receipt.
- * A receipt is posted before its record is written, so a failed post leaves the decision open for the next read.
+ * Reads the answers to a slot's decisions and records each one answered or defaulted. A PR-comment decision is read
+ * from the PR's comments and gets a receipt, posted before its record is written so a failed post leaves it open for
+ * the next read. A spec-document decision is read from its block at the PR's head commit, and marked settled in the
+ * working tree's copy, which the agent commits. A decision this read cannot settle is a warning, never a failure, so
+ * the ones it did settle are still dispatched; the read fails only for an unknown id or a PR none of whose answers
+ * could be read.
  */
 export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps): DecisionReadOutcome {
   const pr: PrCoordinates = { repo: request.repo, prNumber: request.prNumber };
   const prKey = lastSeenPrKey(request.repo, request.prNumber);
   const records = readDecisionRecords(request.slotPath, prKey);
   const decisionIds = request.decisionId === null ? Object.keys(records).sort() : [request.decisionId];
+  const warnings: string[] = [];
   const failures: string[] = [];
   const readouts: DecisionReadout[] = [];
-  const isAnyOpen = decisionIds.some((decisionId) => records[decisionId]?.state === DecisionState.Open);
-  const comments = isAnyOpen ? listIssueComments(pr, deps.runGh) : [];
-  if (comments === null) failures.push(`could not read the comments of ${prKey}`);
-  const eligibility = { prAuthorLogin: isAnyOpen && comments !== null ? readPrAuthorLogin(pr, deps.runGh) : null };
+  const isAnyOpenOn = (channel: DecisionChannel): boolean =>
+    decisionIds.some((decisionId) => records[decisionId]?.state === DecisionState.Open && records[decisionId].channel === channel);
+  const isAnySpecOpen = isAnyOpenOn(DecisionChannel.SpecDocument);
+  const isAnyCommentRead = isAnyOpenOn(DecisionChannel.PullRequest) || isAnySpecOpen;
+  const comments = isAnyCommentRead ? listIssueComments(pr, deps.runGh) : [];
+  const head = isAnySpecOpen ? readPrHead(pr, deps.runGh) : null;
+  const isPrUnreadable = comments === null && (!isAnySpecOpen || head === null);
+  const providerProblems = isPrUnreadable ? failures : warnings;
+  if (comments === null) providerProblems.push(`could not read the comments of ${prKey}`);
+  if (isAnySpecOpen && head === null) providerProblems.push(`could not read the head branch of ${prKey}; its spec decisions stay open`);
+  const eligibility = { prAuthorLogin: isAnyCommentRead && comments !== null ? readPrAuthorLogin(pr, deps.runGh) : null };
+  const documentContext = documentReadContext(request, pr, head, comments ?? [], eligibility, warnings);
   for (const decisionId of decisionIds) {
     const record = records[decisionId];
     if (!record) {
       failures.push(`no decision ${decisionId} recorded for ${prKey}`);
       continue;
     }
-    if (record.state !== DecisionState.Open || comments === null) {
+    if (record.state !== DecisionState.Open) {
       readouts.push({ decisionId: decisionId, record: record });
       continue;
     }
-    const resolved = resolveDecisionRecord(record, comments, eligibility, deps.nowEpochSeconds());
+    if (record.channel === DecisionChannel.SpecDocument) {
+      readouts.push(settleDocumentDecision(decisionId, record, request, documentContext, deps));
+      continue;
+    }
+    if (comments === null) {
+      readouts.push({ decisionId: decisionId, record: record });
+      continue;
+    }
+    const resolved = resolveDecisionRecord(record, decisionId, comments, eligibility, deps.nowEpochSeconds());
     if (resolved.state === DecisionState.Open) {
       readouts.push({ decisionId: decisionId, record: resolved });
       continue;
@@ -168,22 +543,35 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
       hasPostedReceipt(comments, decisionId) ||
       postIssueComment(pr, signLoopBody(renderDecisionReceipt(decisionId, resolved)), deps.runGh) !== null;
     if (!isReceiptPosted) {
-      failures.push(`could not post the receipt for decision ${decisionId}; it stays open until the next read`);
+      warnings.push(`could not post the receipt for decision ${decisionId}; it stays open until the next read`);
       readouts.push({ decisionId: decisionId, record: record });
       continue;
     }
     writeDecisionRecord(request.slotPath, prKey, decisionId, resolved);
     readouts.push({ decisionId: decisionId, record: resolved });
   }
-  return { readouts: readouts, failures: failures };
+  return { readouts: readouts, warnings: warnings, failures: failures };
 }
 
-/** `muggle decision post`'s output line: `DECISION-POSTED id=<id> comment=<commentId> url=<url>`. */
-export function formatDecisionPostedLine(decisionId: string, posted: PostedDecisionComment): string {
-  return `DECISION-POSTED id=${decisionId} comment=${posted.commentId} url=${posted.url}`;
+/**
+ * `muggle decision post`'s first output line, with ` fallback-from=<channel>` when a fallback applied:
+ * `DECISION-POSTED id=<id> channel=pr comment=<n> url=<url>`, `DECISION-POSTED id=<id> channel=spec doc=<path>
+ * push=required`, or `DECISION-CHAT id=<id>`, which the question to ask follows on the lines under it.
+ */
+export function formatDecisionPostedLine(outcome: DecisionPostOutcome): string {
+  const fallbackSuffix = outcome.fallbackFrom === null ? "" : ` fallback-from=${outcome.fallbackFrom}`;
+  if (outcome.channel === DecisionChannel.Chat) return `DECISION-CHAT id=${outcome.decisionId}${fallbackSuffix}`;
+  if (outcome.channel === DecisionChannel.SpecDocument || outcome.posted === null) {
+    return `DECISION-POSTED id=${outcome.decisionId} channel=${outcome.channel} doc=${outcome.documentPath ?? ""} push=required${fallbackSuffix}`;
+  }
+  const { commentId, url } = outcome.posted;
+  return `DECISION-POSTED id=${outcome.decisionId} channel=${outcome.channel} comment=${commentId} url=${url}${fallbackSuffix}`;
 }
 
-/** `muggle decision read`'s line for one decision: `DECISION id=<id> state=<state> choice=<n|other|none> blocks=<directive>`. */
+/**
+ * `muggle decision read`'s line for one decision:
+ * `DECISION id=<id> state=<state> choice=<n|other|none> blocks=<directive> channel=<chat|pr|spec>`.
+ */
 export function formatDecisionReadLine(readout: DecisionReadout): string {
   const { record } = readout;
   const choiceLabel =
@@ -192,5 +580,5 @@ export function formatDecisionReadLine(readout: DecisionReadout): string {
       : record.choice === null
         ? OTHER_CHOICE_LABEL
         : String(record.choice);
-  return `DECISION id=${readout.decisionId} state=${record.state} choice=${choiceLabel} blocks=${record.blocks}`;
+  return `DECISION id=${readout.decisionId} state=${record.state} choice=${choiceLabel} blocks=${record.blocks} channel=${record.channel}`;
 }

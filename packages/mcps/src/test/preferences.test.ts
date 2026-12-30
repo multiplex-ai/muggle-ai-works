@@ -34,9 +34,9 @@ import {
 } from "../shared/preferences-service.js";
 
 describe("PreferenceKey enum", () => {
-  it("has exactly 32 keys", () => {
+  it("has exactly 35 keys", () => {
     const keys = Object.values(PreferenceKey);
-    expect(keys).toHaveLength(33);
+    expect(keys).toHaveLength(35);
   });
 
   it("contains all expected keys", () => {
@@ -64,6 +64,8 @@ describe("PreferenceKey enum", () => {
     expect(PreferenceKey.AutoInstallCiWorkflow).toBe("autoInstallCiWorkflow");
     expect(PreferenceKey.ReusePreparePlan).toBe("reusePreparePlan");
     expect(PreferenceKey.FrontloadQuestions).toBe("frontloadQuestions");
+    expect(PreferenceKey.DecisionChannel).toBe("decisionChannel");
+    expect(PreferenceKey.DecisionDocument).toBe("decisionDocument");
     expect(PreferenceKey.TasteProfileUpload).toBe("tasteProfileUpload");
     expect(PreferenceKey.TasteChatCapture).toBe("tasteChatCapture");
     expect(PreferenceKey.TasteChatUpload).toBe("tasteChatUpload");
@@ -75,8 +77,8 @@ describe("PreferenceKey enum", () => {
 });
 
 describe("PreferenceValue enum", () => {
-  it("has exactly 10 values (always/ask/never + local/remote + 1d/7d + 10/20/50)", () => {
-    expect(Object.values(PreferenceValue)).toHaveLength(10);
+  it("has exactly 15 values (always/ask/never + local/remote + 1d/7d + 10/20/50 + chat/document + auto/spec/pr)", () => {
+    expect(Object.values(PreferenceValue)).toHaveLength(15);
   });
 
   it("contains always, ask, never, local, remote, 1d, 7d, 10, 20, 50", () => {
@@ -90,6 +92,11 @@ describe("PreferenceValue enum", () => {
     expect(PreferenceValue.TenRebases).toBe("10");
     expect(PreferenceValue.TwentyRebases).toBe("20");
     expect(PreferenceValue.FiftyRebases).toBe("50");
+    expect(PreferenceValue.Chat).toBe("chat");
+    expect(PreferenceValue.Document).toBe("document");
+    expect(PreferenceValue.Auto).toBe("auto");
+    expect(PreferenceValue.Spec).toBe("spec");
+    expect(PreferenceValue.Pr).toBe("pr");
   });
 });
 
@@ -119,6 +126,21 @@ describe("PREFERENCE_ALLOWED_VALUES", () => {
     expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.ChatQuestions]).toEqual([PreferenceValue.Ask, PreferenceValue.Never]);
   });
 
+  it("uses chat/document for decisionChannel", () => {
+    expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.DecisionChannel]).toEqual([
+      PreferenceValue.Chat,
+      PreferenceValue.Document,
+    ]);
+  });
+
+  it("uses auto/spec/pr for decisionDocument", () => {
+    expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.DecisionDocument]).toEqual([
+      PreferenceValue.Auto,
+      PreferenceValue.Spec,
+      PreferenceValue.Pr,
+    ]);
+  });
+
   it("uses local/remote/ask for defaultExecutionMode", () => {
     expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.DefaultExecutionMode]).toEqual([
       PreferenceValue.Local,
@@ -142,6 +164,8 @@ describe("DEFAULT_PREFERENCES", () => {
       [PreferenceKey.AutoInstallCiWorkflow]: PreferenceValue.Ask,
       [PreferenceKey.AutoInstallWatchService]: PreferenceValue.Ask,
       [PreferenceKey.ChatQuestions]: PreferenceValue.Ask,
+      [PreferenceKey.DecisionChannel]: PreferenceValue.Document,
+      [PreferenceKey.DecisionDocument]: PreferenceValue.Auto,
       [PreferenceKey.TasteProfileUpload]: PreferenceValue.Ask,
       [PreferenceKey.TasteChatCapture]: PreferenceValue.Ask,
       [PreferenceKey.TasteChatUpload]: PreferenceValue.Ask,
@@ -154,6 +178,16 @@ describe("DEFAULT_PREFERENCES", () => {
       const expected = exceptions[key] ?? PreferenceValue.Always;
       expect(value, `DEFAULT_PREFERENCES.${key}`).toBe(expected);
     }
+  });
+});
+
+describe("decision channel defaults", () => {
+  it("decisionChannel defaults to document", () => {
+    expect(DEFAULT_PREFERENCES[PreferenceKey.DecisionChannel]).toBe("document");
+  });
+
+  it("decisionDocument defaults to auto", () => {
+    expect(DEFAULT_PREFERENCES[PreferenceKey.DecisionDocument]).toBe("auto");
   });
 });
 
@@ -456,6 +490,29 @@ describe("PreferencesSetInputSchema", () => {
     expect(
       PreferencesSetInputSchema.parse({ key: "defaultExecutionMode", value: "remote" }).value,
     ).toBe("remote");
+  });
+
+  it("accepts chat and document for decisionChannel", () => {
+    expect(PreferencesSetInputSchema.parse({ key: "decisionChannel", value: "chat" }).value).toBe("chat");
+    expect(PreferencesSetInputSchema.parse({ key: "decisionChannel", value: "document" }).value).toBe("document");
+  });
+
+  it("accepts auto, spec and pr for decisionDocument", () => {
+    for (const value of ["auto", "spec", "pr"]) {
+      expect(PreferencesSetInputSchema.parse({ key: "decisionDocument", value }).value).toBe(value);
+    }
+  });
+
+  it("preferences-set rejects decisionChannel=im", () => {
+    expect(() => PreferencesSetInputSchema.parse({ key: "decisionChannel", value: "im" })).toThrow();
+  });
+
+  it("preferences-set rejects decisionDocument=ticket", () => {
+    expect(() => PreferencesSetInputSchema.parse({ key: "decisionDocument", value: "ticket" })).toThrow();
+  });
+
+  it("rejects a decisionDocument value for decisionChannel", () => {
+    expect(() => PreferencesSetInputSchema.parse({ key: "decisionChannel", value: "spec" })).toThrow();
   });
 
   it("rejects always for defaultExecutionMode", () => {

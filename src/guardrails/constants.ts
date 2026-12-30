@@ -621,8 +621,8 @@ export const SLOT_BRANCH_LINE = /^\s*[-*]?\s*(?:\*\*)?Branch(?:\*\*)?:(?:\*\*)?[
 /** A `state.md` line naming the cycle's working tree: `- Working tree: C:\repo\.claude\worktrees\x` or `- Worktree: /repo/x`. */
 export const SLOT_WORKING_TREE_LINE = /^\s*[-*]?\s*(?:\*\*)?(?:Working tree|Worktree)(?:\*\*)?:\s*(.+)$/gim;
 
-/** An absolute path inside a `state.md` working-tree line, Windows or POSIX. */
-export const ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()]*|\/[^\s,()]+)/;
+/** An absolute path inside a `state.md` working-tree line, Windows or POSIX, without a backtick quoting it. */
+export const ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()`]*|\/[^\s,()`]+)/;
 
 /**
  * How recently a pre-handoff slot must have been touched to count as a forward cycle in flight. A cycle abandoned
@@ -632,7 +632,7 @@ export const FORWARD_CYCLE_ACTIVE_WINDOW_MS = 24 * 60 * 60_000;
 
 /** Why an in-session question is denied while a muggle-do slot is active. */
 export const ASK_QUESTION_DENY_REASON =
-  "Muggle: questions go on the PR. Post one with `muggle decision post ...` and end the turn; the watcher resumes when it is answered.";
+  "Muggle: a muggle-do slot is active, so a question goes to the owner's decision channel. Post it with `muggle decision post ...`: ask it in chat only on a turn whose post printed `DECISION-CHAT`; otherwise end the turn, and the watcher resumes when it is answered.";
 
 /** Why an in-session question is denied under `chatQuestions=never` with no muggle-do slot active. */
 export const CHAT_QUESTION_DENY_REASON =
@@ -650,8 +650,21 @@ export const NEEDS_INPUT_LINE = /^needs input:/i;
 /** Markdown emphasis or code that may trail a closing question: `**Which one?**`. */
 export const TRAILING_MARKDOWN = /[*_`\s]+$/;
 
-/** `muggle decision post`'s output line, as a tool result carries it into the transcript. */
-export const DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+) comment=(\d+)/g;
+/** `muggle decision post`'s output line for a PR comment, as a tool result carries it into the transcript. */
+export const DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+)(?: channel=pr)? comment=(\d+)/g;
+
+/**
+ * `muggle decision post`'s output line for a spec-document block, one whole line of a tool result:
+ * `DECISION-POSTED id=<id> channel=spec doc=<path> push=required[ fallback-from=<channel>]`. The path may hold spaces.
+ */
+export const DECISION_SPEC_POSTED_LINE =
+  /^DECISION-POSTED id=([A-Za-z0-9._-]+) channel=spec doc=(.+?) push=required(?: fallback-from=[a-z]+)?$/;
+
+/**
+ * `muggle decision post`'s output line when the owner's channel is chat and someone can answer there, one whole line
+ * of a tool result, so the rule file quoting it, or a placeholder such as `id=<id>`, never matches.
+ */
+export const DECISION_CHAT_LINE = /^DECISION-CHAT id=[A-Za-z0-9._-]+$/;
 
 /** How many times the question gate blocks a closing question before letting the turn end. */
 export const MAX_QUESTION_GATE_BLOCKS = 3;

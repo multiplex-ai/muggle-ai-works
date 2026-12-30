@@ -21,6 +21,11 @@ describe("shipped preference defaults", () => {
   it("covers every key, so the SessionStart hook resolves what the MCP tools resolve", () => {
     expect(Object.keys(shipped).sort()).toEqual(Object.keys(DEFAULT_PREFERENCES).sort());
   });
+
+  it("ships the decision channel defaults", () => {
+    expect(shipped.decisionChannel).toBe("document");
+    expect(shipped.decisionDocument).toBe("auto");
+  });
 });
 
 describe("shipped onboarding limits", () => {

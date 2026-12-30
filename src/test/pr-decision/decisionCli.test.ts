@@ -1,14 +1,17 @@
-import { readFileSync, writeFileSync } from "fs";
-import { join } from "path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { dirname, join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { decisionPostCommand, decisionReadCommand } from "../../cli/decision.js";
 import type { DecisionPostFlags } from "../../cli/decision-types.js";
+import { PreferenceKey } from "../../../packages/mcps/src/shared/preferences-types.js";
 import { readDecisionRecords } from "../../pr-decision/decisionStore.js";
-import { DecisionState, type DecisionDeps } from "../../pr-decision/types.js";
+import { DecisionChannel, DecisionState, type DecisionDeps } from "../../pr-decision/types.js";
 import {
+  createFakeCheckout,
   createFakePullRequest,
   createSlotDirectory,
   fakeGhRunner,
+  FAKE_HEAD_REF,
   FAKE_PR_NUMBER,
   FAKE_REPO,
   type FakePullRequest,
@@ -16,12 +19,26 @@ import {
 
 const PR_KEY = `${FAKE_REPO}#${FAKE_PR_NUMBER}`;
 const NOW_EPOCH_SECONDS = Date.parse("2026-12-01T10:00:00Z") / 1000;
+const SPEC_PATH = "docs/specs/fix-login.md";
+const SPEC_TEXT = "# Fix login\n\nThe login form drops the session cookie.\n";
+const CHAT_QUESTION_LINES = [
+  "Ask the owner now in this session with the question tool, then act on the answer; nothing is posted on the PR.",
+  "**Two E2E cases still fail. Proceed how?**",
+  "- [ ] 1. Repair again",
+  "- [ ] 2. Ship with [E2E FAILING]",
+  "Blocks: e2e-decision",
+  "Default: 2 — Ship with [E2E FAILING] (no automatic default — this waits for you)",
+];
+const COMMENT_URL = `https://github.com/${FAKE_REPO}/pull/${FAKE_PR_NUMBER}#issuecomment-1000`;
 
 describe("muggle decision", () => {
   let pullRequest: FakePullRequest;
   let slotPath: string;
   let deps: DecisionDeps;
   let nowEpochSeconds: number;
+  let preferences: Partial<Record<PreferenceKey, string>>;
+  let environment: Record<string, string | undefined>;
+  let workingTreePath: string;
   let stdoutSpy: MockInstance;
   let stderrSpy: MockInstance;
 
@@ -47,11 +64,34 @@ describe("muggle decision", () => {
     pullRequest = createFakePullRequest();
     slotPath = createSlotDirectory("fix-login");
     nowEpochSeconds = NOW_EPOCH_SECONDS;
-    deps = { runGh: fakeGhRunner(pullRequest), nowEpochSeconds: () => nowEpochSeconds };
+    preferences = {};
+    environment = {};
+    workingTreePath = createFakeCheckout();
+    deps = {
+      runGh: fakeGhRunner(pullRequest),
+      nowEpochSeconds: () => nowEpochSeconds,
+      readPreference: (preferenceKey) => preferences[preferenceKey],
+      environment: environment,
+    };
     stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     process.exitCode = undefined;
   });
+
+  const recordSpecDocument = (
+    options: { isAtHead: boolean; workingTreeLines?: string[] } = { isAtHead: true },
+  ): void => {
+    const workingTreeLines = options.workingTreeLines ?? [`- Working tree: ${workingTreePath}`];
+    writeFileSync(
+      join(slotPath, "state.md"),
+      `# Session state\n\n## Pre-flight answers\n\n- Task: fix login\n- Spec document: ${SPEC_PATH}\n${workingTreeLines.join("\n")}\n`,
+    );
+    const specFilePath = join(workingTreePath, SPEC_PATH);
+    mkdirSync(dirname(specFilePath), { recursive: true });
+    writeFileSync(specFilePath, SPEC_TEXT);
+    if (options.isAtHead) pullRequest.headFiles[SPEC_PATH] = SPEC_TEXT;
+  };
+  const worktreeSpecText = (): string => readFileSync(join(workingTreePath, SPEC_PATH), "utf-8");
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -62,9 +102,7 @@ describe("muggle decision", () => {
     it("posts the comment, records it open, and prints DECISION-POSTED", () => {
       writeFileSync(join(slotPath, "last_seen.json"), JSON.stringify({ [PR_KEY]: { forward_stages_in_flight: true } }));
       decisionPostCommand(postFlags(), deps);
-      expect(stdoutLines()).toEqual([
-        `DECISION-POSTED id=e2e-repair comment=1000 url=https://github.com/${FAKE_REPO}/pull/${FAKE_PR_NUMBER}#issuecomment-1000`,
-      ]);
+      expect(stdoutLines()).toEqual([`DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL}`]);
       expect(pullRequest.postedBodies[0].split("\n")[0]).toBe("<!-- muggle-decision:v1 id=e2e-repair slot=fix-login -->");
       const lastSeen = JSON.parse(readFileSync(join(slotPath, "last_seen.json"), "utf-8"));
       expect(lastSeen[PR_KEY].forward_stages_in_flight).toBe(true);
@@ -80,7 +118,17 @@ describe("muggle decision", () => {
         answeredBy: null,
         answeredAtEpochSeconds: null,
         blocks: "e2e-decision",
+        channel: "pr",
+        documentPath: null,
+        fallbackFrom: null,
+        fallbackReason: null,
       });
+    });
+
+    it("says in the PR comment what the decision blocks", () => {
+      decisionPostCommand(postFlags(), deps);
+      expect(pullRequest.postedBodies[0]).toContain("\n\nBlocks: e2e-decision\nDefault: 2 — ");
+      expect(pullRequest.postedBodies[0]).not.toContain("_Asked here because");
     });
 
     it("is idempotent per id: a second post prints the first comment and posts nothing", () => {
@@ -119,7 +167,7 @@ describe("muggle decision", () => {
 
     it("prints an open decision as open", () => {
       decisionReadCommand(readFlags, deps);
-      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=open choice=none blocks=e2e-decision"]);
+      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=pr"]);
       expect(pullRequest.postedBodies).toHaveLength(1);
     });
 
@@ -134,8 +182,8 @@ describe("muggle decision", () => {
       decisionReadCommand(readFlags, deps);
       decisionReadCommand(readFlags, deps);
       expect(stdoutLines()).toEqual([
-        "DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision",
-        "DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision",
+        "DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=pr",
+        "DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=pr",
       ]);
       expect(pullRequest.postedBodies).toHaveLength(2);
       expect(pullRequest.postedBodies[1]).toMatch(/^Decision e2e-repair: chose 1 — Repair again\. Resuming\.\n\n<!-- muggle-do:bot -->\n/);
@@ -155,23 +203,32 @@ describe("muggle decision", () => {
         user: { login: "lead" },
       });
       decisionReadCommand({ ...readFlags, id: "e2e-repair" }, deps);
-      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=answered choice=other blocks=e2e-decision"]);
+      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=answered choice=other blocks=e2e-decision channel=pr"]);
       expect(pullRequest.postedBodies[1]).toContain("Decision e2e-repair: chose other — try staging. Resuming.");
     });
 
     it("takes the default after its deadline", () => {
       nowEpochSeconds = NOW_EPOCH_SECONDS + 24 * 3600;
       decisionReadCommand(readFlags, deps);
-      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=defaulted choice=2 blocks=e2e-decision"]);
+      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=defaulted choice=2 blocks=e2e-decision channel=pr"]);
     });
 
     it("keeps a decision open when its receipt cannot be posted, so the next read retries", () => {
       pullRequest.comments.push({ id: 1001, body: "/muggle 2", author_association: "OWNER", user: { login: "owner" } });
       pullRequest.isPostRefused = true;
       decisionReadCommand(readFlags, deps);
-      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=open choice=none blocks=e2e-decision"]);
-      expect(process.exitCode).toBe(1);
+      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=pr"]);
+      expect(process.exitCode).toBeUndefined();
+      expect(stderrText()).toContain("could not post the receipt for decision e2e-repair; it stays open until the next read");
       expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"].state).toBe(DecisionState.Open);
+    });
+
+    it("fails only when none of the PR's answers can be read", () => {
+      pullRequest.isListingRefused = true;
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=pr"]);
+      expect(process.exitCode).toBe(1);
+      expect(stderrText()).toContain(`could not read the comments of ${PR_KEY}`);
     });
 
     it("does not post a second receipt when one is already on the PR", () => {
@@ -187,6 +244,393 @@ describe("muggle decision", () => {
       decisionReadCommand({ ...readFlags, id: "no-such" }, deps);
       expect(stdoutLines()).toEqual([]);
       expect(stderrText()).toContain(`no decision no-such recorded for ${PR_KEY}`);
+    });
+  });
+
+  describe("channels", () => {
+    const specPostedLine = `DECISION-POSTED id=e2e-repair channel=spec doc=${SPEC_PATH} push=required`;
+
+    it("posts into the spec document the slot records at the PR head", () => {
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      expect(stdoutLines()).toEqual([specPostedLine]);
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(worktreeSpecText()).toBe(
+        `${SPEC_TEXT}\n## Open decisions\n\n<!-- muggle-decision:v1 id=e2e-repair slot=fix-login -->\n` +
+          "**Two E2E cases still fail. Proceed how?**\n\n- [ ] 1. Repair again\n- [ ] 2. Ship with [E2E FAILING]\n\n" +
+          "Blocks: e2e-decision\nDefault: 2 — Ship with [E2E FAILING] (taken automatically after 2026-12-02T10:00:00.000Z)\n" +
+          `Answer by ticking one box in this file and committing it to \`${FAKE_HEAD_REF}\`, or reply \`/muggle e2e-repair <n>\` on the pull request.\n` +
+          "<!-- /muggle-decision id=e2e-repair -->\n",
+      );
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        state: DecisionState.Open,
+        commentId: 0,
+        channel: DecisionChannel.SpecDocument,
+        documentPath: SPEC_PATH,
+        fallbackFrom: null,
+        fallbackReason: null,
+      });
+    });
+
+    it("spec missing at head resolves to pr, noted on the record, the comment and the line", () => {
+      recordSpecDocument({ isAtHead: false });
+      preferences[PreferenceKey.DecisionDocument] = "spec";
+      decisionPostCommand(postFlags(), deps);
+      const reason = `the spec document \`${SPEC_PATH}\` is not on the pull request's head branch`;
+      expect(stdoutLines()).toEqual([`DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=spec`]);
+      expect(pullRequest.postedBodies[0]).toContain(`\n_Asked here because ${reason}._\nAnswer by ticking one box`);
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        channel: DecisionChannel.PullRequest,
+        fallbackFrom: DecisionChannel.SpecDocument,
+        fallbackReason: reason,
+      });
+      expect(worktreeSpecText()).toBe(SPEC_TEXT);
+    });
+
+    it("asks in chat when the owner chose chat and someone is there, writing no record", () => {
+      preferences[PreferenceKey.DecisionChannel] = "chat";
+      decisionPostCommand(postFlags(), deps);
+      expect(stdoutLines()).toEqual(["DECISION-CHAT id=e2e-repair", ...CHAT_QUESTION_LINES]);
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(existsSync(join(slotPath, "last_seen.json"))).toBe(false);
+    });
+
+    it("prints the chat question's lines with the PR comment's shape, the default's wait noted when none is set", () => {
+      preferences[PreferenceKey.DecisionChannel] = "chat";
+      decisionPostCommand(postFlags({ default: undefined, defaultAfter: undefined, option: ["Repair again"] }), deps);
+      expect(stdoutLines()).toEqual([
+        "DECISION-CHAT id=e2e-repair",
+        CHAT_QUESTION_LINES[0],
+        CHAT_QUESTION_LINES[1],
+        "- [ ] 1. Repair again",
+        "Blocks: e2e-decision",
+        "Default: none (no automatic default — this waits for you)",
+      ]);
+      expect(stdoutLines()[0]).toMatch(/^DECISION-CHAT id=[A-Za-z0-9._-]+$/);
+      expect(stdoutSpy.mock.calls.map(([chunk]) => String(chunk)).join("")).toBe(
+        [
+          "DECISION-CHAT id=e2e-repair",
+          CHAT_QUESTION_LINES[0],
+          CHAT_QUESTION_LINES[1],
+          "",
+          "- [ ] 1. Repair again",
+          "",
+          "Blocks: e2e-decision",
+          "Default: none (no automatic default — this waits for you)",
+          "",
+        ].join("\n"),
+      );
+    });
+
+    it("chat in an unattended run goes to the document, noted", () => {
+      preferences[PreferenceKey.DecisionChannel] = "chat";
+      environment.MUGGLE_UNATTENDED = "1";
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      expect(stdoutLines()).toEqual([`${specPostedLine} fallback-from=chat`]);
+      expect(worktreeSpecText()).toContain("\n_Asked here because no one can answer in chat during this run._\nAnswer by ticking");
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({ fallbackFrom: DecisionChannel.Chat });
+    });
+
+    it("an existing id is returned as posted whatever the preference", () => {
+      decisionPostCommand(postFlags(), deps);
+      recordSpecDocument();
+      preferences[PreferenceKey.DecisionChannel] = "chat";
+      decisionPostCommand(postFlags(), deps);
+      preferences[PreferenceKey.DecisionChannel] = "document";
+      decisionPostCommand(postFlags(), deps);
+      expect(stdoutLines()).toEqual([1, 2, 3].map(() => `DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL}`));
+      expect(pullRequest.postedBodies).toHaveLength(1);
+      expect(worktreeSpecText()).toBe(SPEC_TEXT);
+    });
+
+    it("re-posts a spec decision on the PR with --channel pr after its push failed", () => {
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      const reason = `the push to ${FAKE_HEAD_REF} was rejected`;
+      decisionPostCommand(postFlags({ channel: "pr", fallbackReason: reason }), deps);
+      expect(stdoutLines()).toEqual([specPostedLine, `DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=spec`]);
+      expect(pullRequest.postedBodies[0]).toContain(`_Asked here because ${reason}._`);
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        commentId: 1000,
+        channel: DecisionChannel.PullRequest,
+        documentPath: null,
+        fallbackFrom: DecisionChannel.SpecDocument,
+        fallbackReason: reason,
+      });
+      decisionPostCommand(postFlags({ channel: "pr", fallbackReason: reason }), deps);
+      expect(pullRequest.postedBodies).toHaveLength(1);
+      expect(worktreeSpecText()).toBe(`${SPEC_TEXT}\n## Open decisions\n`);
+    });
+
+    it("keeps an earlier chat fallback in the reason when a spec decision is re-posted on the PR", () => {
+      preferences[PreferenceKey.DecisionChannel] = "chat";
+      environment.MUGGLE_UNATTENDED = "1";
+      recordSpecDocument();
+      decisionPostCommand(postFlags({ id: "first" }), deps);
+      decisionPostCommand(postFlags(), deps);
+      const sectionWithBoth = worktreeSpecText();
+      decisionPostCommand(postFlags({ channel: "pr", fallbackReason: "the push was rejected" }), deps);
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        channel: DecisionChannel.PullRequest,
+        fallbackFrom: DecisionChannel.SpecDocument,
+        fallbackReason: "no one can answer in chat during this run, and the push was rejected",
+      });
+      expect(worktreeSpecText()).toBe(sectionWithBoth.slice(0, sectionWithBoth.indexOf("\n\n<!-- muggle-decision:v1 id=e2e-repair")) + "\n");
+    });
+
+    it("re-posts on the PR, warning where the block is left, when no working tree holds the spec block", () => {
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      const blockText = worktreeSpecText();
+      writeFileSync(join(slotPath, "state.md"), `## Pre-flight answers\n\n- Spec document: ${SPEC_PATH}\n`);
+      stdoutSpy.mockClear();
+      decisionPostCommand(postFlags({ channel: "pr", fallbackReason: "the push was rejected" }), deps);
+      expect(stdoutLines()).toEqual([`DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=spec`]);
+      expect(stderrText()).toContain(
+        `the block of decision e2e-repair was not removed: it was recorded in ${SPEC_PATH}, and no working tree of ${FAKE_REPO} on \`${FAKE_HEAD_REF}\` holds that file`,
+      );
+      expect(process.exitCode).toBeUndefined();
+      expect(worktreeSpecText()).toBe(blockText);
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({ channel: DecisionChannel.PullRequest, commentId: 1000 });
+    });
+
+    it("refuses --channel spec when no working tree on the PR's branch holds the spec, as when none is recorded", () => {
+      recordSpecDocument({ isAtHead: true, workingTreeLines: [`- Working tree: ${createFakeCheckout("acme/api")}`] });
+      decisionPostCommand(postFlags({ channel: "spec" }), deps);
+      expect(stdoutLines()).toEqual([]);
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(process.exitCode).toBe(1);
+      expect(stderrText()).toContain(`--channel spec cannot be used: no working tree in the slot is a checkout of ${FAKE_REPO}`);
+    });
+
+    it("refuses an id a /muggle <id> <n> reply could not name", () => {
+      decisionPostCommand(postFlags({ id: "2fix-ci" }), deps);
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(process.exitCode).toBe(1);
+      expect(stderrText()).toContain("--id must match");
+    });
+
+    it("refuses --fallback-reason with no spec decision to replace, and an unknown --channel", () => {
+      decisionPostCommand(postFlags({ channel: "pr", fallbackReason: "push rejected" }), deps);
+      decisionPostCommand(postFlags({ fallbackReason: "push rejected" }), deps);
+      decisionPostCommand(postFlags({ channel: "slack" }), deps);
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(process.exitCode).toBe(1);
+      expect(stderrText()).toContain("--fallback-reason replaces a spec decision; none is recorded for e2e-repair");
+      expect(stderrText()).toContain("--fallback-reason needs --channel");
+      expect(stderrText()).toContain("--channel must be one of chat, pr, spec");
+    });
+
+    it("read reads the spec block at the PR head", () => {
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      pullRequest.headFiles[SPEC_PATH] = worktreeSpecText();
+      stdoutSpy.mockClear();
+      decisionReadCommand(readFlags, deps);
+      pullRequest.headFiles[SPEC_PATH] = worktreeSpecText().replace("- [ ] 1.", "- [x] 1.").replace("- [ ] 2.", "- [x] 2.");
+      decisionReadCommand(readFlags, deps);
+      pullRequest.headFiles[SPEC_PATH] = worktreeSpecText().replace("- [ ] 1.", "- [x] 1.");
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual([
+        "DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=spec",
+        "DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=spec",
+        "DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=spec",
+      ]);
+      expect(pullRequest.contentReads).toContain(SPEC_PATH);
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(worktreeSpecText()).toContain("\nDecided: 1 — Repair again.\n<!-- /muggle-decision id=e2e-repair -->");
+      expect(worktreeSpecText()).toContain("- [ ] 1. Repair again");
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        state: DecisionState.Answered,
+        choice: 1,
+        choiceText: "Repair again",
+        answeredBy: null,
+        channel: DecisionChannel.SpecDocument,
+      });
+    });
+
+    it("read settles a spec decision from a /muggle <id> <n> reply on the PR, never from a bare one", () => {
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      pullRequest.headFiles[SPEC_PATH] = worktreeSpecText();
+      const replyFrom = (id: number, body: string, authorAssociation: string): void => {
+        pullRequest.comments.push({
+          id: id,
+          body: body,
+          created_at: "2026-12-01T11:00:00Z",
+          author_association: authorAssociation,
+          user: { login: "owner", type: "User" },
+        });
+      };
+      replyFrom(1001, "/muggle 1", "OWNER");
+      replyFrom(1002, "/muggle e2e-repair 1", "NONE");
+      stdoutSpy.mockClear();
+      decisionReadCommand(readFlags, deps);
+      replyFrom(1003, "/muggle e2e-repair 2", "OWNER");
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual([
+        "DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=spec",
+        "DECISION id=e2e-repair state=answered choice=2 blocks=e2e-decision channel=spec",
+      ]);
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(worktreeSpecText()).toContain("\nDecided: 2 — Ship with [E2E FAILING].\n<!-- /muggle-decision id=e2e-repair -->");
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        state: DecisionState.Answered,
+        choice: 2,
+        answeredBy: "owner",
+        channel: DecisionChannel.SpecDocument,
+      });
+    });
+
+    it("keeps a spec decision open, exiting 0, when its file cannot be read at the head or comes back cut short", () => {
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      pullRequest.headFiles[SPEC_PATH] = worktreeSpecText().replace("- [ ] 1.", "- [x] 1.");
+      stdoutSpy.mockClear();
+      nowEpochSeconds = NOW_EPOCH_SECONDS + 24 * 3600;
+      pullRequest.isBlobTruncated = true;
+      decisionReadCommand(readFlags, deps);
+      pullRequest.isBlobTruncated = false;
+      pullRequest.isFileReadRefused = true;
+      decisionReadCommand(readFlags, deps);
+      pullRequest.isHeadRefRefused = true;
+      decisionReadCommand(readFlags, deps);
+      const openLine = "DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=spec";
+      expect(stdoutLines()).toEqual([openLine, openLine, openLine]);
+      expect(stderrText()).toContain(`could not read ${SPEC_PATH} at the head of ${PR_KEY}; decision e2e-repair stays open`);
+      expect(stderrText()).toContain(`could not read the head branch of ${PR_KEY}; its spec decisions stay open`);
+      expect(process.exitCode).toBeUndefined();
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"].state).toBe(DecisionState.Open);
+    });
+
+    it("settles a spec decision whose file is gone from the head from a /muggle <id> <n> reply, or its due default", () => {
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      decisionPostCommand(postFlags({ id: "waits-for-default", default: "1" }), deps);
+      delete pullRequest.headFiles[SPEC_PATH];
+      pullRequest.comments.push({
+        id: 1001,
+        body: "/muggle e2e-repair 1",
+        created_at: "2026-12-01T11:00:00Z",
+        author_association: "OWNER",
+        user: { login: "owner", type: "User" },
+      });
+      stdoutSpy.mockClear();
+      decisionReadCommand(readFlags, deps);
+      nowEpochSeconds = NOW_EPOCH_SECONDS + 24 * 3600;
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual([
+        "DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=spec",
+        "DECISION id=waits-for-default state=open choice=none blocks=e2e-decision channel=spec",
+        "DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=spec",
+        "DECISION id=waits-for-default state=defaulted choice=1 blocks=e2e-decision channel=spec",
+      ]);
+      expect(stderrText()).toContain(`${SPEC_PATH} is not on the head of ${PR_KEY}; decision e2e-repair is read from its replies and its default only`);
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it("dispatches what one read settled even when another decision in it could not be", () => {
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      decisionPostCommand(postFlags({ id: "pr-question", channel: "pr" }), deps);
+      pullRequest.headFiles[SPEC_PATH] = worktreeSpecText().replace("- [ ] 1.", "- [x] 1.");
+      pullRequest.comments.push({ id: 1001, body: "/muggle 2", author_association: "OWNER", user: { login: "owner" } });
+      pullRequest.isPostRefused = true;
+      rmSync(workingTreePath, { recursive: true, force: true });
+      stdoutSpy.mockClear();
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual([
+        "DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=spec",
+        "DECISION id=pr-question state=open choice=none blocks=e2e-decision channel=pr",
+      ]);
+      expect(stderrText()).toContain(`could not mark decision e2e-repair settled in ${SPEC_PATH}`);
+      expect(stderrText()).toContain("could not post the receipt for decision pr-question");
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it("reads the spec block at the head commit, so a merged PR's deleted branch keeps the owner's tick", () => {
+      recordSpecDocument();
+      decisionPostCommand(postFlags(), deps);
+      pullRequest.headFiles[SPEC_PATH] = worktreeSpecText().replace("- [ ] 2.", "- [x] 2.");
+      pullRequest.isHeadBranchDeleted = true;
+      stdoutSpy.mockClear();
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=answered choice=2 blocks=e2e-decision channel=spec"]);
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it("--channel chat in an unattended run falls back to the document, noted, and asks in chat when attended", () => {
+      recordSpecDocument();
+      environment.CI = "true";
+      decisionPostCommand(postFlags({ channel: "chat" }), deps);
+      delete environment.CI;
+      decisionPostCommand(postFlags({ id: "attended", channel: "chat" }), deps);
+      expect(stdoutLines()).toEqual([`${specPostedLine} fallback-from=chat`, "DECISION-CHAT id=attended", ...CHAT_QUESTION_LINES]);
+      expect(worktreeSpecText()).toContain("_Asked here because no one can answer in chat during this run._");
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        channel: DecisionChannel.SpecDocument,
+        fallbackFrom: DecisionChannel.Chat,
+      });
+    });
+
+    it("writes into the slot's working tree on the PR's repo and branch, read the guardrails' way", () => {
+      const otherRepoTree = createFakeCheckout("acme/api");
+      const otherBranchTree = createFakeCheckout(FAKE_REPO, "master");
+      recordSpecDocument({
+        isAtHead: true,
+        workingTreeLines: [
+          `- Wave members: acme/api → ${otherRepoTree} (branch x)`,
+          `- **Working tree:** \`${otherRepoTree}\` (branch x)`,
+          `- Worktree: ${otherBranchTree}`,
+          `- Working tree: \`${workingTreePath}\` (branch ${FAKE_HEAD_REF})`,
+        ],
+      });
+      decisionPostCommand(postFlags(), deps);
+      expect(stdoutLines()).toEqual([specPostedLine]);
+      expect(worktreeSpecText()).toContain("<!-- muggle-decision:v1 id=e2e-repair slot=fix-login -->");
+    });
+
+    it("posts on the PR, noted, when no working tree in the slot is on the PR's repo and branch", () => {
+      const otherRepoTree = createFakeCheckout("acme/api");
+      recordSpecDocument({ isAtHead: true, workingTreeLines: [`- Working tree: ${otherRepoTree}`] });
+      decisionPostCommand(postFlags(), deps);
+      const reason = `no working tree in the slot is a checkout of ${FAKE_REPO} on \`${FAKE_HEAD_REF}\``;
+      expect(stdoutLines()).toEqual([`DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=spec`]);
+      expect(pullRequest.postedBodies[0]).toContain(`_Asked here because ${reason}._`);
+      expect(worktreeSpecText()).toBe(SPEC_TEXT);
+    });
+
+    it("refuses to post when the head branch or the spec file cannot be read, rather than reading it as absent", () => {
+      recordSpecDocument();
+      pullRequest.isHeadRefRefused = true;
+      decisionPostCommand(postFlags(), deps);
+      pullRequest.isHeadRefRefused = false;
+      pullRequest.isFileReadRefused = true;
+      decisionPostCommand(postFlags(), deps);
+      expect(stdoutLines()).toEqual([]);
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(existsSync(join(slotPath, "last_seen.json"))).toBe(false);
+      expect(process.exitCode).toBe(1);
+      expect(stderrText()).toContain(`could not read the head branch of ${PR_KEY}; nothing was posted`);
+      expect(stderrText()).toContain(`could not read ${SPEC_PATH} at the head of ${PR_KEY}; nothing was posted`);
+    });
+
+    it("a record without channel reads as pr", () => {
+      writeFileSync(
+        join(slotPath, "last_seen.json"),
+        JSON.stringify({
+          [PR_KEY]: { decisions: { "e2e-repair": { state: "answered", commentId: 900, question: "q", options: ["a"], choice: 1, blocks: "fix-ci" } } },
+        }),
+      );
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=answered choice=1 blocks=fix-ci channel=pr"]);
+      expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+        channel: DecisionChannel.PullRequest,
+        documentPath: null,
+        fallbackFrom: null,
+        fallbackReason: null,
+      });
     });
   });
 });

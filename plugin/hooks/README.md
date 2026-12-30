@@ -44,6 +44,11 @@ These always act on Muggle's work. They act on ordinary work only when the user'
 | `guardrail-watch-gate.sh` | An unwatched PR holds the turn | `autoWatchPR` `always` |
 | `guardrail-walkthrough-gate.sh` | After a Muggle test run, a hand-made PR the session opened holds the turn until it carries the walkthrough | `postPRVisualWalkthrough` `always` |
 
+Muggle stays on for a new user:
+
+- **Accepts the recommended setup:** it saves `always` for all three preferences, so every row above covers ordinary work.
+- **Skips the setup:** ordinary work hears none of these rows. The session introduction and the build routing suggestion still offer Muggle, and every hook applies once a Muggle skill runs.
+
 ### On only for Muggle work
 
 A session not using Muggle never sees these, whatever its preferences say.

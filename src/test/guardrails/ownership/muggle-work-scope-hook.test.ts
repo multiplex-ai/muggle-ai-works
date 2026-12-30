@@ -1,6 +1,11 @@
 import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import { beforeEach, describe, expect, it } from "vitest";
+import {
+  completeOnboarding,
+  resolveBlanketPreferences,
+} from "../../../../packages/mcps/src/shared/onboarding/onboarding-service.js";
+import { OnboardingBlanketChoice } from "../../../../packages/mcps/src/shared/onboarding/onboarding-types.js";
 import { readState } from "../../../guardrails/sessionState.js";
 import { ProviderPrState, type GuardrailState } from "../../../guardrails/types.js";
 import { PLUGIN_ROOT } from "../footprint/constants.js";
@@ -150,6 +155,30 @@ describe("which work each guardrail hook acts on", () => {
       expect(endTurn("e2e-gate")).toBe("{}");
       setUserPreferences({ autoE2ETest: "always", autoWatchPR: "always", postPRVisualWalkthrough: "always" });
       expect(mergePr()).toBe("{}");
+    });
+  });
+
+  describe("a new user", () => {
+    it("who accepts the recommended setup gets every reminder on ordinary work", () => {
+      completeOnboarding(resolveBlanketPreferences(OnboardingBlanketChoice.AcceptDefaults), join(home, ".muggle-ai"));
+      passUnitTests();
+      const announcement = openPr();
+      expect(announcement).toContain("muggle-pr-followup");
+      expect(announcement).toContain("walkthrough comment");
+      reportPrOpen();
+      expect(endTurn("e2e-gate")).toContain('"block"');
+      expect(endTurn("watch-gate")).toContain('"block"');
+    });
+
+    it("who skips the setup is still offered Muggle, and gets every reminder once Muggle is used", () => {
+      expect(runHook("build-router", { prompt: "implement the export button" })).toContain("autoRouteBuildToMuggleDo");
+      invokeSkill("muggle:muggle-do", "implement the export button");
+      passUnitTests();
+      expect(endTurn("build-followthrough-gate")).toContain('"block"');
+      expect(openPr()).toContain("muggle-pr-followup");
+      reportPrOpen();
+      expect(endTurn("e2e-gate")).toContain('"block"');
+      expect(endTurn("watch-gate")).toContain('"block"');
     });
   });
 

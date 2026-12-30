@@ -102,6 +102,7 @@ import {
   getTasteProfilePath,
   getTasteSignalJournalPath,
   isTasteComparisonReportPresent,
+  listNewLocalTasteSignals,
   listTasteSignals,
   planLocalTasteProfileWrite,
   recordLocalTasteApplication,
@@ -1113,7 +1114,8 @@ const tasteSignalListTool: ILocalMcpTool = {
   name: "muggle-local-taste-signal-list",
   description:
     `List taste signals from the local journal (${TASTE_JOURNAL_DISPLAY_PATH}), oldest first, optionally narrowed by projectId, kind, or the newest N; offset skips that many of the newest, so limit and offset page back through a large journal. ` +
-    "Returns JSON { count, signals: [{ id, kind, discipline, text, projectId, classification, sourceRef, recordedAt }] }; a signal recorded without a discipline reads as WebUi, and one journaled before signals had ids has none. " +
+    "isNewOnly keeps only the signals no build has accounted for, the ones a build reads: arrived after their section's fold point and referenced by no stored preference, and every unreferenced ChatChoice signal while no stored preference is chat-backed; limit and offset then page through those. " +
+    "Returns JSON { count, signals: [{ id, kind, discipline, text, projectId, classification, sourceRef, recordedAt, journaledAt }] }; journaledAt is when the journal received the signal, absent on one journaled before arrival times existed; a signal recorded without a discipline reads as WebUi, and one journaled before signals had ids has none. " +
     "ChatChoice signals, captured from chat when tasteChatCapture is on, also carry polarity, subject, decided and rejectedSample. " +
     "ReviewComment signals Muggle Watch collected when tasteReviewCollection is on carry isCollected and decided.",
   inputSchema: TasteSignalListInputSchema,
@@ -1122,12 +1124,8 @@ const tasteSignalListTool: ILocalMcpTool = {
     logger.info("Executing muggle-local-taste-signal-list");
 
     const input = TasteSignalListInputSchema.parse(ctx.input);
-    const signals = listTasteSignals({
-      projectId: input.projectId,
-      kind: input.kind,
-      limit: input.limit,
-      offset: input.offset,
-    });
+    const listFilter = { projectId: input.projectId, kind: input.kind, limit: input.limit, offset: input.offset };
+    const signals = input.isNewOnly === true ? listNewLocalTasteSignals(listFilter) : listTasteSignals(listFilter);
 
     return {
       content: JSON.stringify({ count: signals.length, signals: signals }, null, 2),
@@ -1168,7 +1166,7 @@ const tasteProfileGetTool: ILocalMcpTool = {
     "preferenceEffects: { <preferenceId>: { applicationCount, heldCount, violatedCount, repeatCorrectionCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparisonDifference, isNotTakingHold, isDeadWeight } } }, " +
     "buildOverflow (the last build that could not fit, when it still stands), characterBudget (per allowance), userSectionCharacters: { Code, OtherDisciplines }, projectSectionCharacters: { <projectId>: { Code, OtherDisciplines } }, " +
     "profile: { userSection, projectSections }, contextEntries: { <user|projectId>: { <id>: { entry, signals: [{ signalRef, signal | null }] } } } }; every row carries its id, which consumers pass to muggle-local-taste-application-record. " +
-    "Rows carry firstSeenAt and updatedAt, sections, entries and the files createdAt and updatedAt, examples writtenAt, absorbed rules absorbedAt; createdAtSource names where an estimated creation time came from. An unbuilt profile has a null userSection and no projectSections.",
+    "Rows carry createdAt (when the row entered the profile), firstSeenAt (its earliest supporting signal) and updatedAt, sections, entries and the files createdAt and updatedAt, examples writtenAt, absorbed rules absorbedAt; createdAtSource names where an estimated creation time came from. An unbuilt profile has a null userSection and no projectSections.",
   inputSchema: TasteProfileGetInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
@@ -1198,17 +1196,20 @@ const tasteProfileSetTool: ILocalMcpTool = {
   description:
     `Fold distilled sections into the local taste profile: rows into ${TASTE_PROFILE_DISPLAY_PATH}, each row's context entry into ${TASTE_CONTEXT_DISPLAY_PATH}. ` +
     "Each entry of sections is the user-wide section, or a project's when it names projectId; sections not named are kept. " +
-    "A stored preference the write leaves out is kept, and one it repeats (same id, or same discipline and statement) keeps its id and never loses support: the larger signalCount, the newest evidence of both, every signal reference, the earlier firstSeenAt, per day the stored repeat corrections plus those among the new evidence, or the write's own count when larger; omitted context, examples and evidence keep the stored ones. " +
-    "Name in retiredPreferenceIds the stored preferences deleted by the user or overturned by newer signals. Name in mergedPreferences each stored preference converged into another { preferenceId, intoPreferenceId }: the survivor keeps its id (the older one), wording and scope, sums signalCount and repeat corrections, unites signal references, keeps the newest 3 evidence and lists the absorbed id and rule; a merge across discipline, subject or chat backing is refused. " +
+    "A stored preference the write leaves out is kept, and one it repeats (same id, or same discipline and statement) keeps its id, the newest evidence of both and every signal reference; omitted context, examples and evidence keep the stored ones. " +
+    "The write derives the support of every preference of each named section, re-sent or not, from the journaled signals it references, and reads no count or time the build sends: signalCount is the stored count plus the signals newly referenced, never below its distinct references; firstSeenAt and lastSeenAt are the earliest and newest supporting signal's recordedAt, never later or earlier than stored; repeatCorrectionsByDay counts per UTC day the corrective signals (ReviewComment, E2eFeedback, a Rejected ChatChoice) recorded after firstSeenAt, never lower than stored. A signal referenced again adds nothing. " +
+    "Name in retiredPreferenceIds the stored preferences deleted by the user or overturned by newer signals. Name in mergedPreferences each stored preference converged into another { preferenceId, intoPreferenceId }: the survivor keeps its id (the older one), wording and scope, unites both preferences' signal references and counts a signal both cite once, keeps the newest 3 evidence and lists the absorbed id and rule; a merge across discipline, subject or chat backing is refused. " +
+    "Name in setAsideSignals { kind, recordedAt, signalId } each signal read this build that carries no reusable taste. Each section's fold point, kept on the machine, then advances through the longest run of its new signals, in arrival order, that the write references or sets aside; a signal skipped, or one that arrived during the build, stays new for the next (muggle-local-taste-signal-list with isNewOnly). A signalId the journal does not hold, in signalRefs or setAsideSignals, is refused with UNKNOWN_SIGNAL and nothing is written. " +
     `Each preference is a row: id (keep the stored one; omit for a new preference), subject (Product, Writing or WayOfWorking), statement (the rule in keyword form, at most ${TASTE_ROW_STATEMENT_MAX_WORDS} words), appliesWhen (its scope in keyword form, at most ${TASTE_ROW_SCOPE_MAX_WORDS} words), category, ` +
     "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, Email, a defined custom discipline's td_ id, or General only when its signals span two or more disciplines other than Code; an undefined td_ id is refused with UNKNOWN_DISCIPLINE), " +
-    "signalCount (supporting signals, the stored count plus new ones; a merge survivor's own count, the merge adds the absorbed one) and lastSeenAt (ISO-8601 time of the newest one), repeatCorrectionsByDay (corrective signals given after firstSeenAt, per UTC day); " +
+    "signalCount, lastSeenAt and firstSeenAt only on a preference restored from a seed, taken from the seed: they only raise what its references give; " +
     `and its context entry: context (the situation it was drawn from, prose), 1–3 evidence entries, newest first, each { kind, excerpt (the user's own words, at most ${TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS} characters, screened before upload), sourceRef, recordedAt } copied from the journal and required on a new preference, ` +
     "signalRefs { kind, recordedAt, signalId (the journal's id, when the signal has one) } for every signal folded in, and examples { follows, breaks }: one short instance that follows it and one that breaks it, screened before upload. " +
     `Rows written must meet the wording bar: within the word limits and without the vague terms ${TASTE_ROW_VAGUE_TERMS.join(", ")}; otherwise WORDING and nothing is written. ` +
-    "Rank preferences by signalCount, then lastSeenAt; distilledAt is the ISO-8601 time the section was distilled. " +
+    "A named section that would keep a preference without a subject is refused with MISSING_SUBJECT, naming its ids: send each again with a subject. " +
+    "Preferences are ranked by signalCount, then lastSeenAt; each named section's distilledAt is the write's time. " +
     `Each section has two allowances of ${TASTE_SECTION_CHARACTER_BUDGET} characters of rules and scopes, one for Code preferences and one for all others; context entries sit outside them. A folded section over either is refused with OVER_BUDGET, nothing is written, and the overflow is recorded for the readable view until a build fits. ` +
-    "Times are stamped by the write, never taken from it: a new row's firstSeenAt is the write's time unless it sends an earlier one from a seed; updatedAt moves on a change of rule, scope, category, discipline, subject or chat backing, or a merge, not on new support; examples keep writtenAt while their text stands; absorbed rules take absorbedAt. " +
+    "Times are stamped by the write, never taken from it: a new row's createdAt is the write's time; updatedAt moves on a change of rule, scope, category, discipline, subject or chat backing, or a merge, not on new support; examples keep writtenAt while their text stands; absorbed rules take absorbedAt. " +
     `Returns the profile as get does, plus convergences [{ sectionName, survivorId, absorbed, statementBefore, statementAfter }]. Re-renders the readable ${TASTE_PROFILE_VIEW_DISPLAY_PATH}. Nothing is uploaded; that is muggle-remote-taste-profile-upload.`,
   inputSchema: TasteProfileSetInputSchema,
   execute: async (ctx) => {
@@ -1228,6 +1229,7 @@ const tasteProfileSetTool: ILocalMcpTool = {
                 projectSections.map(({ projectId: projectId, ...projectSection }) => [projectId as string, projectSection]),
               ),
             }),
+        ...(input.setAsideSignals === undefined ? {} : { setAsideSignals: input.setAsideSignals }),
       },
       { retiredPreferenceIds: input.retiredPreferenceIds ?? [], mergedPreferences: input.mergedPreferences ?? [] },
     );
@@ -1255,7 +1257,7 @@ const tasteProfileClearTool: ILocalMcpTool = {
   name: "muggle-local-taste-profile-clear",
   description:
     `Clear the local taste profile (${TASTE_PROFILE_DISPLAY_PATH}), or only one project's section when projectId is given. ` +
-    `A full clear also removes ${TASTE_PROFILE_VIEW_DISPLAY_PATH} and the upload state. ` +
+    `A full clear also removes ${TASTE_PROFILE_VIEW_DISPLAY_PATH}, the upload state and every fold point; a project clear removes that project's fold point, so a later build restores what was cleared from the whole journal. ` +
     "The signal journal and any uploaded profile are untouched; delete the uploaded one with muggle-remote-taste-profile-delete.",
   inputSchema: TasteProfileClearInputSchema,
   execute: async (ctx) => {

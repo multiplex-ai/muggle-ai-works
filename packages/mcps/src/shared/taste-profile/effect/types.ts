@@ -101,7 +101,7 @@ export interface ITastePreferenceEffect {
   applicationCount: number;
   heldCount: number;
   violatedCount: number;
-  /** Repeat corrections since it first appeared. */
+  /** Repeat corrections since its first supporting signal. */
   repeatCorrectionCount: number;
   /** Repeat corrections in the last two weeks. */
   recentRepeatCorrectionCount: number;
@@ -109,7 +109,7 @@ export interface ITastePreferenceEffect {
   priorRepeatCorrectionCount: number;
   /** Its last comparison's with-profile follow rate minus the without-profile one; absent when never compared. */
   lastComparisonDifference?: number;
-  /** Repeat corrections held steady or rose over the last two weeks: its wording, context or consumer needs attention. */
+  /** Repeat corrections since the day it entered the profile held steady or rose over the last two weeks: its wording, context or consumer needs attention. */
   isNotTakingHold: boolean;
   /** Its last comparison found the agent follows it without the profile: a candidate to drop. */
   isDeadWeight: boolean;

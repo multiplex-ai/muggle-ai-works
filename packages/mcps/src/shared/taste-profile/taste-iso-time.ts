@@ -42,3 +42,17 @@ export function earlierIsoTime(leftTime: string | undefined, rightTime: string |
 export function earliestIsoTime(candidateTimes: readonly (string | undefined)[]): string | undefined {
   return candidateTimes.filter(isIsoTime).reduce<string | undefined>(earlierIsoTime, undefined);
 }
+
+/**
+ * The latest parseable time among some candidates.
+ * @param candidateTimes - Times in any order; absent and unparseable ones are skipped.
+ * @returns The latest, or undefined when none parses.
+ */
+export function latestIsoTime(candidateTimes: readonly (string | undefined)[]): string | undefined {
+  return candidateTimes
+    .filter(isIsoTime)
+    .reduce<string | undefined>(
+      (latestTime, candidateTime) => (latestTime === undefined ? candidateTime : laterIsoTime(latestTime, candidateTime)),
+      undefined,
+    );
+}

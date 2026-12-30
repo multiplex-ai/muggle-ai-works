@@ -117,7 +117,7 @@ describe("taste profile store", () => {
       examples: { follows: "[icon] Save", breaks: "[icon]", writtenAt: storedRow.updatedAt },
       evidence: [buildEvidence()],
       signalRefs: [{ kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-01T00:00:00.000Z" }],
-      createdAt: storedRow.firstSeenAt,
+      createdAt: storedRow.createdAt,
       updatedAt: storedRow.updatedAt,
     });
     expect(findUnpairedTastePreferences(readStoredTaste(dataDir))).toEqual([]);
@@ -214,7 +214,9 @@ describe("split of a profile in the old shape", () => {
     const { evidence: _evidence, examples: _examples, ...rowFields } = unsplitPreference;
 
     const distilledAt = "2026-12-03T00:00:00.000Z";
-    expect(storedTaste.tasteProfile.userSection?.preferences).toEqual([{ ...rowFields, isChatBacked: true, updatedAt: distilledAt }]);
+    expect(storedTaste.tasteProfile.userSection?.preferences).toEqual([
+      { ...rowFields, isChatBacked: true, createdAt: unsplitPreference.firstSeenAt, updatedAt: distilledAt },
+    ]);
     expect(storedTaste.tasteContext.userSection).toEqual({
       tp_00000000a001: {
         preferenceId: "tp_00000000a001",
@@ -331,7 +333,7 @@ describe("TasteProfileSetInputSchema", () => {
 
     expect(parsedWithExamples.sections[0].preferences[0].examples).toEqual({ follows: "Saved, shown in green", breaks: "Saved!!!" });
     expect(parsedWithoutExamples.sections[0].preferences[0]).not.toHaveProperty("examples");
-    expect(parsedWithoutExamples.sections[0]).toEqual(buildSection("ok"));
+    expect(parsedWithoutExamples.sections[0]).toEqual({ preferences: buildSection("ok").preferences });
     expect(parsedWithoutEvidence.sections[0].preferences[0].evidence).toEqual([]);
   });
 
@@ -372,6 +374,27 @@ describe("TasteProfileSetInputSchema", () => {
     for (const discipline of Object.values(TasteDiscipline)) {
       expect(TasteProfileSetInputSchema.safeParse(userSectionOf(sectionWith({ ...noDiscipline, discipline: discipline }))).success).toBe(true);
     }
+  });
+
+  it("drops the repeat corrections and distilledAt a build sends, keeps seed floors optional, and accepts set-aside signals", () => {
+    const sentPreference = {
+      ...buildSection("ok").preferences[0],
+      repeatCorrectionCount: 3,
+      repeatCorrectionsByDay: { "2026-11-01": 3 },
+    };
+    const { signalCount: _seedCount, lastSeenAt: _seedLastSeenAt, ...unseededPreference } = buildSection("ok").preferences[0];
+    const setAsideSignal = { kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-03T00:00:00.000Z", signalId: "ts_0123456789ab" };
+
+    const parsedWrite = TasteProfileSetInputSchema.parse({
+      sections: [{ preferences: [sentPreference, unseededPreference], distilledAt: "2026-11-02T00:00:00.000Z" }],
+      setAsideSignals: [setAsideSignal],
+    });
+
+    expect(parsedWrite.sections[0]).not.toHaveProperty("distilledAt");
+    expect(parsedWrite.sections[0].preferences[0]).not.toHaveProperty("repeatCorrectionCount");
+    expect(parsedWrite.sections[0].preferences[0]).not.toHaveProperty("repeatCorrectionsByDay");
+    expect(parsedWrite.sections[0].preferences[1]).not.toHaveProperty("signalCount");
+    expect(parsedWrite.setAsideSignals).toEqual([setAsideSignal]);
   });
 
   it("rejects an empty update, an unknown category and a zero signal count", () => {

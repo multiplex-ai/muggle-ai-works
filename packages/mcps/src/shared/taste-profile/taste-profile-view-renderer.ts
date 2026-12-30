@@ -58,7 +58,8 @@ function renderSectionTimesLine(
 
 function renderPreferenceTimesLine(preference: ITasteJoinedPreference): string {
   return `- ${joinTimes([
-    ["Created", preference.firstSeenAt === undefined ? undefined : renderTime(preference.firstSeenAt, preference.createdAtSource)],
+    ["Created", preference.createdAt === undefined ? undefined : renderTime(preference.createdAt, preference.createdAtSource)],
+    ["First seen", preference.firstSeenAt],
     ["Updated", preference.updatedAt],
     ["Last seen", preference.lastSeenAt],
   ])}`;
@@ -220,9 +221,9 @@ function renderSection(
  * Markdown view of the profile: when the profile was created and last changed, each custom discipline with its covers
  * line when there are any, a note on the last build that did not fit when one is given, the effect summary when one is
  * given, then the user-wide section, then each project section; inside each, rows grouped by discipline (the built-ins,
- * then custom disciplines by name, then General) with their id, scope, subject, category, support, created, updated and
- * last-seen times and effect, then their context entry beneath: context, examples with their written time, evidence
- * and the rules merged into them with each merge's time, under a line giving the section's created, updated,
+ * then custom disciplines by name, then General) with their id, scope, subject, category, support, created, first-seen,
+ * updated and last-seen times and effect, then their context entry beneath: context, examples with their written time,
+ * evidence and the rules merged into them with each merge's time, under a line giving the section's created, updated,
  * distilled and last uploaded times and whether the local copy still matches the upload. An estimated creation time
  * names its source.
  * @param tasteProfile - The local profile, each row joined with its context entry.

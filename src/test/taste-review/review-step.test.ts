@@ -166,6 +166,7 @@ describe("runReviewStep: collection", () => {
         sourceRef: "https://github.com/octo/app/pull/4#discussion_r1",
         isCollected: true,
         recordedAt: WRITTEN_AT,
+        journaledAt: expect.any(String),
       },
     ]);
     const [candidate] = judgeComments.mock.calls[0][0].candidates;

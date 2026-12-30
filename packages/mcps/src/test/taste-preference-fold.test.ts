@@ -12,6 +12,7 @@ import {
   foldTasteSection,
   mergeAbsorbedTastePreference,
 } from "../shared/taste-profile/taste-preference-fold.js";
+import { indexTasteSignals } from "../shared/taste-profile/taste-support-derivation.js";
 import {
   createTastePreferenceId,
   isSectionIdentityResolved,
@@ -43,9 +44,12 @@ import {
   type ITasteJoinedPreference,
   type ITastePreferenceRetirement,
   type ITasteSection,
+  type ITasteSignal,
+  type ITasteSignalIndex,
 } from "../shared/taste-profile/types.js";
 
 const FIRST_SEEN_AT = "2026-12-01T00:00:00.000Z";
+const EMPTY_JOURNAL: ITasteSignalIndex = indexTasteSignals([]);
 
 function retire(retiredPreferenceIds: string[] = [], mergedPreferences: ITastePreferenceRetirement["mergedPreferences"] = []): ITastePreferenceRetirement {
   return { retiredPreferenceIds: retiredPreferenceIds, mergedPreferences: mergedPreferences };
@@ -56,7 +60,7 @@ function foldUserSection(
   rebuiltSection: ITasteSection<ITasteJoinedPreference>,
   preferenceRetirement: ITastePreferenceRetirement = retire(),
 ): ITasteSection<ITasteJoinedPreference> {
-  return foldTasteSection("user", storedSection, rebuiltSection, preferenceRetirement).foldedSection;
+  return foldTasteSection("user", storedSection, rebuiltSection, preferenceRetirement, EMPTY_JOURNAL).foldedSection;
 }
 
 function buildEvidence(recordedAt: string, kind: TasteSignalKind = TasteSignalKind.ReviewComment): ITasteEvidence {
@@ -90,42 +94,50 @@ describe("foldTastePreference", () => {
     signalCount: 7,
     evidence: [buildEvidence("2026-11-20T00:00:00.000Z"), buildEvidence("2026-11-10T00:00:00.000Z")],
     lastSeenAt: "2026-11-20T00:00:00.000Z",
-    firstSeenAt: FIRST_SEEN_AT,
-    repeatCorrectionsByDay: { "2026-12-03": 2 },
-    repeatCorrectionCount: 2,
+    firstSeenAt: "2026-11-10T00:00:00.000Z",
+    repeatCorrectionsByDay: { "2026-11-20": 1 },
+    repeatCorrectionCount: 1,
   });
 
-  it("takes the rebuild's wording and filing but never its smaller support", () => {
+  it("takes the rebuild's wording and filing, and none of the support it sends", () => {
     const rebuiltPreference = buildPreference("Put exported types in types.ts", {
       id: "tp_aaaaaaaaaaaa",
       discipline: TasteDiscipline.Code,
       signalCount: 2,
+      firstSeenAt: "2026-12-20T00:00:00.000Z",
+      repeatCorrectionsByDay: { "2026-12-25": 9 },
+      repeatCorrectionCount: 9,
       evidence: [buildEvidence("2026-11-20T00:00:00.000Z")],
       lastSeenAt: "2026-11-20T00:00:00.000Z",
     });
 
-    const foldedPreference = foldTastePreference(storedPreference, rebuiltPreference);
+    const foldedPreference = foldTastePreference(storedPreference, rebuiltPreference, EMPTY_JOURNAL);
 
     expect(foldedPreference.statement).toBe("Put exported types in types.ts");
     expect(foldedPreference.discipline).toBe(TasteDiscipline.Code);
-    expect(foldedPreference.signalCount).toBe(7);
+    expect(foldedPreference).toMatchObject({
+      signalCount: 7,
+      firstSeenAt: "2026-11-10T00:00:00.000Z",
+      lastSeenAt: "2026-11-20T00:00:00.000Z",
+      repeatCorrectionsByDay: { "2026-11-20": 1 },
+      repeatCorrectionCount: 1,
+    });
     expect(foldedPreference.evidence.map((evidence) => evidence.recordedAt)).toEqual([
       "2026-11-20T00:00:00.000Z",
       "2026-11-10T00:00:00.000Z",
     ]);
-    expect(foldedPreference.firstSeenAt).toBe(FIRST_SEEN_AT);
-    expect(foldedPreference.repeatCorrectionCount).toBe(2);
   });
 
-  it("adds new support: a larger count, newer evidence first, capped at three, and repeat corrections it carries", () => {
+  it("adds each newly referenced signal once, newer evidence first, capped at three, with the repeat corrections it shows", () => {
     const rebuiltPreference = buildPreference("Keep types in their own file", {
       id: "tp_aaaaaaaaaaaa",
-      signalCount: 9,
+      signalCount: 20,
       evidence: [buildEvidence("2026-12-12T00:00:00.000Z"), buildEvidence("2026-12-10T00:00:00.000Z")],
       lastSeenAt: "2026-12-12T00:00:00.000Z",
     });
 
-    const foldedPreference = foldTastePreference(storedPreference, rebuiltPreference);
+    const foldedPreference = foldTastePreference(storedPreference, rebuiltPreference, EMPTY_JOURNAL);
+    const refoldedPreference = foldTastePreference(foldedPreference, rebuiltPreference, EMPTY_JOURNAL);
 
     expect(foldedPreference.signalCount).toBe(9);
     expect(foldedPreference.lastSeenAt).toBe("2026-12-12T00:00:00.000Z");
@@ -134,28 +146,27 @@ describe("foldTastePreference", () => {
       "2026-12-10T00:00:00.000Z",
       "2026-11-20T00:00:00.000Z",
     ]);
-    expect(foldedPreference.repeatCorrectionsByDay).toEqual({ "2026-12-03": 2, "2026-12-10": 1, "2026-12-12": 1 });
-    expect(foldedPreference.repeatCorrectionCount).toBe(4);
+    expect(foldedPreference.repeatCorrectionsByDay).toEqual({ "2026-11-20": 1, "2026-12-10": 1, "2026-12-12": 1 });
+    expect(foldedPreference.repeatCorrectionCount).toBe(3);
+    expect(refoldedPreference).toMatchObject({ signalCount: 9, repeatCorrectionCount: 3 });
   });
 
   it("adds a new correction to a day the stored count already holds", () => {
     const rebuiltPreference = buildPreference("Keep types in their own file", {
       id: "tp_aaaaaaaaaaaa",
-      evidence: [buildEvidence("2026-12-03T12:00:00.000Z")],
-      lastSeenAt: "2026-12-03T12:00:00.000Z",
+      evidence: [buildEvidence("2026-11-20T12:00:00.000Z")],
+      lastSeenAt: "2026-11-20T12:00:00.000Z",
     });
 
-    expect(foldTastePreference(storedPreference, rebuiltPreference).repeatCorrectionsByDay).toEqual({ "2026-12-03": 3 });
+    expect(foldTastePreference(storedPreference, rebuiltPreference, EMPTY_JOURNAL).repeatCorrectionsByDay).toEqual({ "2026-11-20": 2 });
   });
 
-  it("keeps the rebuild's own count for a day when it already counted the new correction", () => {
-    const rebuiltPreference = buildPreference("Keep types in their own file", {
-      id: "tp_aaaaaaaaaaaa",
-      evidence: [buildEvidence("2026-12-03T12:00:00.000Z")],
-      repeatCorrectionsByDay: { "2026-12-03": 3 },
-    });
+  it("never lowers a day's stored count when its references show fewer", () => {
+    const legacyCountedPreference = { ...storedPreference, repeatCorrectionsByDay: { "2026-11-20": 4 }, repeatCorrectionCount: 4 };
 
-    expect(foldTastePreference(storedPreference, rebuiltPreference).repeatCorrectionsByDay).toEqual({ "2026-12-03": 3 });
+    const foldedPreference = foldTastePreference(legacyCountedPreference, storedPreference, EMPTY_JOURNAL);
+
+    expect(foldedPreference).toMatchObject({ repeatCorrectionsByDay: { "2026-11-20": 4 }, repeatCorrectionCount: 4 });
   });
 
   it("keeps the stored subject when the rebuild gives none", () => {
@@ -165,21 +176,46 @@ describe("foldTastePreference", () => {
     delete subjectlessPreference.subject;
     const writingPreference = { ...storedPreference, subject: TasteSubject.Writing };
 
-    expect(foldTastePreference(writingPreference, subjectlessPreference as ITasteJoinedPreference).subject).toBe(TasteSubject.Writing);
-    expect(foldTastePreference(writingPreference, { ...storedPreference, subject: TasteSubject.Product }).subject).toBe(
+    expect(foldTastePreference(writingPreference, subjectlessPreference as ITasteJoinedPreference, EMPTY_JOURNAL).subject).toBe(
+      TasteSubject.Writing,
+    );
+    expect(foldTastePreference(writingPreference, { ...storedPreference, subject: TasteSubject.Product }, EMPTY_JOURNAL).subject).toBe(
       TasteSubject.Product,
     );
   });
 
-  it("does not count approving evidence or evidence older than the preference as repeat corrections", () => {
+  it("counts no approval as a repeat correction, and moves first seen back to an older supporting signal", () => {
     const rebuiltPreference = buildPreference("Keep types in their own file", {
       evidence: [
         buildEvidence("2026-12-12T00:00:00.000Z", TasteSignalKind.ApprovedRequest),
-        buildEvidence("2026-11-25T00:00:00.000Z"),
+        buildEvidence("2026-11-05T00:00:00.000Z"),
       ],
     });
 
-    expect(foldTastePreference(storedPreference, rebuiltPreference).repeatCorrectionsByDay).toEqual({ "2026-12-03": 2 });
+    const foldedPreference = foldTastePreference(storedPreference, rebuiltPreference, EMPTY_JOURNAL);
+
+    expect(foldedPreference.firstSeenAt).toBe("2026-11-05T00:00:00.000Z");
+    expect(foldedPreference.repeatCorrectionsByDay).toEqual({ "2026-11-10": 1, "2026-11-20": 1 });
+  });
+
+  it("reads a chat signal's polarity from the journal: a rejection corrects, a pick does not, nor one the journal no longer holds", () => {
+    const journaledChoices: ITasteSignal[] = [
+      { id: "ts_0000000000c1", kind: TasteSignalKind.ChatChoice, polarity: TastePolarity.Rejected, text: "no", recordedAt: "2026-12-05T00:00:00.000Z" },
+      { id: "ts_0000000000c2", kind: TasteSignalKind.ChatChoice, polarity: TastePolarity.Preferred, text: "yes", recordedAt: "2026-12-06T00:00:00.000Z" },
+    ];
+    const rebuiltPreference = buildPreference("Keep types in their own file", {
+      id: "tp_aaaaaaaaaaaa",
+      signalRefs: [
+        { kind: TasteSignalKind.ChatChoice, recordedAt: "2026-12-05T00:00:00.000Z", signalId: "ts_0000000000c1" },
+        { kind: TasteSignalKind.ChatChoice, recordedAt: "2026-12-06T00:00:00.000Z", signalId: "ts_0000000000c2" },
+        { kind: TasteSignalKind.ChatChoice, recordedAt: "2026-12-07T00:00:00.000Z", signalId: "ts_0000000000c3" },
+      ],
+    });
+
+    const foldedPreference = foldTastePreference(storedPreference, rebuiltPreference, indexTasteSignals(journaledChoices));
+
+    expect(foldedPreference.repeatCorrectionsByDay).toEqual({ "2026-11-20": 1, "2026-12-05": 1 });
+    expect(foldedPreference.signalCount).toBe(10);
   });
 });
 
@@ -239,13 +275,67 @@ describe("foldTasteSection", () => {
     ]);
   });
 
-  it("builds a section from nothing when none is stored", () => {
+  it("builds a section from nothing when none is stored, each preference's support from its references", () => {
     const rebuiltSection = buildSection([buildPreference("First lesson")]);
-    expect(foldUserSection(null, rebuiltSection)).toEqual(rebuiltSection);
+
+    expect(foldUserSection(null, rebuiltSection)).toEqual({
+      ...rebuiltSection,
+      preferences: [
+        {
+          ...rebuiltSection.preferences[0],
+          firstSeenAt: "2026-11-20T00:00:00.000Z",
+          signalRefs: [{ kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-20T00:00:00.000Z" }],
+        },
+      ],
+    });
+  });
+
+  it("lets a new preference's seed count and times only raise what its references give", () => {
+    const seededPreferences = foldUserSection(
+      null,
+      buildSection([
+        buildPreference("Seed above references", { signalCount: 5, firstSeenAt: "2026-11-01T00:00:00.000Z" }),
+        buildPreference("Seed below references", {
+          signalCount: 1,
+          firstSeenAt: "2026-12-01T00:00:00.000Z",
+          lastSeenAt: "2026-11-01T00:00:00.000Z",
+          evidence: [buildEvidence("2026-11-21T00:00:00.000Z"), buildEvidence("2026-11-20T00:00:00.000Z")],
+        }),
+      ]),
+    ).preferences;
+
+    expect(seededPreferences.map((preference) => [preference.statement, preference.signalCount, preference.firstSeenAt, preference.lastSeenAt])).toEqual([
+      ["Seed above references", 5, "2026-11-01T00:00:00.000Z", "2026-11-20T00:00:00.000Z"],
+      ["Seed below references", 2, "2026-11-20T00:00:00.000Z", "2026-11-21T00:00:00.000Z"],
+    ]);
+  });
+
+  it("re-derives a stored preference the rebuild left out, so the corrections its references show are counted", () => {
+    const uncountedPreference = buildPreference("Uncounted lesson", {
+      id: "tp_bbbbbbbbbb01",
+      signalCount: 3,
+      firstSeenAt: "2026-12-29T00:00:00.000Z",
+      evidence: [buildEvidence("2026-12-20T00:00:00.000Z"), buildEvidence("2026-12-10T00:00:00.000Z"), buildEvidence("2026-12-01T00:00:00.000Z")],
+    });
+
+    const keptPreference = foldUserSection(buildSection([uncountedPreference]), buildSection([])).preferences[0];
+
+    expect(keptPreference).toMatchObject({
+      signalCount: 3,
+      firstSeenAt: "2026-12-01T00:00:00.000Z",
+      repeatCorrectionsByDay: { "2026-12-10": 1, "2026-12-20": 1 },
+      repeatCorrectionCount: 2,
+    });
   });
 
   it("refuses a new preference with no evidence, since it would have no context entry", () => {
-    const sectionFold = foldTasteSection("user", null, buildSection([buildPreference("No support", { evidence: [] })]), retire());
+    const sectionFold = foldTasteSection(
+      "user",
+      null,
+      buildSection([buildPreference("No support", { evidence: [] })]),
+      retire(),
+      EMPTY_JOURNAL,
+    );
 
     expect(sectionFold.refusals).toEqual([
       { sectionName: "user", reason: TasteFoldRefusalReason.MissingContext, preferenceRef: "No support" },
@@ -254,43 +344,54 @@ describe("foldTasteSection", () => {
 });
 
 describe("convergence", () => {
+  const sharedSignalRef = { kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-20T00:00:00.000Z", signalId: "ts_00000000000c" };
   const olderPreference = buildPreference("Name tables in plural", {
     id: "tp_eeeeeeeeeeee",
     signalCount: 3,
     firstSeenAt: "2026-11-01T00:00:00.000Z",
     lastSeenAt: "2026-11-20T00:00:00.000Z",
-    repeatCorrectionCount: 1,
-    repeatCorrectionsByDay: { "2026-11-10": 1 },
-    signalRefs: [{ kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-02T00:00:00.000Z", signalId: "ts_00000000000a" }],
+    repeatCorrectionCount: 2,
+    repeatCorrectionsByDay: { "2026-11-10": 1, "2026-11-20": 1 },
+    signalRefs: [
+      { kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-01T00:00:00.000Z", signalId: "ts_00000000000a" },
+      { kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-10T00:00:00.000Z", signalId: "ts_00000000000b" },
+      sharedSignalRef,
+    ],
   });
   const newerPreference = buildPreference("Pluralize table names", {
     id: "tp_ffffffffffff",
     signalCount: 2,
     firstSeenAt: "2026-11-15T00:00:00.000Z",
     lastSeenAt: "2026-12-04T00:00:00.000Z",
-    repeatCorrectionCount: 2,
-    repeatCorrectionsByDay: { "2026-11-10": 1, "2026-12-03": 1 },
+    repeatCorrectionCount: 3,
+    repeatCorrectionsByDay: { "2026-11-20": 1, "2026-12-04": 1, "2026-12-20": 1 },
+    signalRefs: [sharedSignalRef, { kind: TasteSignalKind.ReviewComment, recordedAt: "2026-12-04T00:00:00.000Z", signalId: "ts_00000000000d" }],
     evidence: [buildEvidence("2026-12-04T00:00:00.000Z")],
   });
 
-  it("merges under the surviving id: summed support and corrections, widest dates, united references, absorbed rule listed", () => {
-    const mergedPreference = mergeAbsorbedTastePreference(olderPreference, newerPreference);
+  it("merges under the surviving id: a signal both cite counted once, widest dates, united references, absorbed rule listed", () => {
+    const mergedPreference = mergeAbsorbedTastePreference(olderPreference, newerPreference, EMPTY_JOURNAL);
 
     expect(mergedPreference).toMatchObject({
       id: "tp_eeeeeeeeeeee",
       statement: "Name tables in plural",
-      signalCount: 5,
+      signalCount: 4,
       firstSeenAt: "2026-11-01T00:00:00.000Z",
       lastSeenAt: "2026-12-04T00:00:00.000Z",
-      repeatCorrectionCount: 3,
-      repeatCorrectionsByDay: { "2026-11-10": 2, "2026-12-03": 1 },
+      repeatCorrectionCount: 4,
+      repeatCorrectionsByDay: { "2026-11-10": 1, "2026-11-20": 1, "2026-12-04": 1, "2026-12-20": 1 },
       absorbed: [{ id: "tp_ffffffffffff", statement: "Pluralize table names" }],
     });
     expect(mergedPreference.evidence.map((evidence) => evidence.recordedAt)).toEqual([
       "2026-12-04T00:00:00.000Z",
       "2026-11-20T00:00:00.000Z",
     ]);
-    expect(mergedPreference.signalRefs).toEqual(olderPreference.signalRefs);
+    expect(mergedPreference.signalRefs?.map((signalRef) => signalRef.signalId)).toEqual([
+      "ts_00000000000a",
+      "ts_00000000000b",
+      "ts_00000000000c",
+      "ts_00000000000d",
+    ]);
   });
 
   it("folds a merge named by the build and reports it, the absorbed row gone", () => {
@@ -299,11 +400,12 @@ describe("convergence", () => {
       buildSection([olderPreference, newerPreference]),
       buildSection([buildPreference("tables: plural names", { id: "tp_eeeeeeeeeeee", appliesWhen: "SQL schema", signalCount: 3 })]),
       retire([], [{ preferenceId: "tp_ffffffffffff", intoPreferenceId: "tp_eeeeeeeeeeee" }]),
+      EMPTY_JOURNAL,
     );
 
     expect(sectionFold.refusals).toEqual([]);
     expect(sectionFold.foldedSection.preferences.map((preference) => [preference.id, preference.signalCount])).toEqual([
-      ["tp_eeeeeeeeeeee", 5],
+      ["tp_eeeeeeeeeeee", 4],
     ]);
     expect(sectionFold.convergences).toEqual([
       {
@@ -325,7 +427,7 @@ describe("convergence", () => {
     ["across subjects", { subject: TasteSubject.Writing }, TasteFoldRefusalReason.MergeAcrossClassification],
     [
       "a chat-backed row with one that is not",
-      { evidence: [buildEvidence("2026-12-04T00:00:00.000Z", TasteSignalKind.ChatChoice)] },
+      { evidence: [buildEvidence("2026-12-04T00:00:00.000Z", TasteSignalKind.ChatChoice)], signalRefs: [] },
       TasteFoldRefusalReason.MergeAcrossChatBacking,
     ],
   ])("never merges %s", (_label, absorbedOverrides, refusalReason) => {
@@ -334,6 +436,7 @@ describe("convergence", () => {
       buildSection([olderPreference, { ...newerPreference, ...absorbedOverrides }]),
       buildSection([]),
       retire([], [{ preferenceId: "tp_ffffffffffff", intoPreferenceId: "tp_eeeeeeeeeeee" }]),
+      EMPTY_JOURNAL,
     );
 
     expect(sectionFold.refusals.map((refusal) => refusal.reason)).toEqual([refusalReason]);
@@ -346,17 +449,20 @@ describe("convergence", () => {
       buildSection([olderPreference, newerPreference]),
       buildSection([newerPreference]),
       retire([], [{ preferenceId: "tp_ffffffffffff", intoPreferenceId: "tp_eeeeeeeeeeee" }]),
+      EMPTY_JOURNAL,
     );
     const unknownSurvivor = foldTasteSection(
       "user",
       buildSection([olderPreference, newerPreference]),
       buildSection([]),
       retire([], [{ preferenceId: "tp_ffffffffffff", intoPreferenceId: "tp_000000000000" }]),
+      EMPTY_JOURNAL,
     );
     const unknownAbsorbed = foldTasteProfileSections(
       { userSection: buildSection([olderPreference]), projectSections: {} },
       { userSection: buildSection([]) },
       retire([], [{ preferenceId: "tp_000000000000", intoPreferenceId: "tp_eeeeeeeeeeee" }]),
+      EMPTY_JOURNAL,
     );
 
     expect(stillWritten.refusals.map((refusal) => refusal.reason)).toEqual([TasteFoldRefusalReason.MergedPreferenceStillWritten]);
@@ -454,7 +560,7 @@ describe("preference identity", () => {
     expect(isSectionIdentityResolved(identifiedSection)).toBe(true);
   });
 
-  it("counts a legacy preference's corrections given after its last support at the build, not from the build", () => {
+  it("counts a legacy preference's corrections from its first supporting signal, not from the build", () => {
     const legacySection = resolveTasteSectionTimes(resolveSectionPreferenceIdentity(buildSection([buildPreference("Legacy lesson")])), {}, {
       readAt: "2026-12-16T00:00:00.000Z",
     }).tasteSection;

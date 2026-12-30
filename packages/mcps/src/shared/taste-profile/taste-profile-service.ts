@@ -21,7 +21,8 @@ import type {
   ITasteEffectSummary,
 } from "./effect/types.js";
 import { clearTasteBuildOverflow, readTasteBuildOverflow, recordTasteBuildOverflow } from "./taste-build-overflow-store.js";
-import { joinTasteProfile } from "./taste-context-join.js";
+import { toCanonicalJson } from "./taste-canonical-json.js";
+import { buildSignalRefKey, isChatBackedJoinedPreference, joinTasteProfile } from "./taste-context-join.js";
 import {
   createTasteCustomDisciplineId,
   findMatchingTasteDisciplineName,
@@ -30,6 +31,8 @@ import {
 } from "./taste-custom-discipline.js";
 import { readTasteCustomDisciplineFile, writeTasteCustomDisciplineFile } from "./taste-custom-discipline-store.js";
 import { removeSectionDisciplinePreferences } from "./taste-discipline-filter.js";
+import { advanceTasteFoldPoints, listNewTasteSignals, resolveTasteFoldPoints } from "./taste-fold-point.js";
+import { clearTasteFoldState, readTasteFoldState, writeTasteFoldState } from "./taste-fold-state-store.js";
 import { findNamedSectionContext, listNamedTasteSections } from "./taste-named-sections.js";
 import { getTasteProfileViewPath } from "./taste-paths.js";
 import { foldTasteProfileSections } from "./taste-preference-fold.js";
@@ -38,7 +41,13 @@ import { clearTasteProfile, readStoredTaste, writeTasteProfileSections } from ".
 import { isTasteChatUploadAllowed } from "./taste-profile-upload-gate.js";
 import { renderTasteProfileView } from "./taste-profile-view-renderer.js";
 import { findSectionWordingFaults } from "./taste-row-wording.js";
-import { resolveTasteSignalRefs } from "./taste-signal-journal.js";
+import { listTasteSignals, resolveTasteSignalRefs, selectTasteSignalPage } from "./taste-signal-journal.js";
+import {
+  canonicalizePreferenceSignalRefs,
+  canonicalizeTasteSignalRefs,
+  findUnknownTasteSignalIds,
+  indexTasteSignals,
+} from "./taste-support-derivation.js";
 import { clearTasteUploadState, readTasteUploadState, recordTasteSectionUploads } from "./taste-upload-state-store.js";
 import { buildTasteSectionUploadStates, resolveTasteProfileUploadReports } from "./taste-upload-status.js";
 import { TASTE_NO_PREFERENCE_RETIREMENT, TASTE_SECTION_CHARACTER_BUDGET } from "./constants.js";
@@ -49,18 +58,27 @@ import {
   type ITasteCustomDisciplineChange,
   type ITasteCustomDisciplineEdit,
   type ITasteCustomDisciplineFile,
+  type ITasteFoldBasis,
   type ITasteJoinedPreference,
   type ITastePreferenceRetirement,
   type ITasteProfile,
   type ITasteProfileOverview,
   type ITasteProfileSectionUpdate,
+  type ITasteProfileWrite,
   type ITasteProfileWritePlan,
   type ITasteProfileWriteRefusal,
   type ITasteResolvedContext,
   type ITasteSection,
+  type ITasteSignal,
+  type ITasteSignalIndex,
+  type ITasteSignalListFilter,
+  type ITasteSignalRef,
   type ITasteStoredProfile,
   type ITasteUploadedPreference,
+  type ITasteWrittenPreference,
+  type ITasteWrittenSection,
   type TasteDisciplineId,
+  type TasteFoldPoints,
 } from "./types.js";
 
 function isLocalTasteChatUploadAllowed(dataDirOverride?: string): boolean {
@@ -165,29 +183,128 @@ export function resolveLocalTasteContext(
   );
 }
 
+function canonicalizeProfileSignalRefs(
+  joinedProfile: ITasteProfile<ITasteJoinedPreference>,
+  signalIndex: ITasteSignalIndex,
+): ITasteProfile<ITasteJoinedPreference> {
+  const canonicalizeSection = (joinedSection: ITasteSection<ITasteJoinedPreference>): ITasteSection<ITasteJoinedPreference> => ({
+    ...joinedSection,
+    preferences: joinedSection.preferences.map((preference) => canonicalizePreferenceSignalRefs(preference, signalIndex)),
+  });
+  return {
+    ...joinedProfile,
+    userSection: joinedProfile.userSection === null ? null : canonicalizeSection(joinedProfile.userSection),
+    projectSections: Object.fromEntries(
+      Object.entries(joinedProfile.projectSections).map(([projectId, projectSection]) => [projectId, canonicalizeSection(projectSection)]),
+    ),
+  };
+}
+
+function collectSignalRefKeys(tasteProfile: ITasteProfile<ITasteJoinedPreference>): Set<string> {
+  return new Set(
+    listNamedTasteSections(tasteProfile).flatMap(([, tasteSection]) =>
+      tasteSection.preferences.flatMap((preference) => (preference.signalRefs ?? []).map(buildSignalRefKey)),
+    ),
+  );
+}
+
+// The journal, the stored profile and the fold state are read once, so the read and the write agree on what is new.
+function readTasteFoldBasis(dataDirOverride: string | undefined): ITasteFoldBasis {
+  const storedTaste = readStoredTaste(dataDirOverride);
+  const journaledSignals = listTasteSignals({}, dataDirOverride);
+  const signalIndex = indexTasteSignals(journaledSignals);
+  const storedProfile = canonicalizeProfileSignalRefs(joinTasteProfile(storedTaste.tasteProfile, storedTaste.tasteContext), signalIndex);
+  const storedSignalRefKeys = collectSignalRefKeys(storedProfile);
+  const foldPoints = resolveTasteFoldPoints(readTasteFoldState(dataDirOverride), storedTaste.tasteProfile);
+  const hasChatBackedPreference = listNamedTasteSections(storedProfile).some(([, tasteSection]) =>
+    tasteSection.preferences.some(isChatBackedJoinedPreference),
+  );
+  return {
+    storedProfile: storedProfile,
+    signalIndex: signalIndex,
+    storedSignalRefKeys: storedSignalRefKeys,
+    foldPoints: foldPoints,
+    newSignals: listNewTasteSignals(journaledSignals, foldPoints, storedSignalRefKeys, hasChatBackedPreference),
+  };
+}
+
+/**
+ * The journal's signals no build has accounted for: arrived after their section's fold point and referenced by no
+ * stored preference, every unreferenced chat signal included while no stored preference is chat-backed.
+ * @param listFilter - Optional project, kind, newest-N and skip-newest narrowing, applied to the new signals.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns The new signals, oldest first by recorded time.
+ */
+export function listNewLocalTasteSignals(listFilter: ITasteSignalListFilter = {}, dataDirOverride?: string): ITasteSignal[] {
+  return selectTasteSignalPage(readTasteFoldBasis(dataDirOverride).newSignals, listFilter);
+}
+
+function toWrittenSectionUpdate(
+  profileWrite: ITasteProfileWrite,
+  signalIndex: ITasteSignalIndex,
+  writtenAt: string,
+): ITasteProfileSectionUpdate<ITasteWrittenPreference> {
+  const toSection = (writtenSection: ITasteWrittenSection): ITasteSection<ITasteWrittenPreference> => ({
+    preferences: writtenSection.preferences.map((preference) => canonicalizePreferenceSignalRefs(preference, signalIndex)),
+    distilledAt: writtenAt,
+  });
+  return {
+    ...(profileWrite.userSection === undefined ? {} : { userSection: toSection(profileWrite.userSection) }),
+    ...(profileWrite.projectSections === undefined
+      ? {}
+      : {
+          projectSections: Object.fromEntries(
+            Object.entries(profileWrite.projectSections).map(([projectId, projectSection]) => [projectId, toSection(projectSection)]),
+          ),
+        }),
+  };
+}
+
+function listWrittenSignalRefs(profileWrite: ITasteProfileWrite): ITasteSignalRef[] {
+  return [
+    ...[profileWrite.userSection, ...Object.values(profileWrite.projectSections ?? {})].flatMap((writtenSection) =>
+      (writtenSection?.preferences ?? []).flatMap((preference) => preference.signalRefs ?? []),
+    ),
+    ...(profileWrite.setAsideSignals ?? []),
+  ];
+}
+
 /**
  * Fold the sections a build wrote into the stored ones, as a write would, and find everything that refuses the write:
- * written rows naming an undefined custom discipline, refused merges and rows, written rows that miss the wording bar,
- * and allowances still over the budget.
- * @param sectionUpdate - Sections a build wrote, each preference with its context fields.
+ * references naming a signal the journal does not hold, written rows naming an undefined custom discipline, refused
+ * merges and rows, named sections that would keep a preference without a subject, written rows that miss the wording
+ * bar, and allowances still over the budget. Every preference of a named section, re-sent or not, has its support
+ * derived from the journaled signals it references; each section's fold point advances through the longest run of its
+ * new signals, in arrival order, that the write references or sets aside; and the sections' distilled time is the
+ * write's own.
+ * @param profileWrite - Sections a build wrote, each preference with its context fields, and the signals it set aside.
  * @param preferenceRetirement - Ids the build retired and merged on purpose.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The plan; nothing is written.
  */
 export function planLocalTasteProfileWrite(
-  sectionUpdate: ITasteProfileSectionUpdate<ITasteJoinedPreference>,
+  profileWrite: ITasteProfileWrite,
   preferenceRetirement: ITastePreferenceRetirement = TASTE_NO_PREFERENCE_RETIREMENT,
   dataDirOverride?: string,
 ): ITasteProfileWritePlan {
-  const storedTaste = readStoredTaste(dataDirOverride);
-  const foldResult = foldTasteProfileSections(
-    joinTasteProfile(storedTaste.tasteProfile, storedTaste.tasteContext),
-    sectionUpdate,
-    preferenceRetirement,
-  );
+  const writtenAt = new Date().toISOString();
+  const foldBasis = readTasteFoldBasis(dataDirOverride);
+  const sectionUpdate = toWrittenSectionUpdate(profileWrite, foldBasis.signalIndex, writtenAt);
+  const foldResult = foldTasteProfileSections(foldBasis.storedProfile, sectionUpdate, preferenceRetirement, foldBasis.signalIndex);
+  const writtenProfile: ITasteProfile<ITasteJoinedPreference> = {
+    userSection: foldResult.foldedSections.userSection ?? foldBasis.storedProfile.userSection,
+    projectSections: { ...foldBasis.storedProfile.projectSections, ...(foldResult.foldedSections.projectSections ?? {}) },
+  };
+  const accountedSignalKeys = new Set([
+    ...collectSignalRefKeys(writtenProfile),
+    ...canonicalizeTasteSignalRefs(profileWrite.setAsideSignals ?? [], foldBasis.signalIndex).map(buildSignalRefKey),
+  ]);
   const customDisciplines = readTasteCustomDisciplineFile(dataDirOverride).customDisciplines;
   return {
     foldResult: foldResult,
+    foldPoints: advanceTasteFoldPoints(foldBasis.newSignals, foldBasis.foldPoints, accountedSignalKeys),
+    writtenAt: writtenAt,
+    unknownSignalIds: findUnknownTasteSignalIds(listWrittenSignalRefs(profileWrite), foldBasis.signalIndex, foldBasis.storedSignalRefKeys),
     unknownDisciplineIds: [
       ...new Set(
         listNamedTasteSections(sectionUpdate).flatMap(([, writtenSection]) =>
@@ -197,6 +314,11 @@ export function planLocalTasteProfileWrite(
         ),
       ),
     ],
+    missingSubjectPreferenceIds: listNamedTasteSections(foldResult.foldedSections).flatMap(([, foldedSection]) =>
+      foldedSection.preferences
+        .filter((preference) => preference.subject === undefined)
+        .map((preference) => preference.id ?? preference.statement),
+    ),
     wordingFaults: listNamedTasteSections(sectionUpdate).flatMap(([sectionName, writtenSection]) =>
       findSectionWordingFaults(sectionName, writtenSection),
     ),
@@ -205,12 +327,21 @@ export function planLocalTasteProfileWrite(
 }
 
 /**
- * Why a planned write must not be stored, first rows naming an undefined custom discipline, then refused merges and
- * rows, then rows off the wording bar, then allowances over the budget.
+ * Why a planned write must not be stored, first references naming a signal the journal does not hold, then rows naming
+ * an undefined custom discipline, then refused merges and rows, then preferences left without a subject, then rows off
+ * the wording bar, then allowances over the budget.
  * @param writePlan - A plan from {@link planLocalTasteProfileWrite}.
  * @returns The refusal to answer with, or undefined when the plan may be stored.
  */
 export function describeTasteWriteRefusal(writePlan: ITasteProfileWritePlan): ITasteProfileWriteRefusal | undefined {
+  if (writePlan.unknownSignalIds.length > 0) {
+    return {
+      error: TasteProfileWriteError.UnknownSignal,
+      message:
+        "Nothing was written. The journal holds no signal with each named id; cite only ids muggle-local-taste-signal-list returned, in signalRefs and setAsideSignals, and write again.",
+      unknownSignalIds: writePlan.unknownSignalIds,
+    };
+  }
   if (writePlan.unknownDisciplineIds.length > 0) {
     return {
       error: TasteProfileWriteError.UnknownDiscipline,
@@ -225,6 +356,14 @@ export function describeTasteWriteRefusal(writePlan: ITasteProfileWritePlan): IT
       message:
         "Nothing was written. A merge may not cross discipline, subject or chat backing, must name a stored preference and a survivor, and the write must not also send the merged id; a new preference needs evidence.",
       refusals: writePlan.foldResult.refusals,
+    };
+  }
+  if (writePlan.missingSubjectPreferenceIds.length > 0) {
+    return {
+      error: TasteProfileWriteError.MissingSubject,
+      message:
+        "Nothing was written. Each named preference has no subject; send it again, under its id, with subject Product, Writing or WayOfWorking, and write again.",
+      missingSubjectPreferenceIds: writePlan.missingSubjectPreferenceIds,
     };
   }
   if (writePlan.wordingFaults.length > 0) {
@@ -244,17 +383,31 @@ export function describeTasteWriteRefusal(writePlan: ITasteProfileWritePlan): IT
   return undefined;
 }
 
+function storeTasteFoldPoints(foldPoints: TasteFoldPoints, writtenAt: string, dataDirOverride: string | undefined): void {
+  const storedState = readTasteFoldState(dataDirOverride);
+  const isChanged = storedState === undefined || toCanonicalJson(storedState.foldPoints) !== toCanonicalJson(foldPoints);
+  writeTasteFoldState(
+    {
+      createdAt: storedState?.createdAt ?? writtenAt,
+      updatedAt: isChanged ? writtenAt : (storedState?.updatedAt ?? writtenAt),
+      foldPoints: foldPoints,
+    },
+    dataDirOverride,
+  );
+}
+
 /**
- * Store a planned write: rows and context entries together, then clear the record of a build that did not fit, move
- * each merged id's effect records to its survivor, and re-render `profile.md`. Every time the write stamps, and each
- * rekeyed application's `updatedAt`, is the same instant.
+ * Store a planned write: rows and context entries together and the fold points after it, then clear the record of a
+ * build that did not fit, move each merged id's effect records to its survivor, and re-render `profile.md`. Every time
+ * the write stamps, and each rekeyed application's `updatedAt`, is the plan's single clock reading.
  * @param writePlan - A plan from {@link planLocalTasteProfileWrite} with no refusal.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The rows and entries as written.
  */
 export function commitLocalTasteProfileWrite(writePlan: ITasteProfileWritePlan, dataDirOverride?: string): ITasteStoredProfile {
-  const writtenAt = new Date().toISOString();
+  const writtenAt = writePlan.writtenAt;
   const writtenTaste = writeTasteProfileSections(writePlan.foldResult.foldedSections, dataDirOverride, writtenAt);
+  storeTasteFoldPoints(writePlan.foldPoints, writtenAt, dataDirOverride);
   clearTasteBuildOverflow(dataDirOverride);
   rekeyTasteEffectRecords(
     new Map(
@@ -276,25 +429,25 @@ export function commitLocalTasteProfileWrite(writePlan: ITasteProfileWritePlan, 
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  */
 export function recordLocalTasteBuildOverflow(writePlan: ITasteProfileWritePlan, dataDirOverride?: string): void {
-  recordTasteBuildOverflow(writePlan.overBudgetSections, new Date().toISOString(), dataDirOverride);
+  recordTasteBuildOverflow(writePlan.overBudgetSections, writePlan.writtenAt, dataDirOverride);
   renderTasteProfileViewFile(readStoredTaste(dataDirOverride), dataDirOverride);
 }
 
 /**
  * Fold the named sections into the stored ones, keep the others, then re-render `profile.md`. A stored preference
- * the update leaves out is kept, and one it repeats keeps its support, unless its id is retired or merged.
- * @param sectionUpdate - Sections a build wrote, each preference with its context fields.
+ * the write leaves out is kept, and one it repeats keeps its support, unless its id is retired or merged.
+ * @param profileWrite - Sections a build wrote, each preference with its context fields, and the signals it set aside.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @param preferenceRetirement - Ids removed on purpose: retired outright, or merged into another preference.
  * @returns The rows and entries as written.
  * @throws Error naming each refused merge or row; nothing is written then.
  */
 export function setLocalTasteProfileSections(
-  sectionUpdate: ITasteProfileSectionUpdate<ITasteJoinedPreference>,
+  profileWrite: ITasteProfileWrite,
   dataDirOverride?: string,
   preferenceRetirement: ITastePreferenceRetirement = TASTE_NO_PREFERENCE_RETIREMENT,
 ): ITasteStoredProfile {
-  const writePlan = planLocalTasteProfileWrite(sectionUpdate, preferenceRetirement, dataDirOverride);
+  const writePlan = planLocalTasteProfileWrite(profileWrite, preferenceRetirement, dataDirOverride);
   if (writePlan.foldResult.refusals.length > 0) {
     throw new Error(
       `Refused to write the taste profile: ${writePlan.foldResult.refusals
@@ -530,9 +683,20 @@ export function recordTasteProfileUploadAndRender(
   renderTasteProfileViewFile(readStoredTaste(dataDirOverride), dataDirOverride);
 }
 
+// Before any write recorded fold points there is none to clear, and creating the file would end the cut-over for the rest.
+function clearTasteSectionFoldPoint(sectionName: string, dataDirOverride: string | undefined): void {
+  const storedState = readTasteFoldState(dataDirOverride);
+  if (storedState === undefined || storedState.foldPoints[sectionName] === undefined) {
+    return;
+  }
+  const { [sectionName]: _clearedFoldPoint, ...remainingFoldPoints } = storedState.foldPoints;
+  writeTasteFoldState({ ...storedState, updatedAt: new Date().toISOString(), foldPoints: remainingFoldPoints }, dataDirOverride);
+}
+
 /**
  * Clear the whole local profile with its context, `profile.md`, the upload state, the record of a build that did not
- * fit and the effect journals, or only one project's section and its entries, re-rendering `profile.md` for what remains.
+ * fit, the effect journals and every fold point, or only one project's section, its entries and its fold point,
+ * re-rendering `profile.md` for what remains. A later build then restores what was cleared from the whole journal.
  * @param projectId - When given, only this project's section is removed.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
  * @returns The profile left on disk (empty after a full clear).
@@ -543,9 +707,11 @@ export function clearLocalTasteProfile(projectId?: string, dataDirOverride?: str
     clearTasteUploadState(dataDirOverride);
     clearTasteBuildOverflow(dataDirOverride);
     clearTasteEffectJournals(dataDirOverride);
+    clearTasteFoldState(dataDirOverride);
     fs.rmSync(getTasteProfileViewPath(dataDirOverride), { force: true });
     return remainingProfile;
   }
+  clearTasteSectionFoldPoint(projectId, dataDirOverride);
   renderTasteProfileViewFile(readStoredTaste(dataDirOverride), dataDirOverride);
   return remainingProfile;
 }

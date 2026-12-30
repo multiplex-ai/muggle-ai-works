@@ -79,6 +79,21 @@ export function mergeRepeatCorrectionsByDay(
 }
 
 /**
+ * The repeat corrections given on days after a given day, such as the day a row entered the profile.
+ * @param correctionsByDay - Count per UTC day.
+ * @param afterDay - `YYYY-MM-DD`; omit to keep every day.
+ * @returns The count per day for the later days only.
+ */
+export function selectRepeatCorrectionsAfterDay(
+  correctionsByDay: TasteRepeatCorrectionsByDay | undefined,
+  afterDay?: string,
+): TasteRepeatCorrectionsByDay {
+  return Object.fromEntries(
+    Object.entries(correctionsByDay ?? {}).filter(([correctionDay]) => afterDay === undefined || correctionDay > afterDay),
+  );
+}
+
+/**
  * Repeat corrections in a span of days.
  * @param correctionsByDay - Count per UTC day.
  * @param fromDay - First day counted, `YYYY-MM-DD`; omit to count from the start.

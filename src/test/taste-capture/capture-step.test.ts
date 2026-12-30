@@ -181,6 +181,7 @@ describe("runCaptureStep: capture", () => {
         projectId: "project-1",
         sourceRef: "claude-code chat",
         recordedAt: at(2),
+        journaledAt: expect.any(String),
       },
     ]);
     expect(readState().lastCaptureAt).toBe(at(20));

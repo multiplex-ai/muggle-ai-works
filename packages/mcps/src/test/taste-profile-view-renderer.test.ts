@@ -98,8 +98,9 @@ describe("renderTasteProfileView", () => {
   it("shows the profile's, each section's and each row's times, estimated ones with their source, examples and merges with theirs", () => {
     const timedPreference: ITasteJoinedPreference = {
       ...buildPreference("save: bottom-right", TasteDiscipline.WebUi),
-      firstSeenAt: "2026-10-20T00:00:00.000Z",
+      createdAt: "2026-10-20T00:00:00.000Z",
       createdAtSource: TasteTimeSource.Signal,
+      firstSeenAt: "2026-10-15T00:00:00.000Z",
       updatedAt: "2026-11-02T00:00:00.000Z",
       examples: { follows: "[Cancel] [Save]", breaks: "[Save] [Cancel]", writtenAt: "2026-11-02T00:00:00.000Z" },
       absorbed: [{ id: "tp_000000000002", statement: "Primary button on the right", absorbedAt: "2026-11-02T00:00:00.000Z" }],
@@ -120,7 +121,7 @@ describe("renderTasteProfileView", () => {
       "Created: 2026-10-20T00:00:00.000Z · Updated: 2026-11-02T00:00:00.000Z · Distilled: 2026-11-02T00:00:00.000Z · Last uploaded: 2026-11-03T00:00:00.000Z",
     );
     expect(viewText).toContain(
-      "- Created: 2026-10-20T00:00:00.000Z (estimated from the oldest supporting signal) · Updated: 2026-11-02T00:00:00.000Z · Last seen: 2026-11-01T00:00:00.000Z",
+      "- Created: 2026-10-20T00:00:00.000Z (estimated from the oldest supporting signal) · First seen: 2026-10-15T00:00:00.000Z · Updated: 2026-11-02T00:00:00.000Z · Last seen: 2026-11-01T00:00:00.000Z",
     );
     expect(viewText).toContain("- Examples written: 2026-11-02T00:00:00.000Z");
     expect(viewText).toContain("  - tp_000000000002: Primary button on the right (merged 2026-11-02T00:00:00.000Z)");

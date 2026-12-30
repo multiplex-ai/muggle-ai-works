@@ -85,6 +85,9 @@ export const TASTE_PROFILE_SPLIT_BACKUP_FILE_EXTENSION = ".json";
 /** Record of the last build that could not fit an allowance, shown in the readable profile until a build fits. */
 export const TASTE_BUILD_OVERFLOW_FILE_NAME = "build-overflow.json";
 
+/** Every section's fold point, beside the profile; never uploaded. */
+export const TASTE_FOLD_STATE_FILE_NAME = "fold-state.json";
+
 /** Prefix of every signal id the journal stamps. */
 export const TASTE_SIGNAL_ID_PREFIX = "ts_";
 

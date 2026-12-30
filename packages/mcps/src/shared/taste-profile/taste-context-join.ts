@@ -15,8 +15,22 @@ import type {
   TasteSectionContext,
 } from "./types.js";
 
-function buildSignalRefKey(signalRef: Pick<ITasteSignalRef, "kind" | "recordedAt">): string {
-  return `${signalRef.kind}|${signalRef.recordedAt}`;
+/**
+ * Key of a signal's kind and recorded time, the same however the time is spelled.
+ * @param signalRef - A reference, or a journaled signal.
+ * @returns `<kind>|<epoch milliseconds>`.
+ */
+export function buildSignalKindTimeKey(signalRef: Pick<ITasteSignalRef, "kind" | "recordedAt">): string {
+  return `${signalRef.kind}|${Date.parse(signalRef.recordedAt)}`;
+}
+
+/**
+ * Identity of the signal a reference names: the journal's id, or its kind and recorded time when it carries none.
+ * @param signalRef - The reference.
+ * @returns The signal id, or the kind-and-time key.
+ */
+export function buildSignalRefKey(signalRef: ITasteSignalRef): string {
+  return signalRef.signalId ?? buildSignalKindTimeKey(signalRef);
 }
 
 /**
@@ -29,23 +43,28 @@ export function listEvidenceSignalRefs(evidence: readonly ITasteEvidence[]): ITa
 }
 
 /**
- * Union of signal references, one per signal: a reference carrying the journal's id wins over one naming the same signal
- * by kind and time alone.
+ * Union of signal references, one per signal: references carrying the journal's id are one per id, and a reference
+ * without an id names the same signal as one with an id when kind and recorded time match.
  * @param signalRefLists - The references to unite, in any order.
  * @returns The union, oldest first.
  */
 export function uniteSignalRefs(...signalRefLists: Readonly<ITasteSignalRef[]>[]): ITasteSignalRef[] {
-  const signalRefsByKey = new Map<string, ITasteSignalRef>();
+  const identifiedRefsById = new Map<string, ITasteSignalRef>();
+  const anonymousRefsByKindTime = new Map<string, ITasteSignalRef>();
   for (const signalRef of signalRefLists.flat()) {
-    const signalRefKey = buildSignalRefKey(signalRef);
-    const knownSignalRef = signalRefsByKey.get(signalRefKey);
-    if (knownSignalRef === undefined || (knownSignalRef.signalId === undefined && signalRef.signalId !== undefined)) {
-      signalRefsByKey.set(signalRefKey, signalRef);
+    if (signalRef.signalId !== undefined) {
+      if (!identifiedRefsById.has(signalRef.signalId)) {
+        identifiedRefsById.set(signalRef.signalId, signalRef);
+      }
+    } else if (!anonymousRefsByKindTime.has(buildSignalKindTimeKey(signalRef))) {
+      anonymousRefsByKindTime.set(buildSignalKindTimeKey(signalRef), signalRef);
     }
   }
-  return [...signalRefsByKey.values()].sort(
-    (leftSignalRef, rightSignalRef) => Date.parse(leftSignalRef.recordedAt) - Date.parse(rightSignalRef.recordedAt),
-  );
+  const identifiedKindTimes = new Set([...identifiedRefsById.values()].map(buildSignalKindTimeKey));
+  return [
+    ...identifiedRefsById.values(),
+    ...[...anonymousRefsByKindTime.values()].filter((signalRef) => !identifiedKindTimes.has(buildSignalKindTimeKey(signalRef))),
+  ].sort((leftSignalRef, rightSignalRef) => Date.parse(leftSignalRef.recordedAt) - Date.parse(rightSignalRef.recordedAt));
 }
 
 /**
@@ -53,7 +72,9 @@ export function uniteSignalRefs(...signalRefLists: Readonly<ITasteSignalRef[]>[]
  * @param joinedPreference - The preference with its context fields.
  * @returns True when any supporting signal came from chat.
  */
-export function isChatBackedJoinedPreference(joinedPreference: ITasteJoinedPreference): boolean {
+export function isChatBackedJoinedPreference(
+  joinedPreference: Pick<ITasteJoinedPreference, "isChatBacked" | "evidence" | "signalRefs">,
+): boolean {
   return (
     joinedPreference.isChatBacked === true ||
     joinedPreference.evidence.some((evidenceEntry) => TASTE_LOCAL_ONLY_EVIDENCE_KINDS.includes(evidenceEntry.kind)) ||

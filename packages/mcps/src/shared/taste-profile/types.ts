@@ -162,10 +162,12 @@ export interface ITasteSignal {
   rejectedSample?: string;
   /** ISO-8601 time the signal was recorded. */
   recordedAt: string;
+  /** ISO-8601 time the journal received the signal, from its own clock; absent on a signal journaled before arrival times existed, which arrived at `recordedAt`. */
+  journaledAt?: string;
 }
 
-/** Fields a caller provides when appending a signal; the journal stamps `id` and `recordedAt` when they are left out. */
-export type TasteSignalInput = Omit<ITasteSignal, "id" | "recordedAt"> & { id?: string; recordedAt?: string };
+/** Fields a caller provides when appending a signal; the journal stamps `id` and `recordedAt` when they are left out, and `journaledAt` always. */
+export type TasteSignalInput = Omit<ITasteSignal, "id" | "recordedAt" | "journaledAt"> & { id?: string; recordedAt?: string };
 
 /**
  * A text after redaction.
@@ -228,19 +230,21 @@ export interface ITastePreferenceRow {
   category: TasteCategory;
   /** Discipline the preference belongs to; a stored preference without one reads as WebUi. */
   discipline: TasteDisciplineId;
-  /** Number of signals supporting the preference; at least 1. */
+  /** Number of signals supporting the preference, derived by the profile write from the signals it references; at least 1. */
   signalCount: number;
-  /** ISO-8601 time the newest supporting signal was seen. */
+  /** ISO-8601 time the newest supporting signal was recorded, derived by the profile write. */
   lastSeenAt: string;
-  /** ISO-8601 time the preference first appeared in the profile, its creation time; present on every stored row. A corrective signal after it is a repeat correction. */
+  /** ISO-8601 time the earliest supporting signal was recorded, derived by the profile write; absent only on a row no signal is recorded for. A corrective signal after it is a repeat correction. */
   firstSeenAt?: string;
+  /** ISO-8601 time the row entered the profile, stamped by the profile write; present on every stored row. Local only. */
+  createdAt?: string;
   /** ISO-8601 time the rule, scope, classification or chat backing last changed, or a merge absorbed a row into it; present on every stored row. */
   updatedAt?: string;
-  /** Where `firstSeenAt` was estimated from, for a row stored before rows carried one. Local only. */
+  /** Where `createdAt` was estimated from, for a row stored before rows carried one. Local only. */
   createdAtSource?: TasteTimeSource;
-  /** Corrective signals about the preference given after `firstSeenAt`; the sum of `repeatCorrectionsByDay`. Local only. */
+  /** Corrective signals about the preference given after `firstSeenAt`; the sum of `repeatCorrectionsByDay`. Derived by the profile write. Local only. */
   repeatCorrectionCount?: number;
-  /** Repeat corrections per day, for the two-week trend. Local only. */
+  /** Repeat corrections per day, for the two-week trend. Derived by the profile write. Local only. */
   repeatCorrectionsByDay?: TasteRepeatCorrectionsByDay;
   /** Whether any chat signal backs the preference, which keeps it on the machine. Local only. */
   isChatBacked?: boolean;
@@ -280,7 +284,7 @@ export interface ITasteContextEntry {
   signalRefs: ITasteSignalRef[];
   /** Preferences merged into this one. */
   absorbed?: ITasteAbsorbedPreference[];
-  /** ISO-8601 creation time: its row's `firstSeenAt`. */
+  /** ISO-8601 creation time: its row's `createdAt`. */
   createdAt?: string;
   /** ISO-8601 time its context, examples, evidence, signal references or absorbed list last changed. */
   updatedAt?: string;
@@ -299,6 +303,91 @@ export interface ITasteJoinedPreference extends ITastePreferenceRow {
   absorbed?: ITasteAbsorbedPreference[];
 }
 
+/**
+ * A preference as a build writes it: the row and its context fields, without the support the write derives. Only a
+ * preference restored from a seed sends a count and times, and they only raise what its references give.
+ */
+export interface ITasteWrittenPreference
+  extends Omit<ITasteJoinedPreference, "signalCount" | "lastSeenAt" | "repeatCorrectionCount" | "repeatCorrectionsByDay"> {
+  signalCount?: number;
+  lastSeenAt?: string;
+}
+
+/** A section as a build writes it: its preferences; the write stamps the section's times, its distilled time included. */
+export interface ITasteWrittenSection {
+  preferences: ITasteWrittenPreference[];
+}
+
+/**
+ * What one build writes: the sections it replaces, sections left out kept, and the signals it read and set aside.
+ *
+ * Output shape: `{ userSection: { preferences: [{ statement, …, signalRefs }] }, projectSections: {}, setAsideSignals: [{ kind: "ReviewComment", recordedAt, signalId: "ts_…" }] }`
+ */
+export interface ITasteProfileWrite {
+  userSection?: ITasteWrittenSection;
+  projectSections?: Record<string, ITasteWrittenSection>;
+  /** Signals the build read and found no reusable taste in; with the ones it folded, they move the fold point. */
+  setAsideSignals?: ITasteSignalRef[];
+}
+
+/**
+ * A preference's support, as the profile write derives it from the signals the preference references.
+ *
+ * Output shape: `{ signalCount: 2, firstSeenAt: "2026-12-01T09:00:00.000Z", lastSeenAt: "2026-12-10T15:00:00.000Z", repeatCorrectionCount: 1, repeatCorrectionsByDay: { "2026-12-10": 1 } }`
+ */
+export interface ITasteSupport {
+  signalCount: number;
+  /** Absent only when the preference has no reference and no stored or seed time. */
+  firstSeenAt?: string;
+  lastSeenAt: string;
+  repeatCorrectionCount: number;
+  repeatCorrectionsByDay: TasteRepeatCorrectionsByDay;
+}
+
+/** The support fields a stored row carries, as the write reads them back. */
+export type TasteStoredSupport = Pick<
+  ITastePreferenceRow,
+  "signalCount" | "lastSeenAt" | "firstSeenAt" | "repeatCorrectionCount" | "repeatCorrectionsByDay"
+>;
+
+/** The journal indexed for resolving references, read once per write. */
+export interface ITasteSignalIndex {
+  /** Each signal by its reference key: its id, or its kind and recorded time when it has none. */
+  signalsByRefKey: ReadonlyMap<string, ITasteSignal>;
+  /** The signals sharing each kind and recorded time, in journal order. */
+  signalsByKindTime: ReadonlyMap<string, readonly ITasteSignal[]>;
+}
+
+/**
+ * Each section's fold point, keyed by `user` or a project id, a project without a section included: the arrival time
+ * through which builds folded or set aside every new signal of that section. A section without one starts at the
+ * beginning of the journal.
+ *
+ * Output shape: `{ user: "2026-12-29T18:04:11.120Z", p1: "2026-12-20T09:00:00.000Z" }`
+ */
+export type TasteFoldPoints = Record<string, string>;
+
+/** The fold state file: every section's fold point, kept on the machine, with the file's times. */
+export interface ITasteFoldState extends ITasteFileTimes {
+  foldPoints: TasteFoldPoints;
+}
+
+/**
+ * What a build's journal read and its write both start from: the stored profile with every reference named as the
+ * journal names it, the journal indexed, and the signals no build has accounted for yet.
+ */
+export interface ITasteFoldBasis {
+  /** The stored rows joined with their entries, every reference resolved against the journal. */
+  storedProfile: ITasteProfile<ITasteJoinedPreference>;
+  signalIndex: ITasteSignalIndex;
+  /** The keys of every reference the stored profile holds. */
+  storedSignalRefKeys: ReadonlySet<string>;
+  /** Each section's fold point before the write. */
+  foldPoints: TasteFoldPoints;
+  /** The signals new before the write. */
+  newSignals: ITasteSignal[];
+}
+
 /** One preference as uploaded and as the backend stores it: the row's shared fields with its examples and evidence inline. */
 export interface ITasteUploadedPreference {
   id?: string;
@@ -312,7 +401,7 @@ export interface ITasteUploadedPreference {
   discipline: TasteDisciplineId;
   signalCount: number;
   lastSeenAt: string;
-  /** ISO-8601 time the preference first appeared in the local profile. */
+  /** ISO-8601 time the preference's earliest supporting signal was recorded. */
   firstSeenAt?: string;
   /** ISO-8601 time the preference's own content last changed. */
   updatedAt?: string;
@@ -321,7 +410,7 @@ export interface ITasteUploadedPreference {
 /** A user-wide or per-project block of preferences: rows locally, joined or uploaded preferences where named. */
 export interface ITasteSection<TPreference = ITastePreferenceRow> {
   preferences: TPreference[];
-  /** ISO-8601 time the section was distilled. */
+  /** ISO-8601 time the section was distilled: the time of the last build's write to it, stamped by that write. */
   distilledAt: string;
   /** ISO-8601 time the section first existed; present on every stored section. */
   createdAt?: string;
@@ -485,24 +574,37 @@ export interface ITasteRowWordingFault {
 }
 
 /**
- * What a write would store, before it is stored: the folded sections and everything that refuses them.
+ * What a write would store, before it is stored: the folded sections, the fold points after it, and everything that
+ * refuses them.
  *
- * Output shape: `{ foldResult: { foldedSections, convergences, refusals }, unknownDisciplineIds: [], wordingFaults: [], overBudgetSections: [] }`
+ * Output shape: `{ foldResult: { foldedSections, convergences, refusals }, foldPoints: { user: "…" }, writtenAt: "…", unknownSignalIds: [], unknownDisciplineIds: [], missingSubjectPreferenceIds: [], wordingFaults: [], overBudgetSections: [] }`
  */
 export interface ITasteProfileWritePlan {
   foldResult: ITasteProfileFoldResult;
+  /** Every section's fold point once the write is stored. */
+  foldPoints: TasteFoldPoints;
+  /** The write's single clock reading: each time it stamps, the sections' distilled time included. */
+  writtenAt: string;
+  /** Signal ids the write's references or set-aside entries name that neither the journal nor the stored profile holds. */
+  unknownSignalIds: string[];
   /** Custom discipline identifiers written rows name that no definition holds. */
   unknownDisciplineIds: string[];
+  /** Preferences a named section would keep without a subject: each id, or a new preference's statement. */
+  missingSubjectPreferenceIds: string[];
   wordingFaults: ITasteRowWordingFault[];
   overBudgetSections: ITasteSectionBudgetViolation[];
 }
 
 /** Why the profile set tool wrote nothing. */
 export enum TasteProfileWriteError {
+  /** A reference or set-aside entry names a signal id the journal does not hold. */
+  UnknownSignal = "UNKNOWN_SIGNAL",
   /** A written row names a custom discipline no definition holds. */
   UnknownDiscipline = "UNKNOWN_DISCIPLINE",
   /** A merge or a new row was refused; see the refusals. */
   FoldRefused = "FOLD_REFUSED",
+  /** A named section would keep a preference without a subject. */
+  MissingSubject = "MISSING_SUBJECT",
   /** A written row misses the wording bar. */
   Wording = "WORDING",
   /** An allowance is still over the budget once folded. */
@@ -518,7 +620,9 @@ export interface ITasteProfileWriteRefusal {
   error: TasteProfileWriteError;
   message: string;
   refusals?: ITasteFoldRefusal[];
+  unknownSignalIds?: string[];
   unknownDisciplineIds?: string[];
+  missingSubjectPreferenceIds?: string[];
   wordingFaults?: ITasteRowWordingFault[];
   overBudgetSections?: ITasteSectionBudgetViolation[];
 }

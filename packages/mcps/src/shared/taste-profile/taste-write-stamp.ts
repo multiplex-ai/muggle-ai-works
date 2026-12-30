@@ -1,13 +1,14 @@
 /**
  * Stamps the times of a profile write: each written record is compared with the stored one, and what differs takes
  * the write's single clock reading. A write that changes nothing leaves every time as stored, and the writer never
- * supplies a change time.
+ * supplies a change time. A row's first-seen time is support the fold derives, not a time the write stamps.
  */
 
 import { toCanonicalJson } from "./taste-canonical-json.js";
 import { isIsoTime } from "./taste-iso-time.js";
 import type {
   ITasteContextEntry,
+  ITasteCreationTime,
   ITasteFileTimes,
   ITastePreferenceExamples,
   ITastePreferenceRow,
@@ -54,12 +55,36 @@ function hasNewlyAbsorbed(contextEntry: ITasteContextEntry | undefined, storedEn
 }
 
 // A new row may carry an earlier creation time from a seed, never one later than the write.
-function resolveNewRowFirstSeenAt(writtenFirstSeenAt: string | undefined, writtenAt: string): string {
-  return isIsoTime(writtenFirstSeenAt) && Date.parse(writtenFirstSeenAt) <= Date.parse(writtenAt) ? writtenFirstSeenAt : writtenAt;
+function resolveNewRowCreationTime(writtenCreatedAt: string | undefined, writtenAt: string): ITasteCreationTime {
+  const isEarlierSeedTime = isIsoTime(writtenCreatedAt) && Date.parse(writtenCreatedAt) <= Date.parse(writtenAt);
+  return { createdAt: isEarlierSeedTime ? writtenCreatedAt : writtenAt };
+}
+
+function toRowCreationTime(storedRow: ITastePreferenceRow, writtenAt: string): ITasteCreationTime {
+  return {
+    createdAt: storedRow.createdAt ?? writtenAt,
+    ...(storedRow.createdAtSource === undefined ? {} : { createdAtSource: storedRow.createdAtSource }),
+  };
+}
+
+// A merge may move the creation time to an absorbed row's, whose estimate source then comes with it.
+function resolveRowCreationTime(
+  baseCreationTime: ITasteCreationTime,
+  contextEntry: ITasteContextEntry | undefined,
+  storedRowsById: ReadonlyMap<string, ITastePreferenceRow>,
+  writtenAt: string,
+): ITasteCreationTime {
+  const absorbedCreationTimes = (contextEntry?.absorbed ?? []).flatMap((absorbedPreference) => {
+    const absorbedRow = storedRowsById.get(absorbedPreference.id);
+    return absorbedRow === undefined ? [] : [toRowCreationTime(absorbedRow, writtenAt)];
+  });
+  return [baseCreationTime, ...absorbedCreationTimes].reduce((earliestTime, candidateTime) =>
+    Date.parse(candidateTime.createdAt) < Date.parse(earliestTime.createdAt) ? candidateTime : earliestTime,
+  );
 }
 
 function stripRowTimes(row: ITastePreferenceRow): ITastePreferenceRow {
-  const { updatedAt: _writtenUpdatedAt, createdAtSource: _writtenSource, ...rowFields } = row;
+  const { createdAt: _writtenCreatedAt, updatedAt: _writtenUpdatedAt, createdAtSource: _writtenSource, ...rowFields } = row;
   return rowFields;
 }
 
@@ -71,25 +96,22 @@ function stampRow(
   writtenAt: string,
 ): { stampedRow: ITastePreferenceRow; isChanged: boolean } {
   const storedRow = row.id === undefined ? undefined : storedRowsById.get(row.id);
-  if (storedRow === undefined) {
-    return {
-      stampedRow: { ...stripRowTimes(row), firstSeenAt: resolveNewRowFirstSeenAt(row.firstSeenAt, writtenAt), updatedAt: writtenAt },
-      isChanged: true,
-    };
-  }
   const isChanged =
-    !isSameContent(selectRowChangeFields(row), selectRowChangeFields(storedRow)) || hasNewlyAbsorbed(contextEntry, storedEntry);
-  const firstSeenAt = row.firstSeenAt ?? storedRow.firstSeenAt ?? writtenAt;
-  // A merge may move the creation time to the absorbed row's, whose estimate source then comes with it.
-  const sourceRow = [storedRow, ...(contextEntry?.absorbed ?? []).map((absorbedPreference) => storedRowsById.get(absorbedPreference.id))].find(
-    (candidateRow) => candidateRow?.firstSeenAt === firstSeenAt,
+    storedRow === undefined ||
+    !isSameContent(selectRowChangeFields(row), selectRowChangeFields(storedRow)) ||
+    hasNewlyAbsorbed(contextEntry, storedEntry);
+  const creationTime = resolveRowCreationTime(
+    storedRow === undefined ? resolveNewRowCreationTime(row.createdAt, writtenAt) : toRowCreationTime(storedRow, writtenAt),
+    contextEntry,
+    storedRowsById,
+    writtenAt,
   );
   return {
     stampedRow: {
       ...stripRowTimes(row),
-      firstSeenAt: firstSeenAt,
-      updatedAt: isChanged ? writtenAt : (storedRow.updatedAt ?? writtenAt),
-      ...(sourceRow?.createdAtSource === undefined ? {} : { createdAtSource: sourceRow.createdAtSource }),
+      createdAt: creationTime.createdAt,
+      updatedAt: isChanged ? writtenAt : (storedRow?.updatedAt ?? writtenAt),
+      ...(creationTime.createdAtSource === undefined ? {} : { createdAtSource: creationTime.createdAtSource }),
     },
     isChanged: isChanged,
   };
@@ -127,7 +149,7 @@ function stampEntry(
               absorbedAt: storedAbsorbedAtById.get(absorbedPreference.id) ?? writtenAt,
             })),
           }),
-      createdAt: stampedRow.firstSeenAt as string,
+      createdAt: stampedRow.createdAt as string,
       ...(stampedRow.createdAtSource === undefined ? {} : { createdAtSource: stampedRow.createdAtSource }),
       updatedAt: isChanged ? writtenAt : (storedEntry?.updatedAt ?? writtenAt),
     },
@@ -136,12 +158,13 @@ function stampEntry(
 }
 
 /**
- * Stamp one written section against the stored one. A new row takes the write's time as `updatedAt` and as
- * `firstSeenAt` unless it carries an earlier one; a stored row moves `updatedAt` only when its rule, scope, category,
- * discipline, subject or chat backing changed or it absorbed a row; an entry moves `updatedAt` when its context,
- * examples, evidence, signal references or absorbed list changed; examples keep `writtenAt` while their text stands;
- * an absorbed preference keeps its stored `absorbedAt` and otherwise takes the write's time; the section moves
- * `updatedAt` when a row or entry was added, changed or removed. Times the writer sent are ignored.
+ * Stamp one written section against the stored one. A new row takes the write's time as `updatedAt` and as `createdAt`
+ * unless it carries an earlier one from a seed; a stored row keeps its `createdAt`, or takes an absorbed row's earlier
+ * one, and moves `updatedAt` only when its rule, scope, category, discipline, subject or chat backing changed or it
+ * absorbed a row; an entry takes its row's `createdAt` and moves `updatedAt` when its context, examples, evidence,
+ * signal references or absorbed list changed; examples keep `writtenAt` while their text stands; an absorbed preference
+ * keeps its stored `absorbedAt` and otherwise takes the write's time; the section moves `updatedAt` when a row or entry
+ * was added, changed or removed. Times the writer sent are ignored.
  * @param writtenSection - The section about to be stored.
  * @param writtenContext - Its entries by row id.
  * @param storedSection - The section as stored; null when the write creates it.

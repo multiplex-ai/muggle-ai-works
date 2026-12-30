@@ -7,10 +7,12 @@ import * as path from "node:path";
 
 import { setLocalTasteProfileSections } from "../shared/taste-profile/taste-profile-service.js";
 import { getTasteBuildOverflowPath, getTasteProfilePath } from "../shared/taste-profile/taste-paths.js";
+import { appendTasteSignal } from "../shared/taste-profile/taste-signal-journal.js";
 import {
   TasteCategory,
   TasteDiscipline,
   TasteSignalKind,
+  TasteSubject,
   type ITasteJoinedPreference,
   type ITastePreferenceRow,
 } from "../shared/taste-profile/types.js";
@@ -38,6 +40,7 @@ import { allLocalQaTools } from "../mcp/tools/local/index.js";
 
 function buildPreference(discipline: TasteDiscipline): ITasteJoinedPreference {
   return {
+    subject: TasteSubject.Product,
     statement: discipline,
     appliesWhen: "c",
     evidence: [{ kind: TasteSignalKind.ReviewComment, excerpt: "e", recordedAt: "2026-11-01T00:00:00.000Z" }],
@@ -176,6 +179,85 @@ describe("muggle-local-taste-profile-set", () => {
     expect((await getProfile({})).profile.userSection.preferences).toHaveLength(3);
   });
 
+  it("refuses a reference or set-aside entry naming a signal the journal does not hold, naming the ids, and writes nothing", async () => {
+    const storedProfileBytes = fs.readFileSync(getTasteProfilePath(dataDirectory.path), "utf-8");
+    const journaledSignal = appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "fixture comment", recordedAt: "2026-12-01T00:00:00.000Z" });
+
+    const { response, isError } = await runTasteTool("muggle-local-taste-profile-set", {
+      sections: [
+        {
+          preferences: [
+            {
+              ...writtenRow,
+              signalRefs: [
+                { kind: "ReviewComment", recordedAt: "2026-12-01T00:00:00.000Z", signalId: journaledSignal.id },
+                { kind: "ReviewComment", recordedAt: "2026-12-01T00:00:00.000Z", signalId: "ts_ffffffffff01" },
+              ],
+            },
+          ],
+        },
+      ],
+      setAsideSignals: [{ kind: "ReviewComment", recordedAt: "2026-12-02T00:00:00.000Z", signalId: "ts_ffffffffff02" }],
+    });
+
+    expect(isError).toBe(true);
+    expect(response.error).toBe("UNKNOWN_SIGNAL");
+    expect(response.unknownSignalIds).toEqual(["ts_ffffffffff01", "ts_ffffffffff02"]);
+    expect(fs.readFileSync(getTasteProfilePath(dataDirectory.path), "utf-8")).toBe(storedProfileBytes);
+  });
+
+  it("refuses a write that would keep a section's preference without a subject, naming it, and writes nothing", async () => {
+    const { subject: _droppedSubject, ...subjectlessRow } = buildPreference(TasteDiscipline.MobileApp);
+    setLocalTasteProfileSections({ userSection: { preferences: [subjectlessRow] } });
+    const subjectlessId = (await getProfile({})).profile.userSection.preferences.find(
+      (row: ITastePreferenceRow) => row.subject === undefined,
+    ).id;
+    const storedProfileBytes = fs.readFileSync(getTasteProfilePath(dataDirectory.path), "utf-8");
+
+    const refused = await runTasteTool("muggle-local-taste-profile-set", { sections: [{ preferences: [writtenRow] }] });
+    const profileBytesAfterRefusal = fs.readFileSync(getTasteProfilePath(dataDirectory.path), "utf-8");
+    const resent = await runTasteTool("muggle-local-taste-profile-set", {
+      sections: [{ preferences: [{ ...buildPreference(TasteDiscipline.MobileApp), id: subjectlessId }] }],
+    });
+
+    expect(refused.isError).toBe(true);
+    expect(refused.response.error).toBe("MISSING_SUBJECT");
+    expect(refused.response.missingSubjectPreferenceIds).toEqual([subjectlessId]);
+    expect(profileBytesAfterRefusal).toBe(storedProfileBytes);
+    expect(resent.isError).toBe(false);
+    expect(
+      resent.response.profile.userSection.preferences.find((row: ITastePreferenceRow) => row.id === subjectlessId).subject,
+    ).toBe(TasteSubject.Product);
+  });
+
+  it("derives a stored row's support from its references whatever the build sends, and stamps distilledAt with the write", async () => {
+    const writeStartedAt = Date.now();
+    const storedWebRow = (await getProfile({})).profile.userSection.preferences[0];
+
+    await runTasteTool("muggle-local-taste-profile-set", {
+      sections: [
+        {
+          preferences: [
+            {
+              ...buildPreference(TasteDiscipline.WebUi),
+              id: storedWebRow.id,
+              signalCount: 40,
+              lastSeenAt: "2027-01-01T00:00:00.000Z",
+              repeatCorrectionsByDay: { "2026-12-01": 5 },
+              repeatCorrectionCount: 5,
+            },
+          ],
+          distilledAt: "2020-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    const rewrittenSection = (await getProfile({})).profile.userSection;
+    const rewrittenRow = rewrittenSection.preferences.find((row: ITastePreferenceRow) => row.id === storedWebRow.id);
+    expect(rewrittenRow).toMatchObject({ signalCount: 1, lastSeenAt: "2026-11-01T00:00:00.000Z" });
+    expect(rewrittenRow).not.toHaveProperty("repeatCorrectionsByDay");
+    expect(Date.parse(rewrittenSection.distilledAt)).toBeGreaterThanOrEqual(writeStartedAt);
+  });
   it("merges a stored row into another and reports the convergence", async () => {
     const storedRows = (await getProfile({})).profile.userSection.preferences;
     const [webRow, , generalRow] = storedRows;
@@ -207,5 +289,30 @@ describe("muggle-local-taste-profile-set", () => {
       expect.arrayContaining([webRow.id, generalRow.id, twoWebRows[0].id]),
     );
     expect(response.profile.userSection.preferences.map((row: ITastePreferenceRow) => row.id)).not.toContain(twoWebRows[1].id);
+  });
+});
+
+describe("muggle-local-taste-signal-list with isNewOnly", () => {
+  it("lists only the signals no build has referenced or set aside", async () => {
+    const citedSignal = appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "fixture cited", recordedAt: "2026-12-01T00:00:00.000Z" });
+    const pendingSignal = appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "fixture pending", recordedAt: "2026-12-02T00:00:00.000Z" });
+    await runTasteTool("muggle-local-taste-profile-set", {
+      sections: [
+        {
+          preferences: [
+            {
+              ...buildPreference(TasteDiscipline.WebUi),
+              signalRefs: [{ kind: citedSignal.kind, recordedAt: citedSignal.recordedAt, signalId: citedSignal.id }],
+            },
+          ],
+        },
+      ],
+    });
+
+    const newOnly = await runTasteTool("muggle-local-taste-signal-list", { isNewOnly: true });
+    const everySignal = await runTasteTool("muggle-local-taste-signal-list", {});
+
+    expect(newOnly.response.signals.map((signal: { id: string }) => signal.id)).toEqual([pendingSignal.id]);
+    expect(everySignal.response.count).toBe(2);
   });
 });

@@ -316,18 +316,11 @@ describe("guardrail hook execution (cli entry)", () => {
     expect(runHook("walkthrough-gate", event({ session_id: session })).out).toBe("{}");
   });
 
-  it("record-tests -> walkthrough-gate: a post settles the PR it reached, before the provider shows it, and only that PR", () => {
+  it("record-tests -> walkthrough-gate: a post settles the PR it reached, before the provider shows it, and only that PR", async () => {
     const prA = "https://github.com/o/r/pull/7";
     const prB = "https://github.com/o/other/pull/8";
-    const seedSession = (session: string, prsHandled: string[]): void => {
+    const postTo = async (session: string, prUrl: string, prsHandled: string[]): Promise<void> => {
       writeGuardrailState(home, { sessionId: session, prsHandled: prsHandled, e2eRun: true });
-      // A scan that read every PR before the post reached it, as a provider can.
-      writeFileSync(
-        join(home, ".muggle-ai", "guardrails", `${session}.walkthrough-scan.json`),
-        JSON.stringify({ prsHandled: prsHandled, owed: prsHandled, verified: [], startedAt: 1 }),
-      );
-    };
-    const postTo = (session: string, prUrl: string): void => {
       runHook(
         "record-tests",
         event({
@@ -337,14 +330,17 @@ describe("guardrail hook execution (cli entry)", () => {
           tool_response: { stdout: `${prUrl}#issuecomment-1` },
         }),
       );
+      // The post starts a detached scan, which would overwrite a scan seeded before it landed.
+      const scanFile = join(home, ".muggle-ai", "guardrails", `${session}.walkthrough-scan.json`);
+      await vi.waitFor(() => expect(existsSync(scanFile)).toBe(true), { timeout: 30_000, interval: 200 });
+      // A scan that read every PR before the post reached it, as a provider can.
+      writeFileSync(scanFile, JSON.stringify({ prsHandled: prsHandled, owed: prsHandled, verified: [], startedAt: 1 }));
     };
 
-    seedSession("posted-one", [prA]);
-    postTo("posted-one", prA);
+    await postTo("posted-one", prA, [prA]);
     expect(runHook("walkthrough-gate", event({ session_id: "posted-one" })).out).toBe("{}");
 
-    seedSession("posted-first-of-two", [prA, prB]);
-    postTo("posted-first-of-two", prA);
+    await postTo("posted-first-of-two", prA, [prA, prB]);
     const blocked = JSON.parse(runHook("walkthrough-gate", event({ session_id: "posted-first-of-two" })).out);
     expect(blocked.decision).toBe("block");
     expect(blocked.reason).toContain(prB);

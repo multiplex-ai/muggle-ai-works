@@ -58,8 +58,15 @@ describe("muggle-do's skill states that every PR it opens is watched", () => {
     expect(everyPrWatchedRule).toMatch(/With no E2E to run, Stages 6–8 follow the arm at once/);
   });
 
-  it("never withholds the tick over a gap in the PR's content", () => {
-    expect(everyPrWatchedRule).toMatch(/A gap in the PR's content, or doubt about its state, is reported beside the tick, never a reason to withhold it/);
+  it("never withholds the create or the tick over a gap in the PR's content", () => {
+    expect(everyPrWatchedRule).toMatch(/A gap in the PR's content — a stub, a placeholder, a finding the user never supplied — or doubt about its state never withholds the create or the tick/);
+    expect(everyPrWatchedRule).toMatch(/Only a halt or an unmet Definition of Done line stops the create/);
+  });
+
+  it("fixes the order create, manifest, arm, tick, stage files read or not", () => {
+    expect(everyPrWatchedRule).toMatch(/The order is fixed, and it holds when the stage files were never opened/);
+    expect(everyPrWatchedRule).toMatch(/`gh pr create`, then `~\/\.muggle-ai\/muggle-do\/sessions\/<slug>\/prs\.json` written with the new PR's number, then the arm/);
+    expect(everyPrWatchedRule).toMatch(/The tick never stands in for the seed or the arm/);
   });
 });
 
@@ -68,6 +75,15 @@ const stageHandoffSection = read(FORWARD_OPEN_PRS_DOC).split(/^## Stage 8 handof
 describe("Stage 8 runs the tick as a skill invocation", () => {
   it("invokes muggle-pr-followup, never a shell command", () => {
     expect(stageHandoffSection).toMatch(/invoke the `muggle-pr-followup` skill with `<slug> <n> --wake=stage-handoff` — a skill invocation, never a shell command/);
+  });
+});
+
+const bodyChangesLine = read(FORWARD_OPEN_PRS_DOC).match(/^\s+- `## Changes` — .*$/m)?.[0] ?? "";
+
+describe("Stage 5.5 Step 4 names a content gap in the body", () => {
+  it("puts the gap under ## Changes instead of holding the PR", () => {
+    expect(bodyChangesLine).toMatch(/any gap in that content/);
+    expect(bodyChangesLine).toMatch(/never a reason to hold the PR back/);
   });
 });
 

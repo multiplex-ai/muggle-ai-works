@@ -84,7 +84,7 @@ export const NO_CHOICE_LABEL = "none";
 /** A `--repo` value: `<owner>/<repo>`. */
 export const REPO_SLUG_PATTERN = /^[\w.-]+\/[\w.-]+$/;
 
-/** The `commentId` of a decision asked in the spec document or in Slack, where no PR comment carries it. */
+/** The `commentId` of a decision asked in the spec document, where no comment carries it. */
 export const NO_DECISION_COMMENT_ID = 0;
 
 /** The line naming what a decision blocks: `Blocks: e2e-decision`. */
@@ -157,51 +157,3 @@ export const SPEC_DOCUMENT_OUTSIDE_REPO_REASON = "the recorded spec document is 
 
 /** The `Spec document:` value recording that the change has none. */
 export const NO_SPEC_DOCUMENT_VALUE = "none";
-
-/** The slot `state.md` field whose nested lines record each area's Muggle Test project: `- Muggle Test projects:`. */
-export const SLOT_PROJECTS_FIELD_LINE = /^\s*[-*]?\s*(?:\*\*)?Muggle Test projects(?:\*\*)?:\s*(?:\*\*)?\s*$/i;
-
-/** One indented line under `Muggle Test projects:`: `  - <area> @ <ring> → <name> (<uuid>) [<url>] — <evidence>`. */
-export const SLOT_PROJECT_RESOLUTION_LINE = /^\s+[-*]\s+\S/;
-
-/** A resolution line for an area left unsettled: `  - <area> @ <ring> → open: <reason>`. */
-export const OPEN_PROJECT_RESOLUTION = /→\s*open:/i;
-
-/** The project a resolution line names: the first parenthesized UUID after its arrow. */
-export const RESOLVED_PROJECT_ID_IN_LINE = /→.*?\(([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/i;
-
-/** Why a decision meant for Slack is asked in the document when the slot resolves no single Muggle Test project. */
-export const NO_RESOLVED_PROJECT_REASON = "no Muggle project is resolved for this change";
-
-/** Why a decision meant for Slack is asked in the document when no Muggle login or API key is stored, or it expired. */
-export const SLACK_NOT_SIGNED_IN_REASON = "you are not signed in to Muggle";
-
-/** Why a decision meant for Slack is asked in the document when the project never connected Slack. */
-export const SLACK_NOT_CONNECTED_REASON = "the project has no Slack connection";
-
-/** Why a decision meant for Slack is asked in the document when the project's Slack connection names no channel. */
-export const SLACK_CHANNEL_NOT_SET_REASON = "the project's Slack connection has no channel";
-
-/** Why a decision meant for Slack is asked in the document when the caller may not view the project. */
-export const SLACK_FORBIDDEN_REASON = "you cannot view the project's Slack connection";
-
-/** What opens the reason a decision meant for Slack is asked in the document after any other failed post. */
-export const SLACK_UNREACHABLE_REASON_PREFIX = "Slack could not be reached: ";
-
-/** The failure a post reports when prompt-service answered without naming the Slack decision it holds. */
-export const SLACK_POST_UNRECOGNIZED_ANSWER = "prompt-service answered without a Slack decision id";
-
-/** Why a Slack decision read reports unreadable when prompt-service answered with no well-formed decision. */
-export const SLACK_READ_UNRECOGNIZED_ANSWER = "prompt-service answered without a recognisable Slack decision";
-
-/** The path segment, after a Slack decision's id, of the route that settles it from outside Slack. */
-export const SLACK_DECISION_SETTLE_SEGMENT = "settle";
-
-/** Why a settle reports failed when prompt-service said Slack answered first but sent no well-formed answer. */
-export const SLACK_SETTLE_UNRECOGNIZED_ANSWER = "prompt-service said Slack answered first without a recognisable answer";
-
-/** Why a decision meant for Slack is asked in the document when it has no default, which a Slack decision requires. */
-export const SLACK_NEEDS_DEFAULT_REASON = "a Slack decision needs a default option";
-
-/** Divides the epoch milliseconds of a parsed GitHub timestamp or a Slack answer into the record's epoch seconds. */
-export const MILLISECONDS_PER_SECOND = 1000;

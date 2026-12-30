@@ -18,7 +18,6 @@ describe("parseDecisionSlotState", () => {
     expect(parseDecisionSlotState(stateText)).toEqual({
       specDocumentPath: "docs/specs/fix login.md",
       workingTreePaths: ["C:\\wt\\web", "/home/me/wt/api"],
-      projectId: null,
     });
   });
 

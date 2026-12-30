@@ -56,16 +56,6 @@ export function resolveOpenDocumentDecisions(lastSeenEntry: LastSeenPrEntry): Op
 }
 
 /**
- * The decisions `last_seen.json` records as open in Slack, in decision-id order. An id that could break the
- * watermark's quoted, comma-joined `IM_DECISIONS` list is left out; `muggle decision read` still reads it each tick.
- */
-export function resolveOpenImDecisionIds(lastSeenEntry: LastSeenPrEntry): string[] {
-  return openDecisionRecords(lastSeenEntry)
-    .filter(([, decision]) => decision.channel === DecisionChannel.Im)
-    .map(([decisionId]) => decisionId);
-}
-
-/**
  * The open decisions as the watermark's `DECISIONS` value.
  *
  * Output shape: `"e2e-repair:6809364360,rebase-budget:6809364411"`.
@@ -85,13 +75,4 @@ export function formatOpenDocumentDecisions(openDocumentDecisions: OpenDocumentD
   return openDocumentDecisions
     .map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.documentPath}`)
     .join(STATE_LIST_SEPARATOR);
-}
-
-/**
- * The open Slack decisions as the watermark's `IM_DECISIONS` value.
- *
- * Output shape: `"e2e-repair,fix-ci-4f1c2e9"`.
- */
-export function formatOpenImDecisionIds(openImDecisionIds: string[]): string {
-  return openImDecisionIds.join(STATE_LIST_SEPARATOR);
 }

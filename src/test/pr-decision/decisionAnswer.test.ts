@@ -1,22 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  adoptSlackAnswer,
   isEligibleAnswerComment,
   parseReplyAnswer,
   resolveDecisionRecord,
   resolveDocumentDecisionRecord,
-  resolveImDecisionRecord,
 } from "../../pr-decision/decisionAnswer.js";
 import { renderDecisionComment } from "../../pr-decision/decisionComment.js";
 import { signLoopBody } from "../../pr-decision/postSignature.js";
-import {
-  DecisionChannel,
-  DecisionState,
-  SlackDecisionSettledBy,
-  type DecisionRecord,
-  type GithubIssueComment,
-  type SlackDecisionAnswer,
-} from "../../pr-decision/types.js";
+import { DecisionChannel, DecisionState, type DecisionRecord, type GithubIssueComment } from "../../pr-decision/types.js";
 import { REPLAY_DECISION_COMMENT, REPLAY_QUOTE_REPLY, REPLAY_QUOTE_REPLY_TEXT } from "./quoteReplyFixtures.js";
 
 const DECISION_COMMENT_ID = 500;
@@ -367,92 +358,5 @@ describe("decision quote-replies", () => {
         ]),
       ).toBe(specRecord);
     });
-  });
-});
-
-describe("resolveImDecisionRecord", () => {
-  const imRecord: DecisionRecord = {
-    ...openRecord,
-    commentId: 0,
-    channel: DecisionChannel.Im,
-    slackDecisionId: "sd-41",
-    projectId: "3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f",
-  };
-  const slackAnswerAt = (isoTime: string, choiceIndex: number = 0): SlackDecisionAnswer => ({
-    choiceIndex: choiceIndex,
-    otherText: null,
-    slackUserId: "U01",
-    slackUserName: "ada",
-    answeredAt: Date.parse(isoTime),
-  });
-  const idReplyAt = (id: number, option: number, isoTime: string): GithubIssueComment =>
-    reply(id, `/muggle ${DECISION_ID} ${option}`, { created_at: isoTime });
-
-  it("takes the Slack answer when it came before a reply landing in the same interval, and tells Slack nothing", () => {
-    const resolution = resolveImDecisionRecord(
-      imRecord,
-      DECISION_ID,
-      slackAnswerAt("2026-12-01T11:00:00Z"),
-      [idReplyAt(501, 2, "2026-12-01T11:00:30Z")],
-      eligibility,
-      NOW_EPOCH_SECONDS,
-    );
-    expect(resolution.record).toMatchObject({ state: DecisionState.Answered, choice: 1, answeredBy: "ada" });
-    expect(resolution.settledOutsideSlackBy).toBeNull();
-  });
-
-  it("takes a reply given before the Slack click, naming it settled on the pull request", () => {
-    const resolution = resolveImDecisionRecord(
-      imRecord,
-      DECISION_ID,
-      slackAnswerAt("2026-12-01T11:00:30Z"),
-      [idReplyAt(501, 2, "2026-12-01T11:00:00Z")],
-      eligibility,
-      NOW_EPOCH_SECONDS,
-    );
-    expect(resolution.record).toMatchObject({ state: DecisionState.Answered, choice: 2, answeredBy: "reviewer" });
-    expect(resolution.settledOutsideSlackBy).toBe(SlackDecisionSettledBy.PullRequestReply);
-  });
-
-  it("takes the first of several replies, and the Slack answer on a tie", () => {
-    const firstReplyWins = resolveImDecisionRecord(
-      imRecord,
-      DECISION_ID,
-      null,
-      [idReplyAt(501, 3, "2026-12-01T11:00:00Z"), idReplyAt(502, 1, "2026-12-01T11:05:00Z")],
-      eligibility,
-      NOW_EPOCH_SECONDS,
-    );
-    expect(firstReplyWins.record.choice).toBe(3);
-    const tie = resolveImDecisionRecord(
-      imRecord,
-      DECISION_ID,
-      slackAnswerAt("2026-12-01T11:00:00Z"),
-      [idReplyAt(501, 2, "2026-12-01T11:00:00Z")],
-      eligibility,
-      NOW_EPOCH_SECONDS,
-    );
-    expect(tie.record.choice).toBe(1);
-    expect(tie.settledOutsideSlackBy).toBeNull();
-  });
-
-  it("names a due default as settled by the default, and leaves an open one unsettled", () => {
-    const defaulted = resolveImDecisionRecord(imRecord, DECISION_ID, null, [], eligibility, NOW_EPOCH_SECONDS + 3600);
-    expect(defaulted.record).toMatchObject({ state: DecisionState.Defaulted, choice: 2 });
-    expect(defaulted.settledOutsideSlackBy).toBe(SlackDecisionSettledBy.Default);
-    const open = resolveImDecisionRecord(imRecord, DECISION_ID, null, [], eligibility, NOW_EPOCH_SECONDS);
-    expect(open).toEqual({ record: imRecord, settledOutsideSlackBy: null });
-  });
-
-  it("adopts the Slack answer that came first, and none past the record's options", () => {
-    const settledByReply = { ...imRecord, state: DecisionState.Answered, choice: 2, choiceText: "Waive", answeredBy: "reviewer" };
-    expect(adoptSlackAnswer(settledByReply, slackAnswerAt("2026-12-01T11:00:00Z"))).toMatchObject({
-      state: DecisionState.Answered,
-      choice: 1,
-      choiceText: "Repair",
-      answeredBy: "ada",
-      answeredAtEpochSeconds: Date.parse("2026-12-01T11:00:00Z") / 1000,
-    });
-    expect(adoptSlackAnswer(settledByReply, slackAnswerAt("2026-12-01T11:00:00Z", 7))).toBeNull();
   });
 });

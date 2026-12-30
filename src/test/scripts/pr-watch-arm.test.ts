@@ -69,7 +69,7 @@ describe.skipIf(!hasBash)("pr-watch-arm.sh contract", () => {
   // separately, because performing them separately is how the watermark got
   // dropped and the watch became a silent no-op.
   it("seeds every watermark key the loop reads", () => {
-    ["REV=", "COM=", "CONV=", "THREADS=", "CIRED=", "REBASED=", "BLOCKED_CIDIGEST=", "REBASE_HELD=", "CI_RETRY_AT=", "DECISIONS=", "DOC_DECISIONS=", "IM_DECISIONS="].forEach((key) => {
+    ["REV=", "COM=", "CONV=", "THREADS=", "CIRED=", "REBASED=", "BLOCKED_CIDIGEST=", "REBASE_HELD=", "CI_RETRY_AT=", "DECISIONS=", "DOC_DECISIONS="].forEach((key) => {
       expect(body).toContain(key);
     });
   });
@@ -1795,136 +1795,6 @@ describe.skipIf(!hasBash || !hasJq)("pr-watch spec-document decisions", () => {
       `DECISIONS="e2e-repair:500"\nDOC_DECISIONS="spec-q:${SPEC_PATH}"\n`,
     );
     expect(eventLines(stdout)).toEqual(["EVENT pr=1 decision answered id=e2e-repair choice=1"]);
-  }, 60_000);
-});
-
-const DECISION_READS_FILE = "decision-reads";
-const DECISION_READ_ARGUMENTS_FILE = "decision-read-arguments";
-const IM_OPEN_LINE = "DECISION id=im-q state=open choice=none blocks=e2e-decision channel=im";
-const IM_ANSWERED_LINE = "DECISION id=im-q state=answered choice=1 blocks=e2e-decision channel=im";
-const IM_DEFAULTED_LINE = "DECISION id=im-q state=defaulted choice=2 blocks=e2e-decision channel=im";
-
-// Puts a `muggle` in `stubDir` that prints `readLines` as `muggle decision read` would, counting each call and logging
-// its arguments.
-function stubMuggleDecisionRead(stubDir: string, readLines: string[]): void {
-  const readOutputPath = join(stubDir, "decision-read.txt");
-  writeFileSync(readOutputPath, readLines.map((line) => `${line}\n`).join(""));
-  const readsPath = toBash(join(stubDir, DECISION_READS_FILE));
-  const muggle = join(stubDir, "muggle");
-  writeFileSync(
-    muggle,
-    [
-      "#!/usr/bin/env bash",
-      `echo $(( $(cat "${readsPath}" 2>/dev/null || echo 0) + 1 )) > "${readsPath}"`,
-      `echo "$*" >> "${toBash(join(stubDir, DECISION_READ_ARGUMENTS_FILE))}"`,
-      `cat "${toBash(readOutputPath)}"`,
-      "",
-    ].join("\n"),
-  );
-  chmodSync(muggle, 0o755);
-}
-
-const decisionReadsMade = (stubDir: string): number => {
-  const readsPath = join(stubDir, DECISION_READS_FILE);
-  return existsSync(readsPath) ? Number(readFileSync(readsPath, "utf8")) : 0;
-};
-
-// Runs the loop over `slot` (a fresh one when undefined) watching `watermarkDecisions` while the PR is quiet and
-// `muggle decision read` prints `readLines`.
-function loopOverImDecision(
-  watermarkDecisions: string,
-  readLines: string[],
-  existingSlot?: string,
-): { slot: string; stubDir: string; stdout: string } {
-  const slot = existingSlot ?? mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
-  writeFileSync(join(slot, "watch-watermark.env"), `${CONV_FLOORED_WATERMARK}${watermarkDecisions}`);
-  const stubDir = stubGhDir("OPEN", "", 0, slot);
-  writeFileSync(join(stubDir, "state.tsv"), decisionStateLine(""));
-  stubMuggleDecisionRead(stubDir, readLines);
-  return { slot: slot, stubDir: stubDir, stdout: runLoopOverSlot(slot, stubDir) };
-}
-
-// A decision asked in Slack is answered there or by a reply naming it on the PR, and only `muggle decision read` sees
-// both. It costs a CLI call per poll, so the loop makes it only while an im decision is open and unreported.
-describe.skipIf(!hasBash)("pr-watch im decisions", () => {
-  it("arm seeds IM_DECISIONS from the slot's open im records", () => {
-    const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
-    writeFileSync(
-      join(slot, "last_seen.json"),
-      JSON.stringify({
-        "o/n#1": {
-          decisions: {
-            "im-q": { state: "open", commentId: 0, channel: "im", slackDecisionId: "sd-41" },
-            "im-done": { state: "answered", commentId: 0, channel: "im", slackDecisionId: "sd-40" },
-            "e2e-repair": { state: "open", commentId: 500, channel: "pr" },
-          },
-        },
-      }),
-    );
-    const stubDir = stubGhDir("OPEN", "", 0, slot);
-    writeFileSync(join(stubDir, "state.tsv"), decisionStateLine(""));
-    stubMuggleDecisionRead(stubDir, [IM_OPEN_LINE]);
-    execFileSync("bash", [armPath, "--slot", toBash(slot), "--repo", "o/n", "--pr", "1", "--base", "master"], {
-      env: { ...process.env, PATH: `${stubDir}${delimiter}${process.env.PATH ?? ""}`, ...UNWINDOWED_LOOP_ENV },
-      encoding: "utf8",
-      timeout: 60_000,
-    });
-    const watermark = readSlotFile(slot, "watch-watermark.env");
-    expect(watermark).toContain('IM_DECISIONS="im-q"\n');
-    expect(watermark).toContain('DECISIONS="e2e-repair:500"\n');
-  }, 60_000);
-
-  it("the loop polls read only while IM_DECISIONS is non-empty", () => {
-    const unwatched = loopOverImDecision('DECISIONS="e2e-repair:500"\nIM_DECISIONS=""\n', [IM_ANSWERED_LINE]);
-    expect(eventLines(unwatched.stdout)).toEqual([]);
-    expect(decisionReadsMade(unwatched.stubDir)).toBe(0);
-    const watched = loopOverImDecision('IM_DECISIONS="im-q"\n', [
-      IM_OPEN_LINE,
-      "DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=pr",
-    ]);
-    expect(eventLines(watched.stdout)).toEqual([]);
-    expect(decisionReadsMade(watched.stubDir)).toBe(STATE_READS_BEFORE_SUPERSEDE);
-    expect(readFileSync(join(watched.stubDir, DECISION_READ_ARGUMENTS_FILE), "utf8").split("\n")[0]).toBe(
-      `decision read --slot ${toBash(watched.slot)} --repo o/n --pr 1 --id im-q`,
-    );
-  }, 60_000);
-
-  // A read of every decision posts PR receipts, writes spec marks into the working tree and takes PR and spec
-  // defaults; naming the Slack decision keeps the loop's read to it.
-  it("reads each unreported Slack decision by its id alone, never the PR's other decisions", () => {
-    const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
-    writeFileSync(join(slot, "watch-reported.env"), 'DECISIONS_ANSWERED="im-done"\n');
-    const { stubDir, stdout } = loopOverImDecision(
-      `DECISIONS="e2e-repair:500"\nDOC_DECISIONS="spec-q:${SPEC_PATH}"\nIM_DECISIONS="im-q,im-done,im-r"\n`,
-      [IM_OPEN_LINE],
-      slot,
-    );
-    expect(eventLines(stdout)).toEqual([]);
-    const readArguments = readFileSync(join(stubDir, DECISION_READ_ARGUMENTS_FILE), "utf8").split("\n").filter((line) => line !== "");
-    expect(readArguments.slice(0, 2)).toEqual([
-      `decision read --slot ${toBash(slot)} --repo o/n --pr 1 --id im-q`,
-      `decision read --slot ${toBash(slot)} --repo o/n --pr 1 --id im-r`,
-    ]);
-    expect(readArguments.every((line) => / --id im-[qr]$/.test(line))).toBe(true);
-  }, 60_000);
-
-  it("wakes once when one is answered, however many loops follow", () => {
-    const { slot, stdout } = loopOverImDecision('IM_DECISIONS="im-q"\n', [IM_ANSWERED_LINE]);
-    expect(eventLines(stdout)).toEqual(["EVENT pr=1 im decision answered id=im-q"]);
-    expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="im-q"\n');
-    const nextLoop = loopOverImDecision('IM_DECISIONS="im-q"\n', [IM_ANSWERED_LINE], slot);
-    expect(eventLines(nextLoop.stdout)).toEqual([]);
-    expect(decisionReadsMade(nextLoop.stubDir)).toBe(0);
-  }, 60_000);
-
-  it("wakes once when one is defaulted, and reads it no more", () => {
-    const { slot, stdout, stubDir } = loopOverImDecision('IM_DECISIONS="im-q"\n', [IM_DEFAULTED_LINE]);
-    expect(eventLines(stdout)).toEqual(["EVENT pr=1 im decision defaulted id=im-q"]);
-    expect(decisionReadsMade(stubDir)).toBe(1);
-    expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="im-q"\n');
-    const nextLoop = loopOverImDecision('IM_DECISIONS="im-q"\n', [IM_DEFAULTED_LINE], slot);
-    expect(eventLines(nextLoop.stdout)).toEqual([]);
-    expect(decisionReadsMade(nextLoop.stubDir)).toBe(0);
   }, 60_000);
 });
 

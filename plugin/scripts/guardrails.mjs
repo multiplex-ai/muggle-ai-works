@@ -268,7 +268,6 @@ var NEEDS_INPUT_LINE = /^needs input:/i;
 var TRAILING_MARKDOWN = /[*_`\s]+$/;
 var DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+)(?: channel=pr)? comment=(\d+)/g;
 var DECISION_SPEC_POSTED_LINE = /^DECISION-POSTED id=([A-Za-z0-9._-]+) channel=spec doc=(.+?) push=required(?: fallback-from=[a-z]+)?$/;
-var DECISION_IM_POSTED_LINE = /^DECISION-POSTED id=([A-Za-z0-9._-]+) channel=im url=\S*$/;
 var DECISION_CHAT_LINE = /^DECISION-CHAT id=[A-Za-z0-9._-]+$/;
 var MAX_QUESTION_GATE_BLOCKS = 3;
 var NUMBERED_OPTION_LINE = /^\s*(?:[-*]\s+)?\d+[.)]\s+\S/;
@@ -2653,7 +2652,6 @@ var DecisionState = /* @__PURE__ */ ((DecisionState2) => {
 })(DecisionState || {});
 var DecisionChannel = /* @__PURE__ */ ((DecisionChannel2) => {
   DecisionChannel2["Chat"] = "chat";
-  DecisionChannel2["Im"] = "im";
   DecisionChannel2["PullRequest"] = "pr";
   DecisionChannel2["SpecDocument"] = "spec";
   return DecisionChannel2;
@@ -2665,9 +2663,6 @@ function nullableNumber(candidate) {
 }
 function nullableString(candidate) {
   return typeof candidate === "string" ? candidate : null;
-}
-function optionalString(candidate) {
-  return typeof candidate === "string" ? candidate : void 0;
 }
 function nullableChannel(candidate) {
   return Object.values(DecisionChannel).find((channel) => channel === candidate) ?? null;
@@ -2692,10 +2687,7 @@ function toDecisionRecord(candidate) {
     channel: nullableChannel(fields.channel) ?? "pr" /* PullRequest */,
     documentPath: nullableString(fields.documentPath),
     fallbackFrom: nullableChannel(fields.fallbackFrom),
-    fallbackReason: nullableString(fields.fallbackReason),
-    slackDecisionId: optionalString(fields.slackDecisionId),
-    projectId: optionalString(fields.projectId),
-    permalink: optionalString(fields.permalink)
+    fallbackReason: nullableString(fields.fallbackReason)
   };
 }
 function decisionRecordsIn(prEntry) {
@@ -2778,12 +2770,6 @@ function specDecisionsPostedThisTurn(transcriptTail) {
 function isChatDecisionThisTurn(transcriptTail) {
   return toolResultLinesThisTurn(transcriptTail).some((resultLine) => DECISION_CHAT_LINE.test(resultLine));
 }
-function imDecisionIdsPostedThisTurn(transcriptTail) {
-  return toolResultLinesThisTurn(transcriptTail).flatMap((resultLine) => {
-    const postedMatch = DECISION_IM_POSTED_LINE.exec(resultLine);
-    return postedMatch ? [postedMatch[1]] : [];
-  });
-}
 function hasOpenDecisionAmong(slotPaths, commentIds) {
   if (commentIds.length === 0) return false;
   return slotPaths.some(
@@ -2800,16 +2786,8 @@ function hasOpenSpecDecisionAmong(slotPaths, posts) {
     )
   );
 }
-function hasOpenImDecisionAmong(slotPaths, decisionIds) {
-  if (decisionIds.length === 0) return false;
-  return slotPaths.some(
-    (slotPath) => readAllDecisionReadouts(slotPath).some(
-      ({ decisionId, record }) => record.state === "open" /* Open */ && record.channel === "im" /* Im */ && decisionIds.includes(decisionId)
-    )
-  );
-}
 function isDecisionCarriedThisTurn(slotPaths, transcriptTail, isChatChannelOpen2) {
-  return isChatChannelOpen2 && isChatDecisionThisTurn(transcriptTail) || hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) || hasOpenSpecDecisionAmong(slotPaths, specDecisionsPostedThisTurn(transcriptTail)) || hasOpenImDecisionAmong(slotPaths, imDecisionIdsPostedThisTurn(transcriptTail));
+  return isChatChannelOpen2 && isChatDecisionThisTurn(transcriptTail) || hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) || hasOpenSpecDecisionAmong(slotPaths, specDecisionsPostedThisTurn(transcriptTail));
 }
 function questionGateDecision(state, evidence, maxBlocks = MAX_QUESTION_GATE_BLOCKS) {
   const blockCount = state.questionGateBlockCount ?? 0;
@@ -3299,7 +3277,6 @@ var ASK_NEVER = [
 ];
 var DECISION_CHANNELS = [
   "chat" /* Chat */,
-  "im" /* Im */,
   "document" /* Document */
 ];
 var DECISION_DOCUMENTS = [

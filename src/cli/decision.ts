@@ -1,8 +1,6 @@
-import { getLogger } from "../../packages/mcps/src/shared/logger.js";
 import { defaultGhRunner } from "../pr-walkthrough/gh.js";
 import { resolvePreferenceValue } from "../pr-watch/watchPreferences.js";
 import { parseDurationSeconds, resolveSlotPath } from "../pr-decision/decisionFlags.js";
-import { postSlackDecision, readSlackDecision, settleSlackDecision } from "../pr-decision/decisionSlack.js";
 import {
   DecisionRequestError,
   formatDecisionPostedLine,
@@ -22,21 +20,12 @@ function failWith(message: string): void {
   process.exitCode = 1;
 }
 
-// The upstream client logs every prompt-service call to stderr, where the tick reads each line under exit 0 as a
-// decision the read could not settle; the commands report their own failures in their own lines.
-function silenceUpstreamLogging(): void {
-  getLogger().silent = true;
-}
-
 function defaultDecisionDeps(): DecisionDeps {
   return {
     runGh: defaultGhRunner,
     nowEpochSeconds: () => Math.floor(Date.now() / 1000),
     readPreference: (preferenceKey) => resolvePreferenceValue(preferenceKey),
     environment: process.env,
-    postSlackDecision: postSlackDecision,
-    readSlackDecision: readSlackDecision,
-    settleSlackDecision: settleSlackDecision,
   };
 }
 
@@ -68,14 +57,13 @@ function parseChannel(channelFlag: string | undefined): DecisionChannel | null {
 }
 
 /**
- * `muggle decision post` — ask a decision in the owner's channel: prints `DECISION-POSTED` for a PR comment, a
- * spec-document block or a Slack message (recorded open in the slot), or `DECISION-CHAT` with the question to ask in
- * chat on the lines under it.
+ * `muggle decision post` — ask a decision in the owner's channel: prints `DECISION-POSTED` for a PR comment or a
+ * spec-document block (recorded open in the slot), or `DECISION-CHAT` with the question to ask in chat on the lines
+ * under it.
  */
-export async function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps = defaultDecisionDeps()): Promise<void> {
-  silenceUpstreamLogging();
+export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
   try {
-    const outcome = await postDecision(
+    const outcome = postDecision(
       {
         slotPath: resolveSlotPath(flags.slot),
         repo: flags.repo,
@@ -100,14 +88,13 @@ export async function decisionPostCommand(flags: DecisionPostFlags, deps: Decisi
 }
 
 /**
- * `muggle decision read` — settle a slot's decisions from the PR's answers, spec blocks and Slack answers; prints one
- * `DECISION` line each. A decision it could not settle this time is a stderr line with exit 0; exit 1 only for an
- * unknown id or a PR none of whose answers could be read.
+ * `muggle decision read` — settle a slot's decisions from the PR's answers and spec blocks; prints one `DECISION` line
+ * each. A decision it could not settle this time is a stderr line with exit 0; exit 1 only for an unknown id or a PR
+ * none of whose answers could be read.
  */
-export async function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps = defaultDecisionDeps()): Promise<void> {
-  silenceUpstreamLogging();
+export function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
   try {
-    const outcome = await readDecisions(
+    const outcome = readDecisions(
       {
         slotPath: resolveSlotPath(flags.slot),
         repo: flags.repo,

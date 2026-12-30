@@ -9,9 +9,7 @@ import {
   closingMessageEndsOnQuestion,
   decisionCommentIdsPostedThisTurn,
   hasOpenDecisionAmong,
-  hasOpenImDecisionAmong,
   hasOpenSpecDecisionAmong,
-  imDecisionIdsPostedThisTurn,
   isChatDecisionThisTurn,
   isDecisionCarriedThisTurn,
   questionGateDecision,
@@ -201,24 +199,6 @@ describe("decisions posted this turn beyond PR comments", () => {
     expect(isDecisionCarriedThisTurn([], [prompt, chatResult].join("\n"), true)).toBe(true);
     expect(isDecisionCarriedThisTurn([], [prompt, chatResult].join("\n"), false)).toBe(false);
     expect(isDecisionCarriedThisTurn([slotPath], prompt, true)).toBe(false);
-  });
-
-  it("lets an open Slack decision posted this turn carry the question, as a pr or spec one does", () => {
-    const imResult = toolResult("DECISION-POSTED id=im-q channel=im url=https://acme.slack.com/archives/C01/p1");
-    const linklessImResult = toolResult("DECISION-POSTED id=im-q channel=im url=");
-    const decisions = {
-      "im-q": { state: "open", commentId: 0, question: "q", options: ["a"], blocks: "fix-ci", channel: "im", slackDecisionId: "sd-1" },
-      "im-done": { state: "answered", commentId: 0, question: "q", options: ["a"], blocks: "fix-ci", channel: "im", slackDecisionId: "sd-2" },
-    };
-    const slotPath = writeSlot(createSessionsDir(), "s", { "last_seen.json": JSON.stringify({ "o/r#7": { decisions: decisions } }) });
-    expect(imDecisionIdsPostedThisTurn([prompt, imResult].join("\n"))).toEqual(["im-q"]);
-    expect(imDecisionIdsPostedThisTurn([prompt, linklessImResult].join("\n"))).toEqual(["im-q"]);
-    expect(imDecisionIdsPostedThisTurn([imResult, prompt].join("\n"))).toEqual([]);
-    expect(imDecisionIdsPostedThisTurn([prompt, toolResult("- `DECISION-POSTED id=<id> channel=im url=<permalink>`")].join("\n"))).toEqual([]);
-    expect(hasOpenImDecisionAmong([slotPath], ["im-q"])).toBe(true);
-    expect(hasOpenImDecisionAmong([slotPath], ["im-done"])).toBe(false);
-    expect(isDecisionCarriedThisTurn([slotPath], [prompt, imResult].join("\n"), false)).toBe(true);
-    expect(isDecisionCarriedThisTurn([slotPath], [prompt, imResult.replace("im-q", "im-done")].join("\n"), false)).toBe(false);
   });
 });
 

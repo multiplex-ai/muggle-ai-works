@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { PreferenceValue } from "../../../packages/mcps/src/shared/preferences-types.js";
 import { isChatReachable } from "../../pr-decision/chatReachability.js";
-import { fallBackFromIm, resolveDecisionChannel } from "../../pr-decision/decisionChannel.js";
+import { resolveDecisionChannel } from "../../pr-decision/decisionChannel.js";
 import { DecisionChannel } from "../../pr-decision/types.js";
 
 const SPEC_PATH = "docs/specs/fix-login.md";
-const PROJECT_ID = "3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f";
 
 const attendedChat = {
   preferredChannel: PreferenceValue.Chat,
@@ -13,7 +12,6 @@ const attendedChat = {
   specDocumentPath: SPEC_PATH,
   isSpecDocumentAtHead: true,
   isChatReachable: true,
-  projectId: null,
 };
 
 describe("resolveDecisionChannel", () => {
@@ -102,34 +100,6 @@ describe("resolveDecisionChannel", () => {
     expect(resolved.fallbackReason).toBe(
       `no one can answer in chat during this run, and the spec document \`${SPEC_PATH}\` is not on the pull request's head branch`,
     );
-  });
-
-  it("im with a resolved project resolves to im", () => {
-    expect(resolveDecisionChannel({ ...attendedChat, preferredChannel: PreferenceValue.Im, projectId: PROJECT_ID })).toEqual({
-      channel: DecisionChannel.Im,
-      documentPath: null,
-      fallbackFrom: null,
-      fallbackReason: null,
-    });
-  });
-
-  it("im with no resolved project falls back to the document: \"no Muggle project is resolved for this change\"", () => {
-    expect(resolveDecisionChannel({ ...attendedChat, preferredChannel: PreferenceValue.Im })).toEqual({
-      channel: DecisionChannel.SpecDocument,
-      documentPath: SPEC_PATH,
-      fallbackFrom: DecisionChannel.Im,
-      fallbackReason: "no Muggle project is resolved for this change",
-    });
-  });
-
-  it("an im fallback keeps im as its origin and joins the document's own fallback reason", () => {
-    const imInput = { ...attendedChat, preferredChannel: PreferenceValue.Im, projectId: PROJECT_ID, isSpecDocumentAtHead: false };
-    expect(fallBackFromIm(imInput, "the project has no Slack connection")).toEqual({
-      channel: DecisionChannel.PullRequest,
-      documentPath: null,
-      fallbackFrom: DecisionChannel.Im,
-      fallbackReason: `the project has no Slack connection, and the spec document \`${SPEC_PATH}\` is not on the pull request's head branch`,
-    });
   });
 });
 

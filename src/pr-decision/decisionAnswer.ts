@@ -2,7 +2,6 @@ import {
   BOT_LOGIN_SUFFIX,
   BOT_USER_TYPE,
   DECISION_MARKER_PREFIX,
-  MILLISECONDS_PER_SECOND,
   REPLY_ID_OPTION_ANSWER,
   REPLY_ID_OTHER_ANSWER,
   REPLY_OPTION_ANSWER,
@@ -15,19 +14,16 @@ import { isMuggleSignedBody } from "./postSignature.js";
 import {
   DecisionChannel,
   DecisionState,
-  SlackDecisionSettledBy,
   type AnswerEligibility,
   type DecisionAnswer,
   type DecisionRecord,
   type GithubIssueComment,
-  type ImDecisionResolution,
   type ReplyAnswer,
-  type SlackDecisionAnswer,
 } from "./types.js";
 
 function epochSecondsOf(isoTime: string | undefined): number | null {
   const epochMs = isoTime ? Date.parse(isoTime) : NaN;
-  return Number.isNaN(epochMs) ? null : Math.floor(epochMs / MILLISECONDS_PER_SECOND);
+  return Number.isNaN(epochMs) ? null : Math.floor(epochMs / 1000);
 }
 
 /**
@@ -121,24 +117,15 @@ function newestAnswer(candidates: Array<DecisionAnswer | null>): DecisionAnswer 
   );
 }
 
-// Ties go to the earlier candidate, so list the channel that records its own first answer first.
-function earliestAnswer(candidates: Array<DecisionAnswer | null>): DecisionAnswer | null {
-  return candidates.reduce<DecisionAnswer | null>(
-    (earliest, answer) =>
-      answer !== null && (earliest === null || answer.answeredAtEpochSeconds < earliest.answeredAtEpochSeconds) ? answer : earliest,
-    null,
-  );
-}
-
-function settleDecisionRecord(record: DecisionRecord, answer: DecisionAnswer | null, nowEpochSeconds: number): DecisionRecord {
-  if (answer) {
+function settleDecisionRecord(record: DecisionRecord, newest: DecisionAnswer | null, nowEpochSeconds: number): DecisionRecord {
+  if (newest) {
     return {
       ...record,
       state: DecisionState.Answered,
-      choice: answer.choice,
-      choiceText: answer.choiceText,
-      answeredBy: answer.answeredBy,
-      answeredAtEpochSeconds: answer.answeredAtEpochSeconds,
+      choice: newest.choice,
+      choiceText: newest.choiceText,
+      answeredBy: newest.answeredBy,
+      answeredAtEpochSeconds: newest.answeredAtEpochSeconds,
     };
   }
   const isDefaultDue =
@@ -202,58 +189,4 @@ export function resolveDocumentDecisionRecord(
       : null;
   const newest = newestAnswer([documentAnswer, ...replyAnswers(record, decisionId, comments, eligibility)]);
   return settleDecisionRecord(record, newest, nowEpochSeconds);
-}
-
-// Slack counts options from 0, the record from 1; an index past the record's options is no answer. An answer the
-// decision took outside Slack carries no Slack user.
-function slackChoiceAnswer(record: DecisionRecord, slackAnswer: SlackDecisionAnswer | null): DecisionAnswer | null {
-  if (slackAnswer === null) return null;
-  const answeredBy = slackAnswer.slackUserName || slackAnswer.slackUserId || null;
-  const answeredAtEpochSeconds = Math.floor(slackAnswer.answeredAt / MILLISECONDS_PER_SECOND);
-  if (slackAnswer.choiceIndex === null) {
-    return { choice: null, choiceText: slackAnswer.otherText ?? "", answeredBy: answeredBy, answeredAtEpochSeconds: answeredAtEpochSeconds };
-  }
-  const choice = slackAnswer.choiceIndex + 1;
-  if (!isOptionOf(record, choice)) return null;
-  return { choice: choice, choiceText: record.options[choice - 1], answeredBy: answeredBy, answeredAtEpochSeconds: answeredAtEpochSeconds };
-}
-
-/**
- * The record of a decision asked in Slack after reading its Slack answer and the PR: answered by the earlier of the
- * Slack answer and the first `/muggle <id> <n>` reply naming it, else defaulted once its default's deadline has passed,
- * else unchanged — with how it was settled when the Slack answer did not settle it, which Slack is then told. The
- * first answer wins: a Slack answer and a reply landing between two reads settle as the one given first. A bare
- * `/muggle <n>` never answers it. A record already settled is returned as it is, so the first answer read stands
- * whichever channel a later one arrives in.
- * @param slackAnswer - The answer prompt-service holds, or null while the Slack decision is open.
- * @param comments - The PR's conversation, read for replies naming the decision.
- */
-export function resolveImDecisionRecord(
-  record: DecisionRecord,
-  decisionId: string,
-  slackAnswer: SlackDecisionAnswer | null,
-  comments: GithubIssueComment[],
-  eligibility: AnswerEligibility,
-  nowEpochSeconds: number,
-): ImDecisionResolution {
-  if (record.state !== DecisionState.Open) return { record: record, settledOutsideSlackBy: null };
-  const slackAnswered = slackChoiceAnswer(record, slackAnswer);
-  const firstAnswer = earliestAnswer([slackAnswered, ...replyAnswers(record, decisionId, comments, eligibility)]);
-  const settled = settleDecisionRecord(record, firstAnswer, nowEpochSeconds);
-  if (settled.state === DecisionState.Open || (firstAnswer !== null && firstAnswer === slackAnswered)) {
-    return { record: settled, settledOutsideSlackBy: null };
-  }
-  return {
-    record: settled,
-    settledOutsideSlackBy: settled.state === DecisionState.Defaulted ? SlackDecisionSettledBy.Default : SlackDecisionSettledBy.PullRequestReply,
-  };
-}
-
-/**
- * The record of a decision asked in Slack answered by the answer Slack recorded first, which the decision takes
- * whatever it was settled by outside Slack. Null when that answer names none of the record's options.
- */
-export function adoptSlackAnswer(record: DecisionRecord, slackAnswer: SlackDecisionAnswer): DecisionRecord | null {
-  const slackAnswered = slackChoiceAnswer(record, slackAnswer);
-  return slackAnswered === null ? null : settleDecisionRecord(record, slackAnswered, slackAnswered.answeredAtEpochSeconds);
 }

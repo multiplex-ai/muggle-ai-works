@@ -118,7 +118,6 @@ The cycle's closing message opens with the [audit trail](../audit-trail.md), on 
 **Tested head:** repo → `already the PR head` | `force-pushed <short-sha> (Stage 6 synced onto a moved base)`
 **Overflow comments posted:** repo → PR #
 **Recurring run:** `already scheduled` | `<recommended options>` (bug fixes only)
-**Decision fallback:** `<id> — asked on <channel> instead of <chosen channel> because <reason>`, one per decision whose `post` printed `fallback-from=` ([decision channels](../../_shared/decision-channels.md#after-posting))
 **Stage 7.5:** `green` | `waived — <reason>` | `decision-pending`
 **Stage 8:** `Watching <N> PR(s) — hold lifted, one watch loop per PR` | `Held — <reason>; watched since Stage 5.5, cycles wait for the hold to lift` | `No PRs to watch — no slot seeded`
 **Errors:** repo → message

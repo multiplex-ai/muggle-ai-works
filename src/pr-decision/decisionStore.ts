@@ -17,10 +17,6 @@ function nullableString(candidate: unknown): string | null {
   return typeof candidate === "string" ? candidate : null;
 }
 
-function optionalString(candidate: unknown): string | undefined {
-  return typeof candidate === "string" ? candidate : undefined;
-}
-
 function nullableChannel(candidate: unknown): DecisionChannel | null {
   return Object.values(DecisionChannel).find((channel) => channel === candidate) ?? null;
 }
@@ -47,9 +43,6 @@ function toDecisionRecord(candidate: unknown): DecisionRecord | null {
     documentPath: nullableString(fields.documentPath),
     fallbackFrom: nullableChannel(fields.fallbackFrom),
     fallbackReason: nullableString(fields.fallbackReason),
-    slackDecisionId: optionalString(fields.slackDecisionId),
-    projectId: optionalString(fields.projectId),
-    permalink: optionalString(fields.permalink),
   };
 }
 

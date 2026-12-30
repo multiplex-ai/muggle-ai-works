@@ -92,22 +92,6 @@ watch_fetch_behind_count() {
     gh api "repos/${repo}/compare/${base_branch}...${head_sha}" --jq '.behind_by' 2>>"${slot}/watch-fetch.log"
 }
 
-# Prints `muggle decision read`'s DECISION line for decision `decision_id`
-# alone. Naming it keeps the read off every other decision on the PR: a read of
-# all of them posts receipts, marks spec blocks in the working tree and takes
-# defaults, which is the session's work, never the loop's. The read records the
-# Slack decision it settles, as the tick's own read would. Its stderr, naming a
-# decision it could not settle, goes to watch-fetch.log; with no muggle on PATH
-# it prints nothing and logs why.
-watch_fetch_decision_read() {
-    local slot="$1" repo="$2" pr_number="$3" decision_id="$4"
-    if ! command -v muggle >/dev/null 2>&1; then
-        echo "$(date -u +%FT%TZ) muggle not on PATH — Slack decisions not read" >> "${slot}/watch-fetch.log"
-        return 1
-    fi
-    muggle decision read --slot "$slot" --repo "$repo" --pr "$pr_number" --id "$decision_id" 2>>"${slot}/watch-fetch.log"
-}
-
 # Prints the text of the spec document at `path` as commit `ref` holds it;
 # prints nothing for a file missing there, and fails when the read did. GraphQL
 # answers a missing file with a null object in a successful response, where the

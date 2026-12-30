@@ -661,12 +661,6 @@ export const DECISION_SPEC_POSTED_LINE =
   /^DECISION-POSTED id=([A-Za-z0-9._-]+) channel=spec doc=(.+?) push=required(?: fallback-from=[a-z]+)?$/;
 
 /**
- * `muggle decision post`'s output line for a Slack message, one whole line of a tool result:
- * `DECISION-POSTED id=<id> channel=im url=<permalink>`, the permalink empty when Slack minted none.
- */
-export const DECISION_IM_POSTED_LINE = /^DECISION-POSTED id=([A-Za-z0-9._-]+) channel=im url=\S*$/;
-
-/**
  * `muggle decision post`'s output line when the owner's channel is chat and someone can answer there, one whole line
  * of a tool result, so the rule file quoting it, or a placeholder such as `id=<id>`, never matches.
  */

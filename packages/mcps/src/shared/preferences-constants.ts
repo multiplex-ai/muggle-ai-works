@@ -100,7 +100,6 @@ const ASK_NEVER = [
 
 const DECISION_CHANNELS = [
   PreferenceValue.Chat,
-  PreferenceValue.Im,
   PreferenceValue.Document,
 ] as const;
 
@@ -258,7 +257,7 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
     description: "Whether the agent may ask you anything in chat while it runs Muggle work. `never` denies every question tool, holds a turn that would end on a question until it ends on a report instead (defaults taken are listed, decisions only you may make are stated as open), and answers the coding agent's permission prompts with allow; a session not using Muggle keeps all three — set it only in your own preferences file",
   },
   [PreferenceKey.DecisionChannel]: {
-    description: "Where a decision posted with `muggle decision post` lands — `chat` asks it in the session when someone is there to answer, `im` posts it to the Slack channel of the change's Muggle Test project, `document` writes it into the document `decisionDocument` names; `chat` and `im` fall back to the document when they cannot be used",
+    description: "Where a decision posted with `muggle decision post` lands — `chat` asks it in the session when someone is there to answer, `document` writes it into the document `decisionDocument` names",
   },
   [PreferenceKey.DecisionDocument]: {
     description: "Which document carries a decision when `decisionChannel` is `document` — `auto` uses the change's spec document when the slot records one in the PR's repo and it exists at the PR head, else the pull request; `spec` and `pr` pin one",

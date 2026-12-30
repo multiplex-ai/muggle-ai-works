@@ -129,8 +129,6 @@ export interface ArmFloorEvidence {
   openDecisions: OpenDecision[];
   /** Open spec-document decisions whose id and path can travel in a watermark line, in decision-id order. */
   openDocumentDecisions: OpenDocumentDecision[];
-  /** Ids of the open Slack decisions, which can travel in a watermark line, in decision-id order. */
-  openImDecisionIds: string[];
 }
 
 /** The newest comment of one unresolved thread muggle has not answered, with the review that owns it. */

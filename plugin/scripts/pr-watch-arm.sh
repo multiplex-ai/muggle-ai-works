@@ -133,7 +133,6 @@ conversation_floor_ceiling=""
 forward_hold=0
 open_decisions=""
 open_doc_decisions=""
-open_im_decisions=""
 while IFS= read -r evidence_line; do
     evidence_line="${evidence_line%$'\r'}"
     case "$evidence_line" in
@@ -150,7 +149,6 @@ while IFS= read -r evidence_line; do
         FORWARD_HOLD=*) forward_hold="${evidence_line#FORWARD_HOLD=}" ;;
         OPEN_DECISIONS=*) open_decisions="${evidence_line#OPEN_DECISIONS=}" ;;
         OPEN_DOC_DECISIONS=*) open_doc_decisions="${evidence_line#OPEN_DOC_DECISIONS=}" ;;
-        OPEN_IM_DECISIONS=*) open_im_decisions="${evidence_line#OPEN_IM_DECISIONS=}" ;;
     esac
 done < <(node "${script_dir}/pr-watch-verdict.mjs" arm-floors --pr-key "${repo}#${pr_number}" \
     --head "$head_sha" --rebase-key "$rebase_key" \
@@ -259,7 +257,6 @@ conversation_floor="$(floor_capped_at "$conversation_floor" "$conversation_floor
     printf 'CI_RETRY_AT="%s"\n' "$ci_retry_at"
     printf 'DECISIONS="%s"\n' "$open_decisions"
     printf 'DOC_DECISIONS="%s"\n' "$open_doc_decisions"
-    printf 'IM_DECISIONS="%s"\n' "$open_im_decisions"
 } > "${slot}/watch-watermark.env"
 
 # The loop fires only above both this watermark and watch-reported.env, so a

@@ -19,11 +19,6 @@ export function renderBlocksLine(blocks: string): string {
   return `Blocks: ${asSingleLine(blocks)}`;
 }
 
-/** When a decision's default is taken, as its default line and its Slack message say it: `2026-12-02T18:00:00.000Z`. */
-export function formatDefaultDeadline(defaultAfterEpochSeconds: number): string {
-  return new Date(defaultAfterEpochSeconds * 1000).toISOString();
-}
-
 /** The default line: the option taken when nobody answers, and when, or that the decision waits. */
 export function renderDefaultLine(
   options: string[],
@@ -35,7 +30,7 @@ export function renderDefaultLine(
   const deadline =
     defaultAfterEpochSeconds === null
       ? NO_AUTOMATIC_DEFAULT_TEXT
-      : `(taken automatically after ${formatDefaultDeadline(defaultAfterEpochSeconds)})`;
+      : `(taken automatically after ${new Date(defaultAfterEpochSeconds * 1000).toISOString()})`;
   return `Default: ${defaultOption} — ${asSingleLine(defaultText)} ${deadline}`;
 }
 

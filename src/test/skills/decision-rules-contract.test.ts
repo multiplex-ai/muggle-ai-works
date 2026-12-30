@@ -877,38 +877,6 @@ describe("decision-channels rule", () => {
     expect(rule).toContain("_Asked here because <reason>._");
   });
 
-  it("names the im channel, its output line, its fallback and its answers", () => {
-    const rule = channelsRule();
-    const channels = sectionBody(rule, /^## Channels$/m);
-    const afterPosting = sectionBody(rule, /^## After posting$/m);
-    const answers = sectionBody(rule, /^## Answers$/m);
-
-    expect(channels).toContain("`decisionChannel` is `chat`, `im` or `document`");
-    expect(channels).toMatch(/- `im`: posted to the Slack channel connected to the change's Muggle Test project[^\n]*falls back to the document, noted/);
-    expect(channels).toContain("DECISION-POSTED id=<id> channel=im url=<permalink>");
-    expect(channels).toMatch(/`url=` is empty when Slack minted no permalink; the decision is still posted/);
-    expect(afterPosting).toMatch(/- `channel=im`: nothing to push and nothing to ask; the decision waits in Slack\. End the turn as for `channel=pr`/);
-    expect(afterPosting).toMatch(/A line ending in `fallback-from=<channel>` owes a report[^\n]*`fallbackReason`[^\n]*`last_seen\.json`[^\n]*`\*\*Decision fallback:\*\* <id> — asked on <channel the line names> instead of <fallback-from> because <fallbackReason>` in the cycle's closing message/);
-    expect(readSkillFile("do/open-prs/forward.md")).toContain("**Decision fallback:** `<id> — asked on <channel> instead of <chosen channel> because <reason>`");
-    expect(answers).toMatch(/- Slack: click an option in the message, or reply `\/muggle <id> <n>` on the PR\. A bare `\/muggle <n>` never answers a Slack decision/);
-    expect(answers).toMatch(/on each answered or defaulted Slack decision it watches/);
-    expect(answers).toMatch(/The first answer wins, in either place\. When a reply or the default settles it, `muggle decision read` marks the Slack message answered/);
-  });
-
-  it("describes im in the preference docs and the watcher's schemas", () => {
-    expect(readSkillFile("muggle-preferences/preference-gates/decisionChannel.md")).toContain("`chat` / `im` / `document`");
-    expect(readSkillFile("muggle-preferences/SKILL.md")).toContain("`decisionChannel` (`chat`/`im`/`document`)");
-    expect(readSkillFile("muggle-pr-followup/state-schemas.md")).toContain("`IM_DECISIONS`");
-    expect(readSkillFile("muggle-pr-followup/arm-watcher.md")).toContain("EVENT pr=<n> im decision answered id=<id>");
-    expect(readSkillFile("muggle-pr-followup/contract.md")).toContain("EVENT pr=<n> im decision answered id=<id>");
-    expect(readSkillFile("muggle-pr-followup/arm-watcher.md")).toContain("EVENT pr=<n> im decision defaulted id=<id>");
-    expect(readSkillFile("muggle-pr-followup/contract.md")).toContain("EVENT pr=<n> im decision defaulted id=<id>");
-  });
-
-  it("lets a Slack connection request unblock im decisions", () => {
-    expect(readSkillFile("_shared/decisions/owner-requests.md")).toMatch(/- `slack` — a Slack connection, which also lets decisions meant for Slack post there instead of falling back/);
-  });
-
   it("keeps one decision in one place", () => {
     const rule = channelsRule();
 
@@ -1103,9 +1071,7 @@ describe("decision-channels rule", () => {
   it("the watcher's read treats a decision it could not settle as a warning, not a broken install", () => {
     const decisionsStep = sectionBody(readSkillFile("muggle-pr-followup/contract.md"), /^### Step 3\.6 — Decisions answered on the PR$/m);
 
-    expect(decisionsStep).toMatch(
-      /A stderr line under exit 0 names a decision this read could not settle, which stays open for the next tick, or a settled one whose Slack message it could not mark answered/,
-    );
+    expect(decisionsStep).toMatch(/A stderr line under exit 0 names a decision this read could not settle; it stays open for the next tick/);
     expect(decisionsStep).not.toMatch(/A non-zero exit is a broken install/);
   });
 
@@ -1120,7 +1086,7 @@ describe("decision-channels rule", () => {
   it("chat writes no record, and shipped skills name no internal spec repo", () => {
     const stateSchemas = readSkillFile("muggle-pr-followup/state-schemas.md");
 
-    expect(stateSchemas).toContain('"channel": "im" | "pr" | "spec",');
+    expect(stateSchemas).toContain('"channel": "pr" | "spec",');
     expect(stateSchemas).toMatch(/A decision asked in chat writes no record/);
     for (const relativePath of ["do/pre-flight.md", "muggle-pr-followup/state-schemas.md"]) {
       expect(readSkillFile(relativePath), relativePath).not.toContain("muggle-ai-brain");

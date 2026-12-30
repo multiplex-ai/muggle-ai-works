@@ -4,7 +4,6 @@ import { TOOL_RESULT_CONTENT_PART_TYPE, USER_ENTRY_TYPE } from "../transcript/co
 import type { TranscriptContentPart, TranscriptEntry } from "../transcript/types.js";
 import {
   DECISION_CHAT_LINE,
-  DECISION_IM_POSTED_LINE,
   DECISION_POSTED_LINE,
   DECISION_SPEC_POSTED_LINE,
   MAX_QUESTION_GATE_BLOCKS,
@@ -107,14 +106,6 @@ export function isChatDecisionThisTurn(transcriptTail: string): boolean {
   return toolResultLinesThisTurn(transcriptTail).some((resultLine) => DECISION_CHAT_LINE.test(resultLine));
 }
 
-/** The ids of the Slack decisions `muggle decision post` printed, as whole tool-result lines, since the current turn opened. */
-export function imDecisionIdsPostedThisTurn(transcriptTail: string): string[] {
-  return toolResultLinesThisTurn(transcriptTail).flatMap((resultLine) => {
-    const postedMatch = DECISION_IM_POSTED_LINE.exec(resultLine);
-    return postedMatch ? [postedMatch[1]] : [];
-  });
-}
-
 /** Whether any of the slots records an open decision whose comment is one of `commentIds`. */
 export function hasOpenDecisionAmong(slotPaths: string[], commentIds: number[]): boolean {
   if (commentIds.length === 0) return false;
@@ -138,29 +129,16 @@ export function hasOpenSpecDecisionAmong(slotPaths: string[], posts: SpecDecisio
   );
 }
 
-/** Whether any of the slots records an open Slack decision under one of `decisionIds`. */
-export function hasOpenImDecisionAmong(slotPaths: string[], decisionIds: string[]): boolean {
-  if (decisionIds.length === 0) return false;
-  return slotPaths.some((slotPath) =>
-    readAllDecisionReadouts(slotPath).some(
-      ({ decisionId, record }) =>
-        record.state === DecisionState.Open && record.channel === DecisionChannel.Im && decisionIds.includes(decisionId),
-    ),
-  );
-}
-
 /**
- * Whether a decision `muggle decision post` printed this turn carries the turn's question: an open PR-comment,
- * spec-document or Slack decision a slot records, or a `DECISION-CHAT` line while the owner's channel is chat and
- * reachable.
+ * Whether a decision `muggle decision post` printed this turn carries the turn's question: an open PR-comment or
+ * spec-document decision a slot records, or a `DECISION-CHAT` line while the owner's channel is chat and reachable.
  * @param isChatChannelOpen - Whether `decisionChannel` resolves to `chat` and someone can answer in chat now.
  */
 export function isDecisionCarriedThisTurn(slotPaths: string[], transcriptTail: string, isChatChannelOpen: boolean): boolean {
   return (
     (isChatChannelOpen && isChatDecisionThisTurn(transcriptTail)) ||
     hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) ||
-    hasOpenSpecDecisionAmong(slotPaths, specDecisionsPostedThisTurn(transcriptTail)) ||
-    hasOpenImDecisionAmong(slotPaths, imDecisionIdsPostedThisTurn(transcriptTail))
+    hasOpenSpecDecisionAmong(slotPaths, specDecisionsPostedThisTurn(transcriptTail))
   );
 }
 

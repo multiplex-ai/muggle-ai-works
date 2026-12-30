@@ -84,7 +84,7 @@ export enum PreferenceKey {
  * Most knobs use `Always` / `Ask` / `Never`. A few use domain-specific values:
  *  - `DefaultExecutionMode` uses `Local` / `Remote` / `Ask`.
  *  - `WatcherLifetime` uses `OneDay` / `SevenDays` / `Never`.
- *  - `DecisionChannel` uses `Chat` / `Im` / `Document`.
+ *  - `DecisionChannel` uses `Chat` / `Document`.
  *  - `DecisionDocument` uses `Auto` / `Spec` / `Pr`.
  *  - `MaxCatchUpRebases` uses `TenRebases` / `TwentyRebases` / `FiftyRebases` / `Never`.
  *
@@ -107,8 +107,6 @@ export enum PreferenceValue {
   SevenDays = "7d",
   /** For DecisionChannel: ask the decision in the session when someone is there to answer. */
   Chat = "chat",
-  /** For DecisionChannel: post the decision to the Slack channel of the change's Muggle Test project. */
-  Im = "im",
   /** For DecisionChannel: write the decision into a document. */
   Document = "document",
   /** For DecisionDocument: the change's spec document when one exists at the PR head, else the pull request. */

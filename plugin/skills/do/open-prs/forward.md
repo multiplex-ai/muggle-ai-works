@@ -49,7 +49,7 @@ Per repo:
 4. **Body** — assemble in order:
    - `## Goal` — from requirements.
    - `## Acceptance Criteria` — bulleted; omit if empty.
-   - `## Changes` — summary of what changed in this repo.
+   - `## Changes` — summary of what changed in this repo, and any gap in that content: a stub, a placeholder, a finding the user never supplied. The gap is named here, never a reason to hold the PR back.
    - `## Validation` — one line naming the strategy: `local-e2e — results in the walkthrough comment`, `unit-only`, or `skip — <reason>`. Stage 7 adds a report's **Deliverables** tables below it.
    - The walkthrough does **not** go in the body. It settles the PR's designated walkthrough comment in Stage 7, so a rerun updates one comment instead of rewriting the description.
    - **Signature** — write the assembled body to a file and sign it with `--command /muggle-do --mode editable` per [`../../_shared/vcs/post-signature.md`](../../_shared/vcs/post-signature.md). `editable` is the mode a description carries so later refreshes replace it instead of stacking.
@@ -62,7 +62,7 @@ Per repo:
 
    A create that fails ends the cycle for that repo: report it under **Errors** and run no E2E for it, since the run would have no PR to settle.
 
-6. **Seed and arm the watch, held.** Write `~/.muggle-ai/muggle-do/sessions/<slug>/prs.json` per [`../../muggle-pr-followup/state-schemas.md`](../../muggle-pr-followup/state-schemas.md#prsjson), one entry per PR this stage opened:
+6. **Seed and arm the watch, held.** This step follows Step 5 in the same turn for every PR, docs-only and Markdown-only included: the PR URL in hand is not where the request ends, and the watch is never left for the user to ask for. Write `~/.muggle-ai/muggle-do/sessions/<slug>/prs.json` per [`../../muggle-pr-followup/state-schemas.md`](../../muggle-pr-followup/state-schemas.md#prsjson), one entry per PR this stage opened:
 
    ```json
    [{ "repo": "owner/repo", "number": 142, "url": "...", "head_sha": "...", "state": "open" }]
@@ -98,7 +98,7 @@ The E2E repair loop ([`../e2e-repair.md`](../e2e-repair.md)) runs once Stage 7 h
 
 After every repo is processed and Stage 7.5 has cleared, lift the hold Stage 5.5 set and hand each PR to its watch. The handoff ticks are the LAST action this stage takes.
 
-Per PR: rewrite `last_seen.json` without `forward_stages_in_flight` (whole-file rewrite), then run its tick, `muggle-pr-followup <slug> <n> --wake=stage-handoff`. The rewrite is what lifts the hold: a loop already polling reads it on its next poll and wakes on a conflict, a stale branch or red CI from then on. The tick refreshes `prs.json` from the provider (Stage 7 may have force-pushed the tested head), dispatches whatever the hold kept back — reviews first, then a rebase or fix-ci — or idles, and leaves one loop polling per [`../../muggle-pr-followup/arm-watcher.md`](../../muggle-pr-followup/arm-watcher.md), the same procedure [`../respawn-watcher.md`](../respawn-watcher.md) settles every later watch with. A loop that died during Stage 6 is re-armed there. Never a recurring scheduled job — every cron fire is a model turn, while the loop polls token-free. The PR counts as watched only while that loop is running; a seeded slot alone is not a watch.
+Per PR: rewrite `last_seen.json` without `forward_stages_in_flight` (whole-file rewrite), then run its tick: invoke the `muggle-pr-followup` skill with `<slug> <n> --wake=stage-handoff` — a skill invocation, never a shell command. The rewrite is what lifts the hold: a loop already polling reads it on its next poll and wakes on a conflict, a stale branch or red CI from then on. The tick refreshes `prs.json` from the provider (Stage 7 may have force-pushed the tested head), dispatches whatever the hold kept back — reviews first, then a rebase or fix-ci — or idles, and leaves one loop polling per [`../../muggle-pr-followup/arm-watcher.md`](../../muggle-pr-followup/arm-watcher.md), the same procedure [`../respawn-watcher.md`](../respawn-watcher.md) settles every later watch with. A loop that died during Stage 6 is re-armed there. Never a recurring scheduled job — every cron fire is a model turn, while the loop polls token-free. The PR counts as watched only while that loop is running; a seeded slot alone is not a watch.
 
 Stage 7.5 keeps its meaning: it is still the gate in front of every cycle the watch dispatches, because nothing dispatches until this handoff lifts the hold. A cycle that exits before Stage 8 — a Stage 6 readiness halt, a stalled run, a Stage 6 waiting on a project decision — leaves the hold set and says so on the **Stage 8** line: the PR stays watched and its reports still reach this session, but no cycle runs on it until the forward cycle resumes or the user asks for the hold to be lifted. The single exception is the answer to the project decision Stage 6 is waiting on, which the watch dispatches under the hold: it is that resume ([`../e2e-acceptance.md`](../e2e-acceptance.md#resuming-on-a-project-answer)), and it runs Stage 7, 7.5 and this handoff itself.
 

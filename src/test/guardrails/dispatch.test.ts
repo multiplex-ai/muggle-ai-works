@@ -198,7 +198,7 @@ describe.skipIf(process.platform === "win32").each([
   });
 
   it("starts Node once for exactly the Stop gates the session state arms", () => {
-    const openedPr = { sessionId: "pr", prsHandled: ["https://github.com/o/r/pull/1"] };
+    const openedPr = { sessionId: "pr", prsHandled: ["https://github.com/o/r/pull/1"], mugglePrs: ["https://github.com/o/r/pull/1"] };
     expect(fire(hookCommand("Stop"), { session_id: "pr" }, openedPr)).toBe(`${NODE_RAN} run e2e-gate watch-gate`);
   });
 
@@ -206,7 +206,7 @@ describe.skipIf(process.platform === "win32").each([
     const home = createHome();
     const renderedBlock = JSON.stringify({ decision: "block", reason: "run /muggle:muggle-test" });
     writeFileSync(join(home, ".muggle-ai", "guardrails", "rendered.e2e-stop-verdict"), `3\n${renderedBlock}`);
-    const openedPr = { sessionId: "rendered", prsHandled: ["https://github.com/o/r/pull/1"] };
+    const openedPr = { sessionId: "rendered", prsHandled: ["https://github.com/o/r/pull/1"], mugglePrs: ["https://github.com/o/r/pull/1"] };
     expect(fire(hookCommand("Stop"), { session_id: "rendered" }, openedPr, home)).toBe(renderedBlock);
   });
 });

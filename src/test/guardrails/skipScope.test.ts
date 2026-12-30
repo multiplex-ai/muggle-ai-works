@@ -101,7 +101,7 @@ describe("scanForOwedWalkthroughs with scoped skips", () => {
       openPr(openPr(sessionWith({ e2eRun: true, e2eSkipDeclaration: NO_WEB_SURFACE }), PR_A, CHANGE_A), PR_B, CHANGE_B),
       CHANGE_A,
     );
-    const scan = scanForOwedWalkthroughs(skipped, skipMarkedOnly);
+    const scan = scanForOwedWalkthroughs(skipped, { isPrInScope: () => true, isBranchPrInScope: true }, skipMarkedOnly);
     expect(scan.verified).toEqual([PR_A]);
     expect(scan.owed).toEqual([PR_B]);
   });

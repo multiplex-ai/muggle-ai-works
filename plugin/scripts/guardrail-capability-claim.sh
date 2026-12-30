@@ -4,7 +4,9 @@ set -uo pipefail
 # capability-claim gate (Stop). Catches the turn that tells the user an email- or
 # login-gated flow can't be tested — the one class of blocker a managed login
 # profile clears, with its live inbox, stored credentials, and CAPTCHA solver.
-# Nudges once per session, then stays quiet.
+# Acts only during Muggle use: a session that never invoked Muggle since the
+# user's last prompt ends here on one file test. Nudges once per session, then
+# stays quiet.
 #
 # This must stay synchronous (only a sync Stop hook can block the turn end) and
 # it fires on EVERY turn end, so the pre-filter has to be cheap. The claim lives
@@ -41,6 +43,7 @@ capability_claim_text_could_match() {
 }
 
 guardrail_wants() {
+  guardrail_is_muggle_work_marked || return 1
   if guardrail_load_state && guardrail_state_has '"capabilityClaimNudged": true'; then
     return 1
   fi

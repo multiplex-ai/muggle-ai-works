@@ -48,6 +48,7 @@ import {
   MAX_WALKTHROUGH_BLOCKS,
   MAX_WATCH_BLOCKS,
   MAX_BUILD_BLOCKS,
+  MUGGLE_DO_COMMAND_NAMES,
   MUGGLE_DO_STAGES_AFTER_BUILD,
   MUGGLE_DO_STAGES_BEFORE_BUILD,
   NEXT_OPTIONS_OFFER_TOOL_NAMES,
@@ -134,9 +135,20 @@ import {
   scanForOwedWalkthroughs,
   walkthroughGateDecision,
 } from "./walkthroughOwed.js";
-import { detectBackgroundDelegation, withoutDelegatedPrs } from "./delegatedE2e.js";
+import { detectBackgroundDelegation, isBuildDelegationInFlight, withoutDelegatedPrs } from "./delegatedE2e.js";
 import { isPrCoveredBySkip, isPrOfSkipChange, prsOfSkipChange } from "./skipScope.js";
 import { resolveOpenedPrChange, resolveTreeChange } from "./changeIdentity.js";
+import { isExtendedToOrdinaryWork, isWalkthroughExpected, prsOwingWatch, resolveWalkthroughScope } from "./ownership/gateScope.js";
+import {
+  isMuggleAgentCall,
+  isMugglePrEnd,
+  isMugglePrOpen,
+  isMugglePrPublish,
+  isMuggleShellWork,
+  isMuggleUse,
+  isPrTracked,
+} from "./ownership/muggleWork.js";
+import { BUILD_CYCLE_ENTRY_STAGE, WATCH_ARM_COMMAND } from "./ownership/constants.js";
 import { detectFinishedRun } from "./finishedRun.js";
 import { findProgressPrUrls } from "./wavePrs.js";
 import { parseProgressCase } from "../pr-walkthrough/progress.js";
@@ -197,6 +209,7 @@ import {
   GuardrailBackgroundJob,
   StateMutationKind,
   SyncHookOutcome,
+  type ChangeIdentity,
   type HookInput,
   type OwedWatchWork,
   type ToolOutcomeMutation,
@@ -298,10 +311,30 @@ function closingMessageCarriesOffer(closingMessage: string): boolean {
   return isOfferAQuestion() ? closingMessageAsksUser(closingMessage) : closingMessageOffersNextOptions(closingMessage);
 }
 
+/** The PRs opened this session that owe a watch and have no live one. */
+function unwatchedPrs(state: GuardrailState): string[] {
+  return findUnwatchedHandledPrs(prsOwingWatch(state));
+}
+
+/** Whether the E2E gate covers PRs that are not Muggle's, which only the user's own `autoE2ETest=always` does. */
+function isE2eExtendedToOrdinaryPrs(): boolean {
+  return isExtendedToOrdinaryWork(PreferenceKey.AutoE2ETest);
+}
+
+// Asking for a watch is what makes a hand-made PR Muggle's, and the arm is the moment that is certain.
+function claimWatchedPrs(): string {
+  const state = readState(sessionId);
+  const watchedPrUrls = state.prsHandled.filter(isPrTracked);
+  if (watchedPrUrls.length === 0) return "{}";
+  renderE2eStopVerdict(commitStateMutation(sessionId, { kind: StateMutationKind.MugglePrs, prUrls: watchedPrUrls }, state));
+  return "{}";
+}
+
 function prOpened(): string {
   const url = detectPrOpened(input);
-  if (!url) return "{}";
-  if (readState(sessionId).prsHandled.includes(url)) return "{}";
+  if (!url) return WATCH_ARM_COMMAND.test(input.tool_input?.command ?? "") ? claimWatchedPrs() : "{}";
+  const stateBefore = readState(sessionId);
+  if (stateBefore.prsHandled.includes(url)) return "{}";
   const prChange = resolveOpenedPrChange(input.tool_input?.command ?? "", url, input.cwd);
   // Recorded as handled in the same commit, and a new PR has not been checked
   // for a walkthrough or a skip's record yet, so the gate re-arms for it.
@@ -309,12 +342,36 @@ function prOpened(): string {
     kind: StateMutationKind.PrOpened,
     prUrl: url,
     prChange: prChange,
+    mugglePrUrls: [
+      ...stateBefore.prsHandled.filter(isPrTracked),
+      ...(isMugglePrOpen(input, stateBefore, url, prChange) ? [url] : []),
+    ],
   });
-  recordPrOpenedWatchQos(url, host, stateAfterOpen.watchSkipped === true);
+  const isWatchExpected = prsOwingWatch(stateAfterOpen).includes(url);
+  if (isWatchExpected) recordPrOpenedWatchQos(url, host, stateAfterOpen.watchSkipped === true);
   // Only a skip verified for this PR's repo and branch vouches for it; a PR of
   // any other change owes its own run or skip.
   renderE2eStopVerdict(stateAfterOpen);
-  const declaredSkip = isPrCoveredBySkip(stateAfterOpen, url) ? stateAfterOpen.e2eSkipDeclaration : undefined;
+  const slotNote = isWalkthroughExpected(stateAfterOpen, url) ? startWalkthroughSlot(stateAfterOpen, url) : "";
+  if (isWalkthroughGateArmed(stateAfterOpen)) {
+    startBackgroundJob(GuardrailBackgroundJob.ScanWalkthroughs, [sessionId], input.cwd);
+  }
+  // A PR that is neither Muggle's nor covered by the user's own preferences is recorded and nothing more.
+  if (!isWatchExpected && slotNote === "") return "{}";
+  const watchNote = isWatchExpected
+    ? `Per the autoWatchPR preference, a muggle-pr-followup watcher should handle its incoming reviews. ` +
+      `If autoWatchPR=always, start it now by invoking ${muggleSkill("/muggle:muggle-pr-followup")} with the PR URL; ` +
+      `if =ask, offer it to the user; if =never, do nothing.`
+    : "";
+  return envelope("PostToolUse", `A pull request was just opened: ${url}\n${slotNote}${watchNote}`, host);
+}
+
+/**
+ * Starts filling a just-opened PR's walkthrough comment.
+ * @returns the note telling the model what state that comment is in.
+ */
+function startWalkthroughSlot(state: GuardrailState, url: string): string {
+  const declaredSkip = isPrCoveredBySkip(state, url) ? state.e2eSkipDeclaration : undefined;
   // A skip accepted before the PR existed is written straight into the slot,
   // so the PR never shows an empty placeholder for a decision already made.
   // Otherwise the slot is
@@ -327,23 +384,13 @@ function prOpened(): string {
   } else {
     startBackgroundJob(GuardrailBackgroundJob.ReserveWalkthroughComment, [url]);
   }
-  if (isWalkthroughGateArmed(stateAfterOpen)) {
-    startBackgroundJob(GuardrailBackgroundJob.ScanWalkthroughs, [sessionId], input.cwd);
-  }
-  const slotNote = declaredSkip
+  return declaredSkip
     ? `Its Muggle AI visual-walkthrough comment is being settled with the E2E skip already recorded this ` +
       `session (${declaredSkip.code}); the turn cannot end until the PR shows it.\n`
     : `Its Muggle AI visual-walkthrough comment is being reserved. When every path the PR changes is ` +
       `${NON_APP_PATH_SUMMARY}, it opens already settled as skipped (${E2eSkipCode.NoAppLogicChange}) and ` +
       `needs nothing more. Otherwise settle it with the E2E run of this PR's own change (a wave's PRs share ` +
       `one run; any other PR gets its own), or by recording why E2E does not apply from this PR's working tree.\n`;
-  const ctx =
-    `A pull request was just opened: ${url}\n` +
-    slotNote +
-    `Per the autoWatchPR preference, a muggle-pr-followup watcher should handle its incoming reviews. ` +
-    `If autoWatchPR=always, start it now by invoking ${muggleSkill("/muggle:muggle-pr-followup")} with the PR URL; ` +
-    `if =ask, offer it to the user; if =never, do nothing.`;
-  return envelope("PostToolUse", ctx, host);
 }
 
 function prTerminal(): string {
@@ -357,6 +404,7 @@ function prTerminal(): string {
   const terminalEvent = detectPrTerminal(input);
   if (!terminalEvent) return "{}";
   const state = readState(sessionId);
+  if (!terminalEvent.isWatchReport && !isMugglePrEnd(input, state, terminalEvent)) return "{}";
   // Unchanged means the handoff is already armed or done for this PR, so there is nothing to announce.
   const terminalMutation = { kind: StateMutationKind.PrTerminal, prNumber: terminalEvent.prNumber } as const;
   if (commitStateMutation(sessionId, terminalMutation, state) === state) return "{}";
@@ -416,27 +464,35 @@ function startWalkthroughScanOnGateArming(
   }
 }
 
+/** The change an acceptance run in this call tested: the one checked out in the tree the run names, else the session's. */
+function resolveTestedChange(): ChangeIdentity | undefined {
+  return isE2ERun(input) ? resolveTreeChange(input.tool_input?.cwd ?? input.cwd) : undefined;
+}
+
 function recordTests(): string {
   const cmd = input.tool_input?.command ?? "";
   const stateBefore = readState(sessionId);
   const judgedSkip = judgeE2eSkip(input, stateBefore);
   const acceptedSkip = judgedSkip?.accepted ? judgedSkip.skip : null;
+  const skipCheckout = (judgedSkip?.accepted ? judgedSkip.checkout : undefined) ?? input.cwd;
   const walkthroughPosted = detectWalkthroughPost(input);
   // A cycle-scoped skip is never kept as the declaration, so only an
-  // environment skip may move the declaration's change to this tree's.
+  // environment skip may move the declaration's change to its checkout's.
   const isDeclaredHere = isEnvironmentSkip(acceptedSkip);
+  // A pass on ordinary work must leave no trace: recording it would also re-arm the gate for a Muggle PR already tested.
+  const isUnitTestPass = isTestCommand(cmd) && testsPassed(input) && (isE2eExtendedToOrdinaryPrs() || isMuggleShellWork(input));
   // Every input is captured now, the post's time included, so a commit deferred
   // past a contended lock records exactly what this one would have.
   const outcome: ToolOutcomeMutation = {
     kind: StateMutationKind.ToolOutcome,
     run: {
-      unitTestPassed: isTestCommand(cmd) && testsPassed(input),
+      unitTestPassed: isUnitTestPass,
       e2eRan: isE2ERun(input),
       e2eSkipped: acceptedSkip !== null,
       e2eSkipCycleScoped: acceptedSkip !== null && CYCLE_SCOPED_SKIP_CODES.includes(acceptedSkip.code),
     },
     acceptedSkip: acceptedSkip,
-    skipVerifiedChange: isDeclaredHere ? resolveTreeChange(input.cwd) : undefined,
+    skipVerifiedChange: isDeclaredHere ? resolveTreeChange(skipCheckout) : undefined,
     isWatchSkip: isWatchSkipMarker(cmd),
     isBuildSkip: isBuildSkipMarker(cmd),
     isWalkthroughPosted: walkthroughPosted,
@@ -444,17 +500,18 @@ function recordTests(): string {
     walkthroughPostTargets: walkthroughPosted ? detectWalkthroughPostTargets(input) : [],
     isWalkthroughSkip: isWalkthroughSkipMarker(cmd),
     failedRunId: detectFailedRunId(input),
+    testedChange: resolveTestedChange(),
   };
   // Committed under the store's lock: other observers write the session's state
   // concurrently, and of two unlocked read-modify-writes the later erases the
   // earlier. A skill emit's E2E run is skillStages' to record, not this hook's.
   const next = commitStateMutation(sessionId, outcome);
   if (outcome.isWatchSkip && stateBefore.watchSkipped !== true) {
-    recordWatchSkippedWatchQos(findUnwatchedHandledPrs(next.prsHandled), host);
+    recordWatchSkippedWatchQos(unwatchedPrs(next), host);
   }
   if (outcome.run.unitTestPassed) renderE2eStopVerdict(next);
   startWalkthroughScanOnGateArming(stateBefore, next, walkthroughPosted);
-  if (acceptedSkip) recordSkipReasonOnPrs(next, acceptedSkip);
+  if (acceptedSkip) recordSkipReasonOnPrs(next, acceptedSkip, skipCheckout);
   // A rejected declaration is the moment the session is still trying to skip,
   // so it is the moment worth answering — naming the failed check here is what
   // stops the next attempt being the same excuse in different words.
@@ -477,15 +534,15 @@ function recordTests(): string {
 // so not among the handled ones. Any other PR the session opened is a different
 // change, often in another repo, with its own run still owed — or with an
 // earlier skip's record, which this one must not overwrite.
-function recordSkipReasonOnPrs(state: GuardrailState, skip: DeclaredSkip): void {
+function recordSkipReasonOnPrs(state: GuardrailState, skip: DeclaredSkip, checkout: string | undefined): void {
   if (skip.code === E2eSkipCode.NoAppLogicChange) {
-    startBackgroundJob(GuardrailBackgroundJob.SettleWalkthroughNoAppLogicChange, [skip.detail], input.cwd);
+    startBackgroundJob(GuardrailBackgroundJob.SettleWalkthroughNoAppLogicChange, [skip.detail], checkout);
     return;
   }
   for (const prUrl of prsOfSkipChange(state)) {
     startBackgroundJob(GuardrailBackgroundJob.SettleWalkthroughSkipped, [prUrl, skip.code, skip.detail]);
   }
-  startBackgroundJob(GuardrailBackgroundJob.SettleBranchWalkthroughSkipped, [skip.code, skip.detail], input.cwd);
+  startBackgroundJob(GuardrailBackgroundJob.SettleBranchWalkthroughSkipped, [skip.code, skip.detail], checkout);
 }
 
 function recordDelegation(): string {
@@ -501,7 +558,7 @@ function recordDelegation(): string {
 function skillStages(): string {
   const skillName = resolveSkillNameFromToolInput(input.tool_input);
   if (!skillName) return "{}";
-  markMuggleWorkActive(sessionId);
+  markMuggleWorkActive(sessionId, isMuggleAgentCall(input));
   const stagePaths = resolveSkillStagePaths(skillName, resolvePluginSkillsRoot());
   const stateBefore = readState(sessionId);
   // A muggle-test emit is also an E2E run (the clean-SKIP verdict), committed
@@ -512,6 +569,8 @@ function skillStages(): string {
     skillName: skillName,
     stagePaths: stagePaths,
     emittedRun: { unitTestPassed: false, e2eRan: isE2ERun(input), e2eSkipped: false, e2eSkipCycleScoped: false },
+    testedChange: resolveTestedChange(),
+    isBuildEntry: isMuggleDoForwardInvocation(`/${skillName} ${input.tool_input?.args ?? ""}`),
   });
   startWalkthroughScanOnGateArming(stateBefore, next);
   const unread = unreadMandatoryStages(next);
@@ -535,6 +594,17 @@ function skillStages(): string {
   return envelope("PostToolUse", contextParts.join("\n\n"), host);
 }
 
+// Muggle-do can be invoked with no task and take one from the conversation, so opening the forward pipeline's first
+// stage enters the build too. A background run opens the same file for a build it already carries.
+function isBuildCycleEntryRead(state: GuardrailState, readPaths: string[]): boolean {
+  return (
+    MUGGLE_DO_COMMAND_NAMES.includes(state.lastInvokedSkillName ?? "") &&
+    readPaths.some((readPath) => BUILD_CYCLE_ENTRY_STAGE.test(readPath)) &&
+    !isMuggleAgentCall(input) &&
+    !isBuildDelegationInFlight(state, Date.now())
+  );
+}
+
 function recordStageRead(): string {
   // A host with no Read tool opens stage files through the shell (Codex: `cat`,
   // `sed -n`), so a shell command that prints one is a read too. The pre-filter
@@ -549,10 +619,16 @@ function recordStageRead(): string {
   if (readPaths.length === 0) return "{}";
   // A Read that errored opened nothing, so the stage it names is still unread.
   if (callFailed(input)) return "{}";
+  const state = readState(sessionId);
   commitStateMutation(
     sessionId,
-    { kind: StateMutationKind.StageReads, readPaths: readPaths, skillsRootDir: resolvePluginSkillsRoot() },
-    readState(sessionId),
+    {
+      kind: StateMutationKind.StageReads,
+      readPaths: readPaths,
+      skillsRootDir: resolvePluginSkillsRoot(),
+      isBuildEntry: isBuildCycleEntryRead(state, readPaths),
+    },
+    state,
   );
   return "{}";
 }
@@ -673,7 +749,7 @@ function e2eOwedReason(blockCount: number): string {
 
 /** Render the owed-E2E block ahead of the turn end, so guardrail-e2e-gate.sh can return it without Node. */
 function renderE2eStopVerdict(state: GuardrailState): void {
-  if (!shouldRunE2E(state)) return;
+  if (!shouldRunE2E(state, isE2eExtendedToOrdinaryPrs())) return;
   writeE2eStopVerdict(sessionId, MAX_E2E_BLOCKS, blockStop(e2eOwedReason(1), host));
 }
 
@@ -681,7 +757,12 @@ function e2eGate(): string {
   const state = readState(sessionId);
   // The shell's blocks spend the same budget, so the release still lands after MAX_E2E_BLOCKS in all.
   const shellBlockCount = readE2eShellBlockCount(sessionId);
-  const decision = e2eGateDecision({ ...state, e2eBlockCount: (state.e2eBlockCount ?? 0) + shellBlockCount });
+  const decision = e2eGateDecision(
+    { ...state, e2eBlockCount: (state.e2eBlockCount ?? 0) + shellBlockCount },
+    MAX_E2E_BLOCKS,
+    Date.now(),
+    isE2eExtendedToOrdinaryPrs(),
+  );
   // The release only frees the session. The PR's comment stays at the stage it
   // reached, so a reviewer still sees it waiting on the feasibility check or
   // the run, and the walkthrough check stays unsettled.
@@ -695,8 +776,13 @@ function e2eGate(): string {
 }
 
 function watchGate(): string {
-  const state = readState(sessionId);
-  const unwatchedPrUrls = findUnwatchedHandledPrs(state.prsHandled);
+  const stateBefore = readState(sessionId);
+  // A session from before ownership was recorded has it settled here once, so the pre-filter can answer from then on.
+  const state =
+    stateBefore.mugglePrs === undefined
+      ? commitStateMutation(sessionId, { kind: StateMutationKind.MugglePrs, prUrls: stateBefore.prsHandled.filter(isPrTracked) })
+      : stateBefore;
+  const unwatchedPrUrls = unwatchedPrs(state);
   const prStateScan = readPrStateScan(sessionId);
   // A provider lookup outlasts a hook, so a detached scan runs it; a PR it has
   // not answered yet is deferred to the Stop companion (rewake) or the next turn end.
@@ -895,8 +981,9 @@ function walkthroughGate(): string {
         `reviewers most need to see. If it was not, run E2E for it first: inline via ` +
         `${muggleSkill("/muggle:muggle-test")}, or in a background muggle:acceptance-tester per ` +
         `do/background-e2e.md while other work continues — or, where E2E cannot apply to it, declare the ` +
-        `skip from that PR's own working tree, since a skip settles only the PRs of the repo and branch it ` +
-        `was verified on. If this result genuinely should not be posted ` +
+        `skip from that PR's own working tree, moving there in the same call when the session stands elsewhere ` +
+        `(\`cd "<full path>" && echo "MUGGLE_E2E_SKIP: <CODE>: <detail>"\`), since a skip settles only the PRs of ` +
+        `the repo and branch it was verified on. If this result genuinely should not be posted ` +
         `(postPRVisualWalkthrough=never, someone else's PR, nothing renderable), tell the user why and run ` +
         `\`echo "MUGGLE_WALKTHROUGH_SKIP: <reason>"\` — that records the skip and keeps this gate quiet ` +
         `for the rest of the session.`
@@ -1016,6 +1103,7 @@ function commentReplyGate(): string {
 function reportGate(): string {
   const reportPostVerdict = evaluateReportPost(input);
   if (!reportPostVerdict.deny || !reportPostVerdict.reason) return "{}";
+  if (!isMugglePrPublish(input, readState(sessionId))) return "{}";
   return denyTool(reportPostVerdict.reason, host);
 }
 
@@ -1047,10 +1135,14 @@ function buildRouter(): string {
   const prompt = input.prompt ?? "";
   const isMuggleDoInvoked = isMuggleDoForwardInvocation(prompt);
   if (!isMuggleDoInvoked && !detectBuildIntent(prompt)) return "{}";
+  // The user already chose the pipeline the advice would offer, and choosing it is what makes the build Muggle's.
+  if (isMuggleDoInvoked) {
+    const buildEntry = { buildIntentRouted: true, muggleBuildEntered: true };
+    commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: buildEntry }, readState(sessionId));
+    return "{}";
+  }
   if (readState(sessionId).buildIntentRouted) return "{}";
   commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { buildIntentRouted: true } });
-  // The user already chose the pipeline the advisory would offer; only the follow-through is armed.
-  if (isMuggleDoInvoked) return "{}";
   const ctx =
     `This looks like a build/implement/fix request. Per the autoRouteBuildToMuggleDo preference, ` +
     `route it through ${muggleSkill("/muggle-do")} — which runs ${MUGGLE_DO_STAGES_BEFORE_BUILD} → build ` +
@@ -1076,7 +1168,7 @@ function closingAssistantText(): string {
 }
 
 function capabilityClaimGate(): string {
-  if (readState(sessionId).capabilityClaimNudged) return "{}";
+  if (!isMuggleUse(input) || readState(sessionId).capabilityClaimNudged) return "{}";
   if (!detectFalseCapabilityClaim(closingAssistantText())) return "{}";
   commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { capabilityClaimNudged: true } });
   const reason =
@@ -1240,7 +1332,7 @@ function scanWalkthroughsJob(): string {
   const scannedSessionId = jobArgs[0] ?? "unknown";
   const startedAt = Date.now();
   const state = readState(scannedSessionId);
-  const scan = scanForOwedWalkthroughs(state);
+  const scan = scanForOwedWalkthroughs(state, resolveWalkthroughScope(state, resolveTreeChange(process.cwd())));
   writeWalkthroughScan(scannedSessionId, {
     prsHandled: state.prsHandled,
     owed: scan.owed,
@@ -1309,7 +1401,7 @@ function scanWatchPrStatesJob(): string {
   const scannedSessionId = jobArgs[0] ?? "unknown";
   const state = readState(scannedSessionId);
   const previousScan = readPrStateScan(scannedSessionId);
-  const awaitingPrUrls = prsAwaitingStateScan(findUnwatchedHandledPrs(state.prsHandled), state, previousScan);
+  const awaitingPrUrls = prsAwaitingStateScan(unwatchedPrs(state), state, previousScan);
   if (awaitingPrUrls.length === 0) return "{}";
   // Merged over the previous scan so a PR already settled as merged keeps its entry.
   const freshScan = scanProviderPrStates(awaitingPrUrls);
@@ -1419,7 +1511,7 @@ function rewake(): string {
  */
 function deferredWatchRewake(): string {
   const state = readState(sessionId);
-  const unwatchedPrUrls = findUnwatchedHandledPrs(state.prsHandled);
+  const unwatchedPrUrls = unwatchedPrs(state);
   const deadline = Date.now() + WATCH_SCAN_WAIT_MS;
   let prStateScan = readPrStateScan(sessionId);
   while (prsDeferredForStateScan(unwatchedPrUrls, state, prStateScan).length > 0 && Date.now() < deadline) {

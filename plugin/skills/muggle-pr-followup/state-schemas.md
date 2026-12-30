@@ -201,6 +201,7 @@ Free-form markdown. No required schema beyond a few well-known fields the caller
 
 **PR:** <url>
 **Slug:** <slug>
+**Branch:** <PR head branch>           ← how the skip guardrail matches a checkout to this watch
 **Loop user:** <github-login>          ← cached from `gh api user`
 **Created:** <ISO-8601>
 **Bootstrapped from URL:** <yes | no>

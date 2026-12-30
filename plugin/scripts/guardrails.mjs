@@ -9,6 +9,22 @@ import { createHash, randomUUID } from 'crypto';
 
 // src/guardrails/cli.ts
 
+// src/guardrails/ownership/constants.ts
+var MUGGLE_AGENT_TYPE = /^muggle:|(?:^|:)(?:do-runner|acceptance-tester)$/;
+var MUGGLE_AGENT_USE_MARKER = '{"isMuggleAgent":true}';
+var SLOT_BRANCH_LINES = /^\s*[-*]?\s*(?:\*\*)?Branch(?:\*\*)?:(?:\*\*)?[ \t]*(.+)$/gim;
+var SLOT_BRANCH_SEPARATOR = /[\s,`()]+/;
+var COMPUTED_DIRECTORY = /[$`*?]|^~/;
+var GIT_BASH_PATH = /^\/([A-Za-z])(?:\/(.*))?$/;
+var CHANGE_DIRECTORY_PROGRAMS = ["cd", "pushd", "chdir", "set-location", "push-location"];
+var WATCH_ARM_COMMAND = /pr-watch-arm\.sh/;
+var PR_PUBLISH_ACTIONS = ["comment", "edit"];
+var PR_NUMBER_OPERAND = /^#?(\d+)$/;
+var PR_URL_PARTS = /github\.com\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)/;
+var REPO_FLAG = /(?:^|\s)(?:--repo|-R)[=\s]+["']?(?:https?:\/\/[^/\s]+\/)?([\w.-]+\/[\w.-]+)/;
+var COMMENT_EDIT_REPO = /repos\/([\w.-]+\/[\w.-]+)\/issues\/comments\/\d/;
+var BUILD_CYCLE_ENTRY_STAGE = /[\\/]do[\\/]pre-flight\.md$/i;
+
 // src/guardrails/store/constants.ts
 var ATOMIC_REPLACE_RETRY_WINDOW_MS = 250;
 var ATOMIC_REPLACE_POLL_INTERVAL_MS = 10;
@@ -49,8 +65,8 @@ function replaceFileSync(stagingPath, targetPath) {
 }
 
 // src/guardrails/constants.ts
-var GH_PR_MERGED_LINE = /\b(?:Merged|Squashed and merged|Rebased and merged) pull request [\w./-]*#(\d+)/;
-var GH_PR_CLOSED_LINE = /\bClosed pull request [\w./-]*#(\d+)/;
+var GH_PR_MERGED_LINE = /\b(?:Merged|Squashed and merged|Rebased and merged) pull request ([\w./-]*)#(\d+)/;
+var GH_PR_CLOSED_LINE = /\bClosed pull request ([\w./-]*)#(\d+)/;
 var GH_PR_REOPENED_LINE = /\bReopened pull request [\w./-]*#(\d+)/;
 var PR_MONITOR_TERMINAL_LINE = /\bTERMINAL pr=(\d+)(?: state=|: )(MERGED|CLOSED)\b/;
 var MAX_PR_TERMINAL_BLOCKS = 3;
@@ -159,7 +175,23 @@ var GITHUB_PR_URL = /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/;
 var GITLAB_MR_URL = /https?:\/\/[^/\s]+\/[^\s]+\/-\/merge_requests\/\d+/;
 var PR_OPEN_COMMAND = /\b(?:gh\s+pr\s+(?:create|ready)|glab\s+mr\s+(?:create|update))\b/;
 var PR_HEAD_BRANCH_FLAG = /\s(?:--head(?:=|\s+)|-H\s+|--source-branch(?:=|\s+)|-s\s+)["']?([^\s"';|&)]+)/;
-var DIRECTORY_CHANGE_COMMAND = /(?:^|[\s;&|(])(?:cd|pushd|chdir|Push-Location|Set-Location)(?=\s|$)/i;
+var DIRECTORY_CHANGE_COMMAND = /(?:^|[\s;&|(`])(?:cd|pushd|popd|chdir|Push-Location|Pop-Location|Set-Location)(?=[\s;&|)`]|$)/i;
+var DIRECTORY_MOVE_PROGRAMS = [
+  "cd",
+  "pushd",
+  "popd",
+  "chdir",
+  "push-location",
+  "pop-location",
+  "set-location"
+];
+var DIRECTORY_MOVE_FLAGS = ["--", "-l", "-p", "-path", "-literalpath"];
+var UNREADABLE_DESTINATION = /[$`*?[\]{}]|^[~-]/;
+var SHELL_REDIRECTION = /^\d*[<>]/;
+var SEQUENTIAL_SHELL_OPERATOR = /^[;\n]*$/;
+var CONDITIONAL_SHELL_OPERATOR = /^&&\n*$/;
+var WINDOWS_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;
+var GIT_BASH_DRIVE_PATH = /^\/([A-Za-z])(?:\/(.*))?$/;
 var CHANGE_REPO_REMOTE = "origin";
 var SUBAGENT_DISPATCH_TOOL_NAMES = ["Agent", "Task"];
 var ACCEPTANCE_TESTER_SUBAGENT_TYPE = /(?:^|:)acceptance-tester$/;
@@ -224,6 +256,7 @@ var SLOT_WAVE_MEMBERS_HEADER = /^\s*[-*]?\s*(?:\*\*)?Wave members(?:\*\*)?:/i;
 var SLOT_WAVE_MEMBER_LINE = /^\s*[-*]\s*`?([\w.-]+\/[\w.-]+)`?\s*(?:→|->).*?\(branch\s+`?([^\s`)]+)`?\)(?:.*?(?:#|\/pull\/)(\d+))?/;
 var WAVE_MEMBER_HOST = "github.com";
 var STAGE_8_DONE_MARKER = /\bStage 8 done\b/;
+var SLOT_BRANCH_LINE = /^\s*[-*]?\s*(?:\*\*)?Branch(?:\*\*)?:(?:\*\*)?[ \t]*`?([^\s`,]+)/im;
 var SLOT_WORKING_TREE_LINE = /^\s*[-*]?\s*(?:\*\*)?(?:Working tree|Worktree)(?:\*\*)?:\s*(.+)$/gim;
 var ABSOLUTE_PATH_IN_TEXT = /([A-Za-z]:[\\/][^\s,()`]*|\/[^\s,()`]+)/;
 var FORWARD_CYCLE_ACTIVE_WINDOW_MS = 24 * 60 * 6e4;
@@ -382,13 +415,22 @@ function readE2eShellBlockCount(sessionId2, dirOverride) {
 function clearE2eShellBlocks(sessionId2, dirOverride) {
   rmSync(fileFor(sessionId2, dirOverride, E2E_SHELL_BLOCKS_SUFFIX), { force: true });
 }
-function markMuggleWorkActive(sessionId2, dirOverride) {
+function markMuggleWorkActive(sessionId2, isMuggleAgent, dirOverride) {
+  if (isMuggleAgent && isMuggleWorkMarked(sessionId2, dirOverride)) return;
   mkdirSync(baseDir(dirOverride), { recursive: true });
-  writeFileSync(fileFor(sessionId2, dirOverride, MUGGLE_WORK_MARKER_SUFFIX), "{}");
+  writeFileSync(fileFor(sessionId2, dirOverride, MUGGLE_WORK_MARKER_SUFFIX), isMuggleAgent ? MUGGLE_AGENT_USE_MARKER : "{}");
 }
 function isMuggleWorkMarked(sessionId2, dirOverride) {
   try {
     return statSync(fileFor(sessionId2, dirOverride, MUGGLE_WORK_MARKER_SUFFIX)).size > 0;
+  } catch {
+    return false;
+  }
+}
+function isMuggleUseMarked(sessionId2, dirOverride) {
+  try {
+    const marker = readFileSync(fileFor(sessionId2, dirOverride, MUGGLE_WORK_MARKER_SUFFIX), "utf-8");
+    return marker !== "" && marker !== MUGGLE_AGENT_USE_MARKER;
   } catch {
     return false;
   }
@@ -521,6 +563,20 @@ function startBackgroundJob(job, jobArgs2, cwd) {
   }
 }
 
+// src/hook-budget/constants.ts
+var HOOK_CHILD_PROCESS_DEADLINE_MS = 600;
+
+// src/hook-budget/childProcessBudget.ts
+var childProcessDeadlineEpochMs = null;
+function enforceHookChildProcessDeadline(gatesStartEpochMs = Date.now()) {
+  childProcessDeadlineEpochMs = gatesStartEpochMs + HOOK_CHILD_PROCESS_DEADLINE_MS;
+}
+function boundedChildTimeoutMs(ceilingMs) {
+  if (childProcessDeadlineEpochMs === null) return ceilingMs;
+  const remainingMs = Math.floor(childProcessDeadlineEpochMs - Date.now());
+  return remainingMs > 0 ? Math.min(ceilingMs, remainingMs) : null;
+}
+
 // src/e2e-skip/types.ts
 var E2eSkipCode = /* @__PURE__ */ ((E2eSkipCode3) => {
   E2eSkipCode3["NoWebSurface"] = "NO_WEB_SURFACE";
@@ -597,132 +653,6 @@ var WEB_SURFACE_CONFIG_FILES = [
 ];
 var OAUTH_SESSION_FILE = /^oauth-session[\w.-]*\.json$/;
 var MUGGLE_HOME_DIR_NAME = ".muggle-ai";
-
-// src/guardrails/callOutcome.ts
-function renderedResponse(toolResponse) {
-  const rendered = [];
-  const collect = (value) => {
-    if (typeof value === "string") rendered.push(value);
-    else if (Array.isArray(value)) value.forEach(collect);
-    else if (value && typeof value === "object") Object.values(value).forEach(collect);
-  };
-  collect(toolResponse);
-  return rendered.join("\n");
-}
-function callFailed(input2) {
-  const rendered = renderedResponse(input2.tool_response);
-  return CALL_FAILURE_SIGNALS.some((signal) => signal.test(rendered));
-}
-
-// src/guardrails/prUrls.ts
-function extractPrUrls(text) {
-  const githubPrUrls = [...text.matchAll(new RegExp(GITHUB_PR_URL.source, "g"))];
-  const gitlabMrUrls = [...text.matchAll(new RegExp(GITLAB_MR_URL.source, "g"))];
-  return [...new Set([...githubPrUrls, ...gitlabMrUrls].map((match) => match[0]))];
-}
-
-// src/guardrails/delegatedE2e.ts
-function carriesReport(input2, markers) {
-  const response = JSON.stringify(input2.tool_response ?? "");
-  return markers.some((marker) => response.includes(marker));
-}
-function isBackgroundDispatch(input2, subagentType, reportMarkers) {
-  if (!SUBAGENT_DISPATCH_TOOL_NAMES.includes(input2.tool_name ?? "")) return false;
-  if (!subagentType.test(input2.tool_input?.subagent_type ?? "")) return false;
-  return !callFailed(input2) && !carriesReport(input2, reportMarkers);
-}
-function detectBackgroundAcceptanceDispatch(input2) {
-  if (!isBackgroundDispatch(input2, ACCEPTANCE_TESTER_SUBAGENT_TYPE, ACCEPTANCE_REPORT_MARKERS)) return null;
-  return extractPrUrls(input2.tool_input?.prompt ?? "");
-}
-function detectBackgroundDoRunnerDispatch(input2, dispatchedAt) {
-  if (!isBackgroundDispatch(input2, DO_RUNNER_SUBAGENT_TYPE, [DO_RUNNER_REPORT_MARKER])) return null;
-  const brief = input2.tool_input?.prompt ?? "";
-  const branchPrefixes = [...new Set([...brief.matchAll(DO_RUNNER_BRIEF_BRANCH_LINE)].map((match) => match[1]))];
-  return {
-    dispatchedAt,
-    prUrls: extractPrUrls(brief),
-    branchPrefixes,
-    windowMs: DELEGATED_DO_RUN_WINDOW_MS
-  };
-}
-function detectBackgroundDelegation(input2, dispatchedAt) {
-  const acceptancePrUrls = detectBackgroundAcceptanceDispatch(input2);
-  if (acceptancePrUrls !== null) return { dispatchedAt, prUrls: acceptancePrUrls };
-  return detectBackgroundDoRunnerDispatch(input2, dispatchedAt);
-}
-function liveDelegations(state, now) {
-  return (state.e2eDelegations ?? []).filter(
-    (delegation) => now - delegation.dispatchedAt < (delegation.windowMs ?? DELEGATED_E2E_WINDOW_MS)
-  );
-}
-function applyE2eDelegation(state, delegation) {
-  return { ...state, e2eDelegations: [...liveDelegations(state, delegation.dispatchedAt), delegation] };
-}
-function isE2eDelegationInFlight(state, now) {
-  return liveDelegations(state, now).length > 0;
-}
-function withoutDelegatedPrs(prUrls, state, now) {
-  const live = liveDelegations(state, now);
-  const delegatedPrUrls = new Set(live.flatMap((delegation) => delegation.prUrls));
-  const delegatedBranchPrefixes = live.flatMap((delegation) => delegation.branchPrefixes ?? []);
-  const isOnDelegatedBranch = (prUrl) => {
-    const branch = state.prChanges?.[prUrl]?.branch;
-    return branch !== void 0 && delegatedBranchPrefixes.some((prefix) => branch.startsWith(prefix));
-  };
-  return prUrls.filter((prUrl) => !delegatedPrUrls.has(prUrl) && !isOnDelegatedBranch(prUrl));
-}
-
-// src/guardrails/shouldRunE2E.ts
-var MAX_E2E_BLOCKS = 3;
-function isEnvironmentSkip(skip) {
-  return skip !== null && !CYCLE_SCOPED_SKIP_CODES.includes(skip.code);
-}
-function applyE2eSkipDeclaration(state, skip) {
-  if (!isEnvironmentSkip(skip)) return state;
-  return { ...state, e2eSkipDeclaration: { code: skip.code, detail: skip.detail } };
-}
-function shouldRunE2E(state) {
-  const owed = state.unitTestsGreen === true || state.prsHandled.length > 0;
-  return owed && state.e2eRun !== true && state.e2eSkipped !== true;
-}
-function applyRecordedRun(state, run) {
-  let next = state;
-  if (run.unitTestPassed) {
-    next = { ...next, unitTestsGreen: true, e2eRun: false };
-    if (next.e2eSkipCycleScoped === true) next = { ...next, e2eSkipped: false, e2eSkipCycleScoped: false };
-  }
-  if (run.e2eRan) {
-    next = { ...next, e2eRun: true, e2eBlockCount: 0 };
-  }
-  if (run.e2eSkipped) {
-    const isEnvironmentSkipHeld = next.e2eSkipped === true && next.e2eSkipCycleScoped !== true;
-    next = { ...next, e2eSkipped: true, e2eSkipCycleScoped: !isEnvironmentSkipHeld && run.e2eSkipCycleScoped === true };
-  }
-  return next;
-}
-function e2eGateDecision(state, maxBlocks = MAX_E2E_BLOCKS, now = Date.now()) {
-  const blockCount = state.e2eBlockCount ?? 0;
-  if (!shouldRunE2E(state) || isE2eDelegationInFlight(state, now)) {
-    return { action: "none" /* None */, blockCount };
-  }
-  if (blockCount >= maxBlocks) return { action: "release" /* Release */, blockCount };
-  return { action: "block" /* Block */, blockCount: blockCount + 1 };
-}
-
-// src/hook-budget/constants.ts
-var HOOK_CHILD_PROCESS_DEADLINE_MS = 600;
-
-// src/hook-budget/childProcessBudget.ts
-var childProcessDeadlineEpochMs = null;
-function enforceHookChildProcessDeadline(gatesStartEpochMs = Date.now()) {
-  childProcessDeadlineEpochMs = gatesStartEpochMs + HOOK_CHILD_PROCESS_DEADLINE_MS;
-}
-function boundedChildTimeoutMs(ceilingMs) {
-  if (childProcessDeadlineEpochMs === null) return ceilingMs;
-  const remainingMs = Math.floor(childProcessDeadlineEpochMs - Date.now());
-  return remainingMs > 0 ? Math.min(ceilingMs, remainingMs) : null;
-}
 
 // src/e2e-skip/probes.ts
 var readTextFile = (path2) => {
@@ -850,6 +780,259 @@ function readRemoteHeadBranch(cwd, remote, readTextFile2) {
   const ref = location ? readTextFile2(join(location.commonDir, "refs", "remotes", remote, "HEAD")) : null;
   return ref?.match(REMOTE_HEAD_REF)?.[1] ?? null;
 }
+var SHELL_COMMAND_SEPARATOR = /[;&|\n()]/;
+var SHELL_ESCAPABLE_UNQUOTED = /* @__PURE__ */ new Set([" ", "	", "'", '"', "\\", "$", ";", "&", "|"]);
+var LINE_CONTINUATION = /^\\\r?\n/;
+var MAX_LINE_CONTINUATION_LENGTH = "\\\r\n".length;
+var SHELL_ESCAPABLE_DOUBLE_QUOTED = /* @__PURE__ */ new Set(['"', "\\", "$", "`"]);
+var ShellScriptReader = class _ShellScriptReader {
+  constructor(script, start = 0) {
+    this.script = script;
+    this.index = start;
+  }
+  commands = [];
+  substitutedCommands = [];
+  steps = [];
+  index;
+  words = [];
+  word = "";
+  isWordStarted = false;
+  commandStart = 0;
+  operator = "";
+  pendingHeredocs = [];
+  /**
+   * Read up to `closer` at this reader's own nesting level, or to the end of the script.
+   * @returns the index just past the closer.
+   */
+  read(closer) {
+    let openBrackets = 0;
+    while (this.index < this.script.length) {
+      const character = this.script[this.index];
+      if (closer !== void 0 && character === closer && openBrackets === 0) {
+        this.index += 1;
+        break;
+      }
+      if (character === "(") openBrackets += 1;
+      if (character === ")") openBrackets -= 1;
+      this.readUnquoted(character);
+    }
+    this.endCommand();
+    return this.index;
+  }
+  readUnquoted(character) {
+    const nextCharacter = this.script[this.index + 1];
+    if (character === "@" && !this.isWordStarted && this.readPowerShellHereString()) return;
+    if (character === "<" && nextCharacter === "<" && this.readHeredocOpener()) return;
+    if (this.script.startsWith(HERE_STRING_OPERATOR, this.index)) {
+      this.append(HERE_STRING_OPERATOR, this.index + HERE_STRING_OPERATOR.length);
+    } else if (character === "'") {
+      const closingQuote = this.script.indexOf("'", this.index + 1);
+      const end = closingQuote < 0 ? this.script.length : closingQuote;
+      this.append(this.script.slice(this.index + 1, end), end + 1);
+    } else if (character === '"') {
+      this.readDoubleQuoted();
+    } else if (character === "$" && nextCharacter === "(") {
+      this.readSubstitution();
+    } else if (character === "`") {
+      this.readBacktickSubstitution();
+    } else if (LINE_CONTINUATION.test(this.script.slice(this.index, this.index + MAX_LINE_CONTINUATION_LENGTH))) {
+      this.index = this.script.indexOf("\n", this.index) + 1;
+    } else if (character === "\\" && SHELL_ESCAPABLE_UNQUOTED.has(nextCharacter)) {
+      this.append(nextCharacter, this.index + 2);
+    } else if (character === "#" && !this.isWordStarted) {
+      const lineEnd = this.script.indexOf("\n", this.index);
+      this.index = lineEnd < 0 ? this.script.length : lineEnd;
+    } else if (SHELL_COMMAND_SEPARATOR.test(character)) {
+      this.endCommand();
+      this.operator += character;
+      this.index += 1;
+      if (character === "\n") this.readPendingHeredocBodies();
+    } else if (/\s/.test(character)) {
+      this.endWord();
+      this.index += 1;
+    } else if (character === "{" && !this.isWordStarted && /\s/.test(nextCharacter ?? "")) {
+      this.endCommand();
+      this.index += 1;
+    } else {
+      this.append(character, this.index + 1);
+    }
+  }
+  readDoubleQuoted() {
+    this.append("", this.index + 1);
+    while (this.index < this.script.length) {
+      const character = this.script[this.index];
+      const nextCharacter = this.script[this.index + 1];
+      if (character === '"') {
+        this.index += 1;
+        return;
+      }
+      if (character === "\\" && SHELL_ESCAPABLE_DOUBLE_QUOTED.has(nextCharacter)) {
+        this.append(nextCharacter, this.index + 2);
+      } else if (character === "$" && nextCharacter === "(") {
+        this.readSubstitution();
+      } else if (character === "`") {
+        this.readBacktickSubstitution();
+      } else {
+        this.append(character, this.index + 1);
+      }
+    }
+  }
+  readSubstitution() {
+    const start = this.index;
+    const substitution = new _ShellScriptReader(this.script, start + 2);
+    const end = substitution.read(")");
+    this.substitutedCommands.push(...substitution.commands, ...substitution.substitutedCommands);
+    this.append(this.script.slice(start, end), end);
+  }
+  // PowerShell escapes with a lone backtick, so one with no partner is an ordinary character.
+  readBacktickSubstitution() {
+    const closingBacktick = this.script.indexOf("`", this.index + 1);
+    if (closingBacktick < 0) {
+      this.append("`", this.index + 1);
+      return;
+    }
+    this.substitutedCommands.push(...splitShellCommands(this.script.slice(this.index + 1, closingBacktick)));
+    this.append(this.script.slice(this.index, closingBacktick + 1), closingBacktick + 1);
+  }
+  readPowerShellHereString() {
+    POWERSHELL_HERE_STRING.lastIndex = this.index;
+    const hereString = POWERSHELL_HERE_STRING.exec(this.script);
+    if (!hereString) return false;
+    this.append(hereString[2], this.index + hereString[0].length);
+    return true;
+  }
+  readHeredocOpener() {
+    HEREDOC_OPENER.lastIndex = this.index;
+    const opener = HEREDOC_OPENER.exec(this.script);
+    const delimiter = opener?.groups?.quotedDelimiter ?? opener?.groups?.bareDelimiter;
+    if (!opener || delimiter === void 0) return false;
+    this.endWord();
+    this.pendingHeredocs.push({ delimiter, isIndented: opener[1] === "-", readerWords: this.words });
+    this.index += opener[0].length;
+    return true;
+  }
+  // A heredoc with no closing line may be a `<<` that only looked like one, so its text stays in the script.
+  readPendingHeredocBodies() {
+    for (const heredoc of this.pendingHeredocs.splice(0)) {
+      const bodyLines = [];
+      let lineStart = this.index;
+      while (lineStart < this.script.length) {
+        const newline = this.script.indexOf("\n", lineStart);
+        const lineEnd = newline < 0 ? this.script.length : newline;
+        const line = this.script.slice(lineStart, lineEnd).replace(/\r$/, "");
+        lineStart = lineEnd + 1;
+        if ((heredoc.isIndented ? line.replace(/^\t+/, "") : line) !== heredoc.delimiter) {
+          bodyLines.push(line);
+          continue;
+        }
+        const bodyStart = this.index;
+        this.index = Math.min(lineStart, this.script.length);
+        if (isScriptShell(heredoc.readerWords)) {
+          this.commands.push(...splitShellCommands(bodyLines.join("\n")));
+          this.recordStep([bodyLines.join("\n")], bodyStart);
+        }
+        break;
+      }
+    }
+  }
+  append(text, nextIndex) {
+    if (!this.isWordStarted && this.words.length === 0) this.commandStart = this.index;
+    this.word += text;
+    this.isWordStarted = true;
+    this.index = nextIndex;
+  }
+  endWord() {
+    if (this.isWordStarted) this.words.push(this.word);
+    this.word = "";
+    this.isWordStarted = false;
+  }
+  endCommand() {
+    this.endWord();
+    if (this.words.some((word) => !COMMAND_GROUP_WORDS.includes(word))) {
+      this.commands.push(this.words);
+      this.recordStep(this.words, this.commandStart);
+    }
+    this.words = [];
+  }
+  recordStep(words, startIndex) {
+    this.steps.push({ words, operator: this.operator, startIndex });
+    this.operator = "";
+  }
+};
+function isScriptShell(commandWords) {
+  const programWord = commandWords.find((word) => !SHELL_ASSIGNMENT.test(word));
+  return programWord !== void 0 && SCRIPT_SHELL_PROGRAMS.includes(normalizeProgramName(programWord));
+}
+function splitShellCommands(command) {
+  const script = new ShellScriptReader(command);
+  script.read();
+  return [...script.commands, ...script.substitutedCommands];
+}
+function splitShellSteps(command) {
+  const script = new ShellScriptReader(command);
+  script.read();
+  return script.steps;
+}
+function inlineShellScript(programWords) {
+  if (!isScriptShell(programWords)) return void 0;
+  const flagIndex = programWords.findIndex((word) => SCRIPT_SHELL_FLAG.test(word));
+  return flagIndex < 0 ? void 0 : programWords[flagIndex + 1];
+}
+function normalizeProgramName(programWord) {
+  return basename(programWord.replaceAll("\\", "/")).toLowerCase().replace(/\.exe$/, "");
+}
+function resolveShellPath(path2, workingDirectory) {
+  return isAbsolute(path2) || WINDOWS_ABSOLUTE_PATH.test(path2) ? path2 : resolve(workingDirectory, path2);
+}
+
+// src/guardrails/directoryMove.ts
+var isExistingDirectory = (path2) => {
+  try {
+    return statSync(path2).isDirectory();
+  } catch {
+    return false;
+  }
+};
+function isDirectoryMove(step) {
+  return DIRECTORY_MOVE_PROGRAMS.includes(normalizeProgramName(step.words[0]));
+}
+function mentionsDirectoryMove(shellText) {
+  return DIRECTORY_CHANGE_COMMAND.test(shellText);
+}
+function readDestination(moveWords) {
+  const redirectionAt = moveWords.findIndex((word) => SHELL_REDIRECTION.test(word));
+  const operands = moveWords.slice(1, redirectionAt < 0 ? void 0 : redirectionAt).filter((word) => !DIRECTORY_MOVE_FLAGS.includes(word.toLowerCase()));
+  const [destination] = operands;
+  if (operands.length !== 1 || destination === "" || UNREADABLE_DESTINATION.test(destination)) return void 0;
+  if (process.platform !== "win32" || !destination.startsWith("/")) return destination;
+  const drivePath = GIT_BASH_DRIVE_PATH.exec(destination);
+  return drivePath ? `${drivePath[1]}:/${drivePath[2] ?? ""}` : void 0;
+}
+function isMoveCertain(steps, moveIndex, stepIndex) {
+  const operatorsAfter = steps.slice(moveIndex + 1, stepIndex + 1).map((step) => step.operator);
+  if (SEQUENTIAL_SHELL_OPERATOR.test(steps[moveIndex].operator)) {
+    return CONDITIONAL_SHELL_OPERATOR.test(operatorsAfter[0]) || SEQUENTIAL_SHELL_OPERATOR.test(operatorsAfter[0]);
+  }
+  return CONDITIONAL_SHELL_OPERATOR.test(steps[moveIndex].operator) && operatorsAfter.every((operator) => CONDITIONAL_SHELL_OPERATOR.test(operator));
+}
+function directoryAtStep(steps, stepIndex, startDirectory, isDirectory) {
+  const earlierSteps = steps.slice(0, stepIndex);
+  const mayMove = (step) => isDirectoryMove(step) || mentionsDirectoryMove(step.words.join(" "));
+  if (!earlierSteps.some(mayMove)) return startDirectory;
+  if (steps.slice(0, stepIndex + 1).some((step) => /[()]/.test(step.operator))) return void 0;
+  let path2 = startDirectory;
+  for (const [index, step] of earlierSteps.entries()) {
+    if (!mayMove(step)) continue;
+    if (!isDirectoryMove(step) || !isMoveCertain(steps, index, stepIndex)) return void 0;
+    const destination = readDestination(step.words);
+    if (destination === void 0) return void 0;
+    const isRooted = isAbsolute(destination) || WINDOWS_ABSOLUTE_PATH.test(destination);
+    if (!isRooted && path2 === void 0) return void 0;
+    path2 = resolveShellPath(destination, path2 ?? "");
+    if (!isDirectory(path2)) return void 0;
+  }
+  return path2;
+}
 
 // src/guardrails/changeIdentity.ts
 function toRepoKey(host2, path2) {
@@ -887,18 +1070,144 @@ function resolveTreeChange(cwd, probes = defaultSkipProbes) {
   const branch = (readCurrentBranch(cwd, probes.readTextFile) ?? probes.runGit(["branch", "--show-current"], cwd))?.trim();
   return branch ? { repo, branch } : void 0;
 }
-function resolveOpenedPrChange(command, prUrl, cwd, probes = defaultSkipProbes) {
+function resolveOpenDirectory(command, cwd, isDirectory) {
+  const steps = splitShellSteps(command);
+  const openDirectories = steps.flatMap((step, stepIndex) => {
+    const stepText = step.words.join(" ");
+    const openAt = stepText.search(PR_OPEN_COMMAND);
+    if (openAt < 0) return [];
+    return [mentionsDirectoryMove(stepText.slice(0, openAt)) ? void 0 : directoryAtStep(steps, stepIndex, cwd, isDirectory)];
+  });
+  if (openDirectories.length === 0) return mentionsDirectoryMove(command) ? void 0 : cwd;
+  return openDirectories.every((openDirectory) => openDirectory === openDirectories[0]) ? openDirectories[0] : void 0;
+}
+function resolveOpenedPrChange(command, prUrl, cwd, probes = defaultSkipProbes, isDirectory = isExistingDirectory) {
   const repo = repoKeyOfPrUrl(prUrl);
   if (!repo) return void 0;
   const openAt = command.search(PR_OPEN_COMMAND);
   const headFlag = openAt < 0 ? null : command.slice(openAt).match(PR_HEAD_BRANCH_FLAG);
   if (headFlag) return { repo, branch: headFlag[1].slice(headFlag[1].lastIndexOf(":") + 1) };
-  if (DIRECTORY_CHANGE_COMMAND.test(command)) return void 0;
-  const treeChange = resolveTreeChange(cwd, probes);
+  const treeChange = resolveTreeChange(resolveOpenDirectory(command, cwd, isDirectory), probes);
   return treeChange?.repo === repo ? treeChange : void 0;
 }
 function isSameChange(left, right) {
   return left !== void 0 && right !== void 0 && left.repo === right.repo && left.branch === right.branch;
+}
+
+// src/guardrails/callOutcome.ts
+function renderedResponse(toolResponse) {
+  const rendered = [];
+  const collect = (value) => {
+    if (typeof value === "string") rendered.push(value);
+    else if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === "object") Object.values(value).forEach(collect);
+  };
+  collect(toolResponse);
+  return rendered.join("\n");
+}
+function callFailed(input2) {
+  const rendered = renderedResponse(input2.tool_response);
+  return CALL_FAILURE_SIGNALS.some((signal) => signal.test(rendered));
+}
+
+// src/guardrails/prUrls.ts
+function extractPrUrls(text) {
+  const githubPrUrls = [...text.matchAll(new RegExp(GITHUB_PR_URL.source, "g"))];
+  const gitlabMrUrls = [...text.matchAll(new RegExp(GITLAB_MR_URL.source, "g"))];
+  return [...new Set([...githubPrUrls, ...gitlabMrUrls].map((match) => match[0]))];
+}
+
+// src/guardrails/delegatedE2e.ts
+function carriesReport(input2, markers) {
+  const response = JSON.stringify(input2.tool_response ?? "");
+  return markers.some((marker) => response.includes(marker));
+}
+function isBackgroundDispatch(input2, subagentType, reportMarkers) {
+  if (!SUBAGENT_DISPATCH_TOOL_NAMES.includes(input2.tool_name ?? "")) return false;
+  if (!subagentType.test(input2.tool_input?.subagent_type ?? "")) return false;
+  return !callFailed(input2) && !carriesReport(input2, reportMarkers);
+}
+function detectBackgroundAcceptanceDispatch(input2) {
+  if (!isBackgroundDispatch(input2, ACCEPTANCE_TESTER_SUBAGENT_TYPE, ACCEPTANCE_REPORT_MARKERS)) return null;
+  return extractPrUrls(input2.tool_input?.prompt ?? "");
+}
+function detectBackgroundDoRunnerDispatch(input2, dispatchedAt) {
+  if (!isBackgroundDispatch(input2, DO_RUNNER_SUBAGENT_TYPE, [DO_RUNNER_REPORT_MARKER])) return null;
+  const brief = input2.tool_input?.prompt ?? "";
+  const branchPrefixes = [...new Set([...brief.matchAll(DO_RUNNER_BRIEF_BRANCH_LINE)].map((match) => match[1]))];
+  return {
+    dispatchedAt,
+    prUrls: extractPrUrls(brief),
+    branchPrefixes,
+    windowMs: DELEGATED_DO_RUN_WINDOW_MS
+  };
+}
+function detectBackgroundDelegation(input2, dispatchedAt) {
+  const acceptancePrUrls = detectBackgroundAcceptanceDispatch(input2);
+  if (acceptancePrUrls !== null) return { dispatchedAt, prUrls: acceptancePrUrls };
+  return detectBackgroundDoRunnerDispatch(input2, dispatchedAt);
+}
+function liveDelegations(state, now) {
+  return (state.e2eDelegations ?? []).filter(
+    (delegation) => now - delegation.dispatchedAt < (delegation.windowMs ?? DELEGATED_E2E_WINDOW_MS)
+  );
+}
+var isBuildDelegation = (delegation) => delegation.branchPrefixes !== void 0;
+function applyE2eDelegation(state, delegation) {
+  const recorded = { ...state, e2eDelegations: [...liveDelegations(state, delegation.dispatchedAt), delegation] };
+  return isBuildDelegation(delegation) && state.muggleBuildEntered ? { ...recorded, muggleBuildEntered: false } : recorded;
+}
+function isBuildDelegationInFlight(state, now) {
+  return liveDelegations(state, now).some(isBuildDelegation);
+}
+function isE2eDelegationInFlight(state, now) {
+  return liveDelegations(state, now).length > 0;
+}
+function isPrDelegated(prUrl, prChange, state, now) {
+  return liveDelegations(state, now).some(
+    (delegation) => delegation.prUrls.includes(prUrl) || prChange !== void 0 && (delegation.branchPrefixes ?? []).some((prefix) => prChange.branch.startsWith(prefix))
+  );
+}
+function withoutDelegatedPrs(prUrls, state, now) {
+  return prUrls.filter((prUrl) => !isPrDelegated(prUrl, state.prChanges?.[prUrl], state, now));
+}
+
+// src/guardrails/shouldRunE2E.ts
+var MAX_E2E_BLOCKS = 3;
+function isEnvironmentSkip(skip) {
+  return skip !== null && !CYCLE_SCOPED_SKIP_CODES.includes(skip.code);
+}
+function applyE2eSkipDeclaration(state, skip) {
+  if (!isEnvironmentSkip(skip)) return state;
+  return { ...state, e2eSkipDeclaration: { code: skip.code, detail: skip.detail } };
+}
+function shouldRunE2E(state, isOrdinaryPrCovered = false) {
+  const coveredPrs = isOrdinaryPrCovered ? state.prsHandled : state.mugglePrs ?? [];
+  const owed = state.unitTestsGreen === true || coveredPrs.length > 0;
+  return owed && state.e2eRun !== true && state.e2eSkipped !== true;
+}
+function applyRecordedRun(state, run) {
+  let next = state;
+  if (run.unitTestPassed) {
+    next = { ...next, unitTestsGreen: true, e2eRun: false };
+    if (next.e2eSkipCycleScoped === true) next = { ...next, e2eSkipped: false, e2eSkipCycleScoped: false };
+  }
+  if (run.e2eRan) {
+    next = { ...next, e2eRun: true, e2eBlockCount: 0 };
+  }
+  if (run.e2eSkipped) {
+    const isEnvironmentSkipHeld = next.e2eSkipped === true && next.e2eSkipCycleScoped !== true;
+    next = { ...next, e2eSkipped: true, e2eSkipCycleScoped: !isEnvironmentSkipHeld && run.e2eSkipCycleScoped === true };
+  }
+  return next;
+}
+function e2eGateDecision(state, maxBlocks = MAX_E2E_BLOCKS, now = Date.now(), isOrdinaryPrCovered = false) {
+  const blockCount = state.e2eBlockCount ?? 0;
+  if (!shouldRunE2E(state, isOrdinaryPrCovered) || isE2eDelegationInFlight(state, now)) {
+    return { action: "none" /* None */, blockCount };
+  }
+  if (blockCount >= maxBlocks) return { action: "release" /* Release */, blockCount };
+  return { action: "block" /* Block */, blockCount: blockCount + 1 };
 }
 
 // src/guardrails/skipScope.ts
@@ -1339,7 +1648,7 @@ function applyBuildSkip(state, skipped) {
 }
 function buildFollowthroughDecision(state, maxBlocks = MAX_BUILD_BLOCKS) {
   const blockCount = state.buildBlockCount ?? 0;
-  const owed = state.buildIntentRouted === true && state.buildSkipped !== true && state.prsHandled.length === 0;
+  const owed = state.muggleBuildEntered === true && state.buildSkipped !== true && state.prsHandled.length === 0;
   if (!owed) return { action: "none" /* None */, blockCount };
   if (blockCount >= maxBlocks) {
     return { action: "release" /* Release */, blockCount };
@@ -1551,10 +1860,10 @@ function carriesCurrentWalkthrough(rendered, acceptsSkip) {
   if (hasRerunNotice(rendered)) return false;
   return rendered.includes(REPORT_SENTINEL) || acceptsSkip && rendered.includes(WALKTHROUGH_SKIPPED_MARKER);
 }
-function scanForOwedWalkthroughs(state, lookup = defaultPrWalkthroughLookup) {
-  const candidates = new Set(state.prsHandled);
+function scanForOwedWalkthroughs(state, scope, lookup = defaultPrWalkthroughLookup) {
+  const candidates = new Set(state.prsHandled.filter(scope.isPrInScope));
   const branchPrUrl = lookup.branchPrUrl();
-  if (branchPrUrl) candidates.add(branchPrUrl);
+  if (branchPrUrl && (scope.isBranchPrInScope || scope.isPrInScope(branchPrUrl))) candidates.add(branchPrUrl);
   const owed = [];
   const verified2 = [];
   for (const prUrl of candidates) {
@@ -1833,186 +2142,6 @@ function debugGateDecision(state, maxBlocks = MAX_DEBUG_BLOCKS, now = Date.now()
 function resolvePluginRoot(env = process.env) {
   return env.CLAUDE_PLUGIN_ROOT || env.CURSOR_PLUGIN_ROOT || dirname(dirname(fileURLToPath(import.meta.url)));
 }
-var SHELL_COMMAND_SEPARATOR = /[;&|\n()]/;
-var SHELL_ESCAPABLE_UNQUOTED = /* @__PURE__ */ new Set([" ", "	", "'", '"', "\\", "$", ";", "&", "|"]);
-var LINE_CONTINUATION = /^\\\r?\n/;
-var MAX_LINE_CONTINUATION_LENGTH = "\\\r\n".length;
-var SHELL_ESCAPABLE_DOUBLE_QUOTED = /* @__PURE__ */ new Set(['"', "\\", "$", "`"]);
-var ShellScriptReader = class _ShellScriptReader {
-  constructor(script, start = 0) {
-    this.script = script;
-    this.index = start;
-  }
-  commands = [];
-  substitutedCommands = [];
-  index;
-  words = [];
-  word = "";
-  isWordStarted = false;
-  pendingHeredocs = [];
-  /**
-   * Read up to `closer` at this reader's own nesting level, or to the end of the script.
-   * @returns the index just past the closer.
-   */
-  read(closer) {
-    let openBrackets = 0;
-    while (this.index < this.script.length) {
-      const character = this.script[this.index];
-      if (closer !== void 0 && character === closer && openBrackets === 0) {
-        this.index += 1;
-        break;
-      }
-      if (character === "(") openBrackets += 1;
-      if (character === ")") openBrackets -= 1;
-      this.readUnquoted(character);
-    }
-    this.endCommand();
-    return this.index;
-  }
-  readUnquoted(character) {
-    const nextCharacter = this.script[this.index + 1];
-    if (character === "@" && !this.isWordStarted && this.readPowerShellHereString()) return;
-    if (character === "<" && nextCharacter === "<" && this.readHeredocOpener()) return;
-    if (this.script.startsWith(HERE_STRING_OPERATOR, this.index)) {
-      this.append(HERE_STRING_OPERATOR, this.index + HERE_STRING_OPERATOR.length);
-    } else if (character === "'") {
-      const closingQuote = this.script.indexOf("'", this.index + 1);
-      const end = closingQuote < 0 ? this.script.length : closingQuote;
-      this.append(this.script.slice(this.index + 1, end), end + 1);
-    } else if (character === '"') {
-      this.readDoubleQuoted();
-    } else if (character === "$" && nextCharacter === "(") {
-      this.readSubstitution();
-    } else if (character === "`") {
-      this.readBacktickSubstitution();
-    } else if (LINE_CONTINUATION.test(this.script.slice(this.index, this.index + MAX_LINE_CONTINUATION_LENGTH))) {
-      this.index = this.script.indexOf("\n", this.index) + 1;
-    } else if (character === "\\" && SHELL_ESCAPABLE_UNQUOTED.has(nextCharacter)) {
-      this.append(nextCharacter, this.index + 2);
-    } else if (character === "#" && !this.isWordStarted) {
-      const lineEnd = this.script.indexOf("\n", this.index);
-      this.index = lineEnd < 0 ? this.script.length : lineEnd;
-    } else if (SHELL_COMMAND_SEPARATOR.test(character)) {
-      this.endCommand();
-      this.index += 1;
-      if (character === "\n") this.readPendingHeredocBodies();
-    } else if (/\s/.test(character)) {
-      this.endWord();
-      this.index += 1;
-    } else if (character === "{" && !this.isWordStarted && /\s/.test(nextCharacter ?? "")) {
-      this.endCommand();
-      this.index += 1;
-    } else {
-      this.append(character, this.index + 1);
-    }
-  }
-  readDoubleQuoted() {
-    this.append("", this.index + 1);
-    while (this.index < this.script.length) {
-      const character = this.script[this.index];
-      const nextCharacter = this.script[this.index + 1];
-      if (character === '"') {
-        this.index += 1;
-        return;
-      }
-      if (character === "\\" && SHELL_ESCAPABLE_DOUBLE_QUOTED.has(nextCharacter)) {
-        this.append(nextCharacter, this.index + 2);
-      } else if (character === "$" && nextCharacter === "(") {
-        this.readSubstitution();
-      } else if (character === "`") {
-        this.readBacktickSubstitution();
-      } else {
-        this.append(character, this.index + 1);
-      }
-    }
-  }
-  readSubstitution() {
-    const start = this.index;
-    const substitution = new _ShellScriptReader(this.script, start + 2);
-    const end = substitution.read(")");
-    this.substitutedCommands.push(...substitution.commands, ...substitution.substitutedCommands);
-    this.append(this.script.slice(start, end), end);
-  }
-  // PowerShell escapes with a lone backtick, so one with no partner is an ordinary character.
-  readBacktickSubstitution() {
-    const closingBacktick = this.script.indexOf("`", this.index + 1);
-    if (closingBacktick < 0) {
-      this.append("`", this.index + 1);
-      return;
-    }
-    this.substitutedCommands.push(...splitShellCommands(this.script.slice(this.index + 1, closingBacktick)));
-    this.append(this.script.slice(this.index, closingBacktick + 1), closingBacktick + 1);
-  }
-  readPowerShellHereString() {
-    POWERSHELL_HERE_STRING.lastIndex = this.index;
-    const hereString = POWERSHELL_HERE_STRING.exec(this.script);
-    if (!hereString) return false;
-    this.append(hereString[2], this.index + hereString[0].length);
-    return true;
-  }
-  readHeredocOpener() {
-    HEREDOC_OPENER.lastIndex = this.index;
-    const opener = HEREDOC_OPENER.exec(this.script);
-    const delimiter = opener?.groups?.quotedDelimiter ?? opener?.groups?.bareDelimiter;
-    if (!opener || delimiter === void 0) return false;
-    this.endWord();
-    this.pendingHeredocs.push({ delimiter, isIndented: opener[1] === "-", readerWords: this.words });
-    this.index += opener[0].length;
-    return true;
-  }
-  // A heredoc with no closing line may be a `<<` that only looked like one, so its text stays in the script.
-  readPendingHeredocBodies() {
-    for (const heredoc of this.pendingHeredocs.splice(0)) {
-      const bodyLines = [];
-      let lineStart = this.index;
-      while (lineStart < this.script.length) {
-        const newline = this.script.indexOf("\n", lineStart);
-        const lineEnd = newline < 0 ? this.script.length : newline;
-        const line = this.script.slice(lineStart, lineEnd).replace(/\r$/, "");
-        lineStart = lineEnd + 1;
-        if ((heredoc.isIndented ? line.replace(/^\t+/, "") : line) !== heredoc.delimiter) {
-          bodyLines.push(line);
-          continue;
-        }
-        this.index = Math.min(lineStart, this.script.length);
-        if (isScriptShell(heredoc.readerWords)) this.commands.push(...splitShellCommands(bodyLines.join("\n")));
-        break;
-      }
-    }
-  }
-  append(text, nextIndex) {
-    this.word += text;
-    this.isWordStarted = true;
-    this.index = nextIndex;
-  }
-  endWord() {
-    if (this.isWordStarted) this.words.push(this.word);
-    this.word = "";
-    this.isWordStarted = false;
-  }
-  endCommand() {
-    this.endWord();
-    if (this.words.some((word) => !COMMAND_GROUP_WORDS.includes(word))) this.commands.push(this.words);
-    this.words = [];
-  }
-};
-function isScriptShell(commandWords) {
-  const programWord = commandWords.find((word) => !SHELL_ASSIGNMENT.test(word));
-  return programWord !== void 0 && SCRIPT_SHELL_PROGRAMS.includes(normalizeProgramName(programWord));
-}
-function splitShellCommands(command) {
-  const script = new ShellScriptReader(command);
-  script.read();
-  return [...script.commands, ...script.substitutedCommands];
-}
-function inlineShellScript(programWords) {
-  if (!isScriptShell(programWords)) return void 0;
-  const flagIndex = programWords.findIndex((word) => SCRIPT_SHELL_FLAG.test(word));
-  return flagIndex < 0 ? void 0 : programWords[flagIndex + 1];
-}
-function normalizeProgramName(programWord) {
-  return basename(programWord.replaceAll("\\", "/")).toLowerCase().replace(/\.exe$/, "");
-}
 
 // src/guardrails/mandatoryStages.ts
 var FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
@@ -2024,7 +2153,6 @@ var SKILL_ENTRY_FILE_NAME = "SKILL.md";
 var SKILLS_PATH_SEGMENT = `/${SKILLS_DIR_NAME}/`;
 var SINGLE_PATH_SEGMENT = /^[A-Za-z0-9._-]+$/;
 var SHELL_VARIABLE_REFERENCE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
-var WINDOWS_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;
 var MARKDOWN_FILE = /\.md$/i;
 var unquote2 = (raw) => raw.trim().replace(/^["']|["']$/g, "").trim();
 function parseDeclaredStages(skillMarkdown) {
@@ -2124,9 +2252,6 @@ function expandShellWord(word, variables) {
     (_reference, bracedName, bareName) => variables[bracedName ?? bareName ?? ""] ?? ""
   );
 }
-function resolveShellPath(path2, workingDirectory) {
-  return isAbsolute(path2) || WINDOWS_ABSOLUTE_PATH.test(path2) ? path2 : resolve(workingDirectory, path2);
-}
 function detectShellStageReads(command, cwd, env = process.env) {
   const variables = { ...env };
   let workingDirectory = cwd ?? process.cwd();
@@ -2216,6 +2341,10 @@ function terminalProvenance(input2) {
     acceptsMonitorLine: WATCH_TERMINAL_CMD.test(command)
   };
 }
+function forgeTerminalEvent(successLine, verdict) {
+  const [, repoPath, prNumber] = successLine;
+  return { prNumber: Number(prNumber), verdict, ...repoPath ? { repoPath } : {} };
+}
 function detectPrTerminal(input2) {
   if (!isShellToolCall(input2) && input2.tool_name !== "Monitor") return null;
   const response = input2.tool_response;
@@ -2223,17 +2352,18 @@ function detectPrTerminal(input2) {
   const haystack = [response?.stdout, response?.stderr, response?.output, response?.content].filter((part) => typeof part === "string").join("\n");
   const mergedMatch = provenance.acceptsForgeLine ? haystack.match(GH_PR_MERGED_LINE) : null;
   if (mergedMatch) {
-    return { prNumber: Number(mergedMatch[1]), verdict: "merged" /* Merged */ };
+    return forgeTerminalEvent(mergedMatch, "merged" /* Merged */);
   }
   const closedMatch = provenance.acceptsForgeLine ? haystack.match(GH_PR_CLOSED_LINE) : null;
   if (closedMatch) {
-    return { prNumber: Number(closedMatch[1]), verdict: "closed" /* Closed */ };
+    return forgeTerminalEvent(closedMatch, "closed" /* Closed */);
   }
   const monitorMatch = provenance.acceptsMonitorLine ? haystack.match(PR_MONITOR_TERMINAL_LINE) : null;
   if (monitorMatch) {
     return {
       prNumber: Number(monitorMatch[1]),
-      verdict: monitorMatch[2] === "MERGED" ? "merged" /* Merged */ : "closed" /* Closed */
+      verdict: monitorMatch[2] === "MERGED" ? "merged" /* Merged */ : "closed" /* Closed */,
+      isWatchReport: true
     };
   }
   return null;
@@ -2326,7 +2456,8 @@ function classificationGateDecision(state, input2) {
 
 // src/guardrails/stateCommit.ts
 function applyToolOutcome(state, outcome) {
-  const declared = applyE2eSkipDeclaration(applyRecordedRun(state, outcome.run), outcome.acceptedSkip);
+  const withRun = applyRecordedRun(applyTestedChange(state, outcome.testedChange), outcome.run);
+  const declared = applyE2eSkipDeclaration(withRun, outcome.acceptedSkip);
   const recorded = isEnvironmentSkip(outcome.acceptedSkip) ? applyE2eSkipScope(declared, outcome.skipVerifiedChange) : declared;
   const withWatchSkip = applyWatchSkip(recorded, outcome.isWatchSkip);
   const withBuildSkip = applyBuildSkip(withWatchSkip, outcome.isBuildSkip);
@@ -2346,6 +2477,25 @@ function applyStageSignals(state, signals) {
   const withClassification = signals.classifiedTestCaseId ? applyClassifiedTestCase(withDebugSkip, signals.classifiedTestCaseId) : withDebugSkip;
   return applyDebugEvidence(withClassification, signals.debugEvidenceRunIds);
 }
+function applyMugglePrs(state, prUrls) {
+  const recorded = state.mugglePrs ?? [];
+  const added = prUrls.filter((prUrl) => !recorded.includes(prUrl));
+  if (state.mugglePrs !== void 0 && added.length === 0) return state;
+  return { ...state, mugglePrs: [...recorded, ...added] };
+}
+function applyTestedChange(state, testedChange) {
+  const recorded = state.e2eTestedChanges ?? [];
+  if (!testedChange || recorded.some((change) => isSameChange(change, testedChange))) return state;
+  return { ...state, e2eTestedChanges: [...recorded, testedChange] };
+}
+function applyBuildEntry(state, isBuildEntry) {
+  return isBuildEntry && state.muggleBuildEntered !== true ? { ...state, muggleBuildEntered: true } : state;
+}
+function applySkillInvocationMutation(state, mutation) {
+  const withSkill = applySkillInvocation(state, mutation.skillName, mutation.stagePaths);
+  const withTestedChange = applyTestedChange(withSkill, mutation.testedChange);
+  return applyRecordedRun(applyBuildEntry(withTestedChange, mutation.isBuildEntry), mutation.emittedRun);
+}
 function applyPrHandled(state, prUrl) {
   return state.prsHandled.includes(prUrl) ? state : { ...state, prsHandled: [...state.prsHandled, prUrl] };
 }
@@ -2360,13 +2510,15 @@ function applyStateMutation(state, mutation) {
     case "tool-outcome" /* ToolOutcome */:
       return applyToolOutcome(state, mutation);
     case "skill-invocation" /* SkillInvocation */:
-      return applyRecordedRun(applySkillInvocation(state, mutation.skillName, mutation.stagePaths), mutation.emittedRun);
+      return applySkillInvocationMutation(state, mutation);
     case "pr-opened" /* PrOpened */:
       return applyPrOpenedToSkipScope(
-        applyPrOpenedToWalkthroughs(applyPrHandled(state, mutation.prUrl)),
+        applyPrOpenedToWalkthroughs(applyMugglePrs(applyPrHandled(state, mutation.prUrl), mutation.mugglePrUrls ?? [])),
         mutation.prUrl,
         mutation.prChange
       );
+    case "muggle-prs" /* MugglePrs */:
+      return applyMugglePrs(state, mutation.prUrls);
     case "pr-terminal" /* PrTerminal */:
       return applyPrTerminalDetected(state, mutation.prNumber);
     case "pr-reopened" /* PrReopened */:
@@ -2378,7 +2530,7 @@ function applyStateMutation(state, mutation) {
     case "watch-follow-through" /* WatchFollowThrough */:
       return { ...applyWatchHolds(state, mutation.heldPrNumbers), watchFollowThroughBlockCount: mutation.blockCount };
     case "stage-reads" /* StageReads */: {
-      const withReads = mutation.readPaths.reduce(applyStageRead, state);
+      const withReads = applyBuildEntry(mutation.readPaths.reduce(applyStageRead, state), mutation.isBuildEntry);
       const skillsRootDir = mutation.skillsRootDir;
       if (!skillsRootDir) return withReads;
       const routeStagePaths = mutation.readPaths.flatMap((readPath) => resolveRouteStagePaths(withReads, readPath, skillsRootDir));
@@ -2425,7 +2577,7 @@ function comparablePath(path2) {
 function slotWorkingTrees(stateText) {
   return [...stateText.matchAll(SLOT_WORKING_TREE_LINE)].map((lineMatch) => ABSOLUTE_PATH_IN_TEXT.exec(lineMatch[1])?.[1]).filter((path2) => path2 !== void 0);
 }
-function isCwdInsideWorkingTree(cwd, workingTrees) {
+function isInsideWorkingTree(cwd, workingTrees) {
   const comparableCwd = comparablePath(cwd);
   return workingTrees.some((workingTree) => {
     const comparableTree = comparablePath(workingTree);
@@ -2466,6 +2618,9 @@ function isForwardCycleInFlight(slotPath, stateText, nowMs) {
   if (stageLogs.some((stageLog) => STAGE_8_DONE_MARKER.test(readSlotText(stageLog)))) return false;
   return nowMs - lastTouchedMs([join(slotPath, SLOT_STATE_FILE_NAME), ...stageLogs]) <= FORWARD_CYCLE_ACTIVE_WINDOW_MS;
 }
+function isSlotInFlight(slotPath, stateText, nowMs) {
+  return hasOpenPr(slotPath) || isForwardCycleInFlight(slotPath, stateText, nowMs);
+}
 function listLiveSlotPaths(sessionsDir) {
   let slugs;
   try {
@@ -2481,9 +2636,9 @@ function findActiveMuggleSlots(sessionId2, cwd, nowMs = Date.now(), sessionsDirO
   for (const slotPath of listLiveSlotPaths(sessionsDir)) {
     const stateText = readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
     const isOwnedBySession = sessionId2 !== "" && readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id === sessionId2;
-    const isOwnedByCwd = cwd !== void 0 && cwd !== "" && isCwdInsideWorkingTree(cwd, slotWorkingTrees(stateText));
+    const isOwnedByCwd = cwd !== void 0 && cwd !== "" && isInsideWorkingTree(cwd, slotWorkingTrees(stateText));
     if (!isOwnedBySession && !isOwnedByCwd) continue;
-    if (hasOpenPr(slotPath) || isForwardCycleInFlight(slotPath, stateText, nowMs)) activeSlots.push(slotPath);
+    if (isSlotInFlight(slotPath, stateText, nowMs)) activeSlots.push(slotPath);
   }
   return activeSlots;
 }
@@ -2796,7 +2951,7 @@ function buildE2eOwedReason(input2) {
   const preferenceSummary = `${describePreference(AUTO_E2E_TEST_PREFERENCE_KEY, input2.autoE2ETest)}, ${describePreference(POST_PR_VISUAL_WALKTHROUGH_PREFERENCE_KEY, input2.postPRVisualWalkthrough)} (~/.muggle-ai/preferences.json)`;
   const walkthroughStep = isWalkthroughMandated ? `, then post the run's walkthrough to the PR via ${input2.walkthroughSkill}` : "";
   const offeredSkipCodes = isE2eMandated ? E2E_SKIP_CODES.filter((skipCode) => skipCode !== "NOT_APPLICABLE" /* NotApplicable */) : E2E_SKIP_CODES;
-  const skipClause = `To skip, run \`echo "MUGGLE_E2E_SKIP: <CODE>: <detail>"\` citing one of ${offeredSkipCodes.join(", ")}. Muggle verifies each code itself, so one that does not hold leaves this gate blocked.`;
+  const skipClause = `To skip, run \`echo "MUGGLE_E2E_SKIP: <CODE>: <detail>"\` citing one of ${offeredSkipCodes.join(", ")}. For a PR in another checkout, move there first in the same call: \`cd "<full path>" && echo \u2026\`. Muggle verifies each code itself, so one that does not hold leaves this gate blocked.`;
   if (input2.blockCount > 1) {
     return `E2E acceptance run still owed (reminder ${input2.blockCount}/${input2.maxBlocks}; ${preferenceSummary}): run ${input2.muggleTestSkill}${walkthroughStep}, or cite a verifiable code via \`echo "MUGGLE_E2E_SKIP: <CODE>: <detail>"\`.`;
   }
@@ -3312,6 +3467,155 @@ ${nextStep} ` + holdInstruction;
 ${stoppedList}
 The notice says not to start it again unless asked. This gate overrides that on purpose: the user's standing rule is the ask, and work the reaper stopped is never left stopped (_shared/never-block.md). ${nextStep} A background launch after the notice clears this. ${holdInstruction}`;
 }
+function isMove(commandWords) {
+  return CHANGE_DIRECTORY_PROGRAMS.includes(normalizeProgramName(commandWords[0]));
+}
+function readDestination(commandWords) {
+  const [destination, ...others] = commandWords.slice(1).filter((word) => !word.startsWith("-"));
+  if (destination === void 0 || others.length > 0 || COMPUTED_DIRECTORY.test(destination)) return void 0;
+  const drivePath = process.platform === "win32" ? GIT_BASH_PATH.exec(destination) : null;
+  return drivePath ? `${drivePath[1].toUpperCase()}:/${drivePath[2] ?? ""}` : destination;
+}
+function resolveCommandDirectory(command, cwd) {
+  const commands = splitShellCommands(command);
+  if (commands.some((commandWords) => DIRECTORY_CHANGE_COMMAND.test(inlineShellScript(commandWords) ?? ""))) return void 0;
+  if (!DIRECTORY_CHANGE_COMMAND.test(command)) return cwd;
+  const firstWorkIndex = commands.findIndex((commandWords) => !isMove(commandWords));
+  const moves = commands.slice(0, firstWorkIndex < 0 ? void 0 : firstWorkIndex);
+  if (moves.length === 0 || moves.length < commands.filter(isMove).length) return void 0;
+  let directory = cwd ?? "";
+  for (const move of moves) {
+    const destination = readDestination(move);
+    if (destination === void 0) return void 0;
+    directory = resolve(directory, destination);
+  }
+  return directory;
+}
+var defaultSessionsDir = () => join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+function branchesOf(stateText) {
+  return [...stateText.matchAll(SLOT_BRANCH_LINES)].flatMap((branchLine) => branchLine[1].split(SLOT_BRANCH_SEPARATOR));
+}
+function namesRepo(slotText, repoKey) {
+  const repoName = repoKey.slice(repoKey.lastIndexOf("/") + 1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^\\w-])${repoName}(?:$|[^\\w-])`, "im").test(slotText);
+}
+function isCarriedByCycle(site, nowMs = Date.now(), sessionsDir = defaultSessionsDir()) {
+  const { directory, change } = site;
+  if (!change) return false;
+  return listLiveSlotPaths(sessionsDir).some((slotPath) => {
+    const stateText = readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
+    const branches = branchesOf(stateText);
+    const isOnSite = branches.length > 0 ? branches.includes(change.branch) && namesRepo(`${stateText}
+${readSlotPr(slotPath)?.url ?? ""}`, change.repo) : directory !== void 0 && isInsideWorkingTree(directory, slotWorkingTrees(stateText));
+    return isOnSite && isSlotInFlight(slotPath, stateText, nowMs);
+  });
+}
+function listTrackedPrs(sessionsDir = defaultSessionsDir()) {
+  let slugs;
+  try {
+    slugs = readdirSync(sessionsDir);
+  } catch {
+    return [];
+  }
+  return slugs.filter((slug) => !slug.endsWith(STOPPED_SLOT_SUFFIX)).flatMap((slug) => {
+    const slotPath = join(sessionsDir, slug);
+    const prUrl = readSlotPr(slotPath)?.url;
+    if (typeof prUrl !== "string") return [];
+    const ownerSessionId = readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id;
+    return [{ prUrl, ownerSessionId: typeof ownerSessionId === "string" ? ownerSessionId : void 0 }];
+  });
+}
+
+// src/guardrails/ownership/muggleWork.ts
+function isMuggleAgentCall(input2) {
+  return MUGGLE_AGENT_TYPE.test(input2.agent_type ?? "");
+}
+function isMuggleUse(input2) {
+  return isMuggleAgentCall(input2) || isMuggleUseMarked(input2.session_id ?? "unknown");
+}
+function resolveWorkSite(input2) {
+  const directory = resolveCommandDirectory(input2.tool_input?.command ?? "", input2.cwd);
+  return { directory, change: resolveTreeChange(directory) };
+}
+function isMuggleShellWork(input2) {
+  return isMuggleUse(input2) || isCarriedByCycle(resolveWorkSite(input2));
+}
+function isPrTracked(prUrl) {
+  return listTrackedPrs().some((trackedPr) => trackedPr.prUrl === prUrl);
+}
+function isMugglePr(state, prUrl) {
+  return (state.mugglePrs ?? []).includes(prUrl) || isPrTracked(prUrl);
+}
+function isMugglePrOpen(input2, state, prUrl, prChange) {
+  if (isMuggleUse(input2) || isPrTracked(prUrl)) return true;
+  const site = resolveWorkSite(input2);
+  const isSiteInPrRepo = site.change?.repo === repoKeyOfPrUrl(prUrl);
+  const openedChange = prChange ?? (isSiteInPrRepo ? site.change : void 0);
+  return isPrDelegated(prUrl, openedChange, state, Date.now()) || isCarriedByCycle({ directory: site.directory, change: openedChange });
+}
+function isPrInRepo(prUrl, repoPath) {
+  return repoKeyOfPrUrl(prUrl)?.endsWith(`/${repoPath.toLowerCase()}`) === true;
+}
+function isNamedPrMuggles(input2, state, namedPr) {
+  const siteRepo = namedPr.repoPath === void 0 ? resolveWorkSite(input2).change?.repo : void 0;
+  const repoPath = namedPr.repoPath ?? siteRepo?.slice(siteRepo.indexOf("/") + 1);
+  const isNamed = (prUrl) => prUrl.endsWith(`/${namedPr.prNumber}`) && (repoPath === void 0 || isPrInRepo(prUrl, repoPath));
+  if ((state.mugglePrs ?? []).some(isNamed)) return true;
+  return repoPath !== void 0 && listTrackedPrs().some((trackedPr) => isNamed(trackedPr.prUrl));
+}
+function isMugglePrEnd(input2, state, endedPr) {
+  if (isMuggleUse(input2)) return true;
+  const command = input2.tool_input?.command ?? "";
+  const repoPath = endedPr.repoPath ?? PR_URL_PARTS.exec(command)?.[1] ?? REPO_FLAG.exec(command)?.[1];
+  return isNamedPrMuggles(input2, state, { prNumber: endedPr.prNumber, repoPath });
+}
+function readPublishedPr(command) {
+  for (const words of splitShellCommands(command)) {
+    const actionAt = words.findIndex((word, index) => PR_PUBLISH_ACTIONS.includes(word) && words[index - 1] === "pr");
+    if (actionAt < 0) continue;
+    const operand = words.find(
+      (word, index) => index > actionAt && !words[index - 1].startsWith("-") && (PR_NUMBER_OPERAND.test(word) || PR_URL_PARTS.test(word))
+    );
+    if (operand === void 0) continue;
+    const urlParts = PR_URL_PARTS.exec(operand);
+    if (urlParts) return { prNumber: Number(urlParts[2]), repoPath: urlParts[1] };
+    return { prNumber: Number(operand.replace("#", "")), repoPath: REPO_FLAG.exec(command)?.[1] };
+  }
+  return void 0;
+}
+function isMugglePrPublish(input2, state) {
+  if (isMuggleUse(input2)) return true;
+  const command = input2.tool_input?.command ?? "";
+  const editedRepo = COMMENT_EDIT_REPO.exec(command)?.[1];
+  if (editedRepo !== void 0) {
+    const watchedPrUrls = listTrackedPrs().filter((trackedPr) => trackedPr.ownerSessionId === state.sessionId).map((trackedPr) => trackedPr.prUrl);
+    return [...state.mugglePrs ?? [], ...watchedPrUrls].some((prUrl) => isPrInRepo(prUrl, editedRepo));
+  }
+  const publishedPr = readPublishedPr(command);
+  if (publishedPr) return isNamedPrMuggles(input2, state, publishedPr);
+  const site = resolveWorkSite(input2);
+  const isOnMugglePr = (state.mugglePrs ?? []).some((prUrl) => isSameChange(state.prChanges?.[prUrl], site.change));
+  return isOnMugglePr || isCarriedByCycle(site);
+}
+
+// src/guardrails/ownership/gateScope.ts
+function isExtendedToOrdinaryWork(preferenceKey) {
+  return resolveUserPreferenceValue(preferenceKey) === ALWAYS_PREFERENCE_VALUE;
+}
+function prsOwingWatch(state) {
+  if (isExtendedToOrdinaryWork("autoWatchPR" /* AutoWatchPR */)) return state.prsHandled;
+  return state.prsHandled.filter((prUrl) => isMugglePr(state, prUrl));
+}
+function isWalkthroughExpected(state, prUrl) {
+  return isExtendedToOrdinaryWork("postPRVisualWalkthrough" /* PostPRVisualWalkthrough */) || isPrOfSkipChange(state, prUrl) || isPrCoveredBySkip(state, prUrl) || (state.e2eTestedChanges ?? []).some((testedChange) => isSameChange(testedChange, state.prChanges?.[prUrl])) || isMugglePr(state, prUrl);
+}
+function resolveWalkthroughScope(state, treeChange) {
+  const judgedChanges = [...state.e2eTestedChanges ?? [], state.e2eSkipVerifiedChange].filter((change) => change !== void 0);
+  return {
+    isPrInScope: (prUrl) => isWalkthroughExpected(state, prUrl),
+    isBranchPrInScope: judgedChanges.length === 0 || judgedChanges.some((change) => isSameChange(change, treeChange))
+  };
+}
 
 // src/guardrails/finishedRun.ts
 function detectFinishedRun(input2) {
@@ -3796,12 +4100,60 @@ function explainRejection(judged) {
   if (judged.rejection === "unknown-code" /* UnknownCode */) {
     return `"${judged.claimedCode}" is not a skip code, so E2E is still owed. Cite one of: ${codeMenu()}. If none of them is true, the run has to happen.`;
   }
+  if (judged.rejection === "unreadable-checkout" /* UnreadableCheckout */) {
+    return `That skip was not recorded: the folder it moved to could not be read as a checkout on a branch. State it as a full path, with no variable or command in it: \`cd "<full path of the PR's checkout>" && echo "MUGGLE_E2E_SKIP: ${judged.claimedCode}: <detail>"\`.`;
+  }
+  if (judged.rejection === "unanswered-checkout" /* UnansweredCheckout */) {
+    return `That skip was not recorded: the checkout it moved to holds ${judged.failure}, a change this session has no pull request or watch for. If that is the change being skipped, open its PR first; otherwise declare the skip from the checkout of the PR it is for.`;
+  }
   return `The skip cited ${judged.claimedCode}, but that could not be verified: ${judged.failure}. E2E is still owed \u2014 cite a code that holds, or run it.`;
 }
-function judgeE2eSkip(input2, state, probes = defaultSkipProbes) {
+function isSlotWorkingOn(slotPath, change, probes) {
+  if (!hasOpenPr(slotPath)) return false;
+  const stateText = readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
+  if (parseWaveMembers(stateText).some((member) => isMemberChange(member, change))) return true;
+  if (repoKeyOfPrUrl(readSlotPr(slotPath)?.url ?? "") !== change.repo) return false;
+  const recordedBranch = SLOT_BRANCH_LINE.exec(stateText)?.[1];
+  if (recordedBranch !== void 0) return recordedBranch === change.branch;
+  return slotWorkingTrees(stateText).some((workingTree) => isSameChange(resolveTreeChange(workingTree, probes), change));
+}
+function isChangeAnsweredBySession(state, change, probes = defaultSkipProbes, sessionsDirOverride) {
+  if (Object.values(state.prChanges ?? {}).some((prChange) => isSameChange(prChange, change))) return true;
+  const sessionsDir = join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+  return listLiveSlotPaths(sessionsDir).some(
+    (slotPath) => readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id === state.sessionId && isSlotWorkingOn(slotPath, change, probes)
+  );
+}
+
+// src/guardrails/skipReason.ts
+function judgeE2eSkip(input2, state, probes = defaultSkipProbes, isDirectory = isExistingDirectory) {
+  const command = input2.tool_input?.command ?? "";
+  const steps = splitShellSteps(command);
+  const declarationIndex = steps.findIndex((step) => !isDirectoryMove(step));
+  if (declarationIndex <= 0) return judgeInCheckout(command, input2.cwd, input2, state, probes);
+  const declarationText = command.slice(steps[declarationIndex].startIndex);
+  const declared = judgeSkipDeclaration(declarationText);
+  if (!declared?.accepted) return declared;
+  const checkout = directoryAtStep(steps, declarationIndex, input2.cwd, isDirectory);
+  const change = resolveTreeChange(checkout, probes);
+  if (!change) {
+    return { accepted: false, rejection: "unreadable-checkout" /* UnreadableCheckout */, claimedCode: declared.skip.code };
+  }
+  if (!isChangeAnsweredBySession(state, change, probes)) {
+    return {
+      accepted: false,
+      rejection: "unanswered-checkout" /* UnansweredCheckout */,
+      claimedCode: declared.skip.code,
+      failure: `${change.repo} on branch ${change.branch}`
+    };
+  }
+  const judged = judgeInCheckout(declarationText, checkout, input2, state, probes);
+  return judged?.accepted ? { ...judged, checkout } : judged;
+}
+function judgeInCheckout(declarationText, checkout, input2, state, probes) {
   const homeDir = homedir();
-  return resolveSkipDeclaration(input2.tool_input?.command ?? "", {
-    cwd: input2.cwd,
+  return resolveSkipDeclaration(declarationText, {
+    cwd: checkout,
     prsHandled: state.prsHandled,
     transcriptPath: input2.transcript_path,
     homeDir,
@@ -4074,6 +4426,7 @@ var SKILL_COMMAND = /^[/$](?:([\w-]+):)?([\w-]+)(?:\s+([\s\S]*))?$/;
 var MENU_ARGUMENTS = /^(help|menu|\?)?$/i;
 var CHANGE_URL = /https?:\/\/\S+\/(pull\/\d+|-\/merge_requests\/\d+)/i;
 var CHANGE_DIRECTIVE = /\b(address[\s-]reviews|fix[\s-]ci|rebase|resolve[\s-]conflicts)\b/i;
+var DECISION_ANSWER = /\bdecision\s+\S+\s+choice=/i;
 var CLEANUP_DIRECTIVE = /\bcleanup\b/i;
 var SESSION_SLOT_ARGUMENT = /(^|\s)slug=\S/;
 function detectBuildIntent(prompt) {
@@ -4092,7 +4445,7 @@ function isMuggleDoForwardInvocation(prompt) {
   if (MENU_ARGUMENTS.test(commandArguments)) return false;
   const isChangeDirective = CHANGE_URL.test(commandArguments) && CHANGE_DIRECTIVE.test(commandArguments);
   const isCleanupDirective = CLEANUP_DIRECTIVE.test(commandArguments) && SESSION_SLOT_ARGUMENT.test(commandArguments);
-  return !isChangeDirective && !isCleanupDirective;
+  return !isChangeDirective && !isCleanupDirective && !DECISION_ANSWER.test(commandArguments);
 }
 
 // src/guardrails/reportGate.ts
@@ -4493,33 +4846,56 @@ function nextOptionsOfferMethod(isAskedInClosingMessage) {
 function closingMessageCarriesOffer(closingMessage) {
   return isOfferAQuestion() ? closingMessageAsksUser(closingMessage) : closingMessageOffersNextOptions(closingMessage);
 }
+function unwatchedPrs(state) {
+  return findUnwatchedHandledPrs(prsOwingWatch(state));
+}
+function isE2eExtendedToOrdinaryPrs() {
+  return isExtendedToOrdinaryWork("autoE2ETest" /* AutoE2ETest */);
+}
+function claimWatchedPrs() {
+  const state = readState(sessionId);
+  const watchedPrUrls = state.prsHandled.filter(isPrTracked);
+  if (watchedPrUrls.length === 0) return "{}";
+  renderE2eStopVerdict(commitStateMutation(sessionId, { kind: "muggle-prs" /* MugglePrs */, prUrls: watchedPrUrls }, state));
+  return "{}";
+}
 function prOpened() {
   const url = detectPrOpened(input);
-  if (!url) return "{}";
-  if (readState(sessionId).prsHandled.includes(url)) return "{}";
+  if (!url) return WATCH_ARM_COMMAND.test(input.tool_input?.command ?? "") ? claimWatchedPrs() : "{}";
+  const stateBefore = readState(sessionId);
+  if (stateBefore.prsHandled.includes(url)) return "{}";
   const prChange = resolveOpenedPrChange(input.tool_input?.command ?? "", url, input.cwd);
   const stateAfterOpen = commitStateMutation(sessionId, {
     kind: "pr-opened" /* PrOpened */,
     prUrl: url,
-    prChange
+    prChange,
+    mugglePrUrls: [
+      ...stateBefore.prsHandled.filter(isPrTracked),
+      ...isMugglePrOpen(input, stateBefore, url, prChange) ? [url] : []
+    ]
   });
-  recordPrOpenedWatchQos(url, host, stateAfterOpen.watchSkipped === true);
+  const isWatchExpected = prsOwingWatch(stateAfterOpen).includes(url);
+  if (isWatchExpected) recordPrOpenedWatchQos(url, host, stateAfterOpen.watchSkipped === true);
   renderE2eStopVerdict(stateAfterOpen);
-  const declaredSkip = isPrCoveredBySkip(stateAfterOpen, url) ? stateAfterOpen.e2eSkipDeclaration : void 0;
+  const slotNote = isWalkthroughExpected(stateAfterOpen, url) ? startWalkthroughSlot(stateAfterOpen, url) : "";
+  if (isWalkthroughGateArmed(stateAfterOpen)) {
+    startBackgroundJob("scan-walkthroughs" /* ScanWalkthroughs */, [sessionId], input.cwd);
+  }
+  if (!isWatchExpected && slotNote === "") return "{}";
+  const watchNote = isWatchExpected ? `Per the autoWatchPR preference, a muggle-pr-followup watcher should handle its incoming reviews. If autoWatchPR=always, start it now by invoking ${muggleSkill("/muggle:muggle-pr-followup")} with the PR URL; if =ask, offer it to the user; if =never, do nothing.` : "";
+  return envelope("PostToolUse", `A pull request was just opened: ${url}
+${slotNote}${watchNote}`, host);
+}
+function startWalkthroughSlot(state, url) {
+  const declaredSkip = isPrCoveredBySkip(state, url) ? state.e2eSkipDeclaration : void 0;
   if (declaredSkip) {
     startBackgroundJob("settle-walkthrough-skipped" /* SettleWalkthroughSkipped */, [url, declaredSkip.code, declaredSkip.detail]);
   } else {
     startBackgroundJob("reserve-walkthrough-comment" /* ReserveWalkthroughComment */, [url]);
   }
-  if (isWalkthroughGateArmed(stateAfterOpen)) {
-    startBackgroundJob("scan-walkthroughs" /* ScanWalkthroughs */, [sessionId], input.cwd);
-  }
-  const slotNote = declaredSkip ? `Its Muggle AI visual-walkthrough comment is being settled with the E2E skip already recorded this session (${declaredSkip.code}); the turn cannot end until the PR shows it.
+  return declaredSkip ? `Its Muggle AI visual-walkthrough comment is being settled with the E2E skip already recorded this session (${declaredSkip.code}); the turn cannot end until the PR shows it.
 ` : `Its Muggle AI visual-walkthrough comment is being reserved. When every path the PR changes is ${NON_APP_PATH_SUMMARY}, it opens already settled as skipped (${"NO_APP_LOGIC_CHANGE" /* NoAppLogicChange */}) and needs nothing more. Otherwise settle it with the E2E run of this PR's own change (a wave's PRs share one run; any other PR gets its own), or by recording why E2E does not apply from this PR's working tree.
 `;
-  const ctx = `A pull request was just opened: ${url}
-` + slotNote + `Per the autoWatchPR preference, a muggle-pr-followup watcher should handle its incoming reviews. If autoWatchPR=always, start it now by invoking ${muggleSkill("/muggle:muggle-pr-followup")} with the PR URL; if =ask, offer it to the user; if =never, do nothing.`;
-  return envelope("PostToolUse", ctx, host);
 }
 function prTerminal() {
   const reopenedPrNumber = detectPrReopened(input);
@@ -4530,6 +4906,7 @@ function prTerminal() {
   const terminalEvent = detectPrTerminal(input);
   if (!terminalEvent) return "{}";
   const state = readState(sessionId);
+  if (!terminalEvent.isWatchReport && !isMugglePrEnd(input, state, terminalEvent)) return "{}";
   const terminalMutation = { kind: "pr-terminal" /* PrTerminal */, prNumber: terminalEvent.prNumber };
   if (commitStateMutation(sessionId, terminalMutation, state) === state) return "{}";
   const ctx = `PR #${terminalEvent.prNumber} went terminal (${terminalEvent.verdict}). Run the post-merge handoff now: finalize the watcher slot, tear down per autoCleanup, then OFFER NEXT OPTIONS to the user ${nextOptionsOfferMethod(isOfferAskedInClosingMessage())} \u2014 release, queued work, deferred items. The stop gate holds until the offer runs.`;
@@ -4558,52 +4935,58 @@ function startWalkthroughScanOnGateArming(stateBefore, committed, hasPosted = fa
     startBackgroundJob("scan-walkthroughs" /* ScanWalkthroughs */, [sessionId], input.cwd);
   }
 }
+function resolveTestedChange() {
+  return isE2ERun(input) ? resolveTreeChange(input.tool_input?.cwd ?? input.cwd) : void 0;
+}
 function recordTests() {
   const cmd = input.tool_input?.command ?? "";
   const stateBefore = readState(sessionId);
   const judgedSkip = judgeE2eSkip(input, stateBefore);
   const acceptedSkip = judgedSkip?.accepted ? judgedSkip.skip : null;
+  const skipCheckout = (judgedSkip?.accepted ? judgedSkip.checkout : void 0) ?? input.cwd;
   const walkthroughPosted = detectWalkthroughPost(input);
   const isDeclaredHere = isEnvironmentSkip(acceptedSkip);
+  const isUnitTestPass = isTestCommand(cmd) && testsPassed(input) && (isE2eExtendedToOrdinaryPrs() || isMuggleShellWork(input));
   const outcome = {
     kind: "tool-outcome" /* ToolOutcome */,
     run: {
-      unitTestPassed: isTestCommand(cmd) && testsPassed(input),
+      unitTestPassed: isUnitTestPass,
       e2eRan: isE2ERun(input),
       e2eSkipped: acceptedSkip !== null,
       e2eSkipCycleScoped: acceptedSkip !== null && CYCLE_SCOPED_SKIP_CODES.includes(acceptedSkip.code)
     },
     acceptedSkip,
-    skipVerifiedChange: isDeclaredHere ? resolveTreeChange(input.cwd) : void 0,
+    skipVerifiedChange: isDeclaredHere ? resolveTreeChange(skipCheckout) : void 0,
     isWatchSkip: isWatchSkipMarker(cmd),
     isBuildSkip: isBuildSkipMarker(cmd),
     isWalkthroughPosted: walkthroughPosted,
     walkthroughPostedAt: Date.now(),
     walkthroughPostTargets: walkthroughPosted ? detectWalkthroughPostTargets(input) : [],
     isWalkthroughSkip: isWalkthroughSkipMarker(cmd),
-    failedRunId: detectFailedRunId(input)
+    failedRunId: detectFailedRunId(input),
+    testedChange: resolveTestedChange()
   };
   const next = commitStateMutation(sessionId, outcome);
   if (outcome.isWatchSkip && stateBefore.watchSkipped !== true) {
-    recordWatchSkippedWatchQos(findUnwatchedHandledPrs(next.prsHandled), host);
+    recordWatchSkippedWatchQos(unwatchedPrs(next), host);
   }
   if (outcome.run.unitTestPassed) renderE2eStopVerdict(next);
   startWalkthroughScanOnGateArming(stateBefore, next, walkthroughPosted);
-  if (acceptedSkip) recordSkipReasonOnPrs(next, acceptedSkip);
+  if (acceptedSkip) recordSkipReasonOnPrs(next, acceptedSkip, skipCheckout);
   if (judgedSkip && !judgedSkip.accepted) {
     return envelope("PostToolUse", explainRejection(judgedSkip), host);
   }
   return "{}";
 }
-function recordSkipReasonOnPrs(state, skip) {
+function recordSkipReasonOnPrs(state, skip, checkout) {
   if (skip.code === "NO_APP_LOGIC_CHANGE" /* NoAppLogicChange */) {
-    startBackgroundJob("settle-walkthrough-no-app-logic-change" /* SettleWalkthroughNoAppLogicChange */, [skip.detail], input.cwd);
+    startBackgroundJob("settle-walkthrough-no-app-logic-change" /* SettleWalkthroughNoAppLogicChange */, [skip.detail], checkout);
     return;
   }
   for (const prUrl of prsOfSkipChange(state)) {
     startBackgroundJob("settle-walkthrough-skipped" /* SettleWalkthroughSkipped */, [prUrl, skip.code, skip.detail]);
   }
-  startBackgroundJob("settle-branch-walkthrough-skipped" /* SettleBranchWalkthroughSkipped */, [skip.code, skip.detail], input.cwd);
+  startBackgroundJob("settle-branch-walkthrough-skipped" /* SettleBranchWalkthroughSkipped */, [skip.code, skip.detail], checkout);
 }
 function recordDelegation() {
   const delegation = detectBackgroundDelegation(input, Date.now());
@@ -4617,14 +5000,16 @@ function recordDelegation() {
 function skillStages() {
   const skillName = resolveSkillNameFromToolInput(input.tool_input);
   if (!skillName) return "{}";
-  markMuggleWorkActive(sessionId);
+  markMuggleWorkActive(sessionId, isMuggleAgentCall(input));
   const stagePaths = resolveSkillStagePaths(skillName, resolvePluginSkillsRoot());
   const stateBefore = readState(sessionId);
   const next = commitStateMutation(sessionId, {
     kind: "skill-invocation" /* SkillInvocation */,
     skillName,
     stagePaths,
-    emittedRun: { unitTestPassed: false, e2eRan: isE2ERun(input), e2eSkipped: false, e2eSkipCycleScoped: false }
+    emittedRun: { unitTestPassed: false, e2eRan: isE2ERun(input), e2eSkipped: false, e2eSkipCycleScoped: false },
+    testedChange: resolveTestedChange(),
+    isBuildEntry: isMuggleDoForwardInvocation(`/${skillName} ${input.tool_input?.args ?? ""}`)
   });
   startWalkthroughScanOnGateArming(stateBefore, next);
   const unread = unreadMandatoryStages(next);
@@ -4638,15 +5023,24 @@ function skillStages() {
   if (contextParts.length === 0) return "{}";
   return envelope("PostToolUse", contextParts.join("\n\n"), host);
 }
+function isBuildCycleEntryRead(state, readPaths) {
+  return MUGGLE_DO_COMMAND_NAMES.includes(state.lastInvokedSkillName ?? "") && readPaths.some((readPath) => BUILD_CYCLE_ENTRY_STAGE.test(readPath)) && !isMuggleAgentCall(input) && !isBuildDelegationInFlight(state, Date.now());
+}
 function recordStageRead() {
   const filePath = input.tool_input?.file_path;
   const readPaths = filePath ? [filePath].filter(isSkillTreeMarkdown) : isShellToolCall(input) ? detectShellStageReads(input.tool_input?.command ?? "", input.cwd) : [];
   if (readPaths.length === 0) return "{}";
   if (callFailed(input)) return "{}";
+  const state = readState(sessionId);
   commitStateMutation(
     sessionId,
-    { kind: "stage-reads" /* StageReads */, readPaths, skillsRootDir: resolvePluginSkillsRoot() },
-    readState(sessionId)
+    {
+      kind: "stage-reads" /* StageReads */,
+      readPaths,
+      skillsRootDir: resolvePluginSkillsRoot(),
+      isBuildEntry: isBuildCycleEntryRead(state, readPaths)
+    },
+    state
   );
   return "{}";
 }
@@ -4721,13 +5115,18 @@ function e2eOwedReason(blockCount) {
   });
 }
 function renderE2eStopVerdict(state) {
-  if (!shouldRunE2E(state)) return;
+  if (!shouldRunE2E(state, isE2eExtendedToOrdinaryPrs())) return;
   writeE2eStopVerdict(sessionId, MAX_E2E_BLOCKS, blockStop(e2eOwedReason(1), host));
 }
 function e2eGate() {
   const state = readState(sessionId);
   const shellBlockCount = readE2eShellBlockCount(sessionId);
-  const decision = e2eGateDecision({ ...state, e2eBlockCount: (state.e2eBlockCount ?? 0) + shellBlockCount });
+  const decision = e2eGateDecision(
+    { ...state, e2eBlockCount: (state.e2eBlockCount ?? 0) + shellBlockCount },
+    MAX_E2E_BLOCKS,
+    Date.now(),
+    isE2eExtendedToOrdinaryPrs()
+  );
   if (decision.action === "release" /* Release */) return releaseGate("e2eReleased");
   if (decision.action === "none" /* None */) return "{}";
   recordGateBlock("e2eBlockCount", decision.blockCount - shellBlockCount);
@@ -4735,8 +5134,9 @@ function e2eGate() {
   return blockStop(e2eOwedReason(decision.blockCount), host);
 }
 function watchGate() {
-  const state = readState(sessionId);
-  const unwatchedPrUrls = findUnwatchedHandledPrs(state.prsHandled);
+  const stateBefore = readState(sessionId);
+  const state = stateBefore.mugglePrs === void 0 ? commitStateMutation(sessionId, { kind: "muggle-prs" /* MugglePrs */, prUrls: stateBefore.prsHandled.filter(isPrTracked) }) : stateBefore;
+  const unwatchedPrUrls = unwatchedPrs(state);
   const prStateScan = readPrStateScan(sessionId);
   if (state.watchSkipped !== true && prsAwaitingStateScan(unwatchedPrUrls, state, prStateScan).length > 0) {
     startBackgroundJob("scan-watch-pr-states" /* ScanWatchPrStates */, [sessionId]);
@@ -4851,7 +5251,7 @@ function walkthroughGate() {
     return blockOnUnsettledSkip(declaredSkip, skipOwedPrUrls, decision.blockCount);
   }
   const prList = decision.owed.join(", ");
-  const reason = decision.blockCount === 1 ? `Do not end the turn yet. No visual walkthrough or skip record has reached ${prList}. Each PR carries the run of its own change \u2014 a wave's PRs share one run, every other PR gets its own \u2014 so never post one change's run to another change's PR. If this PR's change was tested, post that run now per the postPRVisualWalkthrough preference (default: always) via ${muggleSkill("/muggle:muggle-pr-visual-walkthrough")} \u2014 include the failed runs, which are the ones reviewers most need to see. If it was not, run E2E for it first: inline via ${muggleSkill("/muggle:muggle-test")}, or in a background muggle:acceptance-tester per do/background-e2e.md while other work continues \u2014 or, where E2E cannot apply to it, declare the skip from that PR's own working tree, since a skip settles only the PRs of the repo and branch it was verified on. If this result genuinely should not be posted (postPRVisualWalkthrough=never, someone else's PR, nothing renderable), tell the user why and run \`echo "MUGGLE_WALKTHROUGH_SKIP: <reason>"\` \u2014 that records the skip and keeps this gate quiet for the rest of the session.` : `Walkthrough still owed for ${prList} (reminder ${decision.blockCount}/${MAX_WALKTHROUGH_BLOCKS}): post that PR's own run via ${muggleSkill("/muggle:muggle-pr-visual-walkthrough")}, run E2E for it first if its change was never tested, or record a legitimate skip via \`echo "MUGGLE_WALKTHROUGH_SKIP: <reason>"\`.`;
+  const reason = decision.blockCount === 1 ? `Do not end the turn yet. No visual walkthrough or skip record has reached ${prList}. Each PR carries the run of its own change \u2014 a wave's PRs share one run, every other PR gets its own \u2014 so never post one change's run to another change's PR. If this PR's change was tested, post that run now per the postPRVisualWalkthrough preference (default: always) via ${muggleSkill("/muggle:muggle-pr-visual-walkthrough")} \u2014 include the failed runs, which are the ones reviewers most need to see. If it was not, run E2E for it first: inline via ${muggleSkill("/muggle:muggle-test")}, or in a background muggle:acceptance-tester per do/background-e2e.md while other work continues \u2014 or, where E2E cannot apply to it, declare the skip from that PR's own working tree, moving there in the same call when the session stands elsewhere (\`cd "<full path>" && echo "MUGGLE_E2E_SKIP: <CODE>: <detail>"\`), since a skip settles only the PRs of the repo and branch it was verified on. If this result genuinely should not be posted (postPRVisualWalkthrough=never, someone else's PR, nothing renderable), tell the user why and run \`echo "MUGGLE_WALKTHROUGH_SKIP: <reason>"\` \u2014 that records the skip and keeps this gate quiet for the rest of the session.` : `Walkthrough still owed for ${prList} (reminder ${decision.blockCount}/${MAX_WALKTHROUGH_BLOCKS}): post that PR's own run via ${muggleSkill("/muggle:muggle-pr-visual-walkthrough")}, run E2E for it first if its change was never tested, or record a legitimate skip via \`echo "MUGGLE_WALKTHROUGH_SKIP: <reason>"\`.`;
   return blockStop(reason, host);
 }
 function blockOnUnsettledSkip(owedSkip, owedPrUrls, blockCount) {
@@ -4922,6 +5322,7 @@ function commentReplyGate() {
 function reportGate() {
   const reportPostVerdict = evaluateReportPost(input);
   if (!reportPostVerdict.deny || !reportPostVerdict.reason) return "{}";
+  if (!isMugglePrPublish(input, readState(sessionId))) return "{}";
   return denyTool(reportPostVerdict.reason, host);
 }
 function walkthroughHeadingGate() {
@@ -4948,9 +5349,13 @@ function buildRouter() {
   const prompt = input.prompt ?? "";
   const isMuggleDoInvoked = isMuggleDoForwardInvocation(prompt);
   if (!isMuggleDoInvoked && !detectBuildIntent(prompt)) return "{}";
+  if (isMuggleDoInvoked) {
+    const buildEntry = { buildIntentRouted: true, muggleBuildEntered: true };
+    commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: buildEntry }, readState(sessionId));
+    return "{}";
+  }
   if (readState(sessionId).buildIntentRouted) return "{}";
   commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: { buildIntentRouted: true } });
-  if (isMuggleDoInvoked) return "{}";
   const ctx = `This looks like a build/implement/fix request. Per the autoRouteBuildToMuggleDo preference, route it through ${muggleSkill("/muggle-do")} \u2014 which runs ${MUGGLE_DO_STAGES_BEFORE_BUILD} \u2192 build (delegated to superpowers' plan\u2192review) \u2192 ${MUGGLE_DO_STAGES_AFTER_BUILD}. If autoRouteBuildToMuggleDo=always, enter that flow; if =ask, offer it; if =never, proceed normally.`;
   return envelope("UserPromptSubmit", ctx, host);
 }
@@ -4967,7 +5372,7 @@ function closingAssistantText() {
   }
 }
 function capabilityClaimGate() {
-  if (readState(sessionId).capabilityClaimNudged) return "{}";
+  if (!isMuggleUse(input) || readState(sessionId).capabilityClaimNudged) return "{}";
   if (!detectFalseCapabilityClaim(closingAssistantText())) return "{}";
   commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: { capabilityClaimNudged: true } });
   const reason = `Do not end the turn yet. This turn tells the user that a login- or code-gated flow cannot be tested, reached, or verified \u2014 the one class of blocker Muggle clears. Every managed login profile owns a live inbox, so magic-link and sign-in-link logins, emailed OTPs, email-based 2FA, verification mail, and password resets run end to end with no mail stub and no test-only backdoor. An SMS code is read from the profile's provisioned number, an authenticator code is derived offline from its stored TOTP secret, and stored credentials and CAPTCHA solving are covered too. Re-read plugin/skills/_shared/identity-and-inbox.md, then correct the claim or run the flow. Genuine limits stay sayable: a voice call, an OAuth-only provider, or an account with no phone number provisioned (the runner cannot mint one) \u2014 name the one that applies and move on.`;
@@ -5069,7 +5474,7 @@ function scanWalkthroughsJob() {
   const scannedSessionId = jobArgs[0] ?? "unknown";
   const startedAt = Date.now();
   const state = readState(scannedSessionId);
-  const scan = scanForOwedWalkthroughs(state);
+  const scan = scanForOwedWalkthroughs(state, resolveWalkthroughScope(state, resolveTreeChange(process.cwd())));
   writeWalkthroughScan(scannedSessionId, {
     prsHandled: state.prsHandled,
     owed: scan.owed,
@@ -5122,7 +5527,7 @@ function scanWatchPrStatesJob() {
   const scannedSessionId = jobArgs[0] ?? "unknown";
   const state = readState(scannedSessionId);
   const previousScan = readPrStateScan(scannedSessionId);
-  const awaitingPrUrls = prsAwaitingStateScan(findUnwatchedHandledPrs(state.prsHandled), state, previousScan);
+  const awaitingPrUrls = prsAwaitingStateScan(unwatchedPrs(state), state, previousScan);
   if (awaitingPrUrls.length === 0) return "{}";
   const freshScan = scanProviderPrStates(awaitingPrUrls);
   writePrStateScan(scannedSessionId, { states: { ...previousScan?.states, ...freshScan.states } });
@@ -5202,7 +5607,7 @@ function rewake() {
 }
 function deferredWatchRewake() {
   const state = readState(sessionId);
-  const unwatchedPrUrls = findUnwatchedHandledPrs(state.prsHandled);
+  const unwatchedPrUrls = unwatchedPrs(state);
   const deadline = Date.now() + WATCH_SCAN_WAIT_MS;
   let prStateScan = readPrStateScan(sessionId);
   while (prsDeferredForStateScan(unwatchedPrUrls, state, prStateScan).length > 0 && Date.now() < deadline) {

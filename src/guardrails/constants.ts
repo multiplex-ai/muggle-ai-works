@@ -1,14 +1,14 @@
 // gh success lines: `✓ Merged pull request #<n> (title)` — also the
 // "Squashed and merged" / "Rebased and merged" strategy variants — and
 // `✓ Closed pull request owner/repo#<n> (title)`. Newer gh prefixes the number
-// with owner/repo, older prints a bare `#<n>`; the optional [\w./-]* run accepts
-// both. Anchoring on the full verb phrase (never a bare MERGED/CLOSED token) is
+// with owner/repo, older prints a bare `#<n>`; the first group holds the repo or
+// nothing. Anchoring on the full verb phrase (never a bare MERGED/CLOSED token) is
 // what keeps `"state":"MERGED"` out: every `gh pr view --json`/API fetch
 // carries that token, and matching it would arm the gate on a routine status
 // query. It also excludes git's own merge-commit subject ("Merge pull
 // request #N"), which differs by verb tense.
-export const GH_PR_MERGED_LINE = /\b(?:Merged|Squashed and merged|Rebased and merged) pull request [\w./-]*#(\d+)/;
-export const GH_PR_CLOSED_LINE = /\bClosed pull request [\w./-]*#(\d+)/;
+export const GH_PR_MERGED_LINE = /\b(?:Merged|Squashed and merged|Rebased and merged) pull request ([\w./-]*)#(\d+)/;
+export const GH_PR_CLOSED_LINE = /\bClosed pull request ([\w./-]*)#(\d+)/;
 
 // `gh pr reopen` success line: `✓ Reopened pull request owner/repo#12 (title)`.
 // A reopen retracts a close, and is the only signal that un-does a terminal
@@ -372,8 +372,41 @@ export const PR_OPEN_COMMAND = /\b(?:gh\s+pr\s+(?:create|ready)|glab\s+mr\s+(?:c
 /** `gh pr create --head`/`-H` or `glab mr create --source-branch`/`-s`, capturing the branch, `owner:`-prefixed or not. */
 export const PR_HEAD_BRANCH_FLAG = /\s(?:--head(?:=|\s+)|-H\s+|--source-branch(?:=|\s+)|-s\s+)["']?([^\s"';|&)]+)/;
 
-/** A shell step that moves a command off the hook's working directory before `gh`/`glab` runs. */
-export const DIRECTORY_CHANGE_COMMAND = /(?:^|[\s;&|(])(?:cd|pushd|chdir|Push-Location|Set-Location)(?=\s|$)/i;
+/** A folder move anywhere in a shell text, plain or nested in a condition, a substitution or a child shell's script. */
+export const DIRECTORY_CHANGE_COMMAND =
+  /(?:^|[\s;&|(`])(?:cd|pushd|popd|chdir|Push-Location|Pop-Location|Set-Location)(?=[\s;&|)`]|$)/i;
+
+/** Programs whose only effect is to move the shell to another folder, as {@link normalizeProgramName} spells them. */
+export const DIRECTORY_MOVE_PROGRAMS: readonly string[] = [
+  "cd",
+  "pushd",
+  "popd",
+  "chdir",
+  "push-location",
+  "pop-location",
+  "set-location",
+];
+
+/** Lowercased folder-move options that leave the next word as the destination. */
+export const DIRECTORY_MOVE_FLAGS: readonly string[] = ["--", "-l", "-p", "-path", "-literalpath"];
+
+/** A destination the shell computes rather than reads as written: a variable, a substitution, a glob, `~`, or `-`. */
+export const UNREADABLE_DESTINATION = /[$`*?[\]{}]|^[~-]/;
+
+/** A redirection word: `>`, `2>/dev/null`, `<in`. */
+export const SHELL_REDIRECTION = /^\d*[<>]/;
+
+/** An operator after which the next command always runs; empty before a script's first command. */
+export const SEQUENTIAL_SHELL_OPERATOR = /^[;\n]*$/;
+
+/** An operator after which the next command runs only when the one before it succeeded. */
+export const CONDITIONAL_SHELL_OPERATOR = /^&&\n*$/;
+
+/** A path Windows treats as absolute, on any platform. */
+export const WINDOWS_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;
+
+/** Git Bash's spelling of a Windows path, `/c/repo`, capturing the drive letter and the rest. */
+export const GIT_BASH_DRIVE_PATH = /^\/([A-Za-z])(?:\/(.*))?$/;
 
 /** The remote whose URL names a working tree's repo. */
 export const CHANGE_REPO_REMOTE = "origin";
@@ -581,6 +614,9 @@ export const WAVE_MEMBER_HOST = "github.com";
 
 /** The stage marker the forward pipeline writes once Stage 8 hands the PR to its watcher. */
 export const STAGE_8_DONE_MARKER = /\bStage 8 done\b/;
+
+/** A `state.md` line naming the cycle's branch, capturing it: `- Branch: users/me/x` or `**Branch:** users/me/x`. */
+export const SLOT_BRANCH_LINE = /^\s*[-*]?\s*(?:\*\*)?Branch(?:\*\*)?:(?:\*\*)?[ \t]*`?([^\s`,]+)/im;
 
 /** A `state.md` line naming the cycle's working tree: `- Working tree: C:\repo\.claude\worktrees\x` or `- Worktree: /repo/x`. */
 export const SLOT_WORKING_TREE_LINE = /^\s*[-*]?\s*(?:\*\*)?(?:Working tree|Worktree)(?:\*\*)?:\s*(.+)$/gim;

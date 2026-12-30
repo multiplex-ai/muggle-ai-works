@@ -10,6 +10,7 @@ import {
   SKILL_NAME_INPUT_KEYS,
 } from "./constants.js";
 import { normalizeProgramName, splitShellCommands } from "./shellCommands.js";
+import { resolveShellPath } from "./shellPath.js";
 import { StageGateAction, type GuardrailState, type StageGateDecision, type ToolInput } from "./types.js";
 
 // A skill's SKILL.md is the router; the files it links to are the steps that
@@ -33,7 +34,6 @@ const SKILLS_PATH_SEGMENT = `/${SKILLS_DIR_NAME}/`;
 const SINGLE_PATH_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
 const SHELL_VARIABLE_REFERENCE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
-const WINDOWS_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;
 const MARKDOWN_FILE = /\.md$/i;
 
 const unquote = (raw: string): string => raw.trim().replace(/^["']|["']$/g, "").trim();
@@ -206,10 +206,6 @@ function expandShellWord(word: string, variables: Record<string, string | undefi
     (_reference, bracedName: string | undefined, bareName: string | undefined) =>
       variables[bracedName ?? bareName ?? ""] ?? "",
   );
-}
-
-function resolveShellPath(path: string, workingDirectory: string): string {
-  return isAbsolute(path) || WINDOWS_ABSOLUTE_PATH.test(path) ? path : resolve(workingDirectory, path);
 }
 
 /**

@@ -20,11 +20,18 @@ export function applyE2eSkipDeclaration(state: GuardrailState, skip: DeclaredSki
   return { ...state, e2eSkipDeclaration: { code: skip.code, detail: skip.detail } };
 }
 
-// Opening a PR owes an acceptance run on its own, independent of unit tests. A
-// change shipped without a single unit run is exactly the one a reviewer has no
-// other evidence for, and keying only on `unitTestsGreen` left that case silent.
-export function shouldRunE2E(state: GuardrailState): boolean {
-  const owed = state.unitTestsGreen === true || state.prsHandled.length > 0;
+/**
+ * Whether an acceptance run is owed.
+ *
+ * Opening a PR owes one on its own, independent of unit tests: a change shipped
+ * without a single unit run is exactly the one a reviewer has no other evidence
+ * for. Only Muggle's PRs count, unless `isOrdinaryPrCovered` says the user
+ * extended the gate to every PR. `unitTestsGreen` is recorded only for a pass
+ * the gate covers.
+ */
+export function shouldRunE2E(state: GuardrailState, isOrdinaryPrCovered: boolean = false): boolean {
+  const coveredPrs = isOrdinaryPrCovered ? state.prsHandled : (state.mugglePrs ?? []);
+  const owed = state.unitTestsGreen === true || coveredPrs.length > 0;
   return owed && state.e2eRun !== true && state.e2eSkipped !== true;
 }
 
@@ -92,9 +99,10 @@ export function e2eGateDecision(
   state: GuardrailState,
   maxBlocks: number = MAX_E2E_BLOCKS,
   now: number = Date.now(),
+  isOrdinaryPrCovered: boolean = false,
 ): E2eGateDecision {
   const blockCount = state.e2eBlockCount ?? 0;
-  if (!shouldRunE2E(state) || isE2eDelegationInFlight(state, now)) {
+  if (!shouldRunE2E(state, isOrdinaryPrCovered) || isE2eDelegationInFlight(state, now)) {
     return { action: E2eGateAction.None, blockCount: blockCount };
   }
   if (blockCount >= maxBlocks) return { action: E2eGateAction.Release, blockCount: blockCount };

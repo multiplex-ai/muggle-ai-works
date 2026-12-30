@@ -527,13 +527,13 @@ describe.skipIf(!hasBash)("terminal line contract with the post-merge guardrail"
   it("recognises the line the arm script prints for an already-merged PR", () => {
     const { command, stdout } = runAgainstMergedPr(armPath);
     expect(detectPrTerminal({ tool_name: "Bash", tool_input: { command: command }, tool_response: { stdout: stdout } }))
-      .toEqual({ prNumber: 7, verdict: PrTerminalVerdict.Merged });
+      .toEqual({ prNumber: 7, verdict: PrTerminalVerdict.Merged, isWatchReport: true });
   }, 60_000);
 
   it("recognises the line the loop prints when the PR merges", () => {
     const { command, stdout } = runAgainstMergedPr(loopPath);
     expect(detectPrTerminal({ tool_name: "Bash", tool_input: { command: command }, tool_response: { stdout: stdout } }))
-      .toEqual({ prNumber: 7, verdict: PrTerminalVerdict.Merged });
+      .toEqual({ prNumber: 7, verdict: PrTerminalVerdict.Merged, isWatchReport: true });
   }, 60_000);
 });
 

@@ -3,9 +3,10 @@ set -uo pipefail
 
 # Front-door router (UserPromptSubmit). On the first build/implement/fix prompt
 # of a session, offers to route the work through /muggle-do (build delegated to
-# superpowers), gated by autoRouteBuildToMuggleDo. A direct /muggle-do or /mdo
-# invocation gets no offer but arms the build follow-through gate the same way.
-# Fires once per session.
+# superpowers), gated by autoRouteBuildToMuggleDo. The offer is advice and arms
+# nothing. A direct /muggle-do or /mdo invocation gets no offer but enters
+# Muggle's build cycle, which arms the build follow-through gate. The offer is made
+# once per session.
 #
 # Node cold-start (spawn + module load) stalls the turn on a loaded box, and this
 # hook runs on EVERY prompt. A cheap in-shell keyword pre-filter mirrors the build
@@ -18,7 +19,8 @@ set -uo pipefail
 #
 # The verbs are matched in the prompt alone, since a hex session id can spell
 # "add" and a cwd can hold "build". Once the session has been routed the offer can
-# never fire again, so its state flag ends the check in-shell. detectBuildIntent
+# never fire again, so from then on only a /muggle-do or /mdo command reaches Node,
+# and none does once a build was entered. detectBuildIntent
 # drops a question or a slash command whatever verbs it holds, so those end here
 # too, except a /muggle-do or /mdo command, which Node must see to arm the gate.
 #
@@ -40,8 +42,10 @@ GUARDRAIL_SUBCOMMAND="build-router"
 BUILD_ROUTER_WORDS=(implement build add create write fix refactor "wire up" "hook up" make "change the" conflict merged passing green muggle-do mdo)
 
 guardrail_wants() {
+  local is_already_routed=""
   if guardrail_load_state && guardrail_state_has '"buildIntentRouted": true'; then
-    return 1
+    guardrail_state_has '"muggleBuildEntered": true' && return 1
+    is_already_routed=1
   fi
   local prompt_key='"prompt"'
   [[ $GUARDRAIL_PAYLOAD == *"$prompt_key"* ]] || return 1
@@ -56,10 +60,12 @@ guardrail_wants() {
   local leading_space='^([[:space:]]|\\[nrt])*'
   local question_pattern="$leading_space"'(why|what|how|when|where|who|is|are|does|do|can you (explain|tell)|explain)([^A-Za-z0-9_]|$)'
   local slash_command_pattern="$leading_space"'/'
-  local muggle_do_command_pattern="$leading_space"'/([A-Za-z0-9_-]+:)?(muggle-do|mdo)([[:space:]]|\\|"|$)'
+  local muggle_do_command_pattern="$leading_space"'[/$]([A-Za-z0-9_-]+:)?(muggle-do|mdo)([[:space:]]|\\|"|$)'
   local is_rejected_by_node=1
   shopt -s nocasematch
-  if [[ $prompt_head =~ $question_pattern ]]; then
+  if [[ -n $is_already_routed && ! $prompt_head =~ $muggle_do_command_pattern ]]; then
+    is_rejected_by_node=0
+  elif [[ $prompt_head =~ $question_pattern ]]; then
     is_rejected_by_node=0
   elif [[ $prompt_head =~ $slash_command_pattern && ! $prompt_head =~ $muggle_do_command_pattern ]]; then
     is_rejected_by_node=0

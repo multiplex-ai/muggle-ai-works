@@ -7,6 +7,7 @@ import { tmpdir } from "os";
 import { delimiter, dirname, join } from "path";
 import { renderE2eResultMarker } from "../../e2e-result/marker";
 import { WALKTHROUGH_SKIPPED_MARKER } from "../../pr-walkthrough/constants";
+import { markSessionInMuggleUse } from "./hook-harness/hookHarness.js";
 
 // The NO_APP_LOGIC_CHANGE skip end to end through the real hook entry: the
 // verifier runs git against a real repository, and an accepted declaration
@@ -96,6 +97,7 @@ describe("NO_APP_LOGIC_CHANGE through the record-tests hook", () => {
 
   it("releases the E2E gate for a docs-only cycle, and the next green round owes E2E again", () => {
     const session = "nalc-accept";
+    markSessionInMuggleUse(home, session);
     const cycle = cycleRepo(home);
     cycle.commit("README.md", "# docs\n");
     recordBash(session, "pnpm test");
@@ -110,6 +112,7 @@ describe("NO_APP_LOGIC_CHANGE through the record-tests hook", () => {
 
   it("answers a cycle that touched source with the paths that refute it, leaving the gate armed", () => {
     const session = "nalc-reject";
+    markSessionInMuggleUse(home, session);
     const cycle = cycleRepo(home);
     cycle.commit("README.md", "# docs\n");
     cycle.commit("src/app.ts", "// only a comment\nexport const total = 1;\n");

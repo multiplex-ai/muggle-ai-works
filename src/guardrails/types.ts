@@ -9,6 +9,23 @@ export interface ShellHeredoc {
 }
 
 /**
+ * One simple command of a shell script, placed in it.
+ *
+ * Output shape: `{ words: ["ls", "a b"], operator: "&&", startIndex: 9 }`
+ */
+export interface ShellStep {
+  /** The command's words with quotes removed; a heredoc that feeds a shell is one word holding its body. */
+  words: string[];
+  /** Every separator between the command before and this one: `&&`, `;`, a newline, a subshell's bracket. */
+  operator: string;
+  /** Where the command's first word starts in the script. */
+  startIndex: number;
+}
+
+/** Whether a path is an existing directory. */
+export type DirectoryProbe = (path: string) => boolean;
+
+/**
  * One change a PR or a skip belongs to: a repo, keyed provider-neutrally, and a branch in it.
  *
  * Output shape: `{ repo: "github.com/acme/web", branch: "users/me/fix-login" }`
@@ -52,7 +69,11 @@ export interface SkillAnnouncement {
 export interface GuardrailState {
   sessionId: string;
   generation?: number;
+  /** Every PR the session opened, whosever work it is. */
   prsHandled: string[];
+  /** The handled PRs that are Muggle's. Absent in a session from before ownership was recorded. */
+  mugglePrs?: string[];
+  /** A unit-test pass the E2E gate covers; a pass on work it does not cover is never recorded. */
   unitTestsGreen?: boolean;
   e2eRun?: boolean;
   e2eSkipped?: boolean;
@@ -70,10 +91,15 @@ export interface GuardrailState {
   e2eSkipCoveredPrs?: string[];
   /** The change behind each PR this session opened, recorded only when its head branch was known. */
   prChanges?: Record<string, ChangeIdentity>;
+  /** The changes an acceptance run tested this session, recorded only when known. */
+  e2eTestedChanges?: ChangeIdentity[];
   /** Every PR in play was last seen carrying the skip's record; a PR opened since clears it. */
   e2eSkipSettledOnPrs?: boolean;
   e2eBlockCount?: number;
+  /** The build router has spoken for this session, or the user chose muggle-do before it could. */
   buildIntentRouted?: boolean;
+  /** Muggle's build cycle was entered and no background run took it over, so its PR is owed. */
+  muggleBuildEntered?: boolean;
   terminalPending?: number[];
   terminalHandled?: number[];
   terminalBlockCount?: number;
@@ -174,6 +200,13 @@ export interface WalkthroughGateDecision {
   owed: string[];
 }
 
+/** Which of the PRs in play a walkthrough scan checks, decided by whose work each one is. */
+export interface WalkthroughScope {
+  isPrInScope: (prUrl: string) => boolean;
+  /** Whether the working branch's PR belongs to the change that was tested or skipped. */
+  isBranchPrInScope: boolean;
+}
+
 /** A walkthrough scan finished off the hook path, with the session's handled PRs it was run for and when it began. */
 export interface CachedWalkthroughScan {
   prsHandled: string[];
@@ -214,6 +247,7 @@ export enum StateMutationKind {
   E2eDelegation = "e2e-delegation",
   WatchFollowThrough = "watch-follow-through",
   StageReads = "stage-reads",
+  MugglePrs = "muggle-prs",
   StageSignals = "stage-signals",
   Fields = "fields",
 }
@@ -235,6 +269,8 @@ export interface ToolOutcomeMutation {
   walkthroughPostTargets: string[];
   isWalkthroughSkip: boolean;
   failedRunId?: string;
+  /** The change an acceptance run tested, when its working tree's could be resolved. */
+  testedChange?: ChangeIdentity;
 }
 
 /** A PR the session just opened, and the change it belongs to when its head branch is known. */
@@ -242,6 +278,14 @@ export interface PrOpenedMutation {
   kind: StateMutationKind.PrOpened;
   prUrl: string;
   prChange?: ChangeIdentity;
+  /** The handled PRs now known to be Muggle's, this one included when it is. Absent in a mutation an earlier release deferred. */
+  mugglePrUrls?: string[];
+}
+
+/** Handled PRs that became Muggle's after they were opened, as asking for a watch makes them. */
+export interface MugglePrsMutation {
+  kind: StateMutationKind.MugglePrs;
+  prUrls: string[];
 }
 
 /** A PR that went terminal (merged or closed), arming the post-merge handoff for it. */
@@ -280,6 +324,10 @@ export interface SkillInvocationMutation {
   skillName: string;
   stagePaths: string[];
   emittedRun: RecordedRun;
+  /** The change a muggle-test emit stands for, when its working tree's could be resolved. */
+  testedChange?: ChangeIdentity;
+  /** The skill is muggle-do, invoked with a task to build. */
+  isBuildEntry: boolean;
 }
 
 /** The skills-tree files one tool call opened. */
@@ -288,6 +336,8 @@ export interface StageReadsMutation {
   readPaths: string[];
   /** The plugin skills root a read route entry file must sit under to declare its stages; absent, no route declares any. */
   skillsRootDir?: string;
+  /** The reads open muggle-do's forward pipeline. */
+  isBuildEntry: boolean;
 }
 
 /** The stage, classification and debug-path signals one tool call carried. */
@@ -321,6 +371,7 @@ export type StateMutation =
   | E2eDelegationMutation
   | WatchFollowThroughMutation
   | StageReadsMutation
+  | MugglePrsMutation
   | StageSignalsMutation
   | FieldsMutation;
 
@@ -419,6 +470,10 @@ export enum PrTerminalVerdict {
 export interface PrTerminalEvent {
   prNumber: number;
   verdict: PrTerminalVerdict;
+  /** The `owner/repo` the forge's line names; older `gh` prints none. */
+  repoPath?: string;
+  /** Muggle's own watch printed the line. */
+  isWatchReport?: boolean;
 }
 
 export enum PrTerminalGateAction {
@@ -468,12 +523,16 @@ export interface HookInput {
   transcript_path?: string;
   hook_event_name?: string;
   tool_use_id?: string;
+  /** The subagent a call was made in; absent in the session's own thread. */
+  agent_type?: string;
 }
 
 /** The subset of tool inputs the guardrails read. Indexed because the Skill tool's skill-name key differs by harness version (see SKILL_NAME_INPUT_KEYS). */
 export interface ToolInput {
   command?: string;
   skill?: string;
+  /** Skill: what the skill was invoked with. */
+  args?: string;
   skillName?: string;
   name?: string;
   file_path?: string;

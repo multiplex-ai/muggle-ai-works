@@ -15,6 +15,7 @@ const MENU_ARGUMENTS = /^(help|menu|\?)?$/i;
 // cleanup of a session slot after merge. Neither opens a PR, so none is owed.
 const CHANGE_URL = /https?:\/\/\S+\/(pull\/\d+|-\/merge_requests\/\d+)/i;
 const CHANGE_DIRECTIVE = /\b(address[\s-]reviews|fix[\s-]ci|rebase|resolve[\s-]conflicts)\b/i;
+const DECISION_ANSWER = /\bdecision\s+\S+\s+choice=/i;
 const CLEANUP_DIRECTIVE = /\bcleanup\b/i;
 const SESSION_SLOT_ARGUMENT = /(^|\s)slug=\S/;
 
@@ -43,5 +44,5 @@ export function isMuggleDoForwardInvocation(prompt: string): boolean {
   if (MENU_ARGUMENTS.test(commandArguments)) return false;
   const isChangeDirective = CHANGE_URL.test(commandArguments) && CHANGE_DIRECTIVE.test(commandArguments);
   const isCleanupDirective = CLEANUP_DIRECTIVE.test(commandArguments) && SESSION_SLOT_ARGUMENT.test(commandArguments);
-  return !isChangeDirective && !isCleanupDirective;
+  return !isChangeDirective && !isCleanupDirective && !DECISION_ANSWER.test(commandArguments);
 }

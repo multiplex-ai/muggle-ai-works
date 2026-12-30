@@ -27,23 +27,18 @@ export function applyBuildSkip(state: GuardrailState, skipped: boolean): Guardra
 /**
  * Decide what the Stop hook does about an unanswered build request.
  *
- * `buildIntentRouted` is set by the front-door router the moment it offers
- * `/muggle-do` on a build/implement/fix prompt, or sees the user invoke
- * muggle-do's forward pipeline directly, so it marks a session the user asked
- * to change something in. `prsHandled` is the only durable evidence the
- * change was actually delivered — a diagnosis narrated into the transcript
- * leaves nothing behind once the session ends.
- *
- * The router's advisory was purely informational, and a session that found the
- * root cause could still end without shipping anything: observed 2026-09-04,
- * where a session root-caused a dashboard defect, wrote the fix into its final
- * message, and stopped. Nothing else catches that — the watcher gate only fires
- * once a PR exists, so a session that opens none clears every gate.
+ * `muggleBuildEntered` is set when muggle-do's forward pipeline is entered: the
+ * user or the agent invoked it with a task, or its first stage was opened. The
+ * router's advice alone never sets it, so a build the session does without
+ * Muggle owes nothing, and a background do-runner that takes the build over
+ * clears it. `prsHandled` is the only durable evidence the change was delivered:
+ * a diagnosis narrated into the transcript leaves nothing behind once the
+ * session ends, and the watcher gate only fires once a PR exists.
  *
  * Pure: the caller reads the state.
- * - `None`    — nothing owed (no build intent, a PR was handled, or a skip recorded).
- * - `Block`   — a build request went unanswered; force the turn on.
- * - `Release` — blocked `maxBlocks` times already; stop nagging so a request that
+ * - `None`    — nothing owed (no Muggle build entered, a PR was handled, or a skip recorded).
+ * - `Block`   — a Muggle build shipped no PR; force the turn on.
+ * - `Release` — blocked `maxBlocks` times already; stop nagging so a build that
  *               legitimately resolves without a PR can't trap the session.
  */
 export function buildFollowthroughDecision(
@@ -52,7 +47,7 @@ export function buildFollowthroughDecision(
 ): BuildFollowthroughDecision {
   const blockCount = state.buildBlockCount ?? 0;
   const owed =
-    state.buildIntentRouted === true &&
+    state.muggleBuildEntered === true &&
     state.buildSkipped !== true &&
     state.prsHandled.length === 0;
   if (!owed) return { action: BuildFollowthroughAction.None, blockCount: blockCount };

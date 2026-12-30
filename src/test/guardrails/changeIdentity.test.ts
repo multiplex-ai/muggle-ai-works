@@ -119,6 +119,8 @@ describe("resolveTreeChange", () => {
   });
 });
 
+const isTreeDirectory = (path: string): boolean => path in trees;
+
 describe("resolveOpenedPrChange", () => {
   it("takes the repo from the PR URL and the branch from --head, wherever the command ran", () => {
     const command = `Push-Location "${UI_TREE}"; gh pr create -R acme/ui --base master --head users/me/multispec-name --title "x"`;
@@ -131,14 +133,41 @@ describe("resolveOpenedPrChange", () => {
     expect(resolveOpenedPrChange("glab mr create --source-branch fix", UI_PR, undefined, gitOnly)?.branch).toBe("fix");
   });
 
+  it("reads the branch from the checkout the command moved to, even past other steps and a body that mentions a move", () => {
+    const expected = { repo: "github.com/acme/ui", branch: "users/me/multispec-name" };
+    for (const command of [
+      `cd "${UI_TREE}" && gh pr create --fill`,
+      `cd '${UI_TREE}' && git push -u origin HEAD 2>&1 | tail -3 && gh pr create --title "x" --body "cd into it"`,
+      `cd "${UI_TREE}"\nurl=$(gh pr create --fill)\necho "$url"`,
+      `Push-Location "${UI_TREE}"; gh pr create --fill; Pop-Location`,
+    ]) {
+      expect(resolveOpenedPrChange(command, UI_PR, PROMPT_TREE, gitOnly, isTreeDirectory), command).toEqual(expected);
+    }
+  });
+
+  it("knows no branch when the checkout is another repo's, or the move cannot be read for certain", () => {
+    for (const command of [
+      `cd "${PROMPT_TREE}" && gh pr create --fill`,
+      `cd "$TREE" && gh pr create --fill`,
+      `(cd "${UI_TREE}" && git push); gh pr create --fill`,
+      `git fetch || cd "${UI_TREE}"; gh pr create --fill`,
+      `if true; then cd "${UI_TREE}"; fi; gh pr create --fill`,
+      `bash -c 'cd "${UI_TREE}" && gh pr create --fill'`,
+      `git commit -m "then gh pr create"; cd "${UI_TREE}"; gh pr create --fill`,
+    ]) {
+      expect(resolveOpenedPrChange(command, UI_PR, UI_TREE.replace("ui", "gone"), gitOnly, isTreeDirectory), command).toBeUndefined();
+    }
+  });
+
   it("falls back to the hook tree's branch only when the command stayed there and the tree is in the PR's repo", () => {
     expect(resolveOpenedPrChange("gh pr create --fill", PROMPT_PR, PROMPT_TREE, gitOnly)).toEqual({
       repo: "github.com/acme/prompt-service",
       branch: "users/me/fanout-primary",
     });
     expect(resolveOpenedPrChange("gh pr create -R acme/ui --fill", UI_PR, PROMPT_TREE, gitOnly)).toBeUndefined();
-    expect(resolveOpenedPrChange(`cd "${UI_TREE}" && gh pr create --fill`, UI_PR, PROMPT_TREE, gitOnly)).toBeUndefined();
-    expect(resolveOpenedPrChange(`Push-Location "${UI_TREE}"; gh pr create --fill`, PROMPT_PR, PROMPT_TREE, gitOnly)).toBeUndefined();
+    expect(
+      resolveOpenedPrChange(`Push-Location "${UI_TREE}"; gh pr create --fill`, PROMPT_PR, PROMPT_TREE, gitOnly, isTreeDirectory),
+    ).toBeUndefined();
   });
 
   it("ignores a head-like flag that comes before the PR command", () => {

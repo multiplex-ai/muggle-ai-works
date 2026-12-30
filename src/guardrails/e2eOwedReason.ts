@@ -32,6 +32,7 @@ export function buildE2eOwedReason(input: E2eOwedReasonInput): string {
     : E2E_SKIP_CODES;
   const skipClause =
     `To skip, run \`echo "MUGGLE_E2E_SKIP: <CODE>: <detail>"\` citing one of ${offeredSkipCodes.join(", ")}. ` +
+    `For a PR in another checkout, move there first in the same call: \`cd "<full path>" && echo …\`. ` +
     `Muggle verifies each code itself, so one that does not hold leaves this gate blocked.`;
 
   if (input.blockCount > 1) {

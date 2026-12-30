@@ -2652,6 +2652,7 @@ var DecisionState = /* @__PURE__ */ ((DecisionState2) => {
 })(DecisionState || {});
 var DecisionChannel = /* @__PURE__ */ ((DecisionChannel2) => {
   DecisionChannel2["Chat"] = "chat";
+  DecisionChannel2["Im"] = "im";
   DecisionChannel2["PullRequest"] = "pr";
   DecisionChannel2["SpecDocument"] = "spec";
   return DecisionChannel2;
@@ -2663,6 +2664,9 @@ function nullableNumber(candidate) {
 }
 function nullableString(candidate) {
   return typeof candidate === "string" ? candidate : null;
+}
+function optionalString(candidate) {
+  return typeof candidate === "string" ? candidate : void 0;
 }
 function nullableChannel(candidate) {
   return Object.values(DecisionChannel).find((channel) => channel === candidate) ?? null;
@@ -2687,7 +2691,10 @@ function toDecisionRecord(candidate) {
     channel: nullableChannel(fields.channel) ?? "pr" /* PullRequest */,
     documentPath: nullableString(fields.documentPath),
     fallbackFrom: nullableChannel(fields.fallbackFrom),
-    fallbackReason: nullableString(fields.fallbackReason)
+    fallbackReason: nullableString(fields.fallbackReason),
+    slackDecisionId: optionalString(fields.slackDecisionId),
+    projectId: optionalString(fields.projectId),
+    permalink: optionalString(fields.permalink)
   };
 }
 function decisionRecordsIn(prEntry) {
@@ -3277,6 +3284,7 @@ var ASK_NEVER = [
 ];
 var DECISION_CHANNELS = [
   "chat" /* Chat */,
+  "im" /* Im */,
   "document" /* Document */
 ];
 var DECISION_DOCUMENTS = [

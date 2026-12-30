@@ -8,7 +8,7 @@ Six steps are the owner's, one request kind each:
 
 - `secret` — a secret only the owner holds.
 - `gmail` — Gmail consent.
-- `slack` — a Slack connection.
+- `slack` — a Slack connection, which also lets decisions meant for Slack post there instead of falling back ([decision channels](../decision-channels.md)).
 - `github` — a GitHub connection.
 - `wallet` — a wallet top-up or payment method.
 - `handover` — a run handover a person must do on the page.
@@ -23,7 +23,7 @@ Run the check for the step. Satisfied means no request.
 
 - `secret`: `muggle-remote-secret-list` names the secret. A secret the agent itself holds (its environment, the ticket) is stored by the agent and is not an owner step. Missing: the owner's action is the project's `dashboardUrl`, read with `muggle-remote-project-get`, and the command `muggle secret enter --project <projectId> --purpose "<why it is needed>" --field <secretName>=<description>:masked`, one `--field` per secret.
 - `gmail`: `muggle-local-gmail-grant-access-token` returns a token. Missing: the request carries `muggle gmail connect --project <projectId>`.
-- `slack`: `muggle-remote-slack-channel-list` shows the workspace connected.
+- `slack`: `muggle-remote-slack-channel-list` shows the workspace connected. The same check settles whether an `im` decision can post.
 - `github`: `muggle-remote-github-repository-list` shows the repository.
 - `wallet` top-up, id `owner-wallet-topup`: satisfied while no run stops on an `**Out of balance:**` line and no call is refused with `INSUFFICIENT_BALANCE`. That stop is the check, so `done` is re-checked by re-running the held case. The billing link is the refusal's `dashboardUrl`; for a run that stopped on balance it is the `dashboardUrl` `muggle-remote-wallet-payment-method-list` returns. A refusal whose `details.canViewerPurchase` is `false` comes from a viewer who cannot buy; the request is addressed to the organization's billing owner.
 - `wallet` payment method, id `owner-wallet-payment-method`, after a declined card: satisfied when `muggle-remote-wallet-payment-method-list` shows a payment method on file; its `dashboardUrl` is the billing link.
@@ -34,7 +34,7 @@ Run the check for the step. Satisfied means no request.
 The evidence leaves the step undone. Id: `owner-<kind>-<subject>`, stable, so the same need hit twice posts once.
 
 - An attended interactive skill with `chatQuestions` not `never` asks in chat, with the question tool ([host equivalents](../host-tool-equivalents.md)) offering `done` and `skip`; a line in its report is not the ask. A muggle-do cycle posts the request as a decision, which lands in the owner's channel ([decision channels](../decision-channels.md)).
-- A muggle-do slot that owns a PR runs `muggle decision post --slot … --repo … --pr … --id owner-<kind>-<subject> --question … --option done --option skip --default 2 --blocks owner-request`, then acts on the line `post` prints per [decision channels](../decision-channels.md). A `wallet` request takes no `--default` and no `--default-after`.
+- A muggle-do slot that owns a PR runs `muggle decision post --slot … --repo … --pr … --id owner-<kind>-<subject> --question … --option done --option skip --default 2 --blocks owner-request`, then acts on the line `post` prints per [decision channels](../decision-channels.md). A fallback the line names is reported in the closing message. A `wallet` request takes no `--default` and no `--default-after`.
 - Otherwise, including a muggle-do cycle with no PR and every unattended run with no PR ([unattended](project-resolution.md#ask-when)), the run reports `Open: owner request — <what> — <link or command>`.
 
 The request carries what is needed, which work it blocks, and the owner's action: the link or command its evidence names, else the `dashboardUrl` the check returns. A `github` request names the step without a link. Work that does not depend on the request continues.

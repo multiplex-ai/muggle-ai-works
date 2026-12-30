@@ -89,8 +89,8 @@ describe("PreferenceKey enum", () => {
 });
 
 describe("PreferenceValue enum", () => {
-  it("has exactly 15 values (always/ask/never + local/remote + 1d/7d + 10/20/50 + chat/document + auto/spec/pr)", () => {
-    expect(Object.values(PreferenceValue)).toHaveLength(15);
+  it("has exactly 16 values (always/ask/never + local/remote + 1d/7d + 10/20/50 + chat/im/document + auto/spec/pr)", () => {
+    expect(Object.values(PreferenceValue)).toHaveLength(16);
   });
 
   it("contains always, ask, never, local, remote, 1d, 7d, 10, 20, 50", () => {
@@ -105,6 +105,7 @@ describe("PreferenceValue enum", () => {
     expect(PreferenceValue.TwentyRebases).toBe("20");
     expect(PreferenceValue.FiftyRebases).toBe("50");
     expect(PreferenceValue.Chat).toBe("chat");
+    expect(PreferenceValue.Im).toBe("im");
     expect(PreferenceValue.Document).toBe("document");
     expect(PreferenceValue.Auto).toBe("auto");
     expect(PreferenceValue.Spec).toBe("spec");
@@ -138,9 +139,10 @@ describe("PREFERENCE_ALLOWED_VALUES", () => {
     expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.ChatQuestions]).toEqual([PreferenceValue.Ask, PreferenceValue.Never]);
   });
 
-  it("uses chat/document for decisionChannel", () => {
+  it("uses chat/im/document for decisionChannel", () => {
     expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.DecisionChannel]).toEqual([
       PreferenceValue.Chat,
+      PreferenceValue.Im,
       PreferenceValue.Document,
     ]);
   });
@@ -515,8 +517,12 @@ describe("PreferencesSetInputSchema", () => {
     }
   });
 
-  it("preferences-set rejects decisionChannel=im", () => {
-    expect(() => PreferencesSetInputSchema.parse({ key: "decisionChannel", value: "im" })).toThrow();
+  it("preferences-set accepts decisionChannel=im", () => {
+    expect(PreferencesSetInputSchema.parse({ key: "decisionChannel", value: "im" }).value).toBe("im");
+  });
+
+  it("preferences-set rejects decisionChannel=ticket", () => {
+    expect(() => PreferencesSetInputSchema.parse({ key: "decisionChannel", value: "ticket" })).toThrow();
   });
 
   it("preferences-set rejects decisionDocument=ticket", () => {

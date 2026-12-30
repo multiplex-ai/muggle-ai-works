@@ -10,6 +10,11 @@ export const SLACK_CHANNELS_PATH = `${MUGGLE_TEST_PREFIX}/slack/channels`;
 /** Prompt-service route saving the Slack channel a project's reports post to (POST). */
 export const SLACK_CHANNEL_PATH = `${MUGGLE_TEST_PREFIX}/slack/channel`;
 
+/**
+ * Path segment, after a project's route, of the decisions posted to its Slack channel (POST; GET `/<slackDecisionId>`).
+ */
+export const SLACK_DECISIONS_SEGMENT = "slack/decisions";
+
 /** Prompt-service route disconnecting Slack from a project (DELETE, `?projectId`). */
 export const SLACK_CONNECTION_PATH = `${MUGGLE_TEST_PREFIX}/slack/connection`;
 

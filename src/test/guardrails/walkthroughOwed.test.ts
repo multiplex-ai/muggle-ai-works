@@ -9,10 +9,11 @@ import {
   withoutPostedPrs,
   type PrWalkthroughLookup,
 } from "../../guardrails/walkthroughOwed";
-import { WalkthroughGateAction, type GuardrailState } from "../../guardrails/types";
+import { WalkthroughGateAction, type GuardrailState, type WalkthroughScope } from "../../guardrails/types";
 import { E2eSkipCode } from "../../e2e-skip/types";
 import { renderSkippedComment, withRerunNotice } from "../../pr-walkthrough/comment";
 
+const EVERY_PR: WalkthroughScope = { isPrInScope: () => true, isBranchPrInScope: true };
 const PR_OPENED = "https://github.com/o/r/pull/1";
 const PR_BRANCH = "https://github.com/o/r/pull/2";
 const DECLARED_SKIP = { code: E2eSkipCode.NoWebSurface, detail: "a CLI with no web app" };
@@ -51,8 +52,8 @@ describe("an accepted E2E skip owes the PR its record", () => {
 
   it("lets the skip's record discharge a PR only when no run happened", () => {
     const skipRecordLookup = lookup(null, [], [], [PR_OPENED]);
-    expect(scanForOwedWalkthroughs(skippedSessionWith({ prsHandled: [PR_OPENED] }), skipRecordLookup).verified).toEqual([PR_OPENED]);
-    expect(scanForOwedWalkthroughs(stateWith({ prsHandled: [PR_OPENED] }), skipRecordLookup).owed).toEqual([PR_OPENED]);
+    expect(scanForOwedWalkthroughs(skippedSessionWith({ prsHandled: [PR_OPENED] }), EVERY_PR, skipRecordLookup).verified).toEqual([PR_OPENED]);
+    expect(scanForOwedWalkthroughs(stateWith({ prsHandled: [PR_OPENED] }), EVERY_PR, skipRecordLookup).owed).toEqual([PR_OPENED]);
   });
 
   it("blocks while a PR still shows the placeholder", () => {
@@ -83,20 +84,27 @@ describe("carriesCurrentWalkthrough", () => {
 });
 
 describe("scanForOwedWalkthroughs", () => {
+  it("checks neither an opened PR nor the branch's PR that is out of scope", () => {
+    const nothing: WalkthroughScope = { isPrInScope: () => false, isBranchPrInScope: false };
+    const scan = scanForOwedWalkthroughs(stateWith({ prsHandled: [PR_OPENED] }), nothing, lookup(PR_BRANCH));
+    expect(scan).toEqual({ owed: [], verified: [] });
+  });
+
   it("owes a PR opened this session that carries no walkthrough", () => {
-    const scan = scanForOwedWalkthroughs(stateWith({ prsHandled: [PR_OPENED] }), lookup(null));
+    const scan = scanForOwedWalkthroughs(stateWith({ prsHandled: [PR_OPENED] }), EVERY_PR, lookup(null));
     expect(scan.owed).toEqual([PR_OPENED]);
     expect(scan.verified).toEqual([]);
   });
 
   it("owes the branch's PR even when the session opened nothing — the change-driven case", () => {
-    const scan = scanForOwedWalkthroughs(stateWith(), lookup(PR_BRANCH));
+    const scan = scanForOwedWalkthroughs(stateWith(), EVERY_PR, lookup(PR_BRANCH));
     expect(scan.owed).toEqual([PR_BRANCH]);
   });
 
   it("unions both sources without duplicating a PR that is in each", () => {
     const scan = scanForOwedWalkthroughs(
       stateWith({ prsHandled: [PR_OPENED, PR_BRANCH] }),
+      EVERY_PR,
       lookup(PR_BRANCH),
     );
     expect(scan.owed.sort()).toEqual([PR_OPENED, PR_BRANCH]);
@@ -105,6 +113,7 @@ describe("scanForOwedWalkthroughs", () => {
   it("verifies rather than owes a PR that already carries a walkthrough", () => {
     const scan = scanForOwedWalkthroughs(
       stateWith({ prsHandled: [PR_OPENED] }),
+      EVERY_PR,
       lookup(null, [PR_OPENED]),
     );
     expect(scan.owed).toEqual([]);
@@ -114,13 +123,14 @@ describe("scanForOwedWalkthroughs", () => {
   it("fails open — an unreachable PR is never owed", () => {
     const scan = scanForOwedWalkthroughs(
       stateWith({ prsHandled: [PR_OPENED] }),
+      EVERY_PR,
       lookup(null, [], [PR_OPENED]),
     );
     expect(scan.owed).toEqual([]);
   });
 
   it("owes nothing when there is no PR in play at all", () => {
-    expect(scanForOwedWalkthroughs(stateWith(), lookup(null)).owed).toEqual([]);
+    expect(scanForOwedWalkthroughs(stateWith(), EVERY_PR, lookup(null)).owed).toEqual([]);
   });
 });
 

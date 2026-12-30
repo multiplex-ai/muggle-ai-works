@@ -4,7 +4,7 @@ import { join } from "path";
 import { fileURLToPath } from "url";
 import { RECONCILED_RECORD_SUFFIX } from "../../guardrails/constants.js";
 import { findCancelledRecorderEvents, recorderSubcommands } from "../../guardrails/reconcile.js";
-import { createHookHome, guardrailStateFile, runGuardrailCli } from "./hook-harness/hookHarness.js";
+import { createHookHome, guardrailStateFile, markSessionInMuggleUse, runGuardrailCli } from "./hook-harness/hookHarness.js";
 import { GUARDRAIL_STATE_PATH_SEGMENTS } from "./hook-harness/constants.js";
 
 const PLUGIN_ROOT = fileURLToPath(new URL("../../../plugin", import.meta.url));
@@ -129,6 +129,7 @@ describe("reconcile (cli entry)", () => {
         }),
       ].join("\n"),
     );
+    markSessionInMuggleUse(home, "rc-a");
     const stopPayload = JSON.stringify({
       session_id: "rc-a",
       hook_event_name: "Stop",

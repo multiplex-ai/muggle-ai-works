@@ -35,7 +35,7 @@ describe("detectPrTerminal", () => {
         tool_name: "Bash",
         tool_response: { stderr: "✓ Rebased and merged pull request multiplex-ai/muggle-ai-works#98 (x)" },
       }),
-    ).toEqual({ prNumber: 98, verdict: PrTerminalVerdict.Merged });
+    ).toEqual({ prNumber: 98, verdict: PrTerminalVerdict.Merged, repoPath: "multiplex-ai/muggle-ai-works" });
   });
 
   it("detects a gh pr close success line", () => {
@@ -45,7 +45,7 @@ describe("detectPrTerminal", () => {
         tool_input: { command: "gh pr close 55" },
         tool_response: { stderr: "✓ Closed pull request multiplex-ai/muggle-ai-ui#55 (stale spike)\n" },
       }),
-    ).toEqual({ prNumber: 55, verdict: PrTerminalVerdict.Closed });
+    ).toEqual({ prNumber: 55, verdict: PrTerminalVerdict.Closed, repoPath: "multiplex-ai/muggle-ai-ui" });
   });
 
   it("detects the watch monitor's TERMINAL exit line, both verdicts", () => {
@@ -54,13 +54,13 @@ describe("detectPrTerminal", () => {
         tool_name: "Bash",
         tool_response: { stdout: "tick 41 ok\nTERMINAL pr=331 state=MERGED\n" },
       }),
-    ).toEqual({ prNumber: 331, verdict: PrTerminalVerdict.Merged });
+    ).toEqual({ prNumber: 331, verdict: PrTerminalVerdict.Merged, isWatchReport: true });
     expect(
       detectPrTerminal({
         tool_name: "Monitor",
         tool_response: { content: "TERMINAL pr=45 state=CLOSED" },
       }),
-    ).toEqual({ prNumber: 45, verdict: PrTerminalVerdict.Closed });
+    ).toEqual({ prNumber: 45, verdict: PrTerminalVerdict.Closed, isWatchReport: true });
   });
 
   // A slot armed before the loop shipped as a file still runs its generated
@@ -71,7 +71,7 @@ describe("detectPrTerminal", () => {
         tool_name: "Monitor",
         tool_response: { stdout: "TERMINAL pr=331: MERGED" },
       }),
-    ).toEqual({ prNumber: 331, verdict: PrTerminalVerdict.Merged });
+    ).toEqual({ prNumber: 331, verdict: PrTerminalVerdict.Merged, isWatchReport: true });
   });
 
   it("ignores state metadata in JSON fetches — a PR state query is not a terminal event", () => {
@@ -320,7 +320,7 @@ describe("forge lines are only evidence when this call produced them", () => {
         tool_input: { command: "gh pr merge 341 --squash" },
         tool_response: { stderr: "✓ Merged pull request o/r#341 (feat: thing)" },
       }),
-    ).toEqual({ prNumber: 341, verdict: PrTerminalVerdict.Merged });
+    ).toEqual({ prNumber: 341, verdict: PrTerminalVerdict.Merged, repoPath: "o/r" });
   });
 
   // The watcher's own exit line is machine-generated and reaches the session
@@ -331,7 +331,7 @@ describe("forge lines are only evidence when this call produced them", () => {
         tool_name: "Monitor",
         tool_response: { stdout: "TERMINAL pr=331 state=MERGED" },
       }),
-    ).toEqual({ prNumber: 331, verdict: PrTerminalVerdict.Merged });
+    ).toEqual({ prNumber: 331, verdict: PrTerminalVerdict.Merged, isWatchReport: true });
   });
 });
 
@@ -357,7 +357,7 @@ describe("the monitor's terminal line is provenance-checked too", () => {
         tool_input: { command: "bash /p/scripts/pr-watch-loop.sh --slot /s --repo o/r --pr 331" },
         tool_response: { stdout: "TERMINAL pr=331 state=MERGED" },
       }),
-    ).toEqual({ prNumber: 331, verdict: PrTerminalVerdict.Merged });
+    ).toEqual({ prNumber: 331, verdict: PrTerminalVerdict.Merged, isWatchReport: true });
   });
 
   // Arming runs pr-watch-arm.sh, which execs the loop and itself reports a PR
@@ -369,7 +369,7 @@ describe("the monitor's terminal line is provenance-checked too", () => {
         tool_input: { command: "bash /p/scripts/pr-watch-arm.sh --slot /s --repo o/r --pr 331 --base master" },
         tool_response: { stdout: "TERMINAL pr=331 state=MERGED — nothing to arm" },
       }),
-    ).toEqual({ prNumber: 331, verdict: PrTerminalVerdict.Merged });
+    ).toEqual({ prNumber: 331, verdict: PrTerminalVerdict.Merged, isWatchReport: true });
   });
 
   it("accepts it from a Monitor event, which carries no command", () => {
@@ -378,6 +378,6 @@ describe("the monitor's terminal line is provenance-checked too", () => {
         tool_name: "Monitor",
         tool_response: { stdout: "TERMINAL pr=45 state=CLOSED" },
       }),
-    ).toEqual({ prNumber: 45, verdict: PrTerminalVerdict.Closed });
+    ).toEqual({ prNumber: 45, verdict: PrTerminalVerdict.Closed, isWatchReport: true });
   });
 });

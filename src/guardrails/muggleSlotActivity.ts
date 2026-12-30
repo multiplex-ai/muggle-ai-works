@@ -28,7 +28,8 @@ export function slotWorkingTrees(stateText: string): string[] {
     .filter((path): path is string => path !== undefined);
 }
 
-function isCwdInsideWorkingTree(cwd: string, workingTrees: string[]): boolean {
+/** Whether a directory is one of the working trees or inside one. */
+export function isInsideWorkingTree(cwd: string, workingTrees: string[]): boolean {
   const comparableCwd = comparablePath(cwd);
   return workingTrees.some((workingTree) => {
     const comparableTree = comparablePath(workingTree);
@@ -77,6 +78,11 @@ function isForwardCycleInFlight(slotPath: string, stateText: string, nowMs: numb
   return nowMs - lastTouchedMs([join(slotPath, SLOT_STATE_FILE_NAME), ...stageLogs]) <= FORWARD_CYCLE_ACTIVE_WINDOW_MS;
 }
 
+/** Whether a slot still has work under way: an open PR, or a forward cycle that has not reached Stage 8. */
+export function isSlotInFlight(slotPath: string, stateText: string, nowMs: number): boolean {
+  return hasOpenPr(slotPath) || isForwardCycleInFlight(slotPath, stateText, nowMs);
+}
+
 /** Every muggle-do slot under `sessionsDir` that is neither stopped nor finalized; empty when the dir is unreadable. */
 export function listLiveSlotPaths(sessionsDir: string): string[] {
   let slugs: string[];
@@ -109,9 +115,9 @@ export function findActiveMuggleSlots(
   for (const slotPath of listLiveSlotPaths(sessionsDir)) {
     const stateText = readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
     const isOwnedBySession = sessionId !== "" && readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id === sessionId;
-    const isOwnedByCwd = cwd !== undefined && cwd !== "" && isCwdInsideWorkingTree(cwd, slotWorkingTrees(stateText));
+    const isOwnedByCwd = cwd !== undefined && cwd !== "" && isInsideWorkingTree(cwd, slotWorkingTrees(stateText));
     if (!isOwnedBySession && !isOwnedByCwd) continue;
-    if (hasOpenPr(slotPath) || isForwardCycleInFlight(slotPath, stateText, nowMs)) activeSlots.push(slotPath);
+    if (isSlotInFlight(slotPath, stateText, nowMs)) activeSlots.push(slotPath);
   }
   return activeSlots;
 }

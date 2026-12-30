@@ -6,6 +6,7 @@ import {
   readState,
 } from "./sessionState.js";
 import { startBackgroundJob } from "./backgroundJob.js";
+import { isSameChange } from "./changeIdentity.js";
 import { applyE2eSkipDeclaration, applyRecordedRun, isEnvironmentSkip } from "./shouldRunE2E.js";
 import { applyE2eSkipScope, applyPrOpenedToSkipScope } from "./skipScope.js";
 import { applyWatchSkip } from "./watchArmed.js";
@@ -27,14 +28,17 @@ import { applyClassificationSkip, applyClassifiedTestCase } from "./preExecution
 import {
   GuardrailBackgroundJob,
   StateMutationKind,
+  type ChangeIdentity,
   type GuardrailState,
+  type SkillInvocationMutation,
   type StageSignalsMutation,
   type StateMutation,
   type ToolOutcomeMutation,
 } from "./types.js";
 
 function applyToolOutcome(state: GuardrailState, outcome: ToolOutcomeMutation): GuardrailState {
-  const declared = applyE2eSkipDeclaration(applyRecordedRun(state, outcome.run), outcome.acceptedSkip);
+  const withRun = applyRecordedRun(applyTestedChange(state, outcome.testedChange), outcome.run);
+  const declared = applyE2eSkipDeclaration(withRun, outcome.acceptedSkip);
   // A new declaration takes the change it was verified in, or none — never the previous declaration's.
   const recorded = isEnvironmentSkip(outcome.acceptedSkip)
     ? applyE2eSkipScope(declared, outcome.skipVerifiedChange)
@@ -61,6 +65,29 @@ function applyStageSignals(state: GuardrailState, signals: StageSignalsMutation)
   return applyDebugEvidence(withClassification, signals.debugEvidenceRunIds);
 }
 
+function applyMugglePrs(state: GuardrailState, prUrls: string[]): GuardrailState {
+  const recorded = state.mugglePrs ?? [];
+  const added = prUrls.filter((prUrl) => !recorded.includes(prUrl));
+  if (state.mugglePrs !== undefined && added.length === 0) return state;
+  return { ...state, mugglePrs: [...recorded, ...added] };
+}
+
+function applyTestedChange(state: GuardrailState, testedChange: ChangeIdentity | undefined): GuardrailState {
+  const recorded = state.e2eTestedChanges ?? [];
+  if (!testedChange || recorded.some((change) => isSameChange(change, testedChange))) return state;
+  return { ...state, e2eTestedChanges: [...recorded, testedChange] };
+}
+
+function applyBuildEntry(state: GuardrailState, isBuildEntry: boolean): GuardrailState {
+  return isBuildEntry && state.muggleBuildEntered !== true ? { ...state, muggleBuildEntered: true } : state;
+}
+
+function applySkillInvocationMutation(state: GuardrailState, mutation: SkillInvocationMutation): GuardrailState {
+  const withSkill = applySkillInvocation(state, mutation.skillName, mutation.stagePaths);
+  const withTestedChange = applyTestedChange(withSkill, mutation.testedChange);
+  return applyRecordedRun(applyBuildEntry(withTestedChange, mutation.isBuildEntry), mutation.emittedRun);
+}
+
 function applyPrHandled(state: GuardrailState, prUrl: string): GuardrailState {
   return state.prsHandled.includes(prUrl) ? state : { ...state, prsHandled: [...state.prsHandled, prUrl] };
 }
@@ -80,13 +107,15 @@ export function applyStateMutation(state: GuardrailState, mutation: StateMutatio
     case StateMutationKind.ToolOutcome:
       return applyToolOutcome(state, mutation);
     case StateMutationKind.SkillInvocation:
-      return applyRecordedRun(applySkillInvocation(state, mutation.skillName, mutation.stagePaths), mutation.emittedRun);
+      return applySkillInvocationMutation(state, mutation);
     case StateMutationKind.PrOpened:
       return applyPrOpenedToSkipScope(
-        applyPrOpenedToWalkthroughs(applyPrHandled(state, mutation.prUrl)),
+        applyPrOpenedToWalkthroughs(applyMugglePrs(applyPrHandled(state, mutation.prUrl), mutation.mugglePrUrls ?? [])),
         mutation.prUrl,
         mutation.prChange,
       );
+    case StateMutationKind.MugglePrs:
+      return applyMugglePrs(state, mutation.prUrls);
     case StateMutationKind.PrTerminal:
       return applyPrTerminalDetected(state, mutation.prNumber);
     case StateMutationKind.PrReopened:
@@ -98,7 +127,7 @@ export function applyStateMutation(state: GuardrailState, mutation: StateMutatio
     case StateMutationKind.WatchFollowThrough:
       return { ...applyWatchHolds(state, mutation.heldPrNumbers), watchFollowThroughBlockCount: mutation.blockCount };
     case StateMutationKind.StageReads: {
-      const withReads = mutation.readPaths.reduce(applyStageRead, state);
+      const withReads = applyBuildEntry(mutation.readPaths.reduce(applyStageRead, state), mutation.isBuildEntry);
       const skillsRootDir = mutation.skillsRootDir;
       if (!skillsRootDir) return withReads;
       // A route entry file read while a skill runs declares that route's stages; resolved under the lock with the reads.

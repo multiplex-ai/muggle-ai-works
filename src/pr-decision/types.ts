@@ -38,7 +38,10 @@ export interface DecisionRecord {
   choice: number | null;
   /** The chosen option's text, or the free text of an `other` answer. */
   choiceText: string | null;
-  /** The login whose reply answered, or null for a ticked box (GitHub does not say who ticked it) or a default. */
+  /**
+   * The login whose reply answered, or the Slack user name of an answer given in Slack; null for a ticked box (GitHub
+   * does not say who ticked it) or a default.
+   */
   answeredBy: string | null;
   answeredAtEpochSeconds: number | null;
   /** The directive dispatched once answered, e.g. `e2e-decision`, `fix-ci`, `rebase`, `bootstrap-context`. */
@@ -151,6 +154,8 @@ export interface DecisionDeps {
   environment: Record<string, string | undefined>;
   /** Posts a decision to the project's Slack channel through prompt-service. */
   postSlackDecision: (slackRequest: SlackDecisionPostRequest) => Promise<SlackDecisionPostResult>;
+  /** Reads a decision posted to the project's Slack channel, with its answer, through prompt-service. */
+  readSlackDecision: (projectId: string, slackDecisionId: string) => Promise<SlackDecisionReadResult>;
 }
 
 /** What `resolveDecisionChannel` weighs: the owner's two preferences, the slot's spec document, and who can answer. */

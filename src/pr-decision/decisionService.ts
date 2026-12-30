@@ -12,7 +12,7 @@ import {
   SLACK_NEEDS_DEFAULT_REASON,
 } from "./constants.js";
 import { isChatReachable } from "./chatReachability.js";
-import { resolveDecisionRecord, resolveDocumentDecisionRecord } from "./decisionAnswer.js";
+import { resolveDecisionRecord, resolveDocumentDecisionRecord, resolveImDecisionRecord } from "./decisionAnswer.js";
 import { fallBackFromIm, joinFallbackReasons, resolveDecisionChannel } from "./decisionChannel.js";
 import { parseDecisionComment, parseDecisionMarker, renderDecisionComment } from "./decisionComment.js";
 import {
@@ -34,6 +34,8 @@ import {
   DecisionChannel,
   DecisionState,
   RepoFileReadStatus,
+  SlackDecisionReadStatus,
+  SlackDecisionState,
   type AnswerEligibility,
   type DecisionChannelInput,
   type DecisionDeps,
@@ -612,13 +614,53 @@ function documentReadContext(
   };
 }
 
+interface ImReadContext {
+  prKey: string;
+  /** The PR's comments, where `/muggle <id> <n>` replies to a Slack decision are read. */
+  comments: GithubIssueComment[];
+  eligibility: AnswerEligibility;
+  warnings: string[];
+}
+
+// A decision prompt-service cannot answer for stays open, its default included: an answer given in Slack may be there
+// unseen. A decision prompt-service does not hold is never taken as answered or dropped either, since a prompt-service
+// without the decisions route answers the same 404.
+async function settleImDecision(
+  decisionId: string,
+  record: DecisionRecord,
+  request: DecisionReadRequest,
+  context: ImReadContext,
+  deps: DecisionDeps,
+): Promise<DecisionReadout> {
+  const unchanged = { decisionId: decisionId, record: record };
+  const { projectId, slackDecisionId } = record;
+  if (!projectId || !slackDecisionId) {
+    context.warnings.push(`decision ${decisionId} names no Slack decision; it stays open`);
+    return unchanged;
+  }
+  const slackRead = await deps.readSlackDecision(projectId, slackDecisionId);
+  if (slackRead.status === SlackDecisionReadStatus.NotFound) {
+    context.warnings.push(`prompt-service holds no Slack decision ${slackDecisionId} for ${decisionId}; it stays open`);
+    return unchanged;
+  }
+  if (slackRead.status !== SlackDecisionReadStatus.Found || slackRead.decision === null) {
+    context.warnings.push(`could not read the Slack decision of ${decisionId}: ${slackRead.reason ?? "no reason given"}; it stays open`);
+    return unchanged;
+  }
+  const slackAnswer = slackRead.decision.state === SlackDecisionState.Answered ? slackRead.decision.answer : null;
+  const resolved = resolveImDecisionRecord(record, decisionId, slackAnswer, context.comments, context.eligibility, deps.nowEpochSeconds());
+  if (resolved.state !== DecisionState.Open) writeDecisionRecord(request.slotPath, context.prKey, decisionId, resolved);
+  return { decisionId: decisionId, record: resolved };
+}
+
 /**
  * Reads the answers to a slot's decisions and records each one answered or defaulted. A PR-comment decision is read
  * from the PR's comments and gets a receipt, posted before its record is written so a failed post leaves it open for
  * the next read. A spec-document decision is read from its block at the PR's head commit, and marked settled in the
  * working tree's copy, which the agent commits. A decision this read cannot settle is a warning, never a failure, so
  * the ones it did settle are still dispatched; the read fails only for an unknown id or a PR none of whose answers
- * could be read. A decision asked in Slack is reported as it stands.
+ * could be read. A decision asked in Slack is read from prompt-service and from the PR's replies naming it; one
+ * prompt-service cannot answer for stays open, named in a warning.
  */
 export async function readDecisions(request: DecisionReadRequest, deps: DecisionDeps): Promise<DecisionReadOutcome> {
   const pr: PrCoordinates = { repo: request.repo, prNumber: request.prNumber };
@@ -631,7 +673,7 @@ export async function readDecisions(request: DecisionReadRequest, deps: Decision
   const isAnyOpenOn = (channel: DecisionChannel): boolean =>
     decisionIds.some((decisionId) => records[decisionId]?.state === DecisionState.Open && records[decisionId].channel === channel);
   const isAnySpecOpen = isAnyOpenOn(DecisionChannel.SpecDocument);
-  const isAnyCommentRead = isAnyOpenOn(DecisionChannel.PullRequest) || isAnySpecOpen;
+  const isAnyCommentRead = isAnyOpenOn(DecisionChannel.PullRequest) || isAnySpecOpen || isAnyOpenOn(DecisionChannel.Im);
   const comments = isAnyCommentRead ? listIssueComments(pr, deps.runGh) : [];
   const head = isAnySpecOpen ? readPrHead(pr, deps.runGh) : null;
   const isPrUnreadable = comments === null && (!isAnySpecOpen || head === null);
@@ -646,7 +688,7 @@ export async function readDecisions(request: DecisionReadRequest, deps: Decision
       failures.push(`no decision ${decisionId} recorded for ${prKey}`);
       continue;
     }
-    if (record.state !== DecisionState.Open || record.channel === DecisionChannel.Im) {
+    if (record.state !== DecisionState.Open) {
       readouts.push({ decisionId: decisionId, record: record });
       continue;
     }
@@ -656,6 +698,11 @@ export async function readDecisions(request: DecisionReadRequest, deps: Decision
     }
     if (comments === null) {
       readouts.push({ decisionId: decisionId, record: record });
+      continue;
+    }
+    if (record.channel === DecisionChannel.Im) {
+      const imContext = { prKey: prKey, comments: comments, eligibility: eligibility, warnings: warnings };
+      readouts.push(await settleImDecision(decisionId, record, request, imContext, deps));
       continue;
     }
     const resolved = resolveDecisionRecord(record, decisionId, comments, eligibility, deps.nowEpochSeconds());

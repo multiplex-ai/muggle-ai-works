@@ -203,6 +203,7 @@ while :; do
     watermark_ci_retry_at=$(read_watermark CI_RETRY_AT)
     watermark_decisions=$(read_watermark DECISIONS)
     watermark_doc_decisions=$(read_watermark DOC_DECISIONS)
+    watermark_im_decisions=$(read_watermark IM_DECISIONS)
     is_forward_held=""
     forward_stages_in_flight && is_forward_held=1
 
@@ -425,6 +426,30 @@ while :; do
             fi
         done
         [ -n "$is_doc_read_due" ] && [ -z "$is_doc_read_failed" ] && watch_record_doc_read_head "$slot" "$head_sha"
+    fi
+
+    # A decision asked in Slack is answered there, or by a reply naming it on
+    # the PR, and `muggle decision read` is what reads both. It costs a CLI call
+    # and a prompt-service read, so it runs only while a watched one is not yet
+    # reported: a PR with none spends nothing on it.
+    if [ -n "$watermark_im_decisions" ]; then
+        is_im_read_due=""
+        IFS=',' read -ra watched_im_decisions <<< "$watermark_im_decisions"
+        for decision_id in ${watched_im_decisions[@]+"${watched_im_decisions[@]}"}; do
+            case ",${reported_decisions}," in
+                *",${decision_id},"*) ;;
+                *) is_im_read_due=1 ;;
+            esac
+        done
+        if [ -n "$is_im_read_due" ]; then
+            decision_read_lines="$(watch_fetch_decision_read "$slot" "$repo" "$pr_number")"
+            for decision_id in ${watched_im_decisions[@]+"${watched_im_decisions[@]}"}; do
+                if watch_wake_im_decision_answered "$pr_number" "$decision_id" "$decision_read_lines" "$reported_decisions"; then
+                    reported_decisions="${reported_decisions:+${reported_decisions},}${decision_id}"
+                    has_reported=1
+                fi
+            done
+        fi
     fi
 
     if [ -n "$has_reported" ]; then

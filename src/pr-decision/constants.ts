@@ -191,5 +191,11 @@ export const SLACK_UNREACHABLE_REASON_PREFIX = "Slack could not be reached: ";
 /** The failure a post reports when prompt-service answered without naming the Slack decision it holds. */
 export const SLACK_POST_UNRECOGNIZED_ANSWER = "prompt-service answered without a Slack decision id";
 
+/** Why a Slack decision read reports unreadable when prompt-service answered with no well-formed decision. */
+export const SLACK_READ_UNRECOGNIZED_ANSWER = "prompt-service answered without a recognisable Slack decision";
+
 /** Why a decision meant for Slack is asked in the document when it has no default, which a Slack decision requires. */
 export const SLACK_NEEDS_DEFAULT_REASON = "a Slack decision needs a default option";
+
+/** Divides the epoch milliseconds of a parsed GitHub timestamp or a Slack answer into the record's epoch seconds. */
+export const MILLISECONDS_PER_SECOND = 1000;

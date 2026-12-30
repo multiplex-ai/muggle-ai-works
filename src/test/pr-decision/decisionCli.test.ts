@@ -8,9 +8,14 @@ import { readDecisionRecords } from "../../pr-decision/decisionStore.js";
 import {
   DecisionChannel,
   DecisionState,
+  SlackDecisionReadStatus,
+  SlackDecisionState,
   type DecisionDeps,
+  type SlackDecision,
+  type SlackDecisionAnswer,
   type SlackDecisionPostRequest,
   type SlackDecisionPostResult,
+  type SlackDecisionReadResult,
 } from "../../pr-decision/types.js";
 import {
   createFakeCheckout,
@@ -39,6 +44,38 @@ const COMMENT_URL = `https://github.com/${FAKE_REPO}/pull/${FAKE_PR_NUMBER}#issu
 const PROJECT_ID = "3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f";
 const SLACK_DECISION_ID = "sd-41";
 const SLACK_PERMALINK = "https://acme.slack.com/archives/C01/p1767000000000100";
+const SLACK_ANSWERED_AT_MS = Date.parse("2026-12-01T11:00:00Z");
+
+const slackDecision = (state: SlackDecisionState, answer: SlackDecisionAnswer | null): SlackDecision => ({
+  slackDecisionId: SLACK_DECISION_ID,
+  projectId: PROJECT_ID,
+  decisionId: "e2e-repair",
+  slot: "fix-login",
+  question: "Two E2E cases still fail. Proceed how?",
+  options: ["Repair again", "Ship with [E2E FAILING]"],
+  defaultIndex: 1,
+  blocks: "e2e-decision",
+  defaultAppliesAt: "2026-12-02T10:00:00.000Z",
+  slackChannelId: "C01",
+  slackMessageTs: "1767000000.000100",
+  permalink: SLACK_PERMALINK,
+  state: state,
+  answer: answer,
+  createdAt: Date.parse("2026-12-01T10:00:00Z"),
+});
+
+const slackAnswered = (answer: Partial<SlackDecisionAnswer>): SlackDecisionReadResult => ({
+  status: SlackDecisionReadStatus.Found,
+  decision: slackDecision(SlackDecisionState.Answered, {
+    choiceIndex: null,
+    otherText: null,
+    slackUserId: "U01",
+    slackUserName: "ada",
+    answeredAt: SLACK_ANSWERED_AT_MS,
+    ...answer,
+  }),
+  reason: null,
+});
 
 describe("muggle decision", () => {
   let pullRequest: FakePullRequest;
@@ -49,6 +86,8 @@ describe("muggle decision", () => {
   let environment: Record<string, string | undefined>;
   let slackPosts: SlackDecisionPostRequest[];
   let slackPostResult: SlackDecisionPostResult;
+  let slackReads: Array<{ projectId: string; slackDecisionId: string }>;
+  let slackReadResult: SlackDecisionReadResult;
   let workingTreePath: string;
   let stdoutSpy: MockInstance;
   let stderrSpy: MockInstance;
@@ -80,6 +119,8 @@ describe("muggle decision", () => {
     workingTreePath = createFakeCheckout();
     slackPosts = [];
     slackPostResult = { posted: true, slackDecisionId: SLACK_DECISION_ID, permalink: SLACK_PERMALINK };
+    slackReads = [];
+    slackReadResult = { status: SlackDecisionReadStatus.Found, decision: slackDecision(SlackDecisionState.Open, null), reason: null };
     deps = {
       runGh: fakeGhRunner(pullRequest),
       nowEpochSeconds: () => nowEpochSeconds,
@@ -88,6 +129,10 @@ describe("muggle decision", () => {
       postSlackDecision: async (slackRequest) => {
         slackPosts.push(slackRequest);
         return slackPostResult;
+      },
+      readSlackDecision: async (projectId, slackDecisionId) => {
+        slackReads.push({ projectId: projectId, slackDecisionId: slackDecisionId });
+        return slackReadResult;
       },
     };
     stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -762,6 +807,113 @@ describe("muggle decision", () => {
       recordProjectLines([resolvedProjectLine]);
       await decisionPostCommand(postFlags({ channel: "im" }), deps);
       expect(stdoutLines()).toEqual([imPostedLine]);
+    });
+
+    describe("read", () => {
+      const imOpenLine = "DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=im";
+      const ownerReply = (id: number, body: string, createdAt: string): void => {
+        pullRequest.comments.push({
+          id: id,
+          body: body,
+          created_at: createdAt,
+          author_association: "OWNER",
+          user: { login: "owner", type: "User" },
+        });
+      };
+
+      beforeEach(async () => {
+        recordProjectLines([resolvedProjectLine]);
+        await decisionPostCommand(postFlags(), deps);
+        stdoutSpy.mockClear();
+      });
+
+      it("read maps a Slack choice to the decision's answered choice, recording the Slack user", async () => {
+        await decisionReadCommand(readFlags, deps);
+        slackReadResult = slackAnswered({ choiceIndex: 0 });
+        await decisionReadCommand(readFlags, deps);
+        expect(slackReads).toEqual([
+          { projectId: PROJECT_ID, slackDecisionId: SLACK_DECISION_ID },
+          { projectId: PROJECT_ID, slackDecisionId: SLACK_DECISION_ID },
+        ]);
+        expect(stdoutLines()).toEqual([imOpenLine, "DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=im"]);
+        expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+          state: DecisionState.Answered,
+          choice: 1,
+          choiceText: "Repair again",
+          answeredBy: "ada",
+          answeredAtEpochSeconds: SLACK_ANSWERED_AT_MS / 1000,
+          channel: DecisionChannel.Im,
+          slackDecisionId: SLACK_DECISION_ID,
+        });
+        expect(pullRequest.postedBodies).toEqual([]);
+      });
+
+      it("read maps otherText to an other answer", async () => {
+        slackReadResult = slackAnswered({ otherText: "try staging" });
+        await decisionReadCommand(readFlags, deps);
+        expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=answered choice=other blocks=e2e-decision channel=im"]);
+        expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+          state: DecisionState.Answered,
+          choice: null,
+          choiceText: "try staging",
+          answeredBy: "ada",
+        });
+      });
+
+      it("read reports an unreachable prompt-service as open with the error and exits 0", async () => {
+        slackReadResult = { status: SlackDecisionReadStatus.Unreadable, decision: null, reason: "Upstream connection error: ECONNREFUSED" };
+        nowEpochSeconds = NOW_EPOCH_SECONDS + 24 * 3600;
+        await decisionReadCommand(readFlags, deps);
+        expect(stdoutLines()).toEqual([imOpenLine]);
+        expect(stderrText()).toContain(
+          "could not read the Slack decision of e2e-repair: Upstream connection error: ECONNREFUSED; it stays open",
+        );
+        expect(process.exitCode).toBeUndefined();
+        expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"].state).toBe(DecisionState.Open);
+      });
+
+      it("read keeps an im decision prompt-service does not hold open, naming why, and never defaults it", async () => {
+        slackReadResult = { status: SlackDecisionReadStatus.NotFound, decision: null, reason: null };
+        nowEpochSeconds = NOW_EPOCH_SECONDS + 24 * 3600;
+        await decisionReadCommand(readFlags, deps);
+        expect(stdoutLines()).toEqual([imOpenLine]);
+        expect(stderrText()).toContain(`prompt-service holds no Slack decision ${SLACK_DECISION_ID} for e2e-repair; it stays open`);
+        expect(process.exitCode).toBeUndefined();
+        expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+          state: DecisionState.Open,
+          slackDecisionId: SLACK_DECISION_ID,
+        });
+      });
+
+      it("takes the default after its deadline while Slack holds no answer", async () => {
+        nowEpochSeconds = NOW_EPOCH_SECONDS + 24 * 3600;
+        await decisionReadCommand(readFlags, deps);
+        expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=defaulted choice=2 blocks=e2e-decision channel=im"]);
+      });
+
+      it("an id-qualified /muggle <id> <n> on the PR answers an IM decision", async () => {
+        ownerReply(1001, "/muggle 1", "2026-12-01T11:00:00Z");
+        await decisionReadCommand(readFlags, deps);
+        ownerReply(1002, "/muggle e2e-repair 2", "2026-12-01T11:05:00Z");
+        await decisionReadCommand(readFlags, deps);
+        expect(stdoutLines()).toEqual([imOpenLine, "DECISION id=e2e-repair state=answered choice=2 blocks=e2e-decision channel=im"]);
+        expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+          state: DecisionState.Answered,
+          choice: 2,
+          answeredBy: "owner",
+          channel: DecisionChannel.Im,
+        });
+        expect(pullRequest.postedBodies).toEqual([]);
+      });
+
+      it("the first answer read stands: a later one in the other channel does not re-answer", async () => {
+        ownerReply(1001, "/muggle e2e-repair 2", "2026-12-01T11:05:00Z");
+        await decisionReadCommand(readFlags, deps);
+        slackReadResult = slackAnswered({ choiceIndex: 0, answeredAt: Date.parse("2026-12-01T11:10:00Z") });
+        await decisionReadCommand(readFlags, deps);
+        expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({ choice: 2, answeredBy: "owner" });
+        expect(slackReads).toHaveLength(1);
+      });
     });
   });
 });

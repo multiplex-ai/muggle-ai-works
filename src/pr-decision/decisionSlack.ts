@@ -9,11 +9,13 @@ import {
   SLACK_NOT_CONNECTED_REASON,
   SLACK_NOT_SIGNED_IN_REASON,
   SLACK_POST_UNRECOGNIZED_ANSWER,
+  SLACK_READ_UNRECOGNIZED_ANSWER,
   SLACK_UNREACHABLE_REASON_PREFIX,
 } from "./constants.js";
 import {
   SlackDecisionErrorCode,
   SlackDecisionReadStatus,
+  SlackDecisionState,
   type SlackDecision,
   type SlackDecisionPostRequest,
   type SlackDecisionPostResult,
@@ -81,20 +83,45 @@ export async function postSlackDecision(slackRequest: SlackDecisionPostRequest):
   }
 }
 
+function isRecord(candidate: unknown): candidate is Record<string, unknown> {
+  return typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
+}
+
+// Exactly one of an option's index and free text, so an answer maps onto one choice.
+function isWellFormedSlackAnswer(answer: unknown): boolean {
+  if (!isRecord(answer) || typeof answer.answeredAt !== "number") return false;
+  const { choiceIndex, otherText } = answer;
+  const isOptionChosen = typeof choiceIndex === "number" && Number.isInteger(choiceIndex) && choiceIndex >= 0 && otherText === null;
+  const isTextGiven = choiceIndex === null && typeof otherText === "string" && otherText.trim() !== "";
+  return isOptionChosen || isTextGiven;
+}
+
+// The read branches on `state` and maps `answer`, so a body that is not the decision asked for, or whose answer does
+// not name one choice, must not pass for one.
+function isWellFormedSlackDecision(body: unknown, slackDecisionId: string): body is SlackDecision {
+  if (!isRecord(body) || body.slackDecisionId !== slackDecisionId) return false;
+  if (body.state === SlackDecisionState.Open) return true;
+  return body.state === SlackDecisionState.Answered && isWellFormedSlackAnswer(body.answer);
+}
+
 /**
- * Reads one decision posted to a project's Slack channel, with its answer once someone gave one. A read that fails is
- * never thrown: it comes back unreadable with the reason.
+ * Reads one decision posted to a project's Slack channel, with its answer once someone gave one. A read that fails, or
+ * that answers with anything but this decision with a state and a single-choice answer, is never thrown: it comes back
+ * unreadable with the reason.
  *
  * Output shape: `{ status: "found", decision: { slackDecisionId: "sd-41", state: "answered", answer: { choiceIndex: 0,
  * otherText: null, slackUserId: "U01", slackUserName: "ada", answeredAt: 1767000060000 }, ... }, reason: null }`
  */
 export async function readSlackDecision(projectId: string, slackDecisionId: string): Promise<SlackDecisionReadResult> {
   try {
-    const upstreamResponse = await getPromptServiceClient().execute<SlackDecision>(
+    const upstreamResponse = await getPromptServiceClient().execute<unknown>(
       { method: "GET", path: `${slackDecisionsPath(projectId)}/${encodeURIComponent(slackDecisionId)}` },
       await getCallerCredentialsAsync(),
       randomUUID(),
     );
+    if (!isWellFormedSlackDecision(upstreamResponse.data, slackDecisionId)) {
+      return { status: SlackDecisionReadStatus.Unreadable, decision: null, reason: SLACK_READ_UNRECOGNIZED_ANSWER };
+    }
     return { status: SlackDecisionReadStatus.Found, decision: upstreamResponse.data, reason: null };
   } catch (failure) {
     if (failure instanceof GatewayError && failure.code === McpErrorCode.NOT_FOUND) {

@@ -213,6 +213,36 @@ describe("readSlackDecision", () => {
     });
   });
 
+  it("reports a body with no recognisable state, Slack decision id or answer as unreadable", async () => {
+    const malformedBodies: unknown[] = [
+      { ...answeredDecision, state: "pending" },
+      { ...answeredDecision, slackDecisionId: undefined },
+      { ...answeredDecision, slackDecisionId: "sd-other" },
+      { ...answeredDecision, answer: null },
+      { ...answeredDecision, answer: { ...answeredDecision.answer, choiceIndex: -1 } },
+      { ...answeredDecision, answer: { ...answeredDecision.answer, choiceIndex: null } },
+      "not a decision",
+    ];
+    for (const malformedBody of malformedBodies) {
+      plannedResponse = { statusCode: 200, body: malformedBody };
+      expect(await readSlackDecision(PROJECT_ID, SLACK_DECISION_ID)).toEqual({
+        status: SlackDecisionReadStatus.Unreadable,
+        decision: null,
+        reason: "prompt-service answered without a recognisable Slack decision",
+      });
+    }
+  });
+
+  it("reads an open decision, which carries no answer", async () => {
+    const openDecision = { ...answeredDecision, state: "open", answer: null };
+    plannedResponse = { statusCode: 200, body: openDecision };
+    expect(await readSlackDecision(PROJECT_ID, SLACK_DECISION_ID)).toEqual({
+      status: SlackDecisionReadStatus.Found,
+      decision: openDecision,
+      reason: null,
+    });
+  });
+
   it("reports why a read failed", async () => {
     plannedResponse = { statusCode: 500, body: { error: "Firestore unavailable" } };
     expect(await readSlackDecision(PROJECT_ID, SLACK_DECISION_ID)).toEqual({

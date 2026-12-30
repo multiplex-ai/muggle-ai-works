@@ -265,6 +265,26 @@ watch_doc_decision_choice() {
     printf '%s' "$choice"
 }
 
+# A watched Slack decision that `muggle decision read`'s `read_lines` print
+# answered, unless `reported` (comma-joined decision ids) already names it. The
+# id is compared as text: a `.` in it is not a pattern.
+watch_wake_im_decision_answered() {
+    local pr="$1" decision_id="$2" read_lines="$3" reported="$4" read_line
+    [ -n "$decision_id" ] || return 1
+    case ",${reported}," in
+        *",${decision_id},"*) return 1 ;;
+    esac
+    while IFS= read -r read_line; do
+        case "${read_line%$'\r'}" in
+            "DECISION id=${decision_id} state=answered "*)
+                echo "EVENT pr=$pr im decision answered id=$decision_id"
+                return 0
+                ;;
+        esac
+    done <<< "$read_lines"
+    return 1
+}
+
 # A watched decision answered, unless `reported` (comma-joined decision ids)
 # already names it: the tick records the answer, and the next arm stops
 # watching it.

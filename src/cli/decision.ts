@@ -1,7 +1,7 @@
 import { defaultGhRunner } from "../pr-walkthrough/gh.js";
 import { resolvePreferenceValue } from "../pr-watch/watchPreferences.js";
 import { parseDurationSeconds, resolveSlotPath } from "../pr-decision/decisionFlags.js";
-import { postSlackDecision } from "../pr-decision/decisionSlack.js";
+import { postSlackDecision, readSlackDecision } from "../pr-decision/decisionSlack.js";
 import {
   DecisionRequestError,
   formatDecisionPostedLine,
@@ -28,6 +28,7 @@ function defaultDecisionDeps(): DecisionDeps {
     readPreference: (preferenceKey) => resolvePreferenceValue(preferenceKey),
     environment: process.env,
     postSlackDecision: postSlackDecision,
+    readSlackDecision: readSlackDecision,
   };
 }
 
@@ -90,9 +91,9 @@ export async function decisionPostCommand(flags: DecisionPostFlags, deps: Decisi
 }
 
 /**
- * `muggle decision read` — settle a slot's decisions from the PR's answers and spec blocks; prints one `DECISION` line
- * each. A decision it could not settle this time is a stderr line with exit 0; exit 1 only for an unknown id or a PR
- * none of whose answers could be read.
+ * `muggle decision read` — settle a slot's decisions from the PR's answers, spec blocks and Slack answers; prints one
+ * `DECISION` line each. A decision it could not settle this time is a stderr line with exit 0; exit 1 only for an
+ * unknown id or a PR none of whose answers could be read.
  */
 export async function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps = defaultDecisionDeps()): Promise<void> {
   try {

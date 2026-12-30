@@ -2,6 +2,7 @@ import {
   BOT_LOGIN_SUFFIX,
   BOT_USER_TYPE,
   DECISION_MARKER_PREFIX,
+  MILLISECONDS_PER_SECOND,
   REPLY_ID_OPTION_ANSWER,
   REPLY_ID_OTHER_ANSWER,
   REPLY_OPTION_ANSWER,
@@ -19,11 +20,12 @@ import {
   type DecisionRecord,
   type GithubIssueComment,
   type ReplyAnswer,
+  type SlackDecisionAnswer,
 } from "./types.js";
 
 function epochSecondsOf(isoTime: string | undefined): number | null {
   const epochMs = isoTime ? Date.parse(isoTime) : NaN;
-  return Number.isNaN(epochMs) ? null : Math.floor(epochMs / 1000);
+  return Number.isNaN(epochMs) ? null : Math.floor(epochMs / MILLISECONDS_PER_SECOND);
 }
 
 /**
@@ -188,5 +190,39 @@ export function resolveDocumentDecisionRecord(
       ? { choice: tickedChoice, choiceText: record.options[tickedChoice - 1], answeredBy: null, answeredAtEpochSeconds: nowEpochSeconds }
       : null;
   const newest = newestAnswer([documentAnswer, ...replyAnswers(record, decisionId, comments, eligibility)]);
+  return settleDecisionRecord(record, newest, nowEpochSeconds);
+}
+
+// Slack counts options from 0, the record from 1; an index past the record's options is no answer.
+function slackChoiceAnswer(record: DecisionRecord, slackAnswer: SlackDecisionAnswer | null): DecisionAnswer | null {
+  if (slackAnswer === null) return null;
+  const answeredBy = slackAnswer.slackUserName || slackAnswer.slackUserId;
+  const answeredAtEpochSeconds = Math.floor(slackAnswer.answeredAt / MILLISECONDS_PER_SECOND);
+  if (slackAnswer.choiceIndex === null) {
+    return { choice: null, choiceText: slackAnswer.otherText ?? "", answeredBy: answeredBy, answeredAtEpochSeconds: answeredAtEpochSeconds };
+  }
+  const choice = slackAnswer.choiceIndex + 1;
+  if (!isOptionOf(record, choice)) return null;
+  return { choice: choice, choiceText: record.options[choice - 1], answeredBy: answeredBy, answeredAtEpochSeconds: answeredAtEpochSeconds };
+}
+
+/**
+ * The record of a decision asked in Slack after reading its Slack answer and the PR: answered by the newer of the
+ * Slack answer and a `/muggle <id> <n>` reply naming it, else defaulted once its default's deadline has passed, else
+ * unchanged. A bare `/muggle <n>` never answers it. A record already settled is returned as it is, so the first answer
+ * read stands whichever channel a later one arrives in.
+ * @param slackAnswer - The answer prompt-service holds, or null while the Slack decision is open.
+ * @param comments - The PR's conversation, read for replies naming the decision.
+ */
+export function resolveImDecisionRecord(
+  record: DecisionRecord,
+  decisionId: string,
+  slackAnswer: SlackDecisionAnswer | null,
+  comments: GithubIssueComment[],
+  eligibility: AnswerEligibility,
+  nowEpochSeconds: number,
+): DecisionRecord {
+  if (record.state !== DecisionState.Open) return record;
+  const newest = newestAnswer([slackChoiceAnswer(record, slackAnswer), ...replyAnswers(record, decisionId, comments, eligibility)]);
   return settleDecisionRecord(record, newest, nowEpochSeconds);
 }

@@ -1,0 +1,109 @@
+import { randomUUID } from "crypto";
+import { GatewayError, McpErrorCode } from "../../packages/mcps/src/mcp/e2e/types.js";
+import { getPromptServiceClient } from "../../packages/mcps/src/mcp/e2e/upstream-client.js";
+import { MUGGLE_TEST_PREFIX, SLACK_DECISIONS_SEGMENT } from "../../packages/mcps/src/mcp/tools/e2e/upstream-route-constants.js";
+import { getCallerCredentialsAsync } from "../../packages/mcps/src/shared/auth.js";
+import {
+  SLACK_CHANNEL_NOT_SET_REASON,
+  SLACK_FORBIDDEN_REASON,
+  SLACK_NOT_CONNECTED_REASON,
+  SLACK_NOT_SIGNED_IN_REASON,
+  SLACK_POST_UNRECOGNIZED_ANSWER,
+  SLACK_UNREACHABLE_REASON_PREFIX,
+} from "./constants.js";
+import {
+  SlackDecisionErrorCode,
+  SlackDecisionReadStatus,
+  type SlackDecision,
+  type SlackDecisionPostRequest,
+  type SlackDecisionPostResult,
+  type SlackDecisionReadResult,
+} from "./types.js";
+
+function slackDecisionsPath(projectId: string): string {
+  return `${MUGGLE_TEST_PREFIX}/projects/${encodeURIComponent(projectId)}/${SLACK_DECISIONS_SEGMENT}`;
+}
+
+function failureMessage(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure);
+}
+
+// The upstream client refuses to call without stored credentials, and maps an expired login's 401, to the same code.
+function isSignInFailure(failure: unknown): boolean {
+  return failure instanceof GatewayError && failure.code === McpErrorCode.UNAUTHORIZED;
+}
+
+function slackPostFailureReason(failure: unknown): string {
+  if (isSignInFailure(failure)) return SLACK_NOT_SIGNED_IN_REASON;
+  if (failure instanceof GatewayError) {
+    const upstreamErrorCode = failure.details?.code;
+    if (upstreamErrorCode === SlackDecisionErrorCode.NotConnected) return SLACK_NOT_CONNECTED_REASON;
+    if (upstreamErrorCode === SlackDecisionErrorCode.ChannelNotSet) return SLACK_CHANNEL_NOT_SET_REASON;
+    if (failure.code === McpErrorCode.FORBIDDEN) return SLACK_FORBIDDEN_REASON;
+  }
+  return `${SLACK_UNREACHABLE_REASON_PREFIX}${failureMessage(failure)}`;
+}
+
+/**
+ * Posts a decision to the Slack channel of its Muggle Test project through prompt-service, signed in with the stored
+ * Muggle API key or login. A post that does not land is never thrown: it comes back with the reason the decision is
+ * asked elsewhere.
+ *
+ * Output shape: `{ posted: true, slackDecisionId: "sd-41", permalink: "https://acme.slack.com/archives/C01/p1767..." }`
+ * or `{ posted: false, reason: "the project's Slack connection has no channel" }`
+ */
+export async function postSlackDecision(slackRequest: SlackDecisionPostRequest): Promise<SlackDecisionPostResult> {
+  try {
+    const upstreamResponse = await getPromptServiceClient().execute<Partial<SlackDecision>>(
+      {
+        method: "POST",
+        path: slackDecisionsPath(slackRequest.projectId),
+        body: {
+          decisionId: slackRequest.decisionId,
+          slot: slackRequest.slot,
+          question: slackRequest.question,
+          options: slackRequest.options,
+          defaultIndex: slackRequest.defaultIndex,
+          blocks: slackRequest.blocks,
+          defaultAppliesAt: slackRequest.defaultAppliesAt,
+        },
+      },
+      await getCallerCredentialsAsync(),
+      randomUUID(),
+    );
+    const { slackDecisionId, permalink } = upstreamResponse.data ?? {};
+    if (typeof slackDecisionId !== "string" || slackDecisionId === "") {
+      return { posted: false, reason: `${SLACK_UNREACHABLE_REASON_PREFIX}${SLACK_POST_UNRECOGNIZED_ANSWER}` };
+    }
+    return { posted: true, slackDecisionId: slackDecisionId, permalink: typeof permalink === "string" ? permalink : "" };
+  } catch (failure) {
+    return { posted: false, reason: slackPostFailureReason(failure) };
+  }
+}
+
+/**
+ * Reads one decision posted to a project's Slack channel, with its answer once someone gave one. A read that fails is
+ * never thrown: it comes back unreadable with the reason.
+ *
+ * Output shape: `{ status: "found", decision: { slackDecisionId: "sd-41", state: "answered", answer: { choiceIndex: 0,
+ * otherText: null, slackUserId: "U01", slackUserName: "ada", answeredAt: 1767000060000 }, ... }, reason: null }`
+ */
+export async function readSlackDecision(projectId: string, slackDecisionId: string): Promise<SlackDecisionReadResult> {
+  try {
+    const upstreamResponse = await getPromptServiceClient().execute<SlackDecision>(
+      { method: "GET", path: `${slackDecisionsPath(projectId)}/${encodeURIComponent(slackDecisionId)}` },
+      await getCallerCredentialsAsync(),
+      randomUUID(),
+    );
+    return { status: SlackDecisionReadStatus.Found, decision: upstreamResponse.data, reason: null };
+  } catch (failure) {
+    if (failure instanceof GatewayError && failure.code === McpErrorCode.NOT_FOUND) {
+      return { status: SlackDecisionReadStatus.NotFound, decision: null, reason: null };
+    }
+    return {
+      status: SlackDecisionReadStatus.Unreadable,
+      decision: null,
+      reason: isSignInFailure(failure) ? SLACK_NOT_SIGNED_IN_REASON : failureMessage(failure),
+    };
+  }
+}

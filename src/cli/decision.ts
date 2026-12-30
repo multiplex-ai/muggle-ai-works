@@ -1,6 +1,7 @@
 import { defaultGhRunner } from "../pr-walkthrough/gh.js";
 import { resolvePreferenceValue } from "../pr-watch/watchPreferences.js";
 import { parseDurationSeconds, resolveSlotPath } from "../pr-decision/decisionFlags.js";
+import { postSlackDecision } from "../pr-decision/decisionSlack.js";
 import {
   DecisionRequestError,
   formatDecisionPostedLine,
@@ -26,6 +27,7 @@ function defaultDecisionDeps(): DecisionDeps {
     nowEpochSeconds: () => Math.floor(Date.now() / 1000),
     readPreference: (preferenceKey) => resolvePreferenceValue(preferenceKey),
     environment: process.env,
+    postSlackDecision: postSlackDecision,
   };
 }
 
@@ -57,13 +59,13 @@ function parseChannel(channelFlag: string | undefined): DecisionChannel | null {
 }
 
 /**
- * `muggle decision post` — ask a decision in the owner's channel: prints `DECISION-POSTED` for a PR comment or a
- * spec-document block (recorded open in the slot), or `DECISION-CHAT` with the question to ask in chat on the lines
- * under it.
+ * `muggle decision post` — ask a decision in the owner's channel: prints `DECISION-POSTED` for a PR comment, a
+ * spec-document block or a Slack message (recorded open in the slot), or `DECISION-CHAT` with the question to ask in
+ * chat on the lines under it.
  */
-export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
+export async function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps = defaultDecisionDeps()): Promise<void> {
   try {
-    const outcome = postDecision(
+    const outcome = await postDecision(
       {
         slotPath: resolveSlotPath(flags.slot),
         repo: flags.repo,
@@ -92,9 +94,9 @@ export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps
  * each. A decision it could not settle this time is a stderr line with exit 0; exit 1 only for an unknown id or a PR
  * none of whose answers could be read.
  */
-export function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
+export async function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps = defaultDecisionDeps()): Promise<void> {
   try {
-    const outcome = readDecisions(
+    const outcome = await readDecisions(
       {
         slotPath: resolveSlotPath(flags.slot),
         repo: flags.repo,

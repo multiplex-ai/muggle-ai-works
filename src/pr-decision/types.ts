@@ -11,6 +11,7 @@ export enum DecisionState {
 /** Where a decision is asked, spelled as `last_seen.json` records it and `--channel` names it. */
 export enum DecisionChannel {
   Chat = "chat",
+  Im = "im",
   PullRequest = "pr",
   SpecDocument = "spec",
 }
@@ -31,7 +32,7 @@ export interface DecisionRecord {
   defaultOption: number | null;
   /** When the default is taken, or null when it never is automatically. */
   defaultAfterEpochSeconds: number | null;
-  /** The decision comment's id, or `NO_DECISION_COMMENT_ID` for a decision asked in the spec document. */
+  /** The decision comment's id, or `NO_DECISION_COMMENT_ID` for a decision asked in the spec document or in Slack. */
   commentId: number;
   /** The 1-based option chosen, or null while open or for a free-text `other` answer. */
   choice: number | null;
@@ -50,6 +51,12 @@ export interface DecisionRecord {
   fallbackFrom: DecisionChannel | null;
   /** Why the decision was asked away from `fallbackFrom`, or null when it was not. */
   fallbackReason: string | null;
+  /** The id prompt-service gave a decision asked in Slack; absent for every other channel. */
+  slackDecisionId?: string;
+  /** The Muggle Test project whose Slack channel carries the decision; absent for every other channel. */
+  projectId?: string;
+  /** The link to the decision's Slack message, empty when Slack minted none; absent for every other channel. */
+  permalink?: string;
 }
 
 /** What a decision comment renders: the decision, the slot it belongs to, and its default. */
@@ -142,6 +149,8 @@ export interface DecisionDeps {
   readPreference: (preferenceKey: PreferenceKey) => string | undefined;
   /** The environment the unattended-run variables are read from. */
   environment: Record<string, string | undefined>;
+  /** Posts a decision to the project's Slack channel through prompt-service. */
+  postSlackDecision: (slackRequest: SlackDecisionPostRequest) => Promise<SlackDecisionPostResult>;
 }
 
 /** What `resolveDecisionChannel` weighs: the owner's two preferences, the slot's spec document, and who can answer. */
@@ -152,6 +161,8 @@ export interface DecisionChannelInput {
   specDocumentPath: string | null;
   isSpecDocumentAtHead: boolean;
   isChatReachable: boolean;
+  /** The one Muggle Test project the slot resolves for the change, or null when it resolves none or several. */
+  projectId: string | null;
 }
 
 /**
@@ -172,6 +183,8 @@ export interface DecisionSlotState {
   specDocumentPath: string | null;
   /** Every working tree the slot names, as absolute paths; a multi-repo slot names one per repo. */
   workingTreePaths: string[];
+  /** The one Muggle Test project the `Muggle Test projects:` lines resolve, or null for none, only `open:`, or several. */
+  projectId: string | null;
 }
 
 /** How reading one repo file at a commit went. */
@@ -214,6 +227,8 @@ export interface DecisionPostOutcome {
   warnings: string[];
   /** The lines printed under `DECISION-CHAT` for the agent to ask the owner; empty for every other channel. */
   chatQuestionLines: string[];
+  /** The link to the decision's Slack message, or null when the decision is not asked in Slack. */
+  slackPermalink: string | null;
 }
 
 /** A decision comment on the PR: its id and link. */
@@ -237,4 +252,109 @@ export interface DecisionReadOutcome {
   readouts: DecisionReadout[];
   warnings: string[];
   failures: string[];
+}
+
+/** The error codes prompt-service answers a Slack decision post with when the project cannot receive it. */
+export enum SlackDecisionErrorCode {
+  NotConnected = "SLACK_NOT_CONNECTED",
+  ChannelNotSet = "SLACK_CHANNEL_NOT_SET",
+}
+
+/**
+ * A decision as `muggle decision post` asks prompt-service to post it to the project's Slack channel.
+ *
+ * Output shape: `{ projectId: "3f2a9c1e-...", decisionId: "e2e-repair", slot: "fix-login", question: "Ship?",
+ * options: ["Repair", "Waive"], defaultIndex: 1, blocks: "e2e-decision", defaultAppliesAt: "2026-12-02T10:00:00.000Z" }`
+ */
+export interface SlackDecisionPostRequest {
+  projectId: string;
+  decisionId: string;
+  /** The slot's directory name. */
+  slot: string;
+  question: string;
+  options: string[];
+  /** The 0-based index of the option taken when nobody answers. */
+  defaultIndex: number;
+  blocks: string;
+  /** When the default is taken, as the PR comment's default line says it: an ISO time, or that it waits. */
+  defaultAppliesAt: string;
+}
+
+/** A Slack post that landed: the decision prompt-service holds, and the link to its message. */
+export interface SlackDecisionPosted {
+  posted: true;
+  slackDecisionId: string;
+  permalink: string;
+}
+
+/** A Slack post that did not land, and why, worded to follow "Asked here because". */
+export interface SlackDecisionNotPosted {
+  posted: false;
+  reason: string;
+}
+
+/**
+ * How posting a decision to Slack went.
+ *
+ * Output shape: `{ posted: true, slackDecisionId: "sd-41", permalink: "https://acme.slack.com/archives/C01/p1767..." }`
+ * or `{ posted: false, reason: "the project has no Slack connection" }`
+ */
+export type SlackDecisionPostResult = SlackDecisionPosted | SlackDecisionNotPosted;
+
+/** Where a decision posted to Slack stands, spelled as prompt-service reports it. */
+export enum SlackDecisionState {
+  Open = "open",
+  Answered = "answered",
+}
+
+/** The one answer a Slack decision took: an option's index, or the free text of the "Other" modal. */
+export interface SlackDecisionAnswer {
+  /** The 0-based option chosen, or null for a free-text answer. */
+  choiceIndex: number | null;
+  /** The free text typed, or null when an option was chosen. */
+  otherText: string | null;
+  slackUserId: string;
+  slackUserName: string;
+  /** Epoch milliseconds. */
+  answeredAt: number;
+}
+
+/** A decision posted to Slack as prompt-service holds it, with its answer once there is one. */
+export interface SlackDecision {
+  slackDecisionId: string;
+  projectId: string;
+  decisionId: string;
+  slot: string;
+  question: string;
+  options: string[];
+  defaultIndex: number;
+  blocks: string;
+  defaultAppliesAt: string;
+  slackChannelId: string;
+  slackMessageTs: string;
+  permalink: string;
+  state: SlackDecisionState;
+  answer: SlackDecisionAnswer | null;
+  /** Epoch milliseconds. */
+  createdAt: number;
+}
+
+/** How reading one Slack decision from prompt-service went. */
+export enum SlackDecisionReadStatus {
+  Found = "found",
+  /** prompt-service holds no such decision for the project. */
+  NotFound = "not-found",
+  /** prompt-service could not be asked, or refused, so the decision's state is unknown. */
+  Unreadable = "unreadable",
+}
+
+/**
+ * One Slack decision read from prompt-service: the decision when found, why not when unreadable.
+ *
+ * Output shape: `{ status: "found", decision: { slackDecisionId: "sd-41", state: "answered", answer: { choiceIndex: 0, ... }, ... }, reason: null }`
+ */
+export interface SlackDecisionReadResult {
+  status: SlackDecisionReadStatus;
+  decision: SlackDecision | null;
+  reason: string | null;
 }

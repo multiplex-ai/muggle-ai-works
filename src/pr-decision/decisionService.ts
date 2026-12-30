@@ -3,15 +3,17 @@ import { PreferenceKey, PreferenceValue } from "../../packages/mcps/src/shared/p
 import { readPrAuthorLogin } from "../pr-walkthrough/gh.js";
 import type { PrCoordinates } from "../pr-walkthrough/types.js";
 import {
+  NO_AUTOMATIC_DEFAULT_TEXT,
   NO_CHOICE_LABEL,
   NO_DECISION_COMMENT_ID,
   OTHER_CHOICE_LABEL,
   REPLY_ADDRESSABLE_DECISION_ID,
   REPO_SLUG_PATTERN,
+  SLACK_NEEDS_DEFAULT_REASON,
 } from "./constants.js";
 import { isChatReachable } from "./chatReachability.js";
 import { resolveDecisionRecord, resolveDocumentDecisionRecord } from "./decisionAnswer.js";
-import { joinFallbackReasons, resolveDecisionChannel } from "./decisionChannel.js";
+import { fallBackFromIm, joinFallbackReasons, resolveDecisionChannel } from "./decisionChannel.js";
 import { parseDecisionComment, parseDecisionMarker, renderDecisionComment } from "./decisionComment.js";
 import {
   markDocumentDecisionAnswered,
@@ -22,7 +24,7 @@ import {
 } from "./decisionDocument.js";
 import { isRepoRelativePath, readWorkingTreeDocument, writeWorkingTreeDocument } from "./decisionDocumentStore.js";
 import { issueCommentUrl, listIssueComments, postIssueComment, readPrHead, readRepoFileAtRevision } from "./decisionGithub.js";
-import { renderChatDecisionLines } from "./decisionLines.js";
+import { formatDefaultDeadline, renderChatDecisionLines } from "./decisionLines.js";
 import { resolveChannelPreference } from "./decisionPreferences.js";
 import { readDecisionSlotState } from "./decisionSlotState.js";
 import { selectPrWorkingTree } from "./decisionWorkingTree.js";
@@ -33,6 +35,7 @@ import {
   DecisionState,
   RepoFileReadStatus,
   type AnswerEligibility,
+  type DecisionChannelInput,
   type DecisionDeps,
   type DecisionPostOutcome,
   type DecisionPostRequest,
@@ -45,6 +48,7 @@ import {
   type PrHead,
   type RepoFileRead,
   type ResolvedDecisionChannel,
+  type SlackDecisionPostResult,
 } from "./types.js";
 
 /** A request the decision commands refuse before touching the PR or the slot. */
@@ -92,6 +96,9 @@ function openRecord(fields: Omit<DecisionRecord, "state" | "choice" | "choiceTex
     documentPath: fields.documentPath,
     fallbackFrom: fields.fallbackFrom,
     fallbackReason: fields.fallbackReason,
+    slackDecisionId: fields.slackDecisionId,
+    projectId: fields.projectId,
+    permalink: fields.permalink,
   };
 }
 
@@ -117,6 +124,7 @@ function existingOutcome(pr: PrCoordinates, decisionId: string, record: Decision
     isExisting: true,
     warnings: [],
     chatQuestionLines: [],
+    slackPermalink: record.channel === DecisionChannel.Im ? (record.permalink ?? "") : null,
   };
 }
 
@@ -136,6 +144,74 @@ interface PostTarget {
   resolved: ResolvedDecisionChannel;
   /** The PR's head, read only when the spec document had to be looked up. */
   head: PrHead | null;
+}
+
+interface ChannelPreferences {
+  preferredChannel: PreferenceValue;
+  preferredDocument: PreferenceValue;
+  isChatOpen: boolean;
+}
+
+interface SpecAtHead {
+  /** The PR's head, read only when the spec document had to be looked up. */
+  head: PrHead | null;
+  isSpecDocumentAtHead: boolean;
+}
+
+// A pinned chat or im still goes through its own checks, so an unattended run or an unresolved project falls back to
+// the document, noted.
+function pinnedChannelPreference(channelOverride: DecisionChannel | null): PreferenceValue | null {
+  if (channelOverride === DecisionChannel.Chat) return PreferenceValue.Chat;
+  if (channelOverride === DecisionChannel.Im) return PreferenceValue.Im;
+  return null;
+}
+
+function readChannelPreferences(request: DecisionPostRequest, deps: DecisionDeps): ChannelPreferences {
+  const isSpecPinned = request.channelOverride === DecisionChannel.SpecDocument;
+  return {
+    preferredChannel: isSpecPinned
+      ? PreferenceValue.Document
+      : (pinnedChannelPreference(request.channelOverride) ?? resolveChannelPreference(deps.readPreference, PreferenceKey.DecisionChannel)),
+    preferredDocument: isSpecPinned
+      ? PreferenceValue.Spec
+      : resolveChannelPreference(deps.readPreference, PreferenceKey.DecisionDocument),
+    isChatOpen: isChatReachable(deps.environment, deps.readPreference(PreferenceKey.ChatQuestions)),
+  };
+}
+
+function lookUpSpecAtHead(
+  slotState: DecisionSlotState,
+  preferences: ChannelPreferences,
+  isDocumentPossible: boolean,
+  pr: PrCoordinates,
+  deps: DecisionDeps,
+): SpecAtHead {
+  const specDocumentPath = slotState.specDocumentPath;
+  const isSpecLookupNeeded =
+    isDocumentPossible &&
+    specDocumentPath !== null &&
+    isRepoRelativePath(specDocumentPath) &&
+    preferences.preferredDocument !== PreferenceValue.Pr;
+  const head = isSpecLookupNeeded ? readHeadOrRefuse(pr, deps) : null;
+  const headFile =
+    head === null || specDocumentPath === null ? null : readRepoFileAtRevision(pr.repo, specDocumentPath, head.commitSha, deps.runGh);
+  // Only a file the provider says is missing reads as "not at head"; an unreadable provider must not move the
+  // decision to the PR for good.
+  if (headFile?.status === RepoFileReadStatus.Unreadable) {
+    throw new DecisionRequestError(`could not read ${specDocumentPath} at the head of ${lastSeenPrKey(pr.repo, pr.prNumber)}; nothing was posted`);
+  }
+  return { head: head, isSpecDocumentAtHead: headFile?.status === RepoFileReadStatus.Found };
+}
+
+function channelInput(preferences: ChannelPreferences, slotState: DecisionSlotState, specAtHead: SpecAtHead): DecisionChannelInput {
+  return {
+    preferredChannel: preferences.preferredChannel,
+    preferredDocument: preferences.preferredDocument,
+    specDocumentPath: slotState.specDocumentPath,
+    isSpecDocumentAtHead: specAtHead.isSpecDocumentAtHead,
+    isChatReachable: preferences.isChatOpen,
+    projectId: slotState.projectId,
+  };
 }
 
 function resolvePostTarget(
@@ -158,42 +234,16 @@ function resolvePostTarget(
       head: null,
     };
   }
-  const isSpecPinned = request.channelOverride === DecisionChannel.SpecDocument;
-  // A pinned chat still goes through reachability, so an unattended run falls back to the document, noted.
-  const pinnedChannel = request.channelOverride === DecisionChannel.Chat ? PreferenceValue.Chat : null;
-  const preferredChannel = isSpecPinned
-    ? PreferenceValue.Document
-    : (pinnedChannel ?? resolveChannelPreference(deps.readPreference, PreferenceKey.DecisionChannel));
-  const preferredDocument = isSpecPinned
-    ? PreferenceValue.Spec
-    : resolveChannelPreference(deps.readPreference, PreferenceKey.DecisionDocument);
-  const isChatOpen = isChatReachable(deps.environment, deps.readPreference(PreferenceKey.ChatQuestions));
-  const specDocumentPath = slotState.specDocumentPath;
-  const isSpecLookupNeeded =
-    specDocumentPath !== null &&
-    isRepoRelativePath(specDocumentPath) &&
-    preferredDocument !== PreferenceValue.Pr &&
-    !(preferredChannel === PreferenceValue.Chat && isChatOpen);
-  const head = isSpecLookupNeeded ? readHeadOrRefuse(pr, deps) : null;
-  const headFile =
-    head === null || specDocumentPath === null ? null : readRepoFileAtRevision(pr.repo, specDocumentPath, head.commitSha, deps.runGh);
-  // Only a file the provider says is missing reads as "not at head"; an unreadable provider must not move the
-  // decision to the PR for good.
-  if (headFile?.status === RepoFileReadStatus.Unreadable) {
-    throw new DecisionRequestError(`could not read ${specDocumentPath} at the head of ${lastSeenPrKey(pr.repo, pr.prNumber)}; nothing was posted`);
-  }
-  const isSpecDocumentAtHead = headFile?.status === RepoFileReadStatus.Found;
-  const resolved = resolveDecisionChannel({
-    preferredChannel: preferredChannel,
-    preferredDocument: preferredDocument,
-    specDocumentPath: specDocumentPath,
-    isSpecDocumentAtHead: isSpecDocumentAtHead,
-    isChatReachable: isChatOpen,
-  });
-  if (isSpecPinned && resolved.channel !== DecisionChannel.SpecDocument) {
+  const preferences = readChannelPreferences(request, deps);
+  const isAskedOutsideDocument =
+    (preferences.preferredChannel === PreferenceValue.Chat && preferences.isChatOpen) ||
+    (preferences.preferredChannel === PreferenceValue.Im && slotState.projectId !== null);
+  const specAtHead = lookUpSpecAtHead(slotState, preferences, !isAskedOutsideDocument, pr, deps);
+  const resolved = resolveDecisionChannel(channelInput(preferences, slotState, specAtHead));
+  if (request.channelOverride === DecisionChannel.SpecDocument && resolved.channel !== DecisionChannel.SpecDocument) {
     throw new DecisionRequestError(`--channel spec cannot be used: ${resolved.fallbackReason ?? "no spec document"}`);
   }
-  return { resolved: resolved, head: head };
+  return { resolved: resolved, head: specAtHead.head };
 }
 
 function postToPullRequest(
@@ -222,6 +272,7 @@ function postToPullRequest(
     isExisting: isExisting,
     warnings: [],
     chatQuestionLines: [],
+    slackPermalink: null,
   });
   const alreadyPosted = findPostedDecisionComment(comments, request.decisionId, slotSlug);
   const postedSpec = alreadyPosted ? parseDecisionComment(alreadyPosted.body) : null;
@@ -310,6 +361,77 @@ function postToDocument(
     isExisting: false,
     warnings: [],
     chatQuestionLines: [],
+    slackPermalink: null,
+  };
+}
+
+function postToDocumentChannel(
+  request: DecisionPostRequest,
+  target: PostTarget,
+  slotState: DecisionSlotState,
+  pr: PrCoordinates,
+  deps: DecisionDeps,
+): DecisionPostOutcome {
+  return target.resolved.channel === DecisionChannel.SpecDocument
+    ? postToDocument(request, target, slotState, pr, deps)
+    : postToPullRequest(request, target.resolved, pr, deps);
+}
+
+// The spec document is looked up only once Slack has refused the decision, so a post that lands never reads the PR.
+async function postToSlack(
+  request: DecisionPostRequest,
+  slotState: DecisionSlotState,
+  pr: PrCoordinates,
+  deps: DecisionDeps,
+): Promise<DecisionPostOutcome> {
+  const projectId = slotState.projectId ?? "";
+  const defaultAfterEpochSeconds =
+    request.defaultAfterSeconds === null ? null : deps.nowEpochSeconds() + request.defaultAfterSeconds;
+  const slackPost: SlackDecisionPostResult =
+    request.defaultOption === null
+      ? { posted: false, reason: SLACK_NEEDS_DEFAULT_REASON }
+      : await deps.postSlackDecision({
+          projectId: projectId,
+          decisionId: request.decisionId,
+          slot: basename(request.slotPath),
+          question: request.question,
+          options: request.options,
+          defaultIndex: request.defaultOption - 1,
+          blocks: request.blocks,
+          defaultAppliesAt: defaultAfterEpochSeconds === null ? NO_AUTOMATIC_DEFAULT_TEXT : formatDefaultDeadline(defaultAfterEpochSeconds),
+        });
+  if (!slackPost.posted) {
+    const preferences = readChannelPreferences(request, deps);
+    const specAtHead = lookUpSpecAtHead(slotState, preferences, true, pr, deps);
+    const resolved = fallBackFromIm(channelInput(preferences, slotState, specAtHead), slackPost.reason);
+    return postToDocumentChannel(request, { resolved: resolved, head: specAtHead.head }, slotState, pr, deps);
+  }
+  const record = openRecord({
+    question: request.question,
+    options: request.options,
+    defaultOption: request.defaultOption,
+    defaultAfterEpochSeconds: defaultAfterEpochSeconds,
+    commentId: NO_DECISION_COMMENT_ID,
+    blocks: request.blocks,
+    channel: DecisionChannel.Im,
+    documentPath: null,
+    fallbackFrom: null,
+    fallbackReason: null,
+    slackDecisionId: slackPost.slackDecisionId,
+    projectId: projectId,
+    permalink: slackPost.permalink,
+  });
+  writeDecisionRecord(request.slotPath, lastSeenPrKey(request.repo, request.prNumber), request.decisionId, record);
+  return {
+    decisionId: request.decisionId,
+    channel: DecisionChannel.Im,
+    posted: null,
+    documentPath: null,
+    fallbackFrom: null,
+    isExisting: false,
+    warnings: [],
+    chatQuestionLines: [],
+    slackPermalink: slackPost.permalink,
   };
 }
 
@@ -342,9 +464,10 @@ function removeSpecBlock(
 
 /**
  * Asks a decision where the owner's `decisionChannel` and `decisionDocument` preferences send it, or where
- * `--channel` names (a named chat still falls back when nobody can answer there): in chat (no record), as a comment
- * on the PR, or as a block in the spec document of the working tree on the PR's repo and head branch (which the
- * caller must push). Every post but chat records the decision open in the slot's `last_seen.json`.
+ * `--channel` names (a named chat or im still falls back when it cannot be used): in chat (no record), in the Slack
+ * channel of the change's Muggle Test project, as a comment on the PR, or as a block in the spec document of the
+ * working tree on the PR's repo and head branch (which the caller must push). Every post but chat records the
+ * decision open in the slot's `last_seen.json`.
  *
  * Idempotent per decision id: an id the slot already records, or whose comment is already on the PR, is returned as
  * it stands whatever the current preferences. The one re-post is `--channel pr` with `--fallback-reason` for an open
@@ -353,7 +476,7 @@ function removeSpecBlock(
  * @throws {DecisionRequestError} When the request is malformed, or the PR, its head branch, the spec document at the
  *   head, or the working-tree copy cannot be read or written.
  */
-export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): DecisionPostOutcome {
+export async function postDecision(request: DecisionPostRequest, deps: DecisionDeps): Promise<DecisionPostOutcome> {
   validatePostRequest(request);
   const pr: PrCoordinates = { repo: request.repo, prNumber: request.prNumber };
   const existing = readDecisionRecords(request.slotPath, lastSeenPrKey(request.repo, request.prNumber))[request.decisionId];
@@ -381,12 +504,13 @@ export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): 
         defaultOption: request.defaultOption,
         blocks: request.blocks,
       }),
+      slackPermalink: null,
     };
   }
   const outcome =
-    target.resolved.channel === DecisionChannel.SpecDocument
-      ? postToDocument(request, target, slotState, pr, deps)
-      : postToPullRequest(request, target.resolved, pr, deps);
+    target.resolved.channel === DecisionChannel.Im
+      ? await postToSlack(request, slotState, pr, deps)
+      : postToDocumentChannel(request, target, slotState, pr, deps);
   return removalWarning === null ? outcome : { ...outcome, warnings: [removalWarning, ...outcome.warnings] };
 }
 
@@ -494,9 +618,9 @@ function documentReadContext(
  * the next read. A spec-document decision is read from its block at the PR's head commit, and marked settled in the
  * working tree's copy, which the agent commits. A decision this read cannot settle is a warning, never a failure, so
  * the ones it did settle are still dispatched; the read fails only for an unknown id or a PR none of whose answers
- * could be read.
+ * could be read. A decision asked in Slack is reported as it stands.
  */
-export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps): DecisionReadOutcome {
+export async function readDecisions(request: DecisionReadRequest, deps: DecisionDeps): Promise<DecisionReadOutcome> {
   const pr: PrCoordinates = { repo: request.repo, prNumber: request.prNumber };
   const prKey = lastSeenPrKey(request.repo, request.prNumber);
   const records = readDecisionRecords(request.slotPath, prKey);
@@ -522,7 +646,7 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
       failures.push(`no decision ${decisionId} recorded for ${prKey}`);
       continue;
     }
-    if (record.state !== DecisionState.Open) {
+    if (record.state !== DecisionState.Open || record.channel === DecisionChannel.Im) {
       readouts.push({ decisionId: decisionId, record: record });
       continue;
     }
@@ -556,11 +680,15 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
 /**
  * `muggle decision post`'s first output line, with ` fallback-from=<channel>` when a fallback applied:
  * `DECISION-POSTED id=<id> channel=pr comment=<n> url=<url>`, `DECISION-POSTED id=<id> channel=spec doc=<path>
- * push=required`, or `DECISION-CHAT id=<id>`, which the question to ask follows on the lines under it.
+ * push=required`, `DECISION-POSTED id=<id> channel=im url=<permalink>`, or `DECISION-CHAT id=<id>`, which the
+ * question to ask follows on the lines under it.
  */
 export function formatDecisionPostedLine(outcome: DecisionPostOutcome): string {
   const fallbackSuffix = outcome.fallbackFrom === null ? "" : ` fallback-from=${outcome.fallbackFrom}`;
   if (outcome.channel === DecisionChannel.Chat) return `DECISION-CHAT id=${outcome.decisionId}${fallbackSuffix}`;
+  if (outcome.channel === DecisionChannel.Im) {
+    return `DECISION-POSTED id=${outcome.decisionId} channel=${outcome.channel} url=${outcome.slackPermalink ?? ""}${fallbackSuffix}`;
+  }
   if (outcome.channel === DecisionChannel.SpecDocument || outcome.posted === null) {
     return `DECISION-POSTED id=${outcome.decisionId} channel=${outcome.channel} doc=${outcome.documentPath ?? ""} push=required${fallbackSuffix}`;
   }
@@ -570,7 +698,7 @@ export function formatDecisionPostedLine(outcome: DecisionPostOutcome): string {
 
 /**
  * `muggle decision read`'s line for one decision:
- * `DECISION id=<id> state=<state> choice=<n|other|none> blocks=<directive> channel=<chat|pr|spec>`.
+ * `DECISION id=<id> state=<state> choice=<n|other|none> blocks=<directive> channel=<chat|im|pr|spec>`.
  */
 export function formatDecisionReadLine(readout: DecisionReadout): string {
   const { record } = readout;

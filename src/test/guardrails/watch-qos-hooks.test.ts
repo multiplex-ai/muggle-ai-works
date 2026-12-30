@@ -9,6 +9,7 @@ import { hashWatchQosIdentity } from "../../watch-qos/identity.js";
 import { WatchQosDetector, WatchQosHost, WatchQosSignal, type WatchQosLedgerRecord } from "../../watch-qos/types.js";
 import {
   createHookHome,
+  markSessionInMuggleUse,
   runGuardrailCli,
   writeGuardrailState,
   writeSessionSlotFiles,
@@ -48,6 +49,7 @@ function subjectIdOf(home: string, prReference: string): string {
 }
 
 function openPr(home: string, sessionId: string, prUrl: string = PR_URL): void {
+  markSessionInMuggleUse(home, sessionId);
   runHook(home, "pr-opened", {
     session_id: sessionId,
     tool_name: "Bash",
@@ -57,6 +59,17 @@ function openPr(home: string, sessionId: string, prUrl: string = PR_URL): void {
 }
 
 describe("turn-end watch gate QoS detectors", () => {
+  it("records nothing for an ordinary PR, which owes no watch", () => {
+    const home = createHookHome("qos-ordinary-pr-");
+    runHook(home, "pr-opened", {
+      session_id: "s-ordinary",
+      tool_name: "Bash",
+      tool_input: { command: "gh pr create" },
+      tool_response: { stdout: `${PR_URL}\n` },
+    });
+    expect(ledgerOf(home)).toEqual([]);
+  });
+
   it("records pr-opened once for a PR the session handled, under its hashed identity", () => {
     const home = createHookHome("qos-pr-opened-");
     openPr(home, "s-open");
@@ -74,7 +87,7 @@ describe("turn-end watch gate QoS detectors", () => {
 
   it("records watch-missed for each unwatched PR when the gate gives up after its block budget", () => {
     const home = createHookHome("qos-watch-missed-");
-    writeGuardrailState(home, { sessionId: "s-missed", prsHandled: [PR_URL], watchBlockCount: MAX_WATCH_BLOCKS });
+    writeGuardrailState(home, { sessionId: "s-missed", prsHandled: [PR_URL], mugglePrs: [PR_URL], watchBlockCount: MAX_WATCH_BLOCKS });
     writeWatchPrStateScan(home, "s-missed", { [PR_URL]: ProviderPrState.Open });
     expect(runHook(home, "watch-gate", { session_id: "s-missed" })).toBe("{}");
     expect(ledgerOf(home).map((record) => record.signal)).toEqual([WatchQosSignal.WatchMissed]);

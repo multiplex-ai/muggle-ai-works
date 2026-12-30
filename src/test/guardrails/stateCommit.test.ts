@@ -5,7 +5,7 @@ import { join } from "path";
 import { applyStateMutation, commitStateMutation } from "../../guardrails/stateCommit.js";
 import { commitState, readState } from "../../guardrails/sessionState.js";
 import { E2eSkipCode } from "../../e2e-skip/types.js";
-import { StateMutationKind, type GuardrailState, type StateMutation } from "../../guardrails/types.js";
+import { StateMutationKind, type GuardrailState, type PrOpenedMutation, type StateMutation } from "../../guardrails/types.js";
 
 const emptyState: GuardrailState = { sessionId: "s", prsHandled: [] };
 const PR_URL = "https://github.com/o/r/pull/7";
@@ -42,10 +42,11 @@ const skillInvocation: StateMutation = {
   kind: StateMutationKind.SkillInvocation,
   skillName: "muggle-test",
   stagePaths: ["/skills/muggle-test/stage.md"],
+  isBuildEntry: false,
   emittedRun: { unitTestPassed: false, e2eRan: true, e2eSkipped: false, e2eSkipCycleScoped: false },
 };
 
-const prOpened: StateMutation = { kind: StateMutationKind.PrOpened, prUrl: PR_URL, prChange: treeChange };
+const prOpened: PrOpenedMutation = { kind: StateMutationKind.PrOpened, prUrl: PR_URL, prChange: treeChange, mugglePrUrls: [PR_URL] };
 
 const delegation: StateMutation = {
   kind: StateMutationKind.E2eDelegation,
@@ -62,7 +63,7 @@ const prTerminal: StateMutation = { kind: StateMutationKind.PrTerminal, prNumber
 const prReopened: StateMutation = { kind: StateMutationKind.PrReopened, prNumber: 7 };
 const nextOptionsOffered: StateMutation = { kind: StateMutationKind.NextOptionsOffered };
 const STAGE_PATH = "/skills/muggle-do/stage.md";
-const stageReads: StateMutation = { kind: StateMutationKind.StageReads, readPaths: [STAGE_PATH] };
+const stageReads: StateMutation = { kind: StateMutationKind.StageReads, readPaths: [STAGE_PATH], isBuildEntry: false };
 
 const stageSignals: StateMutation = {
   kind: StateMutationKind.StageSignals,
@@ -129,6 +130,16 @@ describe("applyStateMutation", () => {
       walkthroughsVerified: false,
       prChanges: { [PR_URL]: treeChange },
     });
+  });
+
+  it("records whose work an opened PR is, and an ordinary one as nobody's", () => {
+    expect(applyStateMutation(emptyState, prOpened).mugglePrs).toEqual([PR_URL]);
+    expect(applyStateMutation(emptyState, { ...prOpened, mugglePrUrls: [] }).mugglePrs).toEqual([]);
+  });
+
+  it("commits an opened PR an earlier release deferred without ownership", () => {
+    const { mugglePrUrls: _ownership, ...deferredEarlier } = prOpened;
+    expect(applyStateMutation(emptyState, deferredEarlier)).toMatchObject({ prsHandled: [PR_URL], mugglePrs: [] });
   });
 
   it("records an opened PR as handled once", () => {

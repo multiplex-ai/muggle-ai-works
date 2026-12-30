@@ -4,7 +4,7 @@ set -uo pipefail
 # PR-terminal guardrail (PostToolUse/Bash). When a PR just went terminal — a
 # `gh pr merge`/`gh pr close` success line, or the `TERMINAL pr=N` line the
 # pr-followup watch scripts print in a shell result — arm the post-merge handoff:
-# record the PR as pending, nudge the model to finalize/tear down and offer
+# for one of Muggle's PRs, record it as pending, nudge the model to finalize/tear down and offer
 # next options, and hold the Stop gate (guardrail-terminal-gate.sh) until the
 # offer runs. Decision logic lives in the bundled guardrails.mjs.
 #

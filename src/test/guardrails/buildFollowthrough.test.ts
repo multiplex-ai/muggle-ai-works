@@ -35,24 +35,25 @@ describe("applyBuildSkip", () => {
 });
 
 describe("buildFollowthroughDecision", () => {
-  it("None when no build request was routed this session", () => {
+  it("None when no Muggle build was entered, even after the router's advice", () => {
     expect(buildFollowthroughDecision(base()).action).toBe(BuildFollowthroughAction.None);
+    expect(buildFollowthroughDecision(base({ buildIntentRouted: true })).action).toBe(BuildFollowthroughAction.None);
   });
   it("None when a PR was opened, which is the evidence the request was answered", () => {
-    const state = base({ buildIntentRouted: true, prsHandled: ["https://x/pull/1"] });
+    const state = base({ muggleBuildEntered: true, prsHandled: ["https://x/pull/1"] });
     expect(buildFollowthroughDecision(state).action).toBe(BuildFollowthroughAction.None);
   });
   it("None when a skip was recorded", () => {
-    const state = base({ buildIntentRouted: true, buildSkipped: true });
+    const state = base({ muggleBuildEntered: true, buildSkipped: true });
     expect(buildFollowthroughDecision(state).action).toBe(BuildFollowthroughAction.None);
   });
   it("Block and increments the count when a build request shipped nothing", () => {
-    const decision = buildFollowthroughDecision(base({ buildIntentRouted: true }));
+    const decision = buildFollowthroughDecision(base({ muggleBuildEntered: true }));
     expect(decision.action).toBe(BuildFollowthroughAction.Block);
     expect(decision.blockCount).toBe(1);
   });
   it("Release after the block budget is spent, so a request that needs no PR can't trap the session", () => {
-    const state = base({ buildIntentRouted: true, buildBlockCount: 3 });
+    const state = base({ muggleBuildEntered: true, buildBlockCount: 3 });
     expect(buildFollowthroughDecision(state).action).toBe(BuildFollowthroughAction.Release);
   });
 });

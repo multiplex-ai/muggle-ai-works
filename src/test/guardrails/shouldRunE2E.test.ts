@@ -36,17 +36,23 @@ describe("shouldRunE2E", () => {
   it("does not fire if tests never went green", () => {
     expect(shouldRunE2E({ sessionId: "s", prsHandled: [], unitTestsGreen: false })).toBe(false);
   });
-  it("fires on a PR opened with no unit run at all", () => {
-    expect(shouldRunE2E({ sessionId: "s", prsHandled: ["https://github.com/o/r/pull/7"] })).toBe(true);
+  it("fires on a Muggle PR opened with no unit run at all", () => {
+    const prUrl = "https://github.com/o/r/pull/7";
+    expect(shouldRunE2E({ sessionId: "s", prsHandled: [prUrl], mugglePrs: [prUrl] })).toBe(true);
+  });
+  it("fires on an ordinary PR only when the user extended the gate to them", () => {
+    const ordinaryPr = { sessionId: "s", prsHandled: ["https://github.com/o/r/pull/7"], mugglePrs: [] };
+    expect(shouldRunE2E(ordinaryPr)).toBe(false);
+    expect(shouldRunE2E(ordinaryPr, true)).toBe(true);
   });
   it("does not fire for an opened PR once E2E ran", () => {
     expect(
-      shouldRunE2E({ sessionId: "s", prsHandled: ["https://github.com/o/r/pull/7"], e2eRun: true }),
+      shouldRunE2E({ sessionId: "s", prsHandled: ["https://github.com/o/r/pull/7"], mugglePrs: ["https://github.com/o/r/pull/7"], e2eRun: true }),
     ).toBe(false);
   });
   it("does not fire for an opened PR once a skip was recorded", () => {
     expect(
-      shouldRunE2E({ sessionId: "s", prsHandled: ["https://github.com/o/r/pull/7"], e2eSkipped: true }),
+      shouldRunE2E({ sessionId: "s", prsHandled: ["https://github.com/o/r/pull/7"], mugglePrs: ["https://github.com/o/r/pull/7"], e2eSkipped: true }),
     ).toBe(false);
   });
   it("does not fire once a skip was recorded", () => {

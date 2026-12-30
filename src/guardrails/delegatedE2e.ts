@@ -10,7 +10,7 @@ import {
   SUBAGENT_DISPATCH_TOOL_NAMES,
 } from "./constants.js";
 import { extractPrUrls } from "./prUrls.js";
-import type { E2eDelegation, GuardrailState, HookInput } from "./types.js";
+import type { ChangeIdentity, E2eDelegation, GuardrailState, HookInput } from "./types.js";
 
 function carriesReport(input: HookInput, markers: readonly string[]): boolean {
   const response = JSON.stringify(input.tool_response ?? "");
@@ -74,14 +74,39 @@ function liveDelegations(state: GuardrailState, now: number): E2eDelegation[] {
   );
 }
 
-/** Record a background dispatch, dropping any whose window has already closed. */
+const isBuildDelegation = (delegation: E2eDelegation): boolean => delegation.branchPrefixes !== undefined;
+
+/**
+ * Record a background dispatch, dropping any whose window has already closed. A do-runner carries the build it was
+ * handed, so the session that dispatched it no longer owes that build's PR.
+ */
 export function applyE2eDelegation(state: GuardrailState, delegation: E2eDelegation): GuardrailState {
-  return { ...state, e2eDelegations: [...liveDelegations(state, delegation.dispatchedAt), delegation] };
+  const recorded = { ...state, e2eDelegations: [...liveDelegations(state, delegation.dispatchedAt), delegation] };
+  return isBuildDelegation(delegation) && state.muggleBuildEntered ? { ...recorded, muggleBuildEntered: false } : recorded;
+}
+
+/** Whether a background do-runner may still be building. */
+export function isBuildDelegationInFlight(state: GuardrailState, now: number): boolean {
+  return liveDelegations(state, now).some(isBuildDelegation);
 }
 
 /** Whether a background agent may still be running its browser. */
 export function isE2eDelegationInFlight(state: GuardrailState, now: number): boolean {
   return liveDelegations(state, now).length > 0;
+}
+
+/** Whether a live background run answers for a PR: named in its brief, or opened on a branch the brief claims. */
+export function isPrDelegated(
+  prUrl: string,
+  prChange: ChangeIdentity | undefined,
+  state: GuardrailState,
+  now: number,
+): boolean {
+  return liveDelegations(state, now).some(
+    (delegation) =>
+      delegation.prUrls.includes(prUrl) ||
+      (prChange !== undefined && (delegation.branchPrefixes ?? []).some((prefix) => prChange.branch.startsWith(prefix))),
+  );
 }
 
 /**
@@ -93,12 +118,5 @@ export function isE2eDelegationInFlight(state: GuardrailState, now: number): boo
  * covers another's PR.
  */
 export function withoutDelegatedPrs(prUrls: string[], state: GuardrailState, now: number): string[] {
-  const live = liveDelegations(state, now);
-  const delegatedPrUrls = new Set(live.flatMap((delegation) => delegation.prUrls));
-  const delegatedBranchPrefixes = live.flatMap((delegation) => delegation.branchPrefixes ?? []);
-  const isOnDelegatedBranch = (prUrl: string): boolean => {
-    const branch = state.prChanges?.[prUrl]?.branch;
-    return branch !== undefined && delegatedBranchPrefixes.some((prefix) => branch.startsWith(prefix));
-  };
-  return prUrls.filter((prUrl) => !delegatedPrUrls.has(prUrl) && !isOnDelegatedBranch(prUrl));
+  return prUrls.filter((prUrl) => !isPrDelegated(prUrl, state.prChanges?.[prUrl], state, now));
 }

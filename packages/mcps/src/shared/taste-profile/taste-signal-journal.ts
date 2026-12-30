@@ -8,6 +8,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { TASTE_DEFAULT_DISCIPLINE, TASTE_SIGNAL_ID_HEX_LENGTH, TASTE_SIGNAL_ID_PREFIX } from "./constants.js";
+import { isIsoTime } from "./taste-iso-time.js";
 import { getTasteSignalJournalPath } from "./taste-paths.js";
 import { reviewCommentKeyOf } from "./taste-review-comment-key.js";
 import {
@@ -57,16 +58,19 @@ function createTasteSignalId(): string {
  * under the same comment URL is not appended again.
  * @param signalInput - The signal; `id` is stamped when absent, and `recordedAt` now when absent.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
- * @returns The signal as written, or as it would have been.
+ * @returns The signal as written, or as it would have been, with `journaledAt` stamped from the journal's clock.
  */
 export function appendTasteSignal(signalInput: TasteSignalInput, dataDirOverride?: string): ITasteSignal {
   const journalPath = getTasteSignalJournalPath(dataDirOverride);
   fs.mkdirSync(path.dirname(journalPath), { recursive: true });
 
+  const journaledAt = new Date().toISOString();
   const signal: ITasteSignal = {
     id: signalInput.id ?? createTasteSignalId(),
     ...signalInput,
-    recordedAt: signalInput.recordedAt ?? new Date().toISOString(),
+    recordedAt: signalInput.recordedAt ?? journaledAt,
+    // Stamped after the spread, so no caller can claim an arrival the journal did not see.
+    journaledAt: journaledAt,
   };
   const commentKey = commentKeyOfSignal(signal);
   if (commentKey !== undefined && listJournaledReviewCommentKeys(dataDirOverride).has(commentKey)) {
@@ -141,6 +145,16 @@ export function listTasteSignals(listFilter: ITasteSignalListFilter = {}, dataDi
     }
   }
 
+  return selectTasteSignalPage(signals, listFilter);
+}
+
+/**
+ * Narrow signals by project and kind, order them oldest first by recorded time, and keep the page the filter asks for.
+ * @param signals - Signals in any order.
+ * @param listFilter - Optional project, kind, newest-N and skip-newest narrowing.
+ * @returns The page, oldest first.
+ */
+export function selectTasteSignalPage(signals: readonly ITasteSignal[], listFilter: ITasteSignalListFilter): ITasteSignal[] {
   // Collected history is appended after newer signals, so the journal's own order is not the order of time.
   const matchingSignals = signals
     .filter(
@@ -152,6 +166,15 @@ export function listTasteSignals(listFilter: ITasteSignalListFilter = {}, dataDi
   const endIndex = Math.max(0, matchingSignals.length - (listFilter.offset ?? 0));
   const startIndex = listFilter.limit === undefined ? 0 : Math.max(0, endIndex - listFilter.limit);
   return matchingSignals.slice(startIndex, endIndex);
+}
+
+/**
+ * When the journal received a signal; one journaled before arrival times existed arrived at its recorded time.
+ * @param signal - The journaled signal.
+ * @returns An ISO-8601 time.
+ */
+export function resolveTasteSignalArrivalAt(signal: Pick<ITasteSignal, "journaledAt" | "recordedAt">): string {
+  return isIsoTime(signal.journaledAt) ? signal.journaledAt : signal.recordedAt;
 }
 
 function isReferencedSignal(signal: ITasteSignal, signalRef: ITasteSignalRef): boolean {

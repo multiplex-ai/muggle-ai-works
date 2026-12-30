@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
+import { fileURLToPath } from "node:url";
 
 import {
   PreferenceKey,
@@ -32,6 +33,17 @@ import {
   validatePreference,
   formatPreferencesOneLiner,
 } from "../shared/preferences-service.js";
+
+const SHIPPED_DEFAULTS_PATH = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "..",
+  "..",
+  "plugin",
+  "config",
+  "preference-defaults.json",
+);
 
 describe("PreferenceKey enum", () => {
   it("has exactly 35 keys", () => {
@@ -531,6 +543,18 @@ describe("PreferencesSetInputSchema", () => {
     expect(() =>
       PreferencesSetInputSchema.parse({ key: "autoLogin", value: "local" }),
     ).toThrow();
+  });
+
+  it("accepts every key the plugin ships a default for, with each value allowed for it, tasteChatUpload included", () => {
+    const shippedDefaults = JSON.parse(fs.readFileSync(SHIPPED_DEFAULTS_PATH, "utf-8")) as Record<string, string>;
+
+    expect(Object.keys(shippedDefaults)).toContain(PreferenceKey.TasteChatUpload);
+    for (const [shippedKey, shippedValue] of Object.entries(shippedDefaults)) {
+      expect(PreferencesSetInputSchema.parse({ key: shippedKey, value: shippedValue })).toEqual({ key: shippedKey, value: shippedValue });
+      for (const allowedValue of PREFERENCE_ALLOWED_VALUES[shippedKey as PreferenceKey]) {
+        expect(PreferencesSetInputSchema.parse({ key: shippedKey, value: allowedValue }).value).toBe(allowedValue);
+      }
+    }
   });
 });
 

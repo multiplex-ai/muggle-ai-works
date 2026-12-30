@@ -67,11 +67,9 @@ export const TastePreferenceSchema = z.object({
   examples: TastePreferenceExamplesSchema.optional(),
   category: z.nativeEnum(TasteCategory),
   discipline: TasteDisciplineIdSchema,
-  signalCount: z.number().int().min(1),
-  lastSeenAt: isoDateTimeSchema,
-  firstSeenAt: isoDateTimeSchema.optional(),
-  repeatCorrectionCount: z.number().int().min(0).optional(),
-  repeatCorrectionsByDay: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.number().int().min(0)).optional(),
+  signalCount: z.number().int().min(1).optional().describe("Seed restore only; a floor."),
+  lastSeenAt: isoDateTimeSchema.optional().describe("Seed restore only; a floor."),
+  firstSeenAt: isoDateTimeSchema.optional().describe("Seed restore only; a floor."),
 });
 
 /** A user-wide section, or a project's when it names projectId; no id repeats within it. */
@@ -79,7 +77,6 @@ export const TasteSectionSchema = z
   .object({
     projectId: z.string().min(1).optional().describe("Muggle Test project id; omit for the user-wide section."),
     preferences: z.array(TastePreferenceSchema),
-    distilledAt: isoDateTimeSchema,
   })
   .refine(
     (tasteSection) => {
@@ -109,6 +106,7 @@ export const TasteSignalListInputSchema = z.object({
   kind: z.nativeEnum(TasteSignalKind).optional().describe("Only signals of this kind."),
   limit: z.number().int().positive().optional().describe("Only the newest N signals."),
   offset: z.number().int().nonnegative().optional().describe("Skip this many of the newest first, to page back through older ones."),
+  isNewOnly: z.boolean().optional().describe("Only signals no build has folded or set aside yet."),
 });
 
 export type TasteSignalListInput = z.infer<typeof TasteSignalListInputSchema>;
@@ -156,7 +154,11 @@ export const TasteProfileSetInputSchema = z
     mergedPreferences: z
       .array(z.object({ preferenceId: preferenceIdSchema, intoPreferenceId: preferenceIdSchema }))
       .optional()
-      .describe("Stored preferences converged into another, which keeps its id and sums their support."),
+      .describe("Stored preferences converged into another, which keeps its id and counts a signal both cite once."),
+    setAsideSignals: z
+      .array(TasteSignalRefSchema)
+      .optional()
+      .describe("Signals read this build that carry no reusable taste."),
   })
   .refine(
     (sectionUpdate) => {

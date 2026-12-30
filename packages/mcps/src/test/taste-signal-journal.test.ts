@@ -11,6 +11,7 @@ import {
   appendTasteSignal,
   deleteTasteSignalsOfKind,
   listTasteSignals,
+  resolveTasteSignalArrivalAt,
   resolveTasteSignalRefs,
 } from "../shared/taste-profile/taste-signal-journal.js";
 import { TasteDiscipline, TastePolarity, TasteSignalKind, TasteSubject } from "../shared/taste-profile/types.js";
@@ -108,6 +109,38 @@ describe("taste signal journal", () => {
   });
 });
 
+describe("arrival times", () => {
+  it("stamps each signal's arrival from the journal's clock, whatever time the signal carries or the caller sends", () => {
+    const appendStartedAt = Date.now();
+    const callerSentInput = {
+      kind: TasteSignalKind.ReviewComment,
+      text: "collected late",
+      recordedAt: "2026-11-01T00:00:00.000Z",
+      journaledAt: "2020-01-01T00:00:00.000Z",
+    };
+
+    const appendedSignal = appendTasteSignal(callerSentInput, dataDir);
+
+    expect(appendedSignal.recordedAt).toBe("2026-11-01T00:00:00.000Z");
+    expect(Date.parse(appendedSignal.journaledAt as string)).toBeGreaterThanOrEqual(appendStartedAt);
+    expect(listTasteSignals({}, dataDir)[0].journaledAt).toBe(appendedSignal.journaledAt);
+  });
+
+  it("lets a read ask for new signals only, and keeps an arrival time a caller sends out of the append input", () => {
+    expect(TasteSignalListInputSchema.parse({ isNewOnly: true, limit: 40, offset: 0 })).toEqual({ isNewOnly: true, limit: 40, offset: 0 });
+    expect(
+      TasteSignalAppendInputSchema.parse({ kind: TasteSignalKind.ReviewComment, text: "x", journaledAt: "2020-01-01T00:00:00.000Z" }),
+    ).not.toHaveProperty("journaledAt");
+  });
+
+  it("reads a signal journaled before arrival times existed as arriving at its recorded time", () => {
+    expect(resolveTasteSignalArrivalAt({ recordedAt: "2026-11-01T00:00:00.000Z" })).toBe("2026-11-01T00:00:00.000Z");
+    expect(
+      resolveTasteSignalArrivalAt({ recordedAt: "2026-11-01T00:00:00.000Z", journaledAt: "2026-12-20T00:00:00.000Z" }),
+    ).toBe("2026-12-20T00:00:00.000Z");
+  });
+});
+
 describe("chat choice signals", () => {
   const chatChoiceInput = {
     kind: TasteSignalKind.ChatChoice,
@@ -124,7 +157,7 @@ describe("chat choice signals", () => {
     appendTasteSignal(chatChoiceInput, dataDir);
 
     expect(listTasteSignals({ kind: TasteSignalKind.ChatChoice }, dataDir)).toEqual([
-      { ...chatChoiceInput, id: expect.stringMatching(TASTE_SIGNAL_ID_PATTERN) },
+      { ...chatChoiceInput, id: expect.stringMatching(TASTE_SIGNAL_ID_PATTERN), journaledAt: expect.any(String) },
     ]);
   });
 

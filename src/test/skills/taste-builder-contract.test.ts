@@ -12,6 +12,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { foldTasteSection } from "../../../packages/mcps/src/shared/taste-profile/taste-preference-fold.js";
+import { indexTasteSignals } from "../../../packages/mcps/src/shared/taste-profile/taste-support-derivation.js";
 import {
   TasteCategory,
   TasteDiscipline,
@@ -49,11 +50,12 @@ describe("parser sanity: refuse to pass vacuously", () => {
 });
 
 describe("the taste profile builder", () => {
-  it("starts from the stored profile and folds only signals newer than each section's distilledAt", () => {
+  it("starts from the stored profile and folds only the signals the new-only read returns", () => {
     expect(BUILDER).toContain("## Start from what was learned");
     expect(BUILDER).toContain("muggle-local-taste-profile-get");
     expect(BUILDER).toMatch(/fold point/);
     expect(BUILDER).toMatch(/after the fold point/);
+    expect(BUILDER).toContain("`muggle-local-taste-signal-list` with `isNewOnly: true`");
   });
 
   it("keeps a preference whose signals left the journal, and removes one only by retiring its id", () => {
@@ -68,9 +70,11 @@ describe("the taste profile builder", () => {
   it("with a seed, still reads the stored profile and decides each stored preference against it", () => {
     expect(BUILDER).toContain("to start from as well as the stored profile");
     expect(BUILDER).toMatch(/With a `seed`, its preferences join the draft too/);
-    expect(BUILDER).toContain("send it once under the stored `id` with the larger `signalCount`, not the sum");
-    expect(BUILDER).toContain("takes its seed `lastSeenAt` as `firstSeenAt` before any new signal moves it");
-    expect(BUILDER).toContain("a stored or merged preference folds signals after the stored section's `distilledAt`");
+    expect(BUILDER).toContain("send it once under the stored `id`, never twice");
+    expect(BUILDER).toContain("which only raise what its references give");
+    expect(BUILDER).toContain("takes its seed `lastSeenAt` as `firstSeenAt`");
+    expect(BUILDER).toContain("a stored or merged preference folds the new signals Read returns");
+    expect(BUILDER).toContain("a seed-only preference folds signals after the seed section's `distilledAt`");
     expect(BUILDER).toContain("A stored preference without one is sent again with one");
   });
 
@@ -114,7 +118,7 @@ describe("the taste profile builder", () => {
     expect(BUILDER).toMatch(/keep the stored one on every preference/);
     expect(BUILDER).toContain("the merged preference keeps the **older** `id`");
     expect(BUILDER).toContain("`mergedPreferences`");
-    expect(BUILDER).toContain("Send the survivor with its own `signalCount`");
+    expect(BUILDER).toContain("counts a signal both cite once");
   });
 
   it("reads chat choices instead of ignoring them", () => {
@@ -131,10 +135,18 @@ describe("the taste profile builder", () => {
     expect(BUILDER).toMatch(/\*\*Re-file\*\* every stored `General` preference whose evidence is about how code/);
   });
 
-  it("counts a corrective signal after firstSeenAt as a repeat correction, and an approval as none", () => {
-    expect(BUILDER).toContain("repeatCorrectionsByDay");
-    expect(BUILDER).toContain("after the preference's `firstSeenAt`");
-    expect(BUILDER).toContain("An approval that restates the preference is not a correction");
+  it("leaves every count and time to the write, and names each signal it read as folded or set aside", () => {
+    expect(BUILDER).toContain("never count them yourself");
+    expect(BUILDER).not.toMatch(/adds 1 to|add 1 to/);
+    expect(BUILDER).not.toContain("repeatCorrectionsByDay");
+    expect(BUILDER).not.toMatch(/`distilledAt`: now/);
+    expect(BUILDER).toContain("Never send `signalCount`, `firstSeenAt`, `lastSeenAt` or repeat corrections");
+    expect(BUILDER).toContain("ends in a preference's `signalRefs` or in `setAsideSignals`");
+  });
+
+  it("answers the unknown-signal and missing-subject refusals by fixing and writing again", () => {
+    expect(BUILDER).toContain("`UNKNOWN_SIGNAL` → each named id is no signal the journal holds");
+    expect(BUILDER).toContain("`MISSING_SUBJECT` → send each named preference again under its `id` with a `subject`");
   });
 
   it("never releases a held upload itself", () => {
@@ -169,6 +181,8 @@ describe("the fold the builder writes through", () => {
       "user",
       { distilledAt: "2026-12-10T00:00:00.000Z", preferences: [learnedPreference] },
       rebuiltFromPartialJournal,
+      { retiredPreferenceIds: [], mergedPreferences: [] },
+      indexTasteSignals([]),
     ).foldedSection;
 
     expect(foldedSection.preferences).toHaveLength(1);
@@ -201,12 +215,14 @@ describe("the Compare op and its agent", () => {
   it("builds situations from the preference's own signals without leaking the answer", () => {
     expect(COMPARER).toContain("from its own signals");
     expect(COMPARER).toContain("the arm must not see the answer");
+    expect(COMPARER).toContain("**new work**, signals recorded after the preference's `firstSeenAt` (its first supporting signal's time)");
   });
 });
 
 describe("the View op", () => {
   it("prints the effect summary and each preference's effect", () => {
     expect(VIEW_OP).toContain("effectSummary");
+    expect(VIEW_OP).toContain("signals, created, first seen, last seen");
     expect(VIEW_OP).toContain("repeat corrections in the last two weeks against the two before");
     expect(VIEW_OP).toContain("**not taking hold**");
     expect(VIEW_OP).toContain("**dead weight**");

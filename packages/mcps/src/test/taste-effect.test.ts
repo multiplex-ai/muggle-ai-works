@@ -40,6 +40,7 @@ import {
   readLocalTasteProfile,
   setLocalTasteProfileSections,
 } from "../shared/taste-profile/taste-profile-service.js";
+import { appendTasteSignal } from "../shared/taste-profile/taste-signal-journal.js";
 import {
   TasteCategory,
   TasteDiscipline,
@@ -47,6 +48,8 @@ import {
   TasteSubject,
   type ITastePreferenceRow,
   type ITasteProfile,
+  type ITasteSignalRef,
+  type ITasteWrittenSection,
 } from "../shared/taste-profile/types.js";
 
 const NOW = new Date("2026-12-14T12:00:00.000Z");
@@ -82,6 +85,32 @@ function buildProfile(): ITasteProfile {
       ],
     },
     projectSections: {},
+  };
+}
+
+function journalReviewComment(recordedAt: string): ITasteSignalRef {
+  const journaledSignal = appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "fixture comment", recordedAt: recordedAt });
+  return { kind: journaledSignal.kind, recordedAt: journaledSignal.recordedAt, signalId: journaledSignal.id };
+}
+
+// The write derives repeat corrections from the journal, so the profile cites the corrective signals buildProfile counts.
+function buildJournaledSection(): ITasteWrittenSection {
+  const firstSignalRef = journalReviewComment("2026-11-01T00:00:00.000Z");
+  const citeCorrections = (correctionTimes: readonly string[]): ITasteSignalRef[] => [
+    firstSignalRef,
+    ...correctionTimes.map((correctionTime) => journalReviewComment(correctionTime)),
+  ];
+  return {
+    preferences: [
+      {
+        ...buildPreference(WORKING_ID),
+        signalRefs: citeCorrections(["2026-11-20T09:00:00.000Z", "2026-11-20T10:00:00.000Z", "2026-11-20T11:00:00.000Z"]),
+      },
+      {
+        ...buildPreference(STRUGGLING_ID),
+        signalRefs: citeCorrections(["2026-11-25T09:00:00.000Z", "2026-12-10T09:00:00.000Z", "2026-12-10T10:00:00.000Z"]),
+      },
+    ],
   };
 }
 
@@ -144,6 +173,20 @@ describe("buildTasteEffectSummary", () => {
     expect(effectSummary.preferenceEffects[WORKING_ID].isNotTakingHold).toBe(false);
   });
 
+  it("marks a preference not taking hold only for corrections after the day it entered the profile", () => {
+    const profileWithCreationTimes = buildProfile();
+    const [workingRow, strugglingRow] = profileWithCreationTimes.userSection?.preferences ?? [];
+    strugglingRow.createdAt = "2026-12-10T08:00:00.000Z";
+    workingRow.createdAt = "2026-11-01T00:00:00.000Z";
+    workingRow.repeatCorrectionsByDay = { "2026-12-11": 1 };
+    workingRow.repeatCorrectionCount = 1;
+
+    const effectSummary = buildTasteEffectSummary(profileWithCreationTimes, [], [], NOW);
+
+    expect(effectSummary.preferenceEffects[STRUGGLING_ID]).toMatchObject({ repeatCorrectionCount: 3, isNotTakingHold: false });
+    expect(effectSummary.preferenceEffects[WORKING_ID].isNotTakingHold).toBe(true);
+  });
+
   it("reads each preference's newest comparison, marks dead weight, and sums the newest run overall", () => {
     const effectSummary = buildTasteEffectSummary(
       buildProfile(),
@@ -171,7 +214,7 @@ describe("buildTasteEffectSummary", () => {
 describe("local effect store and tools", () => {
   beforeEach(() => {
     dataDirectory.path = fs.mkdtempSync(path.join(os.tmpdir(), "taste-effect-"));
-    setLocalTasteProfileSections({ userSection: buildProfile().userSection! });
+    setLocalTasteProfileSections({ userSection: buildJournaledSection() });
   });
 
   afterEach(() => {

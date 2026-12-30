@@ -119,7 +119,11 @@ describe("resolveTasteSectionTimes", () => {
   });
 
   it("keeps every recorded time", () => {
-    const recordedRow = buildRow({ firstSeenAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-02T00:00:00.000Z" });
+    const recordedRow = buildRow({
+      createdAt: "2026-11-01T00:00:00.000Z",
+      firstSeenAt: "2026-10-20T00:00:00.000Z",
+      updatedAt: "2026-11-02T00:00:00.000Z",
+    });
     const recordedEntry = buildEntry({ createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-03T00:00:00.000Z" });
     const recordedSection = {
       preferences: [recordedRow],
@@ -132,6 +136,35 @@ describe("resolveTasteSectionTimes", () => {
 
     expect(timedSection.tasteSection).toEqual(recordedSection);
     expect(timedSection.sectionContext.tp_00000000b001).toEqual(recordedEntry);
+  });
+});
+
+describe("rows stored before they carried a creation time", () => {
+  it("takes a row's first-seen time as its creation time and keeps both, with the estimate's source", () => {
+    const timedSection = resolveTasteSectionTimes(
+      {
+        preferences: [buildRow({ firstSeenAt: "2026-11-28T00:00:00.000Z", createdAtSource: TasteTimeSource.Signal, updatedAt: DISTILLED_AT })],
+        distilledAt: DISTILLED_AT,
+      },
+      {},
+      { readAt: READ_AT },
+    );
+
+    expect(timedSection.tasteSection.preferences[0]).toMatchObject({
+      createdAt: "2026-11-28T00:00:00.000Z",
+      createdAtSource: TasteTimeSource.Signal,
+      firstSeenAt: "2026-11-28T00:00:00.000Z",
+    });
+  });
+
+  it("gives a row created with no supporting signal no first-seen time", () => {
+    const timedSection = resolveTasteSectionTimes(
+      { preferences: [buildRow({ createdAt: DISTILLED_AT, updatedAt: DISTILLED_AT })], distilledAt: DISTILLED_AT },
+      {},
+      { readAt: READ_AT },
+    );
+
+    expect(timedSection.tasteSection.preferences[0].firstSeenAt).toBeUndefined();
   });
 });
 

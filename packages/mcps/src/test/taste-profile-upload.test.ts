@@ -36,7 +36,8 @@ import { TasteProfileUploadOutcome } from "../mcp/tools/e2e/taste-profile-upload
 import { writePreferences } from "../shared/preferences-service.js";
 import { PreferenceKey, PreferenceValue } from "../shared/preferences-types.js";
 import { TASTE_REDACTION_MARKER, TASTE_SECTION_CHARACTER_BUDGET } from "../shared/taste-profile/constants.js";
-import { getTasteProfileViewPath } from "../shared/taste-profile/taste-paths.js";
+import { getTasteFoldStatePath, getTasteProfileViewPath } from "../shared/taste-profile/taste-paths.js";
+import { appendTasteSignal } from "../shared/taste-profile/taste-signal-journal.js";
 import {
   createLocalTasteCustomDiscipline,
   deleteLocalTasteCustomDiscipline,
@@ -166,7 +167,8 @@ describe("uploadTasteProfileAsync", () => {
     expect(upstreamCall.method).toBe("PUT");
     expect(upstreamCall.path).toBe("/v1/protected/muggle-test/taste-profile");
     expect(upstreamCall.body.userSection.preferences[0].statement).toBe(`Ping ${TASTE_REDACTION_MARKER} on failures`);
-    expect(upstreamCall.body.projectSections.p1).toMatchObject(buildSection("Name tables in plural"));
+    expect(upstreamCall.body.projectSections.p1).toMatchObject({ preferences: buildSection("Name tables in plural").preferences });
+    expect(Number.isNaN(Date.parse(upstreamCall.body.projectSections.p1.distilledAt))).toBe(false);
     expect(upstreamCall.body.projectSections.p1.preferences[0].id).toMatch(/^tp_[0-9a-f]{12}$/);
     expect(credentials).toEqual({ bearerToken: "test-token" });
     expect(correlationId).toBe("test-correlation");
@@ -262,7 +264,9 @@ describe("uploadTasteProfileAsync", () => {
     const uploadResult = await upload(false);
 
     expect(uploadResult.outcome).toBe(TasteProfileUploadOutcome.Uploaded);
-    expect(upstreamPut.mock.calls[0][0].body).toMatchObject({ projectSections: { p1: buildSection("Dates as YYYY-MM-DD") } });
+    expect(upstreamPut.mock.calls[0][0].body).toMatchObject({
+      projectSections: { p1: { preferences: buildSection("Dates as YYYY-MM-DD").preferences } },
+    });
     expect(upstreamPut.mock.calls[0][0].body).not.toHaveProperty("userSection");
   });
 
@@ -568,14 +572,28 @@ describe("shrink guard against the server copy", () => {
           ...buildSection("Use kebab-case routes"),
           preferences: [
             buildSection("Use kebab-case routes").preferences[0],
-            { ...buildSection("Kebab-case route paths").preferences[0], signalCount: 2 },
-            { ...buildSection("Lowercase URL segments").preferences[0], signalCount: 2 },
+            {
+              ...buildSection("Kebab-case route paths").preferences[0],
+              evidence: [{ kind: TasteSignalKind.ReviewComment, excerpt: "kebab paths", recordedAt: "2026-11-03T00:00:00.000Z" }],
+              signalCount: 2,
+            },
+            {
+              ...buildSection("Lowercase URL segments").preferences[0],
+              evidence: [{ kind: TasteSignalKind.ReviewComment, excerpt: "lowercase urls", recordedAt: "2026-11-04T00:00:00.000Z" }],
+              signalCount: 2,
+            },
           ],
         },
       },
       dataDir,
     );
-    const [survivorRow, absorbedByIdRow, absorbedByRuleRow] = readLocalTasteProfile(dataDir).userSection!.preferences;
+    const storedRows = readLocalTasteProfile(dataDir).userSection!.preferences;
+    const findStoredRow = (statement: string) => storedRows.find((row) => row.statement === statement)!;
+    const [survivorRow, absorbedByIdRow, absorbedByRuleRow] = [
+      findStoredRow("Use kebab-case routes"),
+      findStoredRow("Kebab-case route paths"),
+      findStoredRow("Lowercase URL segments"),
+    ];
     setLocalTasteProfileSections({ userSection: { ...buildSection("Use kebab-case routes"), preferences: [] } }, dataDir, {
       retiredPreferenceIds: [],
       mergedPreferences: [
@@ -714,6 +732,39 @@ describe("preferences that stay on the machine", () => {
     expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("matches-uploaded-copy");
   });
 
+  it("sends no row creation time, arrival time, fold point or repeat correction, and a valid distilled time", async () => {
+    const citedSignals = ["2026-12-01T00:00:00.000Z", "2026-12-05T00:00:00.000Z"].map((recordedAt) =>
+      appendTasteSignal({ kind: TasteSignalKind.ReviewComment, text: "fixture comment", recordedAt: recordedAt }, dataDir),
+    );
+    setLocalTasteProfileSections(
+      {
+        userSection: {
+          preferences: [
+            buildPreferenceWith("Use kebab-case routes", {
+              subject: TasteSubject.Product,
+              signalRefs: citedSignals.map((signal) => ({ kind: signal.kind, recordedAt: signal.recordedAt, signalId: signal.id })),
+            }),
+          ],
+        },
+      },
+      dataDir,
+    );
+    setUploadPreference(PreferenceValue.Always);
+
+    await upload(false);
+
+    const sentSection = upstreamPut.mock.calls[0][0].body.userSection;
+    const localRow = readLocalTasteProfile(dataDir).userSection?.preferences[0];
+    expect(localRow).toMatchObject({ repeatCorrectionCount: 2, createdAt: expect.any(String) });
+    expect(fs.existsSync(getTasteFoldStatePath(dataDir))).toBe(true);
+    for (const localOnlyField of ["journaledAt", "foldPoints", "repeatCorrection", "createdAtSource"]) {
+      expect(JSON.stringify(sentSection)).not.toContain(localOnlyField);
+    }
+    expect(sentSection.preferences[0]).not.toHaveProperty("createdAt");
+    expect(sentSection.preferences[0].firstSeenAt).toBe("2026-11-01T00:00:00.000Z");
+    expect(Number.isNaN(Date.parse(sentSection.distilledAt))).toBe(false);
+  });
+
   describe("tasteChatUpload", () => {
     function writeChatSection(): void {
       setLocalTasteProfileSections(
@@ -770,13 +821,15 @@ describe("preferences that stay on the machine", () => {
       const uploadResult = await upload(false);
 
       const sentPreferences = upstreamPut.mock.calls[0][0].body.userSection.preferences;
-      expect(sentStatements()).toEqual(["Use kebab-case routes", `Never say free to ${TASTE_REDACTION_MARKER}`]);
-      expect(sentPreferences[1].evidence[0].excerpt).toBe("don't f****** say free");
-      expect(sentPreferences[1].examples.breaks).toBe("Free s*** for everyone");
+      expect(sentStatements()).toEqual([`Never say free to ${TASTE_REDACTION_MARKER}`, "Use kebab-case routes"]);
+      expect(sentPreferences[0].evidence[0].excerpt).toBe("don't f****** say free");
+      expect(sentPreferences[0].examples.breaks).toBe("Free s*** for everyone");
       expect(sentPreferences.map((preference: ITasteUploadedPreference) => preference.subject)).not.toContain(TasteSubject.WayOfWorking);
       expect(uploadResult.keptLocalPreferenceCount).toBe(2);
       expect(uploadResult.keptLocalChatPreferenceCount).toBe(0);
-      expect(readLocalTasteProfile(dataDir).userSection?.preferences[3].statement).toBe("Never say free to jane.doe@example.com");
+      expect(readLocalTasteProfile(dataDir).userSection?.preferences.map((row) => row.statement)).toContain(
+        "Never say free to jane.doe@example.com",
+      );
       expect(getLocalTasteProfileOverview(dataDir).sectionUploadReports.user.status).toBe("matches-uploaded-copy");
     });
 

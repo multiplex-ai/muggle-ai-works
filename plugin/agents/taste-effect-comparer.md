@@ -29,7 +29,7 @@ For each chosen preference, build up to 3 situations from its own signals: a sig
 
 - A situation is the task the user's choice answered — the signal's `decided`, the request or the change under review — stated so an agent can do it. For a rejection, include what was refused (`rejectedSample`) as the draft to revise.
 - Never put the user's verdict, their words, or the preference's statement into the situation: the arm must not see the answer.
-- Prefer signals recorded after the preference's `firstSeenAt` (**new work**, which tests whether the lesson carries) over the ones it was drawn from (**source case**), and mark which each is.
+- Prefer **new work**, signals recorded after the preference's `firstSeenAt` (its first supporting signal's time), which tests whether the lesson carries, over the **source case**, that first signal, and mark which each is.
 - No situation can be built without the answer leaking → skip the preference and say so in the report.
 
 ## Arms

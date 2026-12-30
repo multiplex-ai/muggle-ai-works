@@ -12,6 +12,7 @@ import {
   TASTE_CONTEXT_FILE_NAME,
   TASTE_CUSTOM_DISCIPLINES_FILE_NAME,
   TASTE_DIR_NAME,
+  TASTE_FOLD_STATE_FILE_NAME,
   TASTE_PROFILE_FILE_NAME,
   TASTE_PROFILE_SPLIT_BACKUP_FILE_EXTENSION,
   TASTE_PROFILE_SPLIT_BACKUP_FILE_PREFIX,
@@ -105,6 +106,15 @@ export function getTasteProfileSplitBackupPath(splitAt: Date, dataDirOverride?: 
  */
 export function getTasteBuildOverflowPath(dataDirOverride?: string): string {
   return path.join(getTasteDir(dataDirOverride), TASTE_BUILD_OVERFLOW_FILE_NAME);
+}
+
+/**
+ * Path of every section's fold point.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @returns `~/.muggle-ai/taste/fold-state.json`.
+ */
+export function getTasteFoldStatePath(dataDirOverride?: string): string {
+  return path.join(getTasteDir(dataDirOverride), TASTE_FOLD_STATE_FILE_NAME);
 }
 
 /**

@@ -35,6 +35,7 @@ import {
   TasteSectionUploadStatus,
   TasteProfileWriteError,
   TasteSignalKind,
+  TasteSubject,
   type ITasteJoinedPreference,
   type ITasteSection,
 } from "../shared/taste-profile/types.js";
@@ -45,6 +46,7 @@ function buildSection(statement: string): ITasteSection<ITasteJoinedPreference> 
   return {
     preferences: [
       {
+        subject: TasteSubject.Product,
         statement: statement,
         appliesWhen: "Settings page",
         evidence: [{ kind: TasteSignalKind.ReviewComment, excerpt: "e", recordedAt: "2026-11-01T00:00:00.000Z" }],
@@ -140,7 +142,7 @@ describe("taste profile service", () => {
     expect(withoutSignals.user[rowId]).not.toHaveProperty("signals");
     expect(withSignals.user[rowId].signals).toEqual([
       {
-        signalRef: { kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-01T00:00:00.000Z" },
+        signalRef: { kind: TasteSignalKind.ReviewComment, recordedAt: "2026-11-01T00:00:00.000Z", signalId: journaledSignal.id },
         signal: { ...journaledSignal, discipline: TasteDiscipline.WebUi },
       },
     ]);

@@ -7,6 +7,7 @@ import * as path from "node:path";
 
 import { getTasteContextPath, getTasteProfilePath } from "../shared/taste-profile/taste-paths.js";
 import { foldTasteProfileSections } from "../shared/taste-profile/taste-preference-fold.js";
+import { indexTasteSignals } from "../shared/taste-profile/taste-support-derivation.js";
 import { joinTasteProfile } from "../shared/taste-profile/taste-context-join.js";
 import { clearTasteProfile, readStoredTaste, writeTasteProfileSections } from "../shared/taste-profile/taste-profile-store.js";
 import {
@@ -70,7 +71,8 @@ describe("stamping a profile write", () => {
     const writtenTaste = writeTasteProfileSections({ userSection: buildSection([buildPreference()]) }, dataDir, FIRST_WRITE_AT);
     const writtenRow = writtenTaste.tasteProfile.userSection?.preferences[0];
 
-    expect(writtenRow).toMatchObject({ firstSeenAt: FIRST_WRITE_AT, updatedAt: FIRST_WRITE_AT });
+    expect(writtenRow).toMatchObject({ createdAt: FIRST_WRITE_AT, updatedAt: FIRST_WRITE_AT });
+    expect(writtenRow?.firstSeenAt).toBeUndefined();
     expect(writtenTaste.tasteContext.userSection?.[writtenRow?.id as string]).toMatchObject({
       createdAt: FIRST_WRITE_AT,
       updatedAt: FIRST_WRITE_AT,
@@ -87,20 +89,21 @@ describe("stamping a profile write", () => {
     });
   });
 
-  it("keeps a new row's earlier seed time and refuses one later than the write", () => {
+  it("keeps a new row's earlier seed creation time, refuses one later than the write, and stores first seen as written", () => {
     const seededTaste = writeTasteProfileSections(
       {
         userSection: buildSection([
-          buildPreference({ firstSeenAt: "2026-11-01T00:00:00.000Z" }),
-          buildPreference({ statement: "cancel: left of save", firstSeenAt: "2027-01-01T00:00:00.000Z" }),
+          buildPreference({ createdAt: "2026-11-01T00:00:00.000Z", firstSeenAt: "2026-10-01T00:00:00.000Z" }),
+          buildPreference({ statement: "cancel: left of save", createdAt: "2027-01-01T00:00:00.000Z" }),
         ]),
       },
       dataDir,
       FIRST_WRITE_AT,
     );
 
-    const firstSeenTimes = seededTaste.tasteProfile.userSection?.preferences.map((row) => row.firstSeenAt);
-    expect(firstSeenTimes).toEqual(["2026-11-01T00:00:00.000Z", FIRST_WRITE_AT]);
+    const writtenRows = seededTaste.tasteProfile.userSection?.preferences ?? [];
+    expect(writtenRows.map((row) => row.createdAt)).toEqual(["2026-11-01T00:00:00.000Z", FIRST_WRITE_AT]);
+    expect(writtenRows.map((row) => row.firstSeenAt)).toEqual(["2026-10-01T00:00:00.000Z", undefined]);
   });
 
   it("leaves every time as stored when the write changes nothing", () => {
@@ -119,12 +122,13 @@ describe("stamping a profile write", () => {
 
     const rewrittenTaste = rewriteFirstPreference(preferenceId, {
       statement: "save: bottom-right, primary color",
+      createdAt: "2020-01-01T00:00:00.000Z",
       updatedAt: "2020-01-01T00:00:00.000Z",
       examples: { follows: "[Cancel] [Save]", breaks: "[Save] [Cancel]", writtenAt: "2020-01-01T00:00:00.000Z" },
     });
 
     expect(rewrittenTaste.tasteProfile.userSection?.preferences[0]).toMatchObject({
-      firstSeenAt: FIRST_WRITE_AT,
+      createdAt: FIRST_WRITE_AT,
       updatedAt: SECOND_WRITE_AT,
     });
     expect(rewrittenTaste.tasteContext.userSection?.[preferenceId].examples?.writtenAt).toBe(FIRST_WRITE_AT);
@@ -171,6 +175,7 @@ describe("stamping a profile write", () => {
       joinTasteProfile(storedTaste.tasteProfile, storedTaste.tasteContext),
       { userSection: buildSection([]) },
       { retiredPreferenceIds: [], mergedPreferences: [{ preferenceId: absorbedRow.id as string, intoPreferenceId: survivorRow.id as string }] },
+      indexTasteSignals([]),
     );
 
     const mergedTaste = writeTasteProfileSections(foldResult.foldedSections, dataDir, SECOND_WRITE_AT);

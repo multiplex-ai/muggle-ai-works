@@ -3,7 +3,7 @@
  */
 
 import { listNamedTasteSections } from "../taste-named-sections.js";
-import { sumRepeatCorrections, toTasteCorrectionDay } from "../taste-repeat-corrections.js";
+import { selectRepeatCorrectionsAfterDay, sumRepeatCorrections, toTasteCorrectionDay } from "../taste-repeat-corrections.js";
 import type { ITastePreferenceRow, ITasteProfile } from "../types.js";
 import { TASTE_EFFECT_DAY_MS, TASTE_EFFECT_WINDOW_DAYS } from "./constants.js";
 import {
@@ -110,6 +110,13 @@ function summarizePreferenceEffect(
     windowDays.priorFromDay,
     windowDays.priorToDay,
   );
+  // A row is marked only for corrections after it existed, never for the restatements that taught it.
+  const correctionsSinceCreation = selectRepeatCorrectionsAfterDay(
+    preference.repeatCorrectionsByDay,
+    preference.createdAt === undefined ? undefined : toTasteCorrectionDay(preference.createdAt),
+  );
+  const recentCorrectionsSinceCreation = sumRepeatCorrections(correctionsSinceCreation, windowDays.recentFromDay, windowDays.todayDay);
+  const priorCorrectionsSinceCreation = sumRepeatCorrections(correctionsSinceCreation, windowDays.priorFromDay, windowDays.priorToDay);
   const countOutcome = (outcome: TasteApplicationOutcome): number =>
     preferenceApplications.filter((application) => application.outcome === outcome).length;
   return {
@@ -121,7 +128,7 @@ function summarizePreferenceEffect(
     recentRepeatCorrectionCount: recentRepeatCorrectionCount,
     priorRepeatCorrectionCount: priorRepeatCorrectionCount,
     ...(latestComparison === undefined ? {} : { lastComparisonDifference: resolveComparisonDifference(latestComparison) }),
-    isNotTakingHold: recentRepeatCorrectionCount > 0 && recentRepeatCorrectionCount >= priorRepeatCorrectionCount,
+    isNotTakingHold: recentCorrectionsSinceCreation > 0 && recentCorrectionsSinceCreation >= priorCorrectionsSinceCreation,
     isDeadWeight:
       latestComparison !== undefined &&
       latestComparison.situationCount > 0 &&

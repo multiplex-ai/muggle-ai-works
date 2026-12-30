@@ -8,7 +8,7 @@ import { readPreflightAnswerLines } from "./decisionPreflightAnswers.js";
 
 function readResolutionLines(answerLines: string[]): string[] {
   // Every field counts: a multi-repo slot writes one per repo and names no repo on its lines, so a decision may use a
-  // project only when all of them agree on it.
+  // project only when it is the one project their resolved lines name; an `open:` line names none and is passed over.
   const resolutionLines: string[] = [];
   let isInField = false;
   for (const line of answerLines) {

@@ -266,9 +266,10 @@ watch_doc_decision_choice() {
 }
 
 # A watched Slack decision that `muggle decision read`'s `read_lines` print
-# answered, unless `reported` (comma-joined decision ids) already names it. The
-# id is compared as text: a `.` in it is not a pattern.
-watch_wake_im_decision_answered() {
+# answered or defaulted, unless `reported` (comma-joined decision ids) already
+# names it: either way it is settled and is read no more. The id is compared as
+# text: a `.` in it is not a pattern.
+watch_wake_im_decision_settled() {
     local pr="$1" decision_id="$2" read_lines="$3" reported="$4" read_line
     [ -n "$decision_id" ] || return 1
     case ",${reported}," in
@@ -278,6 +279,10 @@ watch_wake_im_decision_answered() {
         case "${read_line%$'\r'}" in
             "DECISION id=${decision_id} state=answered "*)
                 echo "EVENT pr=$pr im decision answered id=$decision_id"
+                return 0
+                ;;
+            "DECISION id=${decision_id} state=defaulted "*)
+                echo "EVENT pr=$pr im decision defaulted id=$decision_id"
                 return 0
                 ;;
         esac

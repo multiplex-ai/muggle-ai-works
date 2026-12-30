@@ -891,7 +891,8 @@ describe("decision-channels rule", () => {
     expect(afterPosting).toMatch(/A line ending in `fallback-from=<channel>` owes a report[^\n]*`fallbackReason`[^\n]*`last_seen\.json`[^\n]*`\*\*Decision fallback:\*\* <id> — asked on <channel the line names> instead of <fallback-from> because <fallbackReason>` in the cycle's closing message/);
     expect(readSkillFile("do/open-prs/forward.md")).toContain("**Decision fallback:** `<id> — asked on <channel> instead of <chosen channel> because <reason>`");
     expect(answers).toMatch(/- Slack: click an option in the message, or reply `\/muggle <id> <n>` on the PR\. A bare `\/muggle <n>` never answers a Slack decision/);
-    expect(answers).toMatch(/on each answered Slack decision it watches/);
+    expect(answers).toMatch(/on each answered or defaulted Slack decision it watches/);
+    expect(answers).toMatch(/The first answer wins, in either place\. When a reply or the default settles it, `muggle decision read` marks the Slack message answered/);
   });
 
   it("describes im in the preference docs and the watcher's schemas", () => {
@@ -900,6 +901,8 @@ describe("decision-channels rule", () => {
     expect(readSkillFile("muggle-pr-followup/state-schemas.md")).toContain("`IM_DECISIONS`");
     expect(readSkillFile("muggle-pr-followup/arm-watcher.md")).toContain("EVENT pr=<n> im decision answered id=<id>");
     expect(readSkillFile("muggle-pr-followup/contract.md")).toContain("EVENT pr=<n> im decision answered id=<id>");
+    expect(readSkillFile("muggle-pr-followup/arm-watcher.md")).toContain("EVENT pr=<n> im decision defaulted id=<id>");
+    expect(readSkillFile("muggle-pr-followup/contract.md")).toContain("EVENT pr=<n> im decision defaulted id=<id>");
   });
 
   it("lets a Slack connection request unblock im decisions", () => {
@@ -1100,7 +1103,9 @@ describe("decision-channels rule", () => {
   it("the watcher's read treats a decision it could not settle as a warning, not a broken install", () => {
     const decisionsStep = sectionBody(readSkillFile("muggle-pr-followup/contract.md"), /^### Step 3\.6 — Decisions answered on the PR$/m);
 
-    expect(decisionsStep).toMatch(/A stderr line under exit 0 names a decision this read could not settle; it stays open for the next tick/);
+    expect(decisionsStep).toMatch(
+      /A stderr line under exit 0 names a decision this read could not settle, which stays open for the next tick, or a settled one whose Slack message it could not mark answered/,
+    );
     expect(decisionsStep).not.toMatch(/A non-zero exit is a broken install/);
   });
 

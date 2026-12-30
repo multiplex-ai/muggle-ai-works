@@ -156,6 +156,12 @@ export interface DecisionDeps {
   postSlackDecision: (slackRequest: SlackDecisionPostRequest) => Promise<SlackDecisionPostResult>;
   /** Reads a decision posted to the project's Slack channel, with its answer, through prompt-service. */
   readSlackDecision: (projectId: string, slackDecisionId: string) => Promise<SlackDecisionReadResult>;
+  /** Tells prompt-service the answer a Slack decision took outside Slack, so its message shows it. */
+  settleSlackDecision: (
+    projectId: string,
+    slackDecisionId: string,
+    settlement: SlackDecisionSettlement,
+  ) => Promise<SlackDecisionSettleResult>;
 }
 
 /** What `resolveDecisionChannel` weighs: the owner's two preferences, the slot's spec document, and who can answer. */
@@ -263,6 +269,8 @@ export interface DecisionReadOutcome {
 export enum SlackDecisionErrorCode {
   NotConnected = "SLACK_NOT_CONNECTED",
   ChannelNotSet = "SLACK_CHANNEL_NOT_SET",
+  /** A settle refused because Slack recorded an answer first. */
+  AlreadyAnswered = "SLACK_DECISION_ALREADY_ANSWERED",
 }
 
 /**
@@ -318,10 +326,14 @@ export interface SlackDecisionAnswer {
   choiceIndex: number | null;
   /** The free text typed, or null when an option was chosen. */
   otherText: string | null;
+  /** Empty for an answer the decision took outside Slack. */
   slackUserId: string;
+  /** Empty for an answer the decision took outside Slack. */
   slackUserName: string;
   /** Epoch milliseconds. */
   answeredAt: number;
+  /** How the decision was settled outside Slack; absent for an answer given in Slack. */
+  settledBy?: SlackDecisionSettledBy;
 }
 
 /** A decision posted to Slack as prompt-service holds it, with its answer once there is one. */
@@ -362,4 +374,55 @@ export interface SlackDecisionReadResult {
   status: SlackDecisionReadStatus;
   decision: SlackDecision | null;
   reason: string | null;
+}
+
+/** How a decision asked in Slack was settled outside Slack, spelled as prompt-service takes it. */
+export enum SlackDecisionSettledBy {
+  PullRequestReply = "pull-request-reply",
+  Default = "default",
+}
+
+/**
+ * The answer a decision asked in Slack took outside Slack, as prompt-service is told it.
+ *
+ * Output shape: `{ choiceIndex: 1, otherText: null, settledBy: "pull-request-reply" }`
+ */
+export interface SlackDecisionSettlement {
+  /** The 0-based option chosen, or null for a free-text answer. */
+  choiceIndex: number | null;
+  /** The free text, or null when an option was chosen. */
+  otherText: string | null;
+  settledBy: SlackDecisionSettledBy;
+}
+
+/** How telling prompt-service a Slack decision's answer from outside Slack went. */
+export enum SlackDecisionSettleStatus {
+  /** prompt-service recorded the answer and marked the message. */
+  Settled = "settled",
+  /** Slack recorded an answer first; it is the decision's answer. */
+  AlreadyAnswered = "already-answered",
+  /** prompt-service could not be told, so the message may still show its buttons. */
+  Failed = "failed",
+}
+
+/**
+ * One settle sent to prompt-service: the Slack answer that came first when it was already answered, why not when it
+ * failed.
+ *
+ * Output shape: `{ status: "already-answered", answer: { choiceIndex: 0, otherText: null, slackUserId: "U01",
+ * slackUserName: "ada", answeredAt: 1767000060000 }, reason: null }`
+ */
+export interface SlackDecisionSettleResult {
+  status: SlackDecisionSettleStatus;
+  answer: SlackDecisionAnswer | null;
+  reason: string | null;
+}
+
+/**
+ * A decision asked in Slack after one read: its record, and how it was settled when not by the Slack answer — null
+ * while it is open or when Slack's answer settled it.
+ */
+export interface ImDecisionResolution {
+  record: DecisionRecord;
+  settledOutsideSlackBy: SlackDecisionSettledBy | null;
 }

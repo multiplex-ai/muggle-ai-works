@@ -42,7 +42,7 @@ The `DRAIN` lines it prints, in the watch's output, are the outstanding work as 
 
    The loop also wakes on a decision answered in the spec document: when a spec block shows one ticked box at a new head, it prints the usual `decision answered` line ([decision channels](../_shared/decision-channels.md#answers)).
 
-   It wakes on a decision answered in Slack the same way: each poll reads every `IM_DECISIONS` id not yet reported, and an answered one ends the loop with `EVENT pr=<n> im decision answered id=<id>`, once per id. The tick that wake runs reads and dispatches it as any answered decision ([`contract.md`](contract.md) Step 3.6).
+   It wakes on a decision asked in Slack the same way: each poll reads every `IM_DECISIONS` id not yet reported, and an answered one ends the loop with `EVENT pr=<n> im decision answered id=<id>`, a defaulted one with `EVENT pr=<n> im decision defaulted id=<id>`, once per id. The tick that wake runs reads and dispatches it as any answered decision ([`contract.md`](contract.md) Step 3.6).
 
    Each poll also rewrites the slot's `watch-due.env` whenever the due work changes — the rebase key found due, the head whose checks settled red, and the unhandled feedback the arm recorded, or an empty file when none — so the session's turn-end gate can see work the watch reported without a provider call ([`state-schemas.md`](state-schemas.md#watch-dueenv)).
 

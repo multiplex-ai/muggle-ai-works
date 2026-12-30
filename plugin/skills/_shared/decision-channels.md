@@ -37,7 +37,7 @@ A line ending in `fallback-from=<channel>` owes a report whatever channel it nam
 - PR comment: tick a single box, or reply `/muggle <n>`.
 - Spec block: tick a single box and commit it to the branch.
 - PR and spec channels: reply `/muggle <id> <n>` or `/muggle <id> other: <text>` on the PR. A bare `/muggle <n>` never answers a spec block.
-- Slack: click an option in the message, or reply `/muggle <id> <n>` on the PR. A bare `/muggle <n>` never answers a Slack decision.
+- Slack: click an option in the message, or reply `/muggle <id> <n>` on the PR. A bare `/muggle <n>` never answers a Slack decision. The first answer wins, in either place. When a reply or the default settles it, `muggle decision read` marks the Slack message answered; if Slack recorded a click first, the click is the answer.
 - Replies count by their text outside `>` quote lines. A quote-reply with an answer command under the quote answers; text under the quote that is not an answer command is feedback, addressed like any conversation comment, and answers nothing in any channel.
 - Chat: answered in the session through the question tool; it writes no record, so no reply on the PR answers it and no watcher dispatches it. Apply the answer in the same turn through the call site's Answers handler, as if it were dispatched with that choice.
 
@@ -45,4 +45,4 @@ The agent never ticks a box: it commits the block `post` wrote and nothing else,
 
 When `muggle decision read` settles a spec decision, it marks the block `Decided: <n> — <option>.` in the working tree's spec file. Commit that file before the resumed work starts; the commit goes out with that work's next push, or is pushed on its own per [`push-to-branch.md`](vcs/common/push-to-branch.md) when the resumed work pushes nothing.
 
-The watcher wakes when the PR head moves and a spec block shows one ticked box, and on each answered Slack decision it watches. `muggle decision read` settles the decision.
+The watcher wakes when the PR head moves and a spec block shows one ticked box, and on each answered or defaulted Slack decision it watches. `muggle decision read` settles the decision.

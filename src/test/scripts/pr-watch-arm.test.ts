@@ -1802,6 +1802,7 @@ const DECISION_READS_FILE = "decision-reads";
 const DECISION_READ_ARGUMENTS_FILE = "decision-read-arguments";
 const IM_OPEN_LINE = "DECISION id=im-q state=open choice=none blocks=e2e-decision channel=im";
 const IM_ANSWERED_LINE = "DECISION id=im-q state=answered choice=1 blocks=e2e-decision channel=im";
+const IM_DEFAULTED_LINE = "DECISION id=im-q state=defaulted choice=2 blocks=e2e-decision channel=im";
 
 // Puts a `muggle` in `stubDir` that prints `readLines` as `muggle decision read` would, counting each call and logging
 // its arguments.
@@ -1912,6 +1913,16 @@ describe.skipIf(!hasBash)("pr-watch im decisions", () => {
     expect(eventLines(stdout)).toEqual(["EVENT pr=1 im decision answered id=im-q"]);
     expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="im-q"\n');
     const nextLoop = loopOverImDecision('IM_DECISIONS="im-q"\n', [IM_ANSWERED_LINE], slot);
+    expect(eventLines(nextLoop.stdout)).toEqual([]);
+    expect(decisionReadsMade(nextLoop.stubDir)).toBe(0);
+  }, 60_000);
+
+  it("wakes once when one is defaulted, and reads it no more", () => {
+    const { slot, stdout, stubDir } = loopOverImDecision('IM_DECISIONS="im-q"\n', [IM_DEFAULTED_LINE]);
+    expect(eventLines(stdout)).toEqual(["EVENT pr=1 im decision defaulted id=im-q"]);
+    expect(decisionReadsMade(stubDir)).toBe(1);
+    expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="im-q"\n');
+    const nextLoop = loopOverImDecision('IM_DECISIONS="im-q"\n', [IM_DEFAULTED_LINE], slot);
     expect(eventLines(nextLoop.stdout)).toEqual([]);
     expect(decisionReadsMade(nextLoop.stubDir)).toBe(0);
   }, 60_000);

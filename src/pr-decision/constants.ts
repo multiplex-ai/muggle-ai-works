@@ -194,6 +194,12 @@ export const SLACK_POST_UNRECOGNIZED_ANSWER = "prompt-service answered without a
 /** Why a Slack decision read reports unreadable when prompt-service answered with no well-formed decision. */
 export const SLACK_READ_UNRECOGNIZED_ANSWER = "prompt-service answered without a recognisable Slack decision";
 
+/** The path segment, after a Slack decision's id, of the route that settles it from outside Slack. */
+export const SLACK_DECISION_SETTLE_SEGMENT = "settle";
+
+/** Why a settle reports failed when prompt-service said Slack answered first but sent no well-formed answer. */
+export const SLACK_SETTLE_UNRECOGNIZED_ANSWER = "prompt-service said Slack answered first without a recognisable answer";
+
 /** Why a decision meant for Slack is asked in the document when it has no default, which a Slack decision requires. */
 export const SLACK_NEEDS_DEFAULT_REASON = "a Slack decision needs a default option";
 

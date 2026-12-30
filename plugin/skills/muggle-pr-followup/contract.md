@@ -100,13 +100,13 @@ When `last_seen[<pr>].forward_stages_in_flight` is `true` ([`state-schemas.md`](
 
 Only when `last_seen[<pr>].decisions` is present ([`state-schemas.md`](state-schemas.md#last_seenjson)). Under the Step 3.5 hold, every exit below that names Step 4 ends instead as the hold's deferral (Step 7 transient idle); Steps 4–6 do not run. Under the hold, item 3 dispatches only an `e2e-project` decision whose Stage 6 is waiting on it (Step 3.5); it leaves every other directive's due decision without a `decision-dispatched` line, so the handoff tick finds it due. An unanswered decision blocks only its own work: outside the hold, Steps 4–6 still run, so reviews, rebases and CI keep moving while it waits.
 
-A wake `EVENT pr=<n> im decision answered id=<id>` names a decision answered in Slack. Item 1 reads it with the rest, and item 3 dispatches the work it blocked as for a decision answered on the PR: the answered decision's `blocks` directive, never a new decision and never a question in the session.
+A wake `EVENT pr=<n> im decision answered id=<id>` names a decision answered in Slack, and `EVENT pr=<n> im decision defaulted id=<id>` one whose default applied. Item 1 reads it with the rest, and item 3 dispatches the work it blocked as for a decision answered on the PR: the answered decision's `blocks` directive, never a new decision and never a question in the session.
 
 1. Read the answers — this records each one in `last_seen.decisions` and posts its receipt on the PR:
    ```sh
    muggle decision read --slot <abs slot> --repo <owner/repo> --pr <n>
    ```
-   It prints one `DECISION id=<id> state=<open|answered|defaulted> choice=<n|other|none> blocks=<directive> channel=<im|pr|spec>` line per decision. A stderr line under exit 0 names a decision this read could not settle; it stays open for the next tick, and the printed lines are still handled below. A non-zero exit means the PR's answers could not be read at all, or the install is broken: report it and go on to Step 4.
+   It prints one `DECISION id=<id> state=<open|answered|defaulted> choice=<n|other|none> blocks=<directive> channel=<im|pr|spec>` line per decision. A stderr line under exit 0 names a decision this read could not settle, which stays open for the next tick, or a settled one whose Slack message it could not mark answered; the printed lines are still handled below. A non-zero exit means the PR's answers could not be read at all, or the install is broken: report it and go on to Step 4.
 2. A decision is **due** when its state is `answered` or `defaulted` and `followup.log` has no `decision-dispatched id=<id>` line. None due → Step 4.
 3. Handle each due decision by its `blocks`, oldest first, appending `decision-dispatched id=<id> choice=<choice>` to `followup.log` for each one handled:
    - `preflight` — nothing to dispatch: the build reads the answer when the design PR merges. Continue.

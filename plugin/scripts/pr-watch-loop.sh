@@ -429,9 +429,10 @@ while :; do
     fi
 
     # A decision asked in Slack is answered there, or by a reply naming it on
-    # the PR, and `muggle decision read` is what reads both. It costs a CLI call
-    # and a prompt-service read per decision, so each is read only until it is
-    # reported: a PR with none spends nothing on it.
+    # the PR, or defaulted once its deadline passes, and `muggle decision read`
+    # is what reads all three. It costs a CLI call and a prompt-service read per
+    # decision, so each is read only until it is reported: a PR with none spends
+    # nothing on it.
     if [ -n "$watermark_im_decisions" ]; then
         IFS=',' read -ra watched_im_decisions <<< "$watermark_im_decisions"
         for decision_id in ${watched_im_decisions[@]+"${watched_im_decisions[@]}"}; do
@@ -439,7 +440,7 @@ while :; do
                 *",${decision_id},"*) continue ;;
             esac
             decision_read_lines="$(watch_fetch_decision_read "$slot" "$repo" "$pr_number" "$decision_id")"
-            if watch_wake_im_decision_answered "$pr_number" "$decision_id" "$decision_read_lines" "$reported_decisions"; then
+            if watch_wake_im_decision_settled "$pr_number" "$decision_id" "$decision_read_lines" "$reported_decisions"; then
                 reported_decisions="${reported_decisions:+${reported_decisions},}${decision_id}"
                 has_reported=1
             fi

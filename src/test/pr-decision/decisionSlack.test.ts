@@ -1,8 +1,15 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { postSlackDecision, readSlackDecision } from "../../pr-decision/decisionSlack.js";
-import { SlackDecisionReadStatus, SlackDecisionState, type SlackDecisionPostRequest } from "../../pr-decision/types.js";
+import { postSlackDecision, readSlackDecision, settleSlackDecision } from "../../pr-decision/decisionSlack.js";
+import {
+  SlackDecisionReadStatus,
+  SlackDecisionSettledBy,
+  SlackDecisionSettleStatus,
+  SlackDecisionState,
+  type SlackDecisionPostRequest,
+  type SlackDecisionSettlement,
+} from "../../pr-decision/types.js";
 
 const upstreamTarget = vi.hoisted(() => ({ baseUrl: "" }));
 const storedCredentials = vi.hoisted(() => ({ current: {} as { bearerToken?: string; apiKey?: string } }));
@@ -254,6 +261,71 @@ describe("readSlackDecision", () => {
     expect(await readSlackDecision(PROJECT_ID, SLACK_DECISION_ID)).toEqual({
       status: SlackDecisionReadStatus.Unreadable,
       decision: null,
+      reason: "you are not signed in to Muggle",
+    });
+  });
+});
+
+describe("settleSlackDecision", () => {
+  const settlement: SlackDecisionSettlement = { choiceIndex: 1, otherText: null, settledBy: SlackDecisionSettledBy.Default };
+  const slackFirstAnswer = { choiceIndex: 0, otherText: null, slackUserId: "U01", slackUserName: "ada", answeredAt: 1767000060000 };
+
+  it("posts the answer to the decision's settle route", async () => {
+    plannedResponse = { statusCode: 200, body: { slackDecisionId: SLACK_DECISION_ID, state: "answered" } };
+    expect(await settleSlackDecision(PROJECT_ID, SLACK_DECISION_ID, settlement)).toEqual({
+      status: SlackDecisionSettleStatus.Settled,
+      answer: null,
+      reason: null,
+    });
+    expect(receivedRequests[0]).toMatchObject({
+      method: "POST",
+      url: `${DECISIONS_PATH}/${SLACK_DECISION_ID}/settle`,
+      apiKeyHeader: "mk_test_key",
+      body: { choiceIndex: 1, otherText: null, settledBy: "default" },
+    });
+  });
+
+  it("returns the answer Slack recorded first on a 409", async () => {
+    plannedResponse = {
+      statusCode: 409,
+      body: { error: "already answered", code: "SLACK_DECISION_ALREADY_ANSWERED", message: "already answered", answer: slackFirstAnswer },
+    };
+    expect(await settleSlackDecision(PROJECT_ID, SLACK_DECISION_ID, settlement)).toEqual({
+      status: SlackDecisionSettleStatus.AlreadyAnswered,
+      answer: slackFirstAnswer,
+      reason: null,
+    });
+  });
+
+  it("returns no answer for a 409 whose answer names no single choice", async () => {
+    plannedResponse = {
+      statusCode: 409,
+      body: { code: "SLACK_DECISION_ALREADY_ANSWERED", message: "already answered", answer: { ...slackFirstAnswer, choiceIndex: null } },
+    };
+    expect(await settleSlackDecision(PROJECT_ID, SLACK_DECISION_ID, settlement)).toEqual({
+      status: SlackDecisionSettleStatus.AlreadyAnswered,
+      answer: null,
+      reason: "prompt-service said Slack answered first without a recognisable answer",
+    });
+  });
+
+  it("reports a 5xx, a dropped connection, a route not yet deployed and a missing login as failed", async () => {
+    plannedResponse = { statusCode: 502, body: { error: "Slack refused the update" } };
+    expect(await settleSlackDecision(PROJECT_ID, SLACK_DECISION_ID, settlement)).toMatchObject({
+      status: SlackDecisionSettleStatus.Failed,
+      reason: "Slack refused the update",
+    });
+    plannedResponse = { statusCode: 200, body: {}, isConnectionDropped: true };
+    expect(await settleSlackDecision(PROJECT_ID, SLACK_DECISION_ID, settlement)).toMatchObject({
+      status: SlackDecisionSettleStatus.Failed,
+      reason: expect.stringContaining("Upstream connection error"),
+    });
+    plannedResponse = { statusCode: 404, body: { error: "Not Found" } };
+    expect(await settleSlackDecision(PROJECT_ID, SLACK_DECISION_ID, settlement)).toMatchObject({ status: SlackDecisionSettleStatus.Failed });
+    storedCredentials.current = {};
+    expect(await settleSlackDecision(PROJECT_ID, SLACK_DECISION_ID, settlement)).toEqual({
+      status: SlackDecisionSettleStatus.Failed,
+      answer: null,
       reason: "you are not signed in to Muggle",
     });
   });

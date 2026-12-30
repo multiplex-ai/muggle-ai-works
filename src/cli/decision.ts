@@ -1,7 +1,8 @@
+import { getLogger } from "../../packages/mcps/src/shared/logger.js";
 import { defaultGhRunner } from "../pr-walkthrough/gh.js";
 import { resolvePreferenceValue } from "../pr-watch/watchPreferences.js";
 import { parseDurationSeconds, resolveSlotPath } from "../pr-decision/decisionFlags.js";
-import { postSlackDecision, readSlackDecision } from "../pr-decision/decisionSlack.js";
+import { postSlackDecision, readSlackDecision, settleSlackDecision } from "../pr-decision/decisionSlack.js";
 import {
   DecisionRequestError,
   formatDecisionPostedLine,
@@ -21,6 +22,12 @@ function failWith(message: string): void {
   process.exitCode = 1;
 }
 
+// The upstream client logs every prompt-service call to stderr, where the tick reads each line under exit 0 as a
+// decision the read could not settle; the commands report their own failures in their own lines.
+function silenceUpstreamLogging(): void {
+  getLogger().silent = true;
+}
+
 function defaultDecisionDeps(): DecisionDeps {
   return {
     runGh: defaultGhRunner,
@@ -29,6 +36,7 @@ function defaultDecisionDeps(): DecisionDeps {
     environment: process.env,
     postSlackDecision: postSlackDecision,
     readSlackDecision: readSlackDecision,
+    settleSlackDecision: settleSlackDecision,
   };
 }
 
@@ -65,6 +73,7 @@ function parseChannel(channelFlag: string | undefined): DecisionChannel | null {
  * chat on the lines under it.
  */
 export async function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps = defaultDecisionDeps()): Promise<void> {
+  silenceUpstreamLogging();
   try {
     const outcome = await postDecision(
       {
@@ -96,6 +105,7 @@ export async function decisionPostCommand(flags: DecisionPostFlags, deps: Decisi
  * unknown id or a PR none of whose answers could be read.
  */
 export async function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps = defaultDecisionDeps()): Promise<void> {
+  silenceUpstreamLogging();
   try {
     const outcome = await readDecisions(
       {

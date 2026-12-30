@@ -5,25 +5,35 @@ import { MUGGLE_TEST_PREFIX, SLACK_DECISIONS_SEGMENT } from "../../packages/mcps
 import { getCallerCredentialsAsync } from "../../packages/mcps/src/shared/auth.js";
 import {
   SLACK_CHANNEL_NOT_SET_REASON,
+  SLACK_DECISION_SETTLE_SEGMENT,
   SLACK_FORBIDDEN_REASON,
   SLACK_NOT_CONNECTED_REASON,
   SLACK_NOT_SIGNED_IN_REASON,
   SLACK_POST_UNRECOGNIZED_ANSWER,
   SLACK_READ_UNRECOGNIZED_ANSWER,
+  SLACK_SETTLE_UNRECOGNIZED_ANSWER,
   SLACK_UNREACHABLE_REASON_PREFIX,
 } from "./constants.js";
 import {
   SlackDecisionErrorCode,
   SlackDecisionReadStatus,
+  SlackDecisionSettleStatus,
   SlackDecisionState,
   type SlackDecision,
+  type SlackDecisionAnswer,
   type SlackDecisionPostRequest,
   type SlackDecisionPostResult,
   type SlackDecisionReadResult,
+  type SlackDecisionSettlement,
+  type SlackDecisionSettleResult,
 } from "./types.js";
 
 function slackDecisionsPath(projectId: string): string {
   return `${MUGGLE_TEST_PREFIX}/projects/${encodeURIComponent(projectId)}/${SLACK_DECISIONS_SEGMENT}`;
+}
+
+function slackDecisionPath(projectId: string, slackDecisionId: string): string {
+  return `${slackDecisionsPath(projectId)}/${encodeURIComponent(slackDecisionId)}`;
 }
 
 function failureMessage(failure: unknown): string {
@@ -88,7 +98,7 @@ function isRecord(candidate: unknown): candidate is Record<string, unknown> {
 }
 
 // Exactly one of an option's index and free text, so an answer maps onto one choice.
-function isWellFormedSlackAnswer(answer: unknown): boolean {
+function isWellFormedSlackAnswer(answer: unknown): answer is SlackDecisionAnswer {
   if (!isRecord(answer) || typeof answer.answeredAt !== "number") return false;
   const { choiceIndex, otherText } = answer;
   const isOptionChosen = typeof choiceIndex === "number" && Number.isInteger(choiceIndex) && choiceIndex >= 0 && otherText === null;
@@ -115,7 +125,7 @@ function isWellFormedSlackDecision(body: unknown, slackDecisionId: string): body
 export async function readSlackDecision(projectId: string, slackDecisionId: string): Promise<SlackDecisionReadResult> {
   try {
     const upstreamResponse = await getPromptServiceClient().execute<unknown>(
-      { method: "GET", path: `${slackDecisionsPath(projectId)}/${encodeURIComponent(slackDecisionId)}` },
+      { method: "GET", path: slackDecisionPath(projectId, slackDecisionId) },
       await getCallerCredentialsAsync(),
       randomUUID(),
     );
@@ -130,6 +140,47 @@ export async function readSlackDecision(projectId: string, slackDecisionId: stri
     return {
       status: SlackDecisionReadStatus.Unreadable,
       decision: null,
+      reason: isSignInFailure(failure) ? SLACK_NOT_SIGNED_IN_REASON : failureMessage(failure),
+    };
+  }
+}
+
+/**
+ * Tells prompt-service the answer a decision asked in Slack took outside Slack — a reply on the PR, or its default — so
+ * it records that answer and marks the message answered. When Slack recorded an answer first, that answer comes back
+ * instead, null when prompt-service sent none recognisable. A settle that does not land is never thrown: it comes back
+ * failed with the reason.
+ *
+ * Output shape: `{ status: "settled", answer: null, reason: null }`, `{ status: "already-answered", answer: {
+ * choiceIndex: 0, otherText: null, slackUserId: "U01", slackUserName: "ada", answeredAt: 1767000060000 }, reason: null }`
+ * or `{ status: "failed", answer: null, reason: "Upstream connection error: ECONNREFUSED" }`
+ */
+export async function settleSlackDecision(
+  projectId: string,
+  slackDecisionId: string,
+  settlement: SlackDecisionSettlement,
+): Promise<SlackDecisionSettleResult> {
+  try {
+    await getPromptServiceClient().execute<unknown>(
+      {
+        method: "POST",
+        path: `${slackDecisionPath(projectId, slackDecisionId)}/${SLACK_DECISION_SETTLE_SEGMENT}`,
+        body: { choiceIndex: settlement.choiceIndex, otherText: settlement.otherText, settledBy: settlement.settledBy },
+      },
+      await getCallerCredentialsAsync(),
+      randomUUID(),
+    );
+    return { status: SlackDecisionSettleStatus.Settled, answer: null, reason: null };
+  } catch (failure) {
+    if (failure instanceof GatewayError && failure.details?.code === SlackDecisionErrorCode.AlreadyAnswered) {
+      const firstAnswer = failure.details.answer;
+      return isWellFormedSlackAnswer(firstAnswer)
+        ? { status: SlackDecisionSettleStatus.AlreadyAnswered, answer: firstAnswer, reason: null }
+        : { status: SlackDecisionSettleStatus.AlreadyAnswered, answer: null, reason: SLACK_SETTLE_UNRECOGNIZED_ANSWER };
+    }
+    return {
+      status: SlackDecisionSettleStatus.Failed,
+      answer: null,
       reason: isSignInFailure(failure) ? SLACK_NOT_SIGNED_IN_REASON : failureMessage(failure),
     };
   }

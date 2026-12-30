@@ -12,7 +12,7 @@ import {
   SLACK_NEEDS_DEFAULT_REASON,
 } from "./constants.js";
 import { isChatReachable } from "./chatReachability.js";
-import { resolveDecisionRecord, resolveDocumentDecisionRecord, resolveImDecisionRecord } from "./decisionAnswer.js";
+import { adoptSlackAnswer, resolveDecisionRecord, resolveDocumentDecisionRecord, resolveImDecisionRecord } from "./decisionAnswer.js";
 import { fallBackFromIm, joinFallbackReasons, resolveDecisionChannel } from "./decisionChannel.js";
 import { parseDecisionComment, parseDecisionMarker, renderDecisionComment } from "./decisionComment.js";
 import {
@@ -35,6 +35,7 @@ import {
   DecisionState,
   RepoFileReadStatus,
   SlackDecisionReadStatus,
+  SlackDecisionSettleStatus,
   SlackDecisionState,
   type AnswerEligibility,
   type DecisionChannelInput,
@@ -51,6 +52,7 @@ import {
   type RepoFileRead,
   type ResolvedDecisionChannel,
   type SlackDecisionPostResult,
+  type SlackDecisionSettledBy,
 } from "./types.js";
 
 /** A request the decision commands refuse before touching the PR or the slot. */
@@ -622,6 +624,36 @@ interface ImReadContext {
   warnings: string[];
 }
 
+// Tells Slack the answer a decision took outside it, so its message stops offering buttons. Slack answering first wins
+// the decision, since its message already shows that answer; a settle that fails is a warning and the decision
+// settles anyway. Null when Slack answered first with an answer this read cannot map, so the next read takes it.
+async function settleOutsideSlack(
+  decisionId: string,
+  settled: DecisionRecord,
+  settledBy: SlackDecisionSettledBy,
+  slackDecision: { projectId: string; slackDecisionId: string },
+  context: ImReadContext,
+  deps: DecisionDeps,
+): Promise<DecisionRecord | null> {
+  const settleResult = await deps.settleSlackDecision(slackDecision.projectId, slackDecision.slackDecisionId, {
+    choiceIndex: settled.choice === null ? null : settled.choice - 1,
+    otherText: settled.choice === null ? settled.choiceText : null,
+    settledBy: settledBy,
+  });
+  if (settleResult.status === SlackDecisionSettleStatus.Settled) return settled;
+  if (settleResult.status === SlackDecisionSettleStatus.Failed) {
+    context.warnings.push(
+      `decision ${decisionId} is settled, but its Slack message could not be marked answered: ${settleResult.reason ?? "no reason given"}`,
+    );
+    return settled;
+  }
+  const adopted = settleResult.answer === null ? null : adoptSlackAnswer(settled, settleResult.answer);
+  if (adopted === null) {
+    context.warnings.push(`decision ${decisionId} was answered in Slack first, but its answer could not be read; it stays open`);
+  }
+  return adopted;
+}
+
 // A decision prompt-service cannot answer for stays open, its default included: an answer given in Slack may be there
 // unseen. A decision prompt-service does not hold is never taken as answered or dropped either, since a prompt-service
 // without the decisions route answers the same 404.
@@ -648,9 +680,22 @@ async function settleImDecision(
     return unchanged;
   }
   const slackAnswer = slackRead.decision.state === SlackDecisionState.Answered ? slackRead.decision.answer : null;
-  const resolved = resolveImDecisionRecord(record, decisionId, slackAnswer, context.comments, context.eligibility, deps.nowEpochSeconds());
-  if (resolved.state !== DecisionState.Open) writeDecisionRecord(request.slotPath, context.prKey, decisionId, resolved);
-  return { decisionId: decisionId, record: resolved };
+  const resolution = resolveImDecisionRecord(record, decisionId, slackAnswer, context.comments, context.eligibility, deps.nowEpochSeconds());
+  if (resolution.record.state === DecisionState.Open) return { decisionId: decisionId, record: resolution.record };
+  const settled =
+    resolution.settledOutsideSlackBy === null
+      ? resolution.record
+      : await settleOutsideSlack(
+          decisionId,
+          resolution.record,
+          resolution.settledOutsideSlackBy,
+          { projectId: projectId, slackDecisionId: slackDecisionId },
+          context,
+          deps,
+        );
+  if (settled === null) return unchanged;
+  writeDecisionRecord(request.slotPath, context.prKey, decisionId, settled);
+  return { decisionId: decisionId, record: settled };
 }
 
 /**

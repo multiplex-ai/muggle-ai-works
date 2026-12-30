@@ -4,7 +4,8 @@ set -uo pipefail
 # Report-format gate (PreToolUse, Bash). Denies a `gh pr comment|create|edit`
 # whose body reads like a hand-written E2E report — one that lacks the
 # build-pr-section sentinel — so every posted walkthrough goes through the
-# deterministic renderer.
+# deterministic renderer. guardrails.mjs denies only during Muggle use or on one of
+# Muggle's PRs, so a report from another tool on an ordinary PR is left alone.
 #
 # This must stay synchronous (only a sync PreToolUse hook can deny), and it fires
 # before every Bash call. A keyword pre-filter for the PR-publishing commands

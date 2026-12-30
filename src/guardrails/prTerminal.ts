@@ -37,6 +37,11 @@ function terminalProvenance(input: HookInput): {
   };
 }
 
+function forgeTerminalEvent(successLine: RegExpMatchArray, verdict: PrTerminalVerdict): PrTerminalEvent {
+  const [, repoPath, prNumber] = successLine;
+  return { prNumber: Number(prNumber), verdict: verdict, ...(repoPath ? { repoPath: repoPath } : {}) };
+}
+
 // gh writes its success line to stderr, the monitor exit line arrives on
 // stdout/output, and a replayed Monitor notification may carry it in content —
 // scan all four.
@@ -49,11 +54,11 @@ export function detectPrTerminal(input: HookInput): PrTerminalEvent | null {
     .join("\n");
   const mergedMatch = provenance.acceptsForgeLine ? haystack.match(GH_PR_MERGED_LINE) : null;
   if (mergedMatch) {
-    return { prNumber: Number(mergedMatch[1]), verdict: PrTerminalVerdict.Merged };
+    return forgeTerminalEvent(mergedMatch, PrTerminalVerdict.Merged);
   }
   const closedMatch = provenance.acceptsForgeLine ? haystack.match(GH_PR_CLOSED_LINE) : null;
   if (closedMatch) {
-    return { prNumber: Number(closedMatch[1]), verdict: PrTerminalVerdict.Closed };
+    return forgeTerminalEvent(closedMatch, PrTerminalVerdict.Closed);
   }
   const monitorMatch = provenance.acceptsMonitorLine
     ? haystack.match(PR_MONITOR_TERMINAL_LINE)
@@ -62,6 +67,7 @@ export function detectPrTerminal(input: HookInput): PrTerminalEvent | null {
     return {
       prNumber: Number(monitorMatch[1]),
       verdict: monitorMatch[2] === "MERGED" ? PrTerminalVerdict.Merged : PrTerminalVerdict.Closed,
+      isWatchReport: true,
     };
   }
   return null;

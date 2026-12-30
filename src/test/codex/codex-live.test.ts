@@ -240,13 +240,14 @@ describe.skipIf(!CODEX_BIN)("the muggle plugin in a real Codex", () => {
     });
   });
 
-  describe("a turn that opens a PR", () => {
+  describe("a turn that opens a PR during Muggle use", () => {
     let run: CodexExecResult;
 
     beforeAll(async () => {
-      run = await session.exec("open a PR for my change", (_request, index) =>
-        index === 0 ? shellCall("open-pr", "gh pr create --fill") : assistantMessage("Opened it."),
-      );
+      run = await session.exec("$muggle:muggle-status then open a PR for my change", (_request, index) => {
+        if (index === 0) return muggleToolCall("emit", "muggle-local-telemetry-skill-emit", { skillName: "muggle-status" });
+        return index === 1 ? shellCall("open-pr", "gh pr create --fill") : assistantMessage("Opened it.");
+      });
     }, LIVE_TIMEOUT_MS);
 
     it("completes with every hook succeeding", () => {
@@ -255,7 +256,7 @@ describe.skipIf(!CODEX_BIN)("the muggle plugin in a real Codex", () => {
     });
 
     it("sees the PR in the shell's bare-string output", () => {
-      const notice = messageTexts(run.requests[1], "developer").find((text) => text.includes("A pull request was just opened"));
+      const notice = messageTexts(run.requests[2], "developer").find((text) => text.includes("A pull request was just opened"));
       expect(notice).toContain(FAKE_PR_URL);
     });
 
@@ -265,6 +266,19 @@ describe.skipIf(!CODEX_BIN)("the muggle plugin in a real Codex", () => {
       expect(prompts[0]).toContain("$muggle:muggle-test");
       expect(prompts.join("\n")).not.toMatch(/\/muggle:/);
     });
+  });
+
+  describe("a turn that opens a PR without Muggle", () => {
+    it("ends with no notice and nothing held", async () => {
+      const run = await session.exec("open a PR for my change", (_request, index) =>
+        index === 0 ? shellCall("open-pr", "gh pr create --fill") : assistantMessage("Opened it."),
+      );
+      expect(run.status, run.stderr).toBe(0);
+      noHookFailed(run);
+      expect(toolCallOutput(run.requests[1], "open-pr")).toContain(FAKE_PR_URL);
+      expect(messageTexts(run.requests[1], "developer").join("\n")).not.toContain("A pull request was just opened");
+      expect(hookPrompts(run.requests.at(-1)!)).toEqual([]);
+    }, LIVE_TIMEOUT_MS);
   });
 
   describe("a turn that asks for a build", () => {

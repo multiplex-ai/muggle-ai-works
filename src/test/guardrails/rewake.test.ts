@@ -7,7 +7,7 @@ import { findSyncHookOutcome, payloadDigest, rewakeMessage, transcriptAnchor } f
 import { takeSyncHookOutput, writeSyncHookOutput } from "../../guardrails/sessionState.js";
 import { ProviderPrState, SyncHookOutcome } from "../../guardrails/types.js";
 import { GUARDRAIL_STATE_PATH_SEGMENTS } from "./hook-harness/constants.js";
-import { createHookHome, runGuardrailCli, writeGuardrailState, writeWatchPrStateScan } from "./hook-harness/hookHarness.js";
+import { createHookHome, markSessionInMuggleUse, runGuardrailCli, writeGuardrailState, writeWatchPrStateScan } from "./hook-harness/hookHarness.js";
 
 const SYNC_STOP_COMMAND = 'set -- guardrail-dispatch.sh guardrail-capability-claim.sh; . "${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh"';
 const REWAKE_STOP_COMMAND = 'set -- guardrail-rewake.sh guardrail-capability-claim.sh; . "${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh"';
@@ -141,13 +141,15 @@ describe("rewake (cli entry)", () => {
     transcriptPath = join(home, "transcript.jsonl");
   });
 
-  const stopPayload = (sessionId: string): string =>
-    JSON.stringify({
+  const stopPayload = (sessionId: string): string => {
+    markSessionInMuggleUse(home, sessionId);
+    return JSON.stringify({
       session_id: sessionId,
       hook_event_name: "Stop",
       transcript_path: transcriptPath,
       last_assistant_message: CLOSING_REPLY,
     });
+  };
 
   it("wakes Claude with the gate's block when the synchronous run was cancelled", () => {
     writeFileSync(transcriptPath, [assistantLine(CLOSING_REPLY), stopRecord("hook_cancelled", SYNC_STOP_COMMAND)].join("\n"));
@@ -182,7 +184,7 @@ describe("rewake (cli entry)", () => {
   // PR the background provider scan answered as `scanState`.
   const seedDeliveredWatchTurn = (sessionId: string, scanState: ProviderPrState, syncOutput = "{}"): string => {
     const payload = stopPayload(sessionId);
-    writeGuardrailState(home, { sessionId: sessionId, prsHandled: [WATCH_PR] });
+    writeGuardrailState(home, { sessionId: sessionId, prsHandled: [WATCH_PR], mugglePrs: [WATCH_PR] });
     writeWatchPrStateScan(home, sessionId, { [WATCH_PR]: scanState });
     const stateDir = join(home, ...GUARDRAIL_STATE_PATH_SEGMENTS);
     writeSyncHookOutput(sessionId, "Stop", { payloadDigest: payloadDigest(payload), hookOutput: syncOutput }, stateDir);

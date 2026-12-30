@@ -2,7 +2,7 @@ import { spawnSync } from "child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { delimiter, join } from "path";
-import { writePrStateScan } from "../../../guardrails/sessionState.js";
+import { markMuggleWorkActive, writePrStateScan } from "../../../guardrails/sessionState.js";
 import type { GuardrailState, ProviderPrState } from "../../../guardrails/types.js";
 import { commandsForSlot, loadHooksManifest } from "../footprint/footprint.js";
 import type { HookSlot } from "../footprint/types.js";
@@ -61,6 +61,11 @@ export function writeGuardrailState(
 ): void {
   mkdirSync(join(home, ...GUARDRAIL_STATE_PATH_SEGMENTS), { recursive: true });
   writeFileSync(guardrailStateFile(home, state.sessionId), JSON.stringify(state, null, 2));
+}
+
+/** Puts `sessionId` in Muggle use under `home`, as invoking a Muggle skill does until the user's next prompt. */
+export function markSessionInMuggleUse(home: string, sessionId: string): void {
+  markMuggleWorkActive(sessionId, false, join(home, ...GUARDRAIL_STATE_PATH_SEGMENTS));
 }
 
 /** Writes the watch gate's provider scan answers for `sessionId` under `home`, as the detached scan job would. */

@@ -2,13 +2,14 @@ import { defaultSkipProbes } from "../e2e-skip/probes.js";
 import { readCurrentBranch, readRemoteUrl } from "../git-dir/gitDir.js";
 import {
   CHANGE_REPO_REMOTE,
-  DIRECTORY_CHANGE_COMMAND,
   GITHUB_PR_URL,
   GITLAB_MR_URL,
   PR_HEAD_BRANCH_FLAG,
   PR_OPEN_COMMAND,
 } from "./constants.js";
-import type { ChangeIdentity, TreeChangeProbes } from "./types.js";
+import { directoryAtStep, isExistingDirectory, mentionsDirectoryMove } from "./directoryMove.js";
+import { splitShellSteps } from "./shellCommands.js";
+import type { ChangeIdentity, DirectoryProbe, TreeChangeProbes } from "./types.js";
 
 function toRepoKey(host: string, path: string): string | undefined {
   const repoPath = path.replace(/^\/+|\/+$/g, "").replace(/\.git$/i, "");
@@ -64,27 +65,41 @@ export function resolveTreeChange(cwd: string | undefined, probes: TreeChangePro
   return branch ? { repo: repo, branch: branch } : undefined;
 }
 
+// Undefined when the command's moves cannot be read, or lead its several mentions of opening a PR to different
+// folders: which mention opened this one is then unknown.
+function resolveOpenDirectory(command: string, cwd: string | undefined, isDirectory: DirectoryProbe): string | undefined {
+  const steps = splitShellSteps(command);
+  const openDirectories = steps.flatMap((step, stepIndex) => {
+    const stepText = step.words.join(" ");
+    const openAt = stepText.search(PR_OPEN_COMMAND);
+    if (openAt < 0) return [];
+    return [mentionsDirectoryMove(stepText.slice(0, openAt)) ? undefined : directoryAtStep(steps, stepIndex, cwd, isDirectory)];
+  });
+  if (openDirectories.length === 0) return mentionsDirectoryMove(command) ? undefined : cwd;
+  return openDirectories.every((openDirectory) => openDirectory === openDirectories[0]) ? openDirectories[0] : undefined;
+}
+
 /**
  * The change a just-opened PR belongs to, or undefined when its head branch cannot be known for certain.
  *
  * The repo is the PR URL's, so `--repo` cannot misattribute it. The branch is
  * the command's head flag; without one, `gh`/`glab` used the branch of the
- * directory they ran in, which is the hook's working tree only when the
- * command never left it and that tree is in the PR's repo.
+ * directory they ran in: the hook's working tree, or the checkout the command
+ * moved to first. That checkout counts only when it is in the PR's repo.
  */
 export function resolveOpenedPrChange(
   command: string,
   prUrl: string,
   cwd: string | undefined,
   probes: TreeChangeProbes = defaultSkipProbes,
+  isDirectory: DirectoryProbe = isExistingDirectory,
 ): ChangeIdentity | undefined {
   const repo = repoKeyOfPrUrl(prUrl);
   if (!repo) return undefined;
   const openAt = command.search(PR_OPEN_COMMAND);
   const headFlag = openAt < 0 ? null : command.slice(openAt).match(PR_HEAD_BRANCH_FLAG);
   if (headFlag) return { repo: repo, branch: headFlag[1].slice(headFlag[1].lastIndexOf(":") + 1) };
-  if (DIRECTORY_CHANGE_COMMAND.test(command)) return undefined;
-  const treeChange = resolveTreeChange(cwd, probes);
+  const treeChange = resolveTreeChange(resolveOpenDirectory(command, cwd, isDirectory), probes);
   return treeChange?.repo === repo ? treeChange : undefined;
 }
 

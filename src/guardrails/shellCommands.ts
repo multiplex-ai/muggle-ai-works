@@ -8,7 +8,7 @@ import {
   SCRIPT_SHELL_PROGRAMS,
   SHELL_ASSIGNMENT,
 } from "./constants.js";
-import type { ShellHeredoc } from "./types.js";
+import type { ShellHeredoc, ShellStep } from "./types.js";
 
 // The characters of the separators that start a new command: `a && b`, `a; b`, `a | b`, a newline, a subshell's brackets.
 const SHELL_COMMAND_SEPARATOR = /[;&|\n()]/;
@@ -31,10 +31,13 @@ const SHELL_ESCAPABLE_DOUBLE_QUOTED = new Set(['"', "\\", "$", "`"]);
 class ShellScriptReader {
   readonly commands: string[][] = [];
   readonly substitutedCommands: string[][] = [];
+  readonly steps: ShellStep[] = [];
   private index: number;
   private words: string[] = [];
   private word = "";
   private isWordStarted = false;
+  private commandStart = 0;
+  private operator = "";
   private pendingHeredocs: ShellHeredoc[] = [];
 
   constructor(
@@ -89,6 +92,7 @@ class ShellScriptReader {
       this.index = lineEnd < 0 ? this.script.length : lineEnd;
     } else if (SHELL_COMMAND_SEPARATOR.test(character)) {
       this.endCommand();
+      this.operator += character;
       this.index += 1;
       if (character === "\n") this.readPendingHeredocBodies();
     } else if (/\s/.test(character)) {
@@ -175,14 +179,19 @@ class ShellScriptReader {
           bodyLines.push(line);
           continue;
         }
+        const bodyStart = this.index;
         this.index = Math.min(lineStart, this.script.length);
-        if (isScriptShell(heredoc.readerWords)) this.commands.push(...splitShellCommands(bodyLines.join("\n")));
+        if (isScriptShell(heredoc.readerWords)) {
+          this.commands.push(...splitShellCommands(bodyLines.join("\n")));
+          this.recordStep([bodyLines.join("\n")], bodyStart);
+        }
         break;
       }
     }
   }
 
   private append(text: string, nextIndex: number): void {
+    if (!this.isWordStarted && this.words.length === 0) this.commandStart = this.index;
     this.word += text;
     this.isWordStarted = true;
     this.index = nextIndex;
@@ -196,8 +205,16 @@ class ShellScriptReader {
 
   private endCommand(): void {
     this.endWord();
-    if (this.words.some((word) => !COMMAND_GROUP_WORDS.includes(word))) this.commands.push(this.words);
+    if (this.words.some((word) => !COMMAND_GROUP_WORDS.includes(word))) {
+      this.commands.push(this.words);
+      this.recordStep(this.words, this.commandStart);
+    }
     this.words = [];
+  }
+
+  private recordStep(words: string[], startIndex: number): void {
+    this.steps.push({ words: words, operator: this.operator, startIndex: startIndex });
+    this.operator = "";
   }
 }
 
@@ -221,6 +238,21 @@ export function splitShellCommands(command: string): string[][] {
   const script = new ShellScriptReader(command);
   script.read();
   return [...script.commands, ...script.substitutedCommands];
+}
+
+/**
+ * The script's own simple commands in order, each with what separates it from the one before and where it starts.
+ *
+ * Unlike {@link splitShellCommands} it leaves substitutions and a heredoc-fed shell's script unsplit, since nothing
+ * either one does to its working directory reaches the script around it.
+ *
+ * Output shape: `splitShellSteps("cd /p && ls")` →
+ * `[{ words: ["cd", "/p"], operator: "", startIndex: 0 }, { words: ["ls"], operator: "&&", startIndex: 9 }]`
+ */
+export function splitShellSteps(command: string): ShellStep[] {
+  const script = new ShellScriptReader(command);
+  script.read();
+  return script.steps;
 }
 
 /**

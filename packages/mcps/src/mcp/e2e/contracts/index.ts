@@ -114,6 +114,7 @@ export const TokenUsageFilterTypeSchema = z.enum([
   "testCase",
   "testScript",
   "actionScript",
+  "workflowRun",
 ]).describe("Token cost aggregation dimension");
 
 export const ProjectCreateInputSchema = z.object({
@@ -634,7 +635,7 @@ export const ReportCostQueryInputSchema = z.object({
     .array(IdSchema)
     .min(1)
     .describe(
-      "Entity UUIDs matching filterType (project / use case / test case / test script / action script). For the whole project, pass filterType 'project' and the project ID.",
+      "Entity UUIDs matching filterType (project / use case / test case / test script / action script / workflow run). For the whole project, pass filterType 'project' and the project ID.",
     ),
 });
 

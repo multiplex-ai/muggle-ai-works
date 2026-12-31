@@ -61,6 +61,23 @@ const productCatalog = {
     starter_5000: { id: "starter_5000", displayName: "Starter", tokens: 5_000_000, priceUsd: 25, stripePriceLookupKey: "starter_lookup" },
   },
   tokenCostUsdPerMillion: 5,
+  advancedFeaturePricing: {
+    tokensPerInvocation: 5_000,
+    features: {
+      "captcha-solving": {
+        id: "captcha-solving",
+        displayName: "CAPTCHA solving",
+        billingLine: "Advanced feature invocation — CAPTCHA solving",
+        invocationDescription: "One solve that returns a token",
+      },
+      "sms-read": {
+        id: "sms-read",
+        displayName: "SMS read",
+        billingLine: "Advanced feature invocation — SMS read",
+        invocationDescription: "One read on the shared number that returns a message",
+      },
+    },
+  },
 };
 
 async function runTool(toolName: string): Promise<{ isError: boolean; content: string }> {
@@ -125,7 +142,32 @@ describe("muggle-remote-pricing-get", () => {
         { packageId: "starter_5000", name: "Starter", tokens: 5_000_000, priceUsd: 25 },
       ],
       tokenPriceUsdPerMillion: 5,
+      advancedFeaturePricing: {
+        tokensPerInvocation: 5_000,
+        features: [
+          {
+            featureId: "captcha-solving",
+            name: "CAPTCHA solving",
+            billingLine: "Advanced feature invocation — CAPTCHA solving",
+            invocationDescription: "One solve that returns a token",
+          },
+          {
+            featureId: "sms-read",
+            name: "SMS read",
+            billingLine: "Advanced feature invocation — SMS read",
+            invocationDescription: "One read on the shared number that returns a message",
+          },
+        ],
+      },
     });
+  });
+
+  it("returns no advanced feature price when the catalog names none", async () => {
+    const { advancedFeaturePricing: _advancedFeaturePricing, ...catalogWithoutAdvancedFeatures } = productCatalog;
+    mockExecute.mockResolvedValueOnce({ statusCode: 200, data: catalogWithoutAdvancedFeatures, headers: {} });
+    const result = await runTool(PRICING_TOOL_NAME);
+
+    expect(JSON.parse(result.content).advancedFeaturePricing).toBeNull();
   });
 });
 

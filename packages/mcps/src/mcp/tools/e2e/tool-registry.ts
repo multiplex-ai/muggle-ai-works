@@ -1138,7 +1138,8 @@ const workflowTools: IQaToolDefinition[] = [
   },
   {
     name: "muggle-remote-wf-get-ts-gen-latest-run",
-    description: "Get the latest run status for a test script generation workflow runtime.",
+    description:
+      "Get the latest run status for a test script generation workflow runtime. The run's cost details, advanced feature invocations included, come from muggle-remote-report-cost-query with filterType 'workflowRun' and the run's ID.",
     inputSchema: schemas.WorkflowGetLatestRunInputSchema,
     mapFromUpstream: mapRunResponseWithFailureGuidance,
     mapToUpstream: (input) => {
@@ -1187,7 +1188,9 @@ const workflowTools: IQaToolDefinition[] = [
   },
   {
     name: "muggle-remote-wf-get-ts-replay-latest-run",
-    description: "Get the latest run status for a test script replay workflow runtime. A replay short ID such as R-2051 resolves to that replay's workflow runtime, and the tool returns that runtime's latest run.",
+    description:
+      "Get the latest run status for a test script replay workflow runtime. A replay short ID such as R-2051 resolves to that replay's workflow runtime, and the tool returns that runtime's latest run. " +
+      "The run's cost details, advanced feature invocations included, come from muggle-remote-report-cost-query with filterType 'workflowRun' and the run's ID.",
     inputSchema: schemas.WorkflowGetReplayLatestRunInputSchema,
     mapFromUpstream: mapRunResponseWithFailureGuidance,
     entityReferenceFields: [REPLAY_WORKFLOW_RUNTIME_ID_REFERENCE_FIELD],
@@ -1405,7 +1408,8 @@ const reportTools: IQaToolDefinition[] = [
   {
     name: "muggle-remote-report-cost-query",
     description:
-      "Query token cost for entities of a project, optionally over a UTC date range. Returns totalsById (tokens and USD per filter ID) and breakdownById (per filter ID: spend by testing stage, by model with input/output/cache tokens, and by test case).",
+      "Query token cost for entities of a project, optionally over a UTC date range. Returns totalsById (tokens and USD per filter ID) and breakdownById (per filter ID: spend by testing stage, by model with input/output/cache tokens, by test case, and byAdvancedFeature: each advanced feature's billingLine, invocationCount, tokensPerInvocation and totalTokens). " +
+      "For one run's cost details, pass filterType 'workflowRun' and the run's workflow run ID.",
     inputSchema: schemas.ReportCostQueryInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as z.infer<typeof schemas.ReportCostQueryInputSchema>;
@@ -1710,8 +1714,9 @@ const pricingTools: IQaToolDefinition[] = [
     name: PRICING_GET_TOOL_NAME,
     description:
       "Get Muggle AI's current pricing: plans (monthly price, per-seat terms, concurrent workflows, included tokens, features), " +
-      "the token price per million, and the token packages for sale. Read live from the backend; no sign-in needed. " +
-      "Response shape: { catalogVersion, plans: [{ planId, name, monthlyPriceUsd, isPerSeat, minimumSeats, concurrentWorkflows, includedTokens, tokenGrantCadence, featureDescriptions }], tokenPackages: [{ packageId, name, tokens, priceUsd }], tokenPriceUsdPerMillion }.",
+      "the token price per million, the token packages for sale, and the one token price of each advanced feature invocation " +
+      "(a CAPTCHA solve, a test inbox read, an SMS read), charged whatever the model source. Read live from the backend; no sign-in needed. " +
+      "Response shape: { catalogVersion, plans: [{ planId, name, monthlyPriceUsd, isPerSeat, minimumSeats, concurrentWorkflows, includedTokens, tokenGrantCadence, featureDescriptions }], tokenPackages: [{ packageId, name, tokens, priceUsd }], tokenPriceUsdPerMillion, advancedFeaturePricing: { tokensPerInvocation, features: [{ featureId, name, billingLine, invocationDescription }] } }.",
     inputSchema: schemas.EmptyInputSchema,
     requiresAuth: false,
     mapToUpstream: () => ({ method: "GET", path: PRODUCT_CATALOG_PATH }),

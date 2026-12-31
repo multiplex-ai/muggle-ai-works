@@ -1,7 +1,7 @@
 /**
  * `muggle pricing` CLI handler.
  *
- * Prints Muggle AI's plans, token price and token packages from the live backend catalog, the same
+ * Prints Muggle AI's plans, token price, token packages and advanced feature price from the live backend catalog, the same
  * data the `muggle-remote-pricing-get` MCP tool returns. No sign-in needed.
  */
 
@@ -36,7 +36,7 @@ function formatIncludedTokens(plan: e2e.IPricingPlan): string {
 }
 
 /**
- * Render the catalog as terminal text: one line per plan, then one per token package.
+ * Render the catalog as terminal text: one line per plan, one per token package, then one per advanced feature.
  * @param catalog - Output of `muggle-remote-pricing-get`.
  * @returns Printable text.
  */
@@ -58,6 +58,15 @@ export function renderPricingText(catalog: e2e.IPricingCatalogOutput): string {
   }
   if (catalog.tokenPriceUsdPerMillion !== null) {
     lines.push("", `Tokens cost ${formatUsd(catalog.tokenPriceUsdPerMillion)} per million.`);
+  }
+  const advancedFeaturePricing = catalog.advancedFeaturePricing;
+  if (advancedFeaturePricing && advancedFeaturePricing.features.length > 0) {
+    const tokensPerInvocation = advancedFeaturePricing.tokensPerInvocation.toLocaleString("en-US");
+    lines.push("", `Advanced features · ${tokensPerInvocation} tokens per invocation, whatever the model source`);
+    const featureNameWidth = Math.max(...advancedFeaturePricing.features.map((feature) => feature.name.length));
+    for (const feature of advancedFeaturePricing.features) {
+      lines.push(`  ${feature.name.padEnd(featureNameWidth)}  ${feature.invocationDescription}`);
+    }
   }
   return lines.join("\n");
 }

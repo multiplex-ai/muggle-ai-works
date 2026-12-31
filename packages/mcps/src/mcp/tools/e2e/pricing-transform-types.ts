@@ -33,12 +33,27 @@ export interface IRawCatalogTokenPackage {
   stripePriceLookupKey?: string;
 }
 
+/** One advanced feature in `GET /v1/public/product-catalog`. */
+export interface IRawCatalogAdvancedFeature {
+  id: string;
+  displayName: string;
+  billingLine: string;
+  invocationDescription: string;
+}
+
+/** The advanced feature price in `GET /v1/public/product-catalog`: one token price for every feature's invocation. */
+export interface IRawCatalogAdvancedFeaturePricing {
+  tokensPerInvocation: number;
+  features?: Record<string, IRawCatalogAdvancedFeature>;
+}
+
 /** Body of `GET /v1/public/product-catalog`. */
 export interface IRawProductCatalog {
   version?: string;
   tiers?: Record<string, IRawCatalogTier>;
   tokenPackages?: Record<string, IRawCatalogTokenPackage>;
   tokenCostUsdPerMillion?: number;
+  advancedFeaturePricing?: IRawCatalogAdvancedFeaturePricing;
 }
 
 /** One plan, as muggle-remote-pricing-get returns it. */
@@ -63,12 +78,30 @@ export interface IPricingTokenPackage {
   priceUsd: number;
 }
 
+/** One advanced feature a run can invoke, as muggle-remote-pricing-get returns it. */
+export interface IPricingAdvancedFeature {
+  featureId: string;
+  name: string;
+  /** The line a run's cost details and the usage page list the feature's invocations under. */
+  billingLine: string;
+  /** What one charged invocation is. */
+  invocationDescription: string;
+}
+
+/** The one token price every advanced feature invocation is charged, whatever the model source. */
+export interface IPricingAdvancedFeaturePricing {
+  tokensPerInvocation: number;
+  features: IPricingAdvancedFeature[];
+}
+
 /** Output of muggle-remote-pricing-get. */
 export interface IPricingCatalogOutput {
   catalogVersion: string | null;
   plans: IPricingPlan[];
   tokenPackages: IPricingTokenPackage[];
   tokenPriceUsdPerMillion: number | null;
+  /** Null when the backend's catalog names no advanced feature price. */
+  advancedFeaturePricing: IPricingAdvancedFeaturePricing | null;
 }
 
 /** One package in `GET /v1/protected/wallet/packages`; `price` is Stripe's amount in minor units. */

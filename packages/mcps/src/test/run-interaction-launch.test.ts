@@ -1,6 +1,6 @@
 /**
- * What a local run's launch adds for answers and input requests, per run type: an attended run (window shown) gets
- * secret input requests, the answer key and the safe's saved entries even when the call blocks for the run's end.
+ * What a local run's launch adds for answers and input requests, per run type: only an interactive run gets the switch,
+ * secret input requests, the answer key and the safe's saved entries; a shown window alone adds nothing.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -31,49 +31,37 @@ vi.mock("../mcp/local/services/run-answer/run-secret-entries.js", () => ({
 
 import { prepareRunInteractionAsync } from "../mcp/local/services/run-answer/run-interaction.js";
 
-const prepareLaunch = (runType: { isInteractive: boolean; isWindowShown: boolean; isTypingSafeEntries: boolean }) => {
+const prepareLaunch = (runType: { isInteractive: boolean; isTypingSafeEntries: boolean }) => {
   mockIssueRunAnswerKeyAsync.mockResolvedValue(ANSWER_KEY);
   mockWriteRunSecretEntriesFileAsync.mockResolvedValue([SAVED_CARD]);
   return prepareRunInteractionAsync({ tempDir: "/muggle-temp", runId: "run-1", ...runType });
 };
 
 describe("prepareRunInteractionAsync", () => {
-  it("gives a blocking attended run secret input requests, the saved entries and the answer key", async () => {
-    const runInteraction = await prepareLaunch({ isInteractive: false, isWindowShown: true, isTypingSafeEntries: false });
+  it("adds nothing to a launch with no interactive field, window shown or not: no switch, no secret requests, no key", async () => {
+    mockIssueRunAnswerKeyAsync.mockClear();
+
+    const runInteraction = await prepareLaunch({ isInteractive: false, isTypingSafeEntries: false });
+
+    expect(runInteraction).toEqual({ actionParams: {}, studioEnv: {} });
+    expect(mockIssueRunAnswerKeyAsync).not.toHaveBeenCalled();
+  });
+
+  it("gives an explicitly interactive run both switches, the saved entries and the answer key", async () => {
+    const runInteraction = await prepareLaunch({ isInteractive: true, isTypingSafeEntries: false });
 
     expect(runInteraction).toEqual({
-      actionParams: { secretInputRequests: true, savedSecretEntries: [SAVED_CARD] },
+      actionParams: { interactive: true, secretInputRequests: true, savedSecretEntries: [SAVED_CARD] },
       studioEnv: { MUGGLE_RUN_ANSWER_KEY: ANSWER_KEY.toString("base64") },
     });
   });
 
-  it("gives an interactive run both switches, window shown or not", async () => {
-    for (const isWindowShown of [true, false]) {
-      const runInteraction = await prepareLaunch({ isInteractive: true, isWindowShown: isWindowShown, isTypingSafeEntries: false });
-
-      expect(runInteraction.actionParams).toEqual({
-        interactive: true,
-        secretInputRequests: true,
-        savedSecretEntries: [SAVED_CARD],
-      });
-    }
-  });
-
-  it("gives a hidden replay that types safe entries only the key and the saved entries", async () => {
-    const runInteraction = await prepareLaunch({ isInteractive: false, isWindowShown: false, isTypingSafeEntries: true });
+  it("gives a replay that types safe entries only the key and the saved entries", async () => {
+    const runInteraction = await prepareLaunch({ isInteractive: false, isTypingSafeEntries: true });
 
     expect(runInteraction).toEqual({
       actionParams: { savedSecretEntries: [SAVED_CARD] },
       studioEnv: { MUGGLE_RUN_ANSWER_KEY: ANSWER_KEY.toString("base64") },
     });
-  });
-
-  it("launches a hidden, non-interactive run exactly as before", async () => {
-    mockIssueRunAnswerKeyAsync.mockClear();
-
-    const runInteraction = await prepareLaunch({ isInteractive: false, isWindowShown: false, isTypingSafeEntries: false });
-
-    expect(runInteraction).toEqual({ actionParams: {}, studioEnv: {} });
-    expect(mockIssueRunAnswerKeyAsync).not.toHaveBeenCalled();
   });
 });

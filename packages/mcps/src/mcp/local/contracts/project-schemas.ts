@@ -56,11 +56,11 @@ const UserHandoverTimeoutSecondsInputSchema = z
   .describe(USER_HANDOVER_TIMEOUT_INPUT_DESCRIPTION);
 
 /**
- * Interactive mode, accepted by every execute tool: the call returns as soon as the run waits, and the run may ask
- * for input. Undescribed here to keep the execute tools' input schemas within Codex's size limit; the tools'
- * descriptions carry the rule.
+ * Interactive mode, accepted by every execute tool: an explicit opt-in under which the call returns as soon as the
+ * run waits, and the run may ask for input. Any value but true reads as off instead of refusing the call. Undescribed
+ * here to keep the execute tools' input schemas within Codex's size limit; the tools' descriptions carry the rule.
  */
-const InteractiveInputSchema = z.boolean().optional();
+const InteractiveInputSchema = z.boolean().optional().catch(undefined);
 
 /**
  * Test case details schema.

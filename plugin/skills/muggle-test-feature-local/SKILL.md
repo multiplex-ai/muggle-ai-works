@@ -166,7 +166,7 @@ Gate `showElectronBrowser` (per `preference-gates/README.md`). Reuse the choice 
 
 So the execute call carries **no `showUi` key** for `always`, or `showUi: false` for `never` — never `showUi: true`.
 
-A run may wait for the person: a handover in the Muggle Test window, or an input request (a confirmation, a code, an account, card or payment) that Muggle Works asks for itself; the run time limit does not count the wait. When the person is in this chat, pass `interactive: true`: the call returns at each wait with how it is answered (the host's form, this chat, or Muggle Works' secret entry link), per [`../_shared/run-handover.md`](../_shared/run-handover.md). Never ask for an account, card or payment value in the chat. With `showUi: false` a handover fails at once; input requests still work. An unattended run never passes `interactive`; its handover failure is an `owner-handover-<testCaseId>` request per [owner requests](../_shared/decisions/owner-requests.md).
+A run here never asks the person: never pass `interactive`, which only `muggle-browser-task` passes ([`../_shared/run-handover.md`](../_shared/run-handover.md)). The run signs in with the project's secrets, secret groups and login profile, window shown or not; a step that needs the person, or an account or card the run was not given, fails at once. Its report's `**Credentials:**` line names the step, the site, missing or rejected with its code (`needs_account`, `invalid_credentials`), and the fix: an `owner-secret-<site>` request per [owner requests](../_shared/decisions/owner-requests.md), never a product failure. A `Needs the person` handover failure is an `owner-handover-<testCaseId>` request.
 
 ### 8. Open the run on the dashboard (`viewUrl` gated by `openTestResultsAfterRun`)
 

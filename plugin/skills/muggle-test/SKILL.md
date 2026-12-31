@@ -73,7 +73,7 @@ Parse the user's query and explicitly confirm their expectation. There are two w
 >
 > Execution tool: `muggle-local-execute-test-generation`
 >
-> A run may wait for the person; with the person in this chat, run it interactive and answer per [`../_shared/run-handover.md`](../_shared/run-handover.md): Muggle Works asks for confirmations, codes and secrets itself, and secret values never enter the chat.
+> A run never asks the person: no execute call passes `interactive` ([`../_shared/run-handover.md`](../_shared/run-handover.md)). A sign-in the run holds no account for fails at once, and the report's `**Credentials:**` line names the step, the site, the code and the fix.
 
 Signs the user wants this: mentions "localhost", "local", "my machine", "dev server", "my changes locally", or just "test my changes" in a repo context. **Also: passing a GitHub PR/issue/repo URL (`github.com/<org>/<repo>/pull/<n>`) defaults to Local mode** — PR review almost always means checking out the branch and validating against the dev server, not testing the PR's preview deployment.
 

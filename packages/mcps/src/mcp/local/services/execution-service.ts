@@ -955,7 +955,6 @@ async function runTestGenerationLocked(params: {
       tempDir: await ensureTempDir(),
       runId: runId,
       isInteractive: params.isInteractive === true,
-      isWindowShown: params.showUi === true,
       isTypingSafeEntries: false,
     });
     const actionScript = buildGenerationActionScript({
@@ -1290,7 +1289,6 @@ async function runReplayLocked(params: {
       tempDir: await ensureTempDir(),
       runId: runId,
       isInteractive: params.isInteractive === true,
-      isWindowShown: params.showUi === true,
       isTypingSafeEntries: JSON.stringify(actionScript).includes(SAFE_ENTRY_STEP_MARKER),
     });
     const builtActionScript = buildReplayActionScript({

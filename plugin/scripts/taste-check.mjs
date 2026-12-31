@@ -89,24 +89,29 @@ var TASTE_CUSTOM_DISCIPLINES_FILE_NAME = "disciplines.json";
 var TASTE_USER_SECTION_NAME = "user";
 
 // packages/mcps/src/shared/taste-profile/taste-context-join.ts
-function buildSignalRefKey(signalRef) {
-  return `${signalRef.kind}|${signalRef.recordedAt}`;
+function buildSignalKindTimeKey(signalRef) {
+  return `${signalRef.kind}|${Date.parse(signalRef.recordedAt)}`;
 }
 function listEvidenceSignalRefs(evidence) {
   return evidence.map((evidenceEntry) => ({ kind: evidenceEntry.kind, recordedAt: evidenceEntry.recordedAt }));
 }
 function uniteSignalRefs(...signalRefLists) {
-  const signalRefsByKey = /* @__PURE__ */ new Map();
+  const identifiedRefsById = /* @__PURE__ */ new Map();
+  const anonymousRefsByKindTime = /* @__PURE__ */ new Map();
   for (const signalRef of signalRefLists.flat()) {
-    const signalRefKey = buildSignalRefKey(signalRef);
-    const knownSignalRef = signalRefsByKey.get(signalRefKey);
-    if (knownSignalRef === void 0 || knownSignalRef.signalId === void 0 && signalRef.signalId !== void 0) {
-      signalRefsByKey.set(signalRefKey, signalRef);
+    if (signalRef.signalId !== void 0) {
+      if (!identifiedRefsById.has(signalRef.signalId)) {
+        identifiedRefsById.set(signalRef.signalId, signalRef);
+      }
+    } else if (!anonymousRefsByKindTime.has(buildSignalKindTimeKey(signalRef))) {
+      anonymousRefsByKindTime.set(buildSignalKindTimeKey(signalRef), signalRef);
     }
   }
-  return [...signalRefsByKey.values()].sort(
-    (leftSignalRef, rightSignalRef) => Date.parse(leftSignalRef.recordedAt) - Date.parse(rightSignalRef.recordedAt)
-  );
+  const identifiedKindTimes = new Set([...identifiedRefsById.values()].map(buildSignalKindTimeKey));
+  return [
+    ...identifiedRefsById.values(),
+    ...[...anonymousRefsByKindTime.values()].filter((signalRef) => !identifiedKindTimes.has(buildSignalKindTimeKey(signalRef)))
+  ].sort((leftSignalRef, rightSignalRef) => Date.parse(leftSignalRef.recordedAt) - Date.parse(rightSignalRef.recordedAt));
 }
 function isChatBackedJoinedPreference(joinedPreference) {
   return joinedPreference.isChatBacked === true || joinedPreference.evidence.some((evidenceEntry) => TASTE_LOCAL_ONLY_EVIDENCE_KINDS.includes(evidenceEntry.kind)) || (joinedPreference.signalRefs ?? []).some((signalRef) => TASTE_LOCAL_ONLY_EVIDENCE_KINDS.includes(signalRef.kind));
@@ -233,11 +238,11 @@ function earliestIsoTime(candidateTimes) {
 }
 
 // packages/mcps/src/shared/taste-profile/taste-record-times.ts
-function withCreationTime(storedRecord, createdAtField, creationTime) {
+function withCreationTime(storedRecord, creationTime) {
   const { createdAtSource: _storedSource, ...recordFields } = storedRecord;
   return {
     ...recordFields,
-    [createdAtField]: creationTime.createdAt,
+    createdAt: creationTime.createdAt,
     ...creationTime.createdAtSource === void 0 ? {} : { createdAtSource: creationTime.createdAtSource }
   };
 }
@@ -246,8 +251,9 @@ function firstPresentTime(candidateTimes, readAt) {
   return presentCandidate === void 0 ? { createdAt: readAt, createdAtSource: "read-time" /* ReadTime */ } : { createdAt: presentCandidate[0], createdAtSource: presentCandidate[1] };
 }
 function resolveTasteRowCreationTime(row, contextEntry, distilledAt, fileModifiedAt, readAt) {
-  if (isIsoTime(row.firstSeenAt)) {
-    return { createdAt: row.firstSeenAt, ...row.createdAtSource === void 0 ? {} : { createdAtSource: row.createdAtSource } };
+  const recordedCreatedAt = isIsoTime(row.createdAt) ? row.createdAt : row.firstSeenAt;
+  if (isIsoTime(recordedCreatedAt)) {
+    return { createdAt: recordedCreatedAt, ...row.createdAtSource === void 0 ? {} : { createdAtSource: row.createdAtSource } };
   }
   const oldestSignalAt = earliestIsoTime([
     ...(contextEntry?.signalRefs ?? []).map((signalRef) => signalRef.recordedAt),
@@ -268,10 +274,10 @@ function resolveFallbackUpdatedAt(distilledAt, createdAt) {
 }
 function resolveEntryTimes(contextEntry, row, distilledAt) {
   const rowCreationTime = {
-    createdAt: row.firstSeenAt,
+    createdAt: row.createdAt,
     ...row.createdAtSource === void 0 ? {} : { createdAtSource: row.createdAtSource }
   };
-  const timedEntry = isIsoTime(contextEntry.createdAt) ? contextEntry : withCreationTime(contextEntry, "createdAt", rowCreationTime);
+  const timedEntry = isIsoTime(contextEntry.createdAt) ? contextEntry : withCreationTime(contextEntry, rowCreationTime);
   const updatedAt = isIsoTime(contextEntry.updatedAt) ? contextEntry.updatedAt : row.updatedAt;
   const absorbedAt = isIsoTime(distilledAt) ? distilledAt : updatedAt;
   return {
@@ -298,10 +304,10 @@ function resolveSectionCreationTime(tasteSection, fileModifiedAt, readAt) {
       ...tasteSection.createdAtSource === void 0 ? {} : { createdAtSource: tasteSection.createdAtSource }
     };
   }
-  const earliestRow = [...tasteSection.preferences].filter((row) => isIsoTime(row.firstSeenAt)).sort((leftRow, rightRow) => Date.parse(leftRow.firstSeenAt) - Date.parse(rightRow.firstSeenAt))[0];
+  const earliestRow = [...tasteSection.preferences].filter((row) => isIsoTime(row.createdAt)).sort((leftRow, rightRow) => Date.parse(leftRow.createdAt) - Date.parse(rightRow.createdAt))[0];
   if (earliestRow !== void 0) {
     return {
-      createdAt: earliestRow.firstSeenAt,
+      createdAt: earliestRow.createdAt,
       ...earliestRow.createdAtSource === void 0 ? {} : { createdAtSource: earliestRow.createdAtSource }
     };
   }
@@ -323,8 +329,10 @@ function resolveTasteSectionTimes(tasteSection, sectionContext, backfillSources)
       backfillSources.profileModifiedAt,
       backfillSources.readAt
     );
+    const isStoredBeforeRowTimes = !isIsoTime(row.createdAt) && !isIsoTime(row.firstSeenAt);
     return {
-      ...withCreationTime(row, "firstSeenAt", creationTime),
+      ...withCreationTime(row, creationTime),
+      ...isStoredBeforeRowTimes ? { firstSeenAt: creationTime.createdAt } : {},
       updatedAt: isIsoTime(row.updatedAt) ? row.updatedAt : resolveFallbackUpdatedAt(tasteSection.distilledAt, creationTime.createdAt)
     };
   });
@@ -338,7 +346,7 @@ function resolveTasteSectionTimes(tasteSection, sectionContext, backfillSources)
   const sectionCreationTime = resolveSectionCreationTime(timedSection, backfillSources.profileModifiedAt, backfillSources.readAt);
   return {
     tasteSection: {
-      ...withCreationTime(timedSection, "createdAt", sectionCreationTime),
+      ...withCreationTime(timedSection, sectionCreationTime),
       updatedAt: isIsoTime(tasteSection.updatedAt) ? tasteSection.updatedAt : resolveFallbackUpdatedAt(tasteSection.distilledAt, sectionCreationTime.createdAt)
     },
     sectionContext: timedContext
@@ -353,7 +361,7 @@ function resolveTasteFileTimes(fileTimes, fileModifiedAt, readAt) {
   };
 }
 function hasSectionTimes(tasteSection, sectionContext) {
-  return isIsoTime(tasteSection.createdAt) && isIsoTime(tasteSection.updatedAt) && tasteSection.preferences.every((row) => isIsoTime(row.firstSeenAt) && isIsoTime(row.updatedAt)) && Object.values(sectionContext).every(
+  return isIsoTime(tasteSection.createdAt) && isIsoTime(tasteSection.updatedAt) && tasteSection.preferences.every((row) => isIsoTime(row.createdAt) && isIsoTime(row.updatedAt)) && Object.values(sectionContext).every(
     (contextEntry) => isIsoTime(contextEntry.createdAt) && isIsoTime(contextEntry.updatedAt) && (contextEntry.examples === void 0 || isIsoTime(contextEntry.examples.writtenAt)) && (contextEntry.absorbed ?? []).every((absorbedPreference) => isIsoTime(absorbedPreference.absorbedAt))
   );
 }

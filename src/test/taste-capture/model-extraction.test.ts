@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askSmallModel, extractChoicesWithClaude } from "../../taste-capture/model-extraction.js";
+import { askSmallModel, extractChoicesWithClaude, listModelEnvelopes } from "../../taste-capture/model-extraction.js";
 import type { ChoiceExtractionRequest, ModelCommandRunner, SmallModelQuery } from "../../taste-capture/types.js";
 
 const request: ChoiceExtractionRequest = {
@@ -94,5 +94,17 @@ describe("askSmallModel with images", () => {
 
   it("returns the structured output of the streamed result line", () => {
     expect(askSmallModel(imageQuery, runnerReturning(streamedOutput))).toEqual(findings);
+  });
+});
+
+describe("listModelEnvelopes", () => {
+  it("reads JSON output as its one envelope", () => {
+    expect(listModelEnvelopes(`${envelope({ total_cost_usd: 0.0031 })}\n`)).toEqual([expect.objectContaining({ type: "result", total_cost_usd: 0.0031 })]);
+  });
+
+  it("reads streamed output newest line first, skipping what does not parse", () => {
+    const streamedOutput = [JSON.stringify({ type: "system", subtype: "init" }), "not json", envelope({ total_cost_usd: 0.0042 }), ""].join("\n");
+
+    expect(listModelEnvelopes(streamedOutput).map((parsedEnvelope) => parsedEnvelope.type)).toEqual(["result", "system"]);
   });
 });

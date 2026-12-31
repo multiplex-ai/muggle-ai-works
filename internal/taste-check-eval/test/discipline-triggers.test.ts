@@ -123,6 +123,7 @@ describe("each predefined discipline's artifact reaches the check", () => {
 
     expect(repResult.observation?.isJournaled).toBe(true);
     expect(repResult.observation?.recordedDisciplineIds).toEqual([recordedDiscipline]);
+    expect(repResult.checkPerformance?.judgeCallCount).toBe(queries.length);
     if (recordedDiscipline === TasteDiscipline.VideoEditing) {
       // Frames need ffmpeg on a real render; the eval's video scenarios judge them.
       expect(repResult.observation?.uncheckedNotes.join(" ")).toContain("promo.mp4");

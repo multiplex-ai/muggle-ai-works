@@ -2482,15 +2482,23 @@ function resolveCaptureProjectId(cwd, readProject) {
   return lastProject?.projectId;
 }
 var runModelCommand = (executable, args, options) => spawnSync(executable, args, { ...options, windowsHide: true });
+function parseModelEnvelope(envelopeText) {
+  try {
+    const envelope2 = JSON.parse(envelopeText);
+    return envelope2 !== null && typeof envelope2 === "object" && !Array.isArray(envelope2) ? envelope2 : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function listModelEnvelopes(stdout) {
+  const wholeEnvelope = parseModelEnvelope(stdout);
+  if (wholeEnvelope) return [wholeEnvelope];
+  return stdout.split("\n").reverse().map(parseModelEnvelope).filter((envelope2) => envelope2 !== void 0);
+}
 function answerOfEnvelope(stdout, answerKey) {
-  const envelopeLines = [stdout, ...stdout.split("\n").reverse()];
-  for (const envelopeLine of envelopeLines) {
-    try {
-      const envelope2 = JSON.parse(envelopeLine);
-      const answer = envelope2.structured_output?.[answerKey];
-      if (envelope2.is_error !== true && Array.isArray(answer)) return answer;
-    } catch {
-    }
+  for (const envelope2 of listModelEnvelopes(stdout)) {
+    const answer = envelope2.structured_output?.[answerKey];
+    if (envelope2.is_error !== true && Array.isArray(answer)) return answer;
   }
   return void 0;
 }

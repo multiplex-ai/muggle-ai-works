@@ -1,6 +1,7 @@
 import { TasteApplicationOutcome } from "../../../packages/mcps/src/shared/taste-profile/effect/types.js";
 import { TasteCategory, TasteSubject } from "../../../packages/mcps/src/shared/taste-profile/types.js";
-import { TasteEvalTrigger } from "./types.js";
+import { TASTE_CHECK_REWAKE_WAIT_MS } from "../../../src/taste-check/constants.js";
+import { TasteEvalTrigger, type ITasteEvalCheckBudgets } from "./types.js";
 
 /** The suites' directory inside a brain checkout, one `<Discipline>.json` per predefined discipline. */
 export const TASTE_EVAL_SCENARIOS_BRAIN_SUBPATH = ["eval", "taste-check-eval", "scenarios"];
@@ -28,6 +29,21 @@ export const TASTE_EVAL_RESULTS_FILE_SUFFIX = ".results.json";
 
 /** Share of a scenario's reps that must pass. */
 export const TASTE_EVAL_PASS_THRESHOLD = 0.8;
+
+/**
+ * What a turn-end check may take. As many of a scenario's checks as its reps must pass finish while the turn-end
+ * companion still waits for them, so their findings wake the agent that turn instead of waiting for the next event.
+ * Their judge calls, as the CLI prices them, average at most about three times the highest scenario mean the suite
+ * has recorded, $0.0016 a check; the price comes from tokens, so it is the same on every machine.
+ */
+export const TASTE_EVAL_CHECK_BUDGETS: ITasteEvalCheckBudgets = {
+  checkMs: TASTE_CHECK_REWAKE_WAIT_MS,
+  withinShare: TASTE_EVAL_PASS_THRESHOLD,
+  checkCostUsd: 0.005,
+};
+
+/** File the run's check performance is written to, beside each suite's results. */
+export const TASTE_EVAL_PERFORMANCE_RESULTS_FILE_NAME = `check-performance${TASTE_EVAL_RESULTS_FILE_SUFFIX}`;
 
 /** Reps per scenario, and reps running at once, unless the command line says otherwise. */
 export const TASTE_EVAL_DEFAULT_RUNS = 5;

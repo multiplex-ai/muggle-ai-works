@@ -193,6 +193,59 @@ export interface ITasteEvalRepResult {
   failures: ITasteEvalFailure[];
   durationMs: number;
   observation?: ITasteEvalObservation;
+  /** Absent when the rep stopped before its check ran. */
+  checkPerformance?: ITasteEvalCheckPerformance;
+}
+
+/** The judge calls one rep's check made, summed. */
+export interface ITasteEvalJudgeTally {
+  judgeCallCount: number;
+  judgeMs: number;
+  /** As the CLI prices each call; 0 for a judge that reports no price, such as a scripted one. */
+  judgeCostUsd: number;
+}
+
+/** What one rep's check took: its wall time, and the judge calls inside it. */
+export interface ITasteEvalCheckPerformance extends ITasteEvalJudgeTally {
+  checkMs: number;
+}
+
+/** Wraps a rep's judge so its calls are counted, timed and priced. */
+export interface ITasteEvalJudgeMeter {
+  /** The judge given, each call counted and timed into the tally. */
+  meter: (askJudge: ITasteCheckDeps["askJudge"]) => ITasteCheckDeps["askJudge"];
+  /** The machine's `claude` judge, each call priced into the tally. */
+  askMachineJudge: ITasteCheckDeps["askJudge"];
+  tally: ITasteEvalJudgeTally;
+}
+
+/** What the turn-end check may take. */
+export interface ITasteEvalCheckBudgets {
+  checkMs: number;
+  /** Share of a scenario's checks that must finish within checkMs. */
+  withinShare: number;
+  /** Most a scenario's checks may average on judge calls. */
+  checkCostUsd: number;
+}
+
+/** A scenario's checks across its reps, against the budgets. */
+export interface ITasteEvalCheckScore {
+  discipline: TasteDiscipline;
+  scenarioName: string;
+  checkCount: number;
+  withinBudgetCount: number;
+  medianCheckMs: number;
+  maxCheckMs: number;
+  meanJudgeCallCount: number;
+  meanJudgeCostUsd: number;
+  isWithinBudget: boolean;
+}
+
+/** The turn-end check's performance across a run's scenarios. */
+export interface ITasteEvalPerformanceScore {
+  budgets: ITasteEvalCheckBudgets;
+  scenarios: ITasteEvalCheckScore[];
+  isWithinBudget: boolean;
 }
 
 /** A scenario's reps, summed. */

@@ -14,18 +14,37 @@ import type { ChoiceExtractionRequest, ModelCommandRunner, SmallModelQuery } fro
 const runModelCommand: ModelCommandRunner = (executable, args, options) =>
   spawnSync(executable, args, { ...options, windowsHide: true });
 
-// The result envelope carries the schema-checked answer in `structured_output`; with streamed input the envelope is the
-// last line of its kind.
+function parseModelEnvelope(envelopeText: string): Record<string, unknown> | undefined {
+  try {
+    const envelope: unknown = JSON.parse(envelopeText);
+    return envelope !== null && typeof envelope === "object" && !Array.isArray(envelope) ? (envelope as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The JSON envelopes a `claude -p` call printed, newest first: the whole output when it is one envelope, as JSON output
+ * is, else each streamed line from the last.
+ * @param stdout - The call's standard output.
+ * @returns The envelopes, each a parsed JSON object.
+ */
+export function listModelEnvelopes(stdout: string): Record<string, unknown>[] {
+  const wholeEnvelope = parseModelEnvelope(stdout);
+  if (wholeEnvelope) return [wholeEnvelope];
+  return stdout
+    .split("\n")
+    .reverse()
+    .map(parseModelEnvelope)
+    .filter((envelope): envelope is Record<string, unknown> => envelope !== undefined);
+}
+
+// The result envelope carries the schema-checked answer in `structured_output`; with streamed input it is the last line
+// of its kind.
 function answerOfEnvelope(stdout: string, answerKey: string): unknown[] | undefined {
-  const envelopeLines = [stdout, ...stdout.split("\n").reverse()];
-  for (const envelopeLine of envelopeLines) {
-    try {
-      const envelope = JSON.parse(envelopeLine) as { is_error?: unknown; structured_output?: Record<string, unknown> };
-      const answer = envelope.structured_output?.[answerKey];
-      if (envelope.is_error !== true && Array.isArray(answer)) return answer;
-    } catch {
-      // Not a complete envelope; the next line may be.
-    }
+  for (const envelope of listModelEnvelopes(stdout)) {
+    const answer = (envelope.structured_output as Record<string, unknown> | undefined)?.[answerKey];
+    if (envelope.is_error !== true && Array.isArray(answer)) return answer;
   }
   return undefined;
 }

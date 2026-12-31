@@ -19,6 +19,12 @@ Measures the artifact taste check for each predefined discipline (`WebUi`, `Mobi
 
 A scenario passes when at least 80% of its reps pass. The scenarios live in muggle-ai-brain's `eval/taste-check-eval/`, whose README holds their schema. A scenario describes its images, videos and run screens as shapes and text, which the rep draws with ffmpeg before the tool call.
 
+## Performance
+
+Each rep also times its check and meters the judge calls inside it: their count, their time and their price as the CLI reports it. A scenario's checks pass when at least 80% finish within `TASTE_CHECK_REWAKE_WAIT_MS`, the turn-end companion's wait to wake the agent with their findings, and they average at most `TASTE_EVAL_CHECK_BUDGETS.checkCostUsd` of judge calls. The report's second table lists each scenario's checks within that time, their median and longest time, judge calls and spend per check, and the run exits non-zero over either budget.
+
+What a tool call waits on is the recorder hooks, which the hook footprint suite in `src/test/guardrails/footprint/` holds to their process and time budgets on every pull request.
+
 ## Running
 
 ```bash

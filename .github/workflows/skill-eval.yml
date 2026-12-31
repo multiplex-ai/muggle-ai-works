@@ -567,8 +567,10 @@ jobs:
   # muggle-ai-brain's eval/taste-check-eval/scenarios: each rep makes its artifact
   # through the shipped recorder hooks, runs the shipped check with its real judge,
   # and fails on an artifact left unchecked, a row missed or misread, or a finding
-  # that names nothing to change. Reports without blocking — it is not in master's
-  # required checks. A scenario passes at TASTE_EVAL_PASS_THRESHOLD of its reps.
+  # that names nothing to change, and on checks that outrun the turn-end wake or
+  # their judge spend (TASTE_EVAL_CHECK_BUDGETS). Reports without blocking — it is
+  # not in master's required checks. A scenario passes at TASTE_EVAL_PASS_THRESHOLD
+  # of its reps.
   taste-check-eval:
     runs-on: ubuntu-latest
     timeout-minutes: 45

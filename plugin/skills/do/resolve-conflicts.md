@@ -67,7 +67,7 @@ When `autoResolveConflicts=never`, the resolution failed verification, or this i
 1. Add `rebase_key` to `last_seen.conflict_escalated_keys` so the watcher does not re-dispatch this head against this base. Step 1's attempt is what makes the entry count. If the base later moves, the key changes and the branch re-arms on its own — a conflict the user resolved upstream stops being this watcher's dead end.
 2. Post one decision naming the conflicting files (or the failing verification, for a behind-only rebase that didn't verify) into the owner's channel; act on the line `post` prints per [decision channels](../_shared/decision-channels.md):
    ```bash
-   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id rebase-<short head>-<short base tip>      --question "Rebase of <short head> onto <base>@<short base tip> stopped: <conflicting files | failing check>. How should the cycle proceed?"      --option resolve --option fix-myself --option stop --default 2 --blocks rebase
+   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id rebase-<short head>-<short base tip>      --question "Rebase of <short head> onto <base>@<short base tip> stopped: <conflicting files | failing check>. How should the cycle proceed?"      --option "resolve — muggle-do resolves the conflicts itself, checks the result and pushes the rebased branch (steer it with /muggle other: resolve <direction>)" --option "fix-myself — muggle-do changes nothing; the watcher picks up your own rebase when you push it" --option "stop — the watcher stops; the branch stays behind <base> until you rebase it" --default 2 --blocks rebase
    ```
 3. Respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md) — it keeps polling for the user's manual resolution or any new reviews.
 
@@ -78,7 +78,7 @@ When `catch_up_rebases` has reached [`maxCatchUpRebases`](../muggle-preferences/
 1. Set `last_seen.rebase_budget_exhausted` to `true`. The watcher stops dispatching rebases for this PR outright, so no base advance re-arms it.
 2. Post one decision naming the count, the cap, and `maxCatchUpRebases` as the standing way to raise it. Say what the owner has to decide — keep rebasing, rebase onto a different base, split the branch, or close it — because the harness has stopped trying and silence here reads as a healthy watcher. Act on the line `post` prints per [decision channels](../_shared/decision-channels.md):
    ```bash
-   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id rebase-budget-<catch_up_rebases>      --question "This PR spent its catch-up budget (<count> of <cap> rebases, maxCatchUpRebases). How should it proceed?"      --option continue --option fix-myself --option stop --default 2 --blocks rebase
+   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id rebase-budget-<catch_up_rebases>      --question "This PR spent its catch-up budget (<count> of <cap> rebases, maxCatchUpRebases). How should it proceed?"      --option "continue — the count starts over and the watcher keeps rebasing this PR onto <base> as it moves, up to <cap> more times" --option "fix-myself — muggle-do rebases this PR no more; you bring the branch up to date yourself" --option "stop — the watcher stops on this PR" --default 2 --blocks rebase
    ```
 3. Respawn the watcher per [`respawn-watcher.md`](respawn-watcher.md); it keeps polling reviews and CI, and blocks with reason `rebase_budget_exhausted`.
 

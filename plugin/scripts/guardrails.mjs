@@ -5505,7 +5505,7 @@ function questionGate() {
   if (decision.action !== "block" /* Block */) return "{}";
   recordGateBlock("questionGateBlockCount", decision.blockCount);
   if (activeSlots.length === 0) return blockStop(chatQuestionBlockReason(decision.blockCount), host);
-  const postCommand = `muggle decision post --slot ${activeSlots[0]} --repo <owner/repo> --pr <n> --id <decisionId> --question "<one line>" --option "<option 1>" --option "<option 2>" [--default <n> --default-after 24h] --blocks <directive>`;
+  const postCommand = `muggle decision post --slot ${activeSlots[0]} --repo <owner/repo> --pr <n> --id <decisionId> --question "<one line>" --option "<choice 1> — <what picking it does>" --option "<choice 2> — <what picking it does>" [--default <n> --default-after 24h] --blocks <directive>`;
   const reason = decision.blockCount === 1 ? `Do not end the turn on a question. A muggle-do slot is active, so nobody is at the terminal to answer and the watch service never wakes a session waiting on its user: the PR would idle. Put the question on the PR with \`${postCommand}\`, keep working on everything it does not block, and end the turn with a report. The watcher resumes the blocked work when the decision is answered on the PR.` : `Closing question still in the session (reminder ${decision.blockCount}/${MAX_QUESTION_GATE_BLOCKS}): post it with \`muggle decision post\` and end on a report.`;
   return blockStop(reason, host);
 }

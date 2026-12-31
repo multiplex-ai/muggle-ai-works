@@ -92,7 +92,7 @@ Create `iterations/` subdir (empty) for future caller use.
 Only when Step 6.5 owes one. Post it before arming, so the arm watches it:
 
 ```bash
-muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id bootstrap-context   --question "E2E context for this PR: <what detection found> — missing <fields>. How should the watcher validate it? (supply values with muggle other: local-e2e url=<url> project=<name>)"   --option local-e2e --option staging-replay --option unit-only --option skip --default 4 --blocks bootstrap-context
+muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id bootstrap-context   --question "E2E context for this PR: <what detection found> — missing <fields>. How should the watcher validate it? (supply values with muggle other: local-e2e url=<url> project=<name>)"   --option "local-e2e — every cycle runs this PR's E2E tests in a real browser against your local dev server" --option "staging-replay — every cycle replays the saved E2E tests against the staging site" --option "unit-only — every cycle runs unit tests only; no browser tests run" --option "skip — no tests run; the watcher only handles reviews" --default 4 --blocks bootstrap-context
 ```
 
 Act on the line `post` prints per [decision channels](../_shared/decision-channels.md). The watcher runs poll-only until it is answered.

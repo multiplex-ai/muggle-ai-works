@@ -39,6 +39,8 @@ Every tick event this procedure emits is one call to `muggle-local-telemetry-eve
 
 **Stopped-slot absorb — before anything else, including the disk reads above.** If the kill file `~/.muggle-ai/muggle-do/polling.disabled` exists, or the slot dir is absent but `~/.muggle-ai/muggle-do/sessions/<slug>.stopped/` exists (the owner ran [`stop.md`](stop.md)), absorb: no fetch, no state write, no log line — output one line (`stopped: <slug> — absorbed`) and exit. This gate is what makes an **unreachable orphaned cron** harmless: a cron whose handle a compaction severed can neither be enumerated by the scheduler's job list nor deleted by its recorded id, so it fires until its session dies — the absorb caps each fire at one line of output and nothing else. Never "fix" an orphan by deleting ids the job list does surface; those belong to other live watchers.
 
+If `prs.json[0].state` on disk is already `merged` and `last_seen[<pr>]` holds a `build_decision_watch` ([`state-schemas.md`](state-schemas.md#last_seenjson)), this is not a stale fire: the slot was finalized and its PR stays watched for a build decision. Record the cron id per [`record-cron-id.md`](record-cron-id.md) and run [Step 0.5](#step-05--post-merge-build-decision-watch) instead of the guard below.
+
 If `prs.json[0].state` on disk is already `merged` or `closed`, this slot was finalized by a prior tick and this is a stale (queued) fire — per-minute cron fires enqueued while the session was busy still drain after the cron is cancelled. Defensively cancel any lingering cron for this slug per [`cancel-cron.md`](cancel-cron.md), which reports **found** (a reachable cron was cancelled) or **not-found** (neither lookup matched a live cron). Append a `stale-tick` line to `followup.log` that records the result — `stale-tick cancel=<found|not-found>` — and exit. Do not re-fetch or re-finalize.
 
 **Orphan escalation — when no cancel ever reaches the cron, yet stale fires persist.** The signal is *reachability*, not a fire count. Once any cancel of this slug's cron has reported **found** — finalize's teardown cancel ([`finalize.md`](finalize.md) Step 4) or an earlier stale fire's defensive cancel — the cron was deletable in its runtime, so the fires that follow are the finite queued-drain backlog emptying: never escalate. The orphan is the opposite: the cron lives in a runtime neither the recorded id nor the scheduler's job list can reach (a session continue / compaction severed every handle), so **every** cancel reports **not-found** and the fires keep arriving until the 7-day expiry. Escalate only when all three hold:
@@ -50,6 +52,24 @@ If `prs.json[0].state` on disk is already `merged` or `closed`, this slot was fi
 Escalate to the owner **once**: if `followup.log` has no `stale-orphan-escalated` line, print one line — `orphaned cron: <slug> keeps firing after finalize; no in-session cancel can reach it — restarting the session is the only clean clear` — and append a `stale-orphan-escalated` line so every later stale fire absorbs silently again. Never respond to an unreachable cron by guess-deleting ids the scheduler's job list does surface: those belong to other live watchers, and deleting one silently kills a wanted loop.
 
 Otherwise, self-record this watcher's cron id per [`record-cron-id.md`](record-cron-id.md) before proceeding. Recording every tick — while the scheduler's job list can still see the cron — is what keeps the id a valid delete target after a session continue / compaction blinds the job list to it, so teardown ([`finalize.md`](finalize.md), [`reconcile.md`](reconcile.md)) can always kill the orphan.
+
+### Step 0.5 — Post-merge build decision watch
+
+Only for a merged slot whose `last_seen[<pr>]` holds a `build_decision_watch`. The PR is merged, so this tick reads no review, CI or branch and dispatches no address-reviews, rebase or fix-ci; Steps 1–7 do not run. It settles one thing, the build decision `muggle-do`'s post-merge cleanup posted:
+
+1. Read the answers, which records each one in `last_seen.decisions`: `muggle decision read --slot <abs slot> --repo <owner/repo> --pr <n>`. A non-zero exit leaves them as recorded; go on to item 2.
+2. Take the state from the verdict script, never from reading `last_seen.json` yourself:
+
+   ```sh
+   node "<abs>/scripts/pr-watch-verdict.mjs" post-merge-watch --pr-key "<owner>/<repo>#<n>" < "<slot>/last_seen.json"
+   ```
+
+   It prints `POST_MERGE_WATCH=<state>`, then `BUILD_DECISION=<id>` and `BUILD_DECISION_CHOICE=<n|other>`, both empty unless the state is `settle`.
+3. By state:
+   - `settle` — append `decision-dispatched id=<id> choice=<choice>` to `followup.log`, then invoke the `muggle-do` skill with arguments `decision <id> choice=<choice> blocks=build-after-design on <pr-url> slug=<slug>`, and exit. Cleanup acts on the answer and finishes the teardown.
+   - `expired` — the watch outlived `expires_at` with no answer. Invoke the `muggle-do` skill with arguments `decision <first listed id> choice=expired blocks=build-after-design on <pr-url> slug=<slug>`, and exit. Cleanup records every listed build as not started and finishes the teardown.
+   - `polling` — nothing answered yet: append an idle line to `followup.log` and exit through [Step 7.5](#step-75--leave-one-loop-polling), whose arm starts the decision-only loop on the merged PR.
+   - `none` — cleanup already settled the last decision and removed the key: append a `stale-tick` line and exit.
 
 ### Step 1 — Refresh PR state
 
@@ -224,7 +244,7 @@ Any tick that did not dispatch. The Step 6 verdict says **why** it idled. It is 
 
 ### Step 7.5 — Leave one loop polling
 
-Runs on every tick that idles — both Step 7 branches and a Step 2.5 held block. A loop exits on every report, so after a wake nothing polls the PR until this step arms one; a dispatching tick skips it, because the cycle's settle re-arms when the cycle ends.
+Runs on every tick that idles — both Step 7 branches, a Step 2.5 held block, and a Step 0.5 `polling` tick. A loop exits on every report, so after a wake nothing polls the PR until this step arms one; a dispatching tick skips it, because the cycle's settle re-arms when the cycle ends.
 
 Check the slot's `watch.pid` lease ([`state-schemas.md`](state-schemas.md#watchpid)):
 

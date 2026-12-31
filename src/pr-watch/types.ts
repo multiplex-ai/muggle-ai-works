@@ -23,6 +23,41 @@ export interface LastSeenPrEntry {
   forward_stages_in_flight?: boolean;
   /** Decisions posted on the PR as decision comments, by decision id. */
   decisions?: Record<string, LastSeenDecision>;
+  /** Set by post-merge cleanup under `autoBuildAfterDesign=ask`: the merged PR stays watched for its build decisions. */
+  build_decision_watch?: BuildDecisionWatch;
+}
+
+/**
+ * The decision-only watch a merged design-spec PR keeps until its build decisions settle or the watch expires.
+ *
+ * Output shape: `{ decisions: ["build-after-design"], expires_at: "2027-01-07T09:00:00Z" }`.
+ */
+export interface BuildDecisionWatch {
+  /** Ids of the build decisions cleanup has not settled yet. */
+  decisions?: unknown;
+  /** ISO-8601 instant the watch ends; null under an unbounded `watcherLifetime`. */
+  expires_at?: unknown;
+}
+
+/** What a merged PR's watch does about its build decisions. */
+export enum PostMergeWatchState {
+  /** No build decision is watched: the PR is terminal and the watch ends, as for any merged PR. */
+  None = "none",
+  /** A build decision is open and the watch has not expired: keep polling for its answer only. */
+  Polling = "polling",
+  /** A watched build decision was answered or took its default: dispatch it to cleanup. */
+  Settle = "settle",
+  /** The watch outlived its `expires_at` with no answer: cleanup records the build not started. */
+  Expired = "expired",
+}
+
+/** The post-merge watch state, with the decision to dispatch when it is `settle`. */
+export interface PostMergeWatchVerdict {
+  state: PostMergeWatchState;
+  /** The settled decision's id; set only on `settle`. */
+  decisionId?: string;
+  /** The settled decision's 1-based choice, or `other` for a free-text answer; set only on `settle`. */
+  choice?: string;
 }
 
 /** One decision as `last_seen.json` records it, narrowed to the fields the watch reads. */
@@ -33,6 +68,8 @@ export interface LastSeenDecision {
   channel?: unknown;
   /** The spec document's repo-relative path, for a decision asked there. */
   documentPath?: unknown;
+  /** The 1-based option chosen, null for a free-text answer or while open. */
+  choice?: unknown;
 }
 
 /** A decision comment awaiting its answer, as the loop watches it. */
@@ -173,6 +210,8 @@ export enum PrWatchVerdictCommand {
   Tick = "tick",
   /** Whether the forward stages still own the PR, for `pr-watch-loop.sh`'s per-poll read. */
   ForwardHold = "forward-hold",
+  /** What a merged PR's watch does about its build decisions, for the arm, the loop and the tick. */
+  PostMergeWatch = "post-merge-watch",
 }
 
 /** The `--flag value` pairs a `pr-watch-verdict.mjs` invocation carries, by flag name without the dashes. */

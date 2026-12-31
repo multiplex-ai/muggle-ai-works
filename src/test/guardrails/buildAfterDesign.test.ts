@@ -9,7 +9,12 @@ import {
   heldBuildPrNumbersIn,
   isMergedDesignRecord,
 } from "../../guardrails/buildAfterDesign.js";
-import { BuildAfterDesignAction, type GuardrailState, type LedgerDesignRecord } from "../../guardrails/types.js";
+import {
+  BuildAfterDesignAction,
+  BuildNotStartedReason,
+  type GuardrailState,
+  type LedgerDesignRecord,
+} from "../../guardrails/types.js";
 
 const PR_URL = "https://github.com/acme/brain/pull/722";
 const state = (fields: Partial<GuardrailState> = {}): GuardrailState =>
@@ -61,6 +66,16 @@ describe("findOwedDesignBuilds", () => {
       designBuilds: [{ spec: "docs/designs/local-mode-charging.md", buildSlug: "local-mode-charging", startedAt: "2026-12-30T10:00:00Z" }],
     });
     expect(findOwedDesignBuilds([started], emptySessionsDir())).toEqual([]);
+  });
+
+  // Under ask the owner's answer, or the watch expiring, settles the build; an always gate set later owes nothing for it.
+  it("owes nothing for a build the ask decision settled as declined or expired", () => {
+    for (const reason of Object.values(BuildNotStartedReason)) {
+      const settled = designRecord({
+        designBuilds: [{ spec: "docs/designs/local-mode-charging.md", buildSlug: "local-mode-charging", startedAt: null, decision: "build-after-design", notStarted: reason }],
+      });
+      expect(findOwedDesignBuilds([settled], emptySessionsDir())).toEqual([]);
+    }
   });
 
   it("owes nothing once the build slot records Stage 3 done", () => {

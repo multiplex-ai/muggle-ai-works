@@ -4,7 +4,7 @@ Whether a merged PR that carries a design spec starts its build. Fires in `muggl
 
 **Picker 1** — header `Build after design?`, question `"When a design spec merges, start its build?"`
 - `Start the build (Recommended)` — `The merge approves the design; build it right away.` → `always`
-- `Ask me on the PR` — `Post a decision on the merged PR; its default starts the build.` → `ask`
+- `Ask me on the PR` — `Post a decision on the merged PR and watch it until you answer.` → `ask`
 - `Never` — `Only suggest the build as a next step.` → `never`
 
 ## Design spec
@@ -24,7 +24,7 @@ The pickers never run at the hand-off: a cleanup never asks in the session ([`..
 muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --channel pr --id build-after-design      --question "Start the build of <spec path>?" --option "Start the build" --option "Do not build" --default 1 --blocks build-after-design
 ```
 
-The merged PR has no watcher, so the answer is acted on by the build command `muggle-do`'s closing comment lists for it: `muggle-do resume slug=<build slug>` for a design slot, else `muggle-do build design <PR url> spec=<spec path> slug=<build slug>`.
+The merged PR's watch keeps polling, for that decision's answer alone, until it is answered or the [`watcherLifetime`](watcherLifetime.md) runs out, and `muggle-do`'s post-merge teardown waits for it. `Start the build` starts it exactly as `always` does, then teardown finishes. `Do not build`, any other answer, or the watch expiring records the build not started and finishes teardown. The decision carries no automatic default, so an expired watch never starts a build. The build command `muggle-do`'s closing comment lists still starts one by hand: `muggle-do resume slug=<build slug>` for a design slot, else `muggle-do build design <PR url> spec=<spec path> slug=<build slug>`.
 
 **Silent action**
 - `always` → `Starting the build of {spec} from merged PR {pr}`

@@ -32,7 +32,7 @@ The cost is real and accepted: a PR whose owning session is gone stops being add
 
 ### Step 1 — Enumerate and partition slots
 
-List `~/.muggle-ai/muggle-do/sessions/*/` dirs that contain a `prs.json`. Skip any whose `result.md` records `**Final state:** merged` or `closed` — those are finalized; a `result.md` seeded when the PR opened does not count — and any whose dir name ends in `.stopped` — the owner killed those per [`stop.md`](stop.md), and no recovery path may revive them (a `.stopped` dir still holds a `prs.json`, so this name check is the only thing standing between the owner's stop and a resurrected watcher). Scope to a single `<slug>` if the arg gave one.
+List `~/.muggle-ai/muggle-do/sessions/*/` dirs that contain a `prs.json`. Skip any whose `result.md` records `**Final state:** merged` or `closed` — those are finalized; a `result.md` seeded when the PR opened does not count — and any whose dir name ends in `.stopped` — the owner killed those per [`stop.md`](stop.md), and no recovery path may revive them (a `.stopped` dir still holds a `prs.json`, so this name check is the only thing standing between the owner's stop and a resurrected watcher). Scope to a single `<slug>` if the arg gave one. A finalized slot whose `last_seen.json` holds a `build_decision_watch` ([`state-schemas.md`](state-schemas.md#last_seenjson)) is kept, not skipped: its merged PR is still watched for its build decision.
 
 Read this session's id once, then split what remains on each slot's [`owner.json`](state-schemas.md#ownerjson):
 
@@ -51,7 +51,7 @@ For each candidate whose live `state` is `MERGED` or `CLOSED` — **owned or for
 
 Finalizing is deliberately ownership-free: it writes a `result.md` for a PR that already reached its end state on the provider and stops a dead cron. It resumes no watch, pushes nothing, and reads no review — so none of the context argument that gates re-arming applies, and leaving foreign terminal slots un-finalized would grow the orphan list forever with PRs that merged months ago.
 
-Slots still `open` are carried to Step 3.6, which re-arms the **owned** ones whose watcher went silent.
+Slots still `open` are carried to Step 3.6, which re-arms the **owned** ones whose watcher went silent. So is a finalized merged slot with a `build_decision_watch`: Step 3 does not finalize it again, and its re-arm ([`arm-watcher.md`](arm-watcher.md)) runs the tick's Step 0.5 ([`contract.md`](contract.md#step-05--post-merge-build-decision-watch)), which dispatches an answer that landed while no loop polled, settles an expired watch, or starts the decision-only loop. A foreign one is reported in Step 4 and never re-armed.
 
 ### Step 3.5 — Sweep orphaned crons
 

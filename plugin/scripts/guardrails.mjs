@@ -548,6 +548,11 @@ var GuardrailBackgroundJob = /* @__PURE__ */ ((GuardrailBackgroundJob2) => {
   GuardrailBackgroundJob2["CommitDeferredState"] = "commit-deferred-state";
   return GuardrailBackgroundJob2;
 })(GuardrailBackgroundJob || {});
+var BuildNotStartedReason = /* @__PURE__ */ ((BuildNotStartedReason2) => {
+  BuildNotStartedReason2["Declined"] = "declined";
+  BuildNotStartedReason2["Expired"] = "expired";
+  return BuildNotStartedReason2;
+})(BuildNotStartedReason || {});
 var ProviderPrState = /* @__PURE__ */ ((ProviderPrState2) => {
   ProviderPrState2["Open"] = "OPEN";
   ProviderPrState2["Merged"] = "MERGED";
@@ -3391,6 +3396,9 @@ function isMergedDesignRecord(record) {
   if (record.designSpec === true) return true;
   return typeof record.title === "string" && record.title.trimStart().startsWith(DESIGN_PR_TITLE_PREFIX);
 }
+function isBuildSettledNotStarted(build) {
+  return Object.values(BuildNotStartedReason).some((reason) => reason === build.notStarted);
+}
 function isBuildSlotPastDesign(sessionsDir, buildSlug) {
   const iterationsDir = join(sessionsDir, buildSlug, SLOT_ITERATIONS_DIR_NAME);
   try {
@@ -3417,7 +3425,7 @@ function findOwedDesignBuilds(records, sessionsDirOverride) {
     const prUrl = referenceTexts.map((referenceText) => referenceText.match(LEDGER_PR_URL_PATTERN)?.[0]).find(Boolean) ?? referenceTexts[0];
     const listedBuilds = Array.isArray(record.designBuilds) ? record.designBuilds.filter(isRecord) : [];
     const builds = listedBuilds.length > 0 ? listedBuilds : [{}];
-    return builds.filter((build) => !(typeof build.startedAt === "string" && build.startedAt !== "")).filter((build) => !(typeof build.buildSlug === "string" && isBuildSlotPastDesign(sessionsDir, build.buildSlug))).map((build) => ({
+    return builds.filter((build) => !(typeof build.startedAt === "string" && build.startedAt !== "")).filter((build) => !isBuildSettledNotStarted(build)).filter((build) => !(typeof build.buildSlug === "string" && isBuildSlotPastDesign(sessionsDir, build.buildSlug))).map((build) => ({
       prUrl,
       prNumber,
       spec: typeof build.spec === "string" ? build.spec : void 0,

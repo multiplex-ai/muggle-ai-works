@@ -3,9 +3,9 @@
 Controls whether the cycle pushes the working branch to remote and opens a pull request after local commits land, or stops at "commits made locally". Fires when the agent has buildable commits and no PR exists yet for the branch. Substitute `{branch}`.
 
 **Picker 1** — header `Open PR?`, question `"Push '{branch}' and open a pull request?"`
-- `Open the PR` — `Push branch and run gh pr create.` → `always`
-- `Ask me next time` — `Decide per cycle.` → `ask`
-- `Skip — I'll open it myself` — `Stop after the local commits.` → `never`
+- `Open the PR` — `Push '{branch}' to GitHub and open a pull request for it now, so reviewers and the E2E walkthrough have a place to land.` → `always`
+- `Ask me next time` — `Keep the commits local this time and ask again at the end of the next cycle.` → `ask`
+- `Skip — I'll open it myself` — `Keep the commits local on '{branch}'; nothing is pushed and no pull request is opened.` → `never`
 
 **Silent action**
 - `always` → `Opening PR for {branch}`

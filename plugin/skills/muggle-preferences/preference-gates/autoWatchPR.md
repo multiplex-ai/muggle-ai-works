@@ -5,9 +5,9 @@ After a PR is sent at the end of a test run, controls whether Muggle starts a `m
 Saved by the user, `always` also asks for a watch on every PR the session opens outside Muggle's work, and holds the turn until it starts or is skipped. The shipped default never reaches those PRs.
 
 **Picker 1** — header `Watch PR?`, question `"Watch '{pr}' for review follow-ups and address them as they land?"`
-- `Watch it` — `Start a muggle-pr-followup loop on this PR.` → `always`
-- `Ask me next time` — `Decide per run.` → `ask`
-- `Skip — I'll watch it myself` — `Leave it; run mprfollowup later if you want.` → `never`
+- `Watch it` — `Check '{pr}' for new reviews in the background and hand each one to muggle-do, which pushes the fixes and replies to the reviewer.` → `always`
+- `Ask me next time` — `Leave '{pr}' unwatched this time and ask again after the next test run.` → `ask`
+- `Skip — I'll watch it myself` — `Leave '{pr}' unwatched; reviews wait for you, and mprfollowup starts a watcher later.` → `never`
 
 **Silent action**
 - `always` → `Watching {pr} for review follow-ups`

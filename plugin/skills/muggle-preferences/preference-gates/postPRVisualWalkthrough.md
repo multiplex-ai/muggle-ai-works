@@ -5,9 +5,9 @@ Preference gate. Controls whether the cycle posts the visual walkthrough comment
 Saved by the user, `always` also reserves the walkthrough comment on every PR the session opens outside Muggle's work, and holds the turn after a Muggle test run until those PRs carry one. The shipped default never reaches those PRs.
 
 **Picker 1** — header `Post to PR`, question `"Post the visual walkthrough to PR #{prNumber}?"`
-- `Post to #{prNumber}` — `Comment with screenshots is added to the PR.` → `always`
-- `Ask me each time` — `Decide per run.` → `ask`
-- `Skip` — `Walkthrough is not posted.` → `never`
+- `Post to #{prNumber}` — `Add a comment to PR #{prNumber} with each test's pass or fail result, its step-by-step screenshots and a link to the run on the Muggle Test dashboard.` → `always`
+- `Ask me each time` — `Post nothing this time and ask again after the next test run.` → `ask`
+- `Skip` — `Post nothing to the PR; the results stay on the Muggle Test dashboard.` → `never`
 
 **Silent action**
 - `always` → `Posting walkthrough to PR #{prNumber}`

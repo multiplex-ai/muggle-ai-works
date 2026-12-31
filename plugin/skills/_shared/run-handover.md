@@ -8,7 +8,7 @@ Interactive mode is an explicit opt-in that only `muggle-browser-task` passes, w
 
 Every other caller never passes it: muggle-test, muggle-test-feature-local, muggle-do, and every background agent (acceptance-tester, do-runner), which also never call the respond tool. A missing, false or malformed value is off, and Studio keeps it off whatever the launch sends. Off, the call blocks until the run ends and the run never asks anyone, window shown or not: no window to the front, no secret entry page, no form. It signs in with what it was given, and fails at once otherwise.
 
-- A step that needs the person reads `Needs the person, and the run is not interactive…`, or `Needs a person at the computer, and the run had no visible window`: an `owner-handover-<testCaseId>` request per [owner requests](decisions/owner-requests.md), carrying the step's instruction word for word.
+- A step that needs the person reads `Needs the person, and the run is not interactive…`, or `Needs a person at the computer, and the run had no visible window`. An unattended run ([definition](decisions/project-resolution.md#ask-when)) is never started `interactive`, so the step becomes an `owner-handover-<testCaseId>` request per [owner requests](decisions/owner-requests.md), carrying the step's instruction word for word.
 - A sign-in it cannot pass carries a `**Credentials:**` line: the step, the site, missing or rejected with its code (`needs_account`, `invalid_credentials`), and the fix. That is an `owner-secret-<site>` request to attach or fix the project's secret.
 
 Either way the test case's result is reported as blocked, not as a product failure.

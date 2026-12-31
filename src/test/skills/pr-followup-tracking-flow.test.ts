@@ -350,7 +350,7 @@ describe("Init states — the tracker seeds correctly across bootstrap variants"
       bootstrap.indexOf("### Step 8"),
     );
     expect(decisionStep).toMatch(/Post it before arming, so the arm watches it/);
-    expect(decisionStep).toMatch(/muggle decision post .*--id bootstrap-context .*--option local-e2e --option staging-replay --option unit-only --option skip --default 4 --blocks bootstrap-context/s);
+    expect(decisionStep).toMatch(/muggle decision post .*--id bootstrap-context .*--option "local-e2e — [^"]+" --option "staging-replay — [^"]+" --option "unit-only — [^"]+" --option "skip — [^"]+" --default 4 --blocks bootstrap-context/s);
     expect(decisionStep).toMatch(/The watcher runs poll-only until it is answered/);
     const invariants = bootstrap.slice(bootstrap.indexOf("## Invariants"));
     expect(invariants).toMatch(/Bootstrap never prompts in the session/);

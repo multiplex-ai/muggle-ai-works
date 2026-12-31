@@ -82,7 +82,7 @@ Process dispositions in order — `retry`, then `regenerate`, then `repair-test`
 
 ## Step 4: The user decision
 
-One decision, posted with `muggle decision post` into the owner's channel ([decision channels](../_shared/decision-channels.md)), listing each unrepairable failure with its bucket, failing step, and dashboard link. Its options are these four exact values:
+One decision, posted with `muggle decision post` into the owner's channel ([decision channels](../_shared/decision-channels.md)), listing each unrepairable failure with its bucket, failing step, and dashboard link. Its options are these four, in this order; each is posted as its value followed by what picking it does, as the command below spells out:
 
 1. **`repair`** — fix it anyway. The user's direction comes as `muggle other: repair <direction>`; a bare pick repairs toward the diagnosis Step 1 recorded. The loop treats it as a `repair` disposition and re-enters Step 3.
 2. **`feedback`** — invoke `muggle-feedback` for the run, then re-execute in regen mode. The right answer for `agent-course`.
@@ -95,7 +95,7 @@ A case `state.md` already records as waived never reaches the decision again.
 
 1. Post the decision, acting on the line `post` prints per [decision channels](../_shared/decision-channels.md). No default: a waiver takes the user's own pick, and nothing else is safe to take for them.
    ```bash
-   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id e2e-<short head sha>      --question "E2E on <short sha>: <case> (<bucket>, step <n>: <what failed>, <run link>); … — how should the cycle proceed?"      --option repair --option feedback --option waive --option stop --blocks e2e-decision
+   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id e2e-<short head sha>      --question "E2E on <short sha>: <case> (<bucket>, step <n>: <what failed>, <run link>); … — how should the cycle proceed?"      --option "repair — muggle-do changes the code to fix the failure, pushes it and reruns the failed tests (steer it with /muggle other: repair <direction>)" --option "feedback — Muggle flags the test script's wrong step, regenerates the script and reruns it; no code changes" --option "waive — accept the failure: the cycle ends, the PR stays titled [E2E FAILING] and its walkthrough check stays red; merging is your call" --option "stop — the cycle ends with nothing fixed or waived; the PR stays open and nothing watches it" --blocks e2e-decision
    ```
 2. Write the decision into `state.md`, replacing any earlier one:
    ```

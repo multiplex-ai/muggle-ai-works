@@ -1268,7 +1268,8 @@ function questionGate(): string {
   if (activeSlots.length === 0) return blockStop(chatQuestionBlockReason(decision.blockCount), host);
   const postCommand =
     `muggle decision post --slot ${activeSlots[0]} --repo <owner/repo> --pr <n> --id <decisionId> ` +
-    `--question "<one line>" --option "<option 1>" --option "<option 2>" [--default <n> --default-after 24h] ` +
+    `--question "<one line>" --option "<choice 1> — <what picking it does>" --option "<choice 2> — <what picking it does>" ` +
+    `[--default <n> --default-after 24h] ` +
     `--blocks <directive>`;
   // Full instruction once; repeats are one line (same rationale as e2eGate).
   const reason =

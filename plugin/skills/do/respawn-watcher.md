@@ -16,7 +16,7 @@ A cycle is not finished while its per-comment replies are unposted. A reply GitH
 2. Add their review ids to `last_seen.escalated_review_ids` (whole-file rewrite) and run `echo "MUGGLE_REPLY_SKIP: <comment-id> reply refused — decision replies-<review id>"`, so the watch does not re-dispatch the same threads while the decision stands.
 3. Post the decision and act on the line `post` prints per [decision channels](../_shared/decision-channels.md), then arm as below — the watch is what reads the answer:
    ```bash
-   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id replies-<review id>      --question "GitHub refused <count> reply(ies) to review <review id> (<status>: <message>). Submit or discard your pending review, then pick."      --option retry --option drop --default 1 --default-after 24h --blocks replies
+   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id replies-<review id>      --question "GitHub refused <count> reply(ies) to review <review id> (<status>: <message>). Submit or discard your pending review, then pick."      --option "retry — muggle-do posts the refused replies again; submit or discard your pending review first" --option "drop — the refused replies are discarded and those review threads get no reply from muggle-do" --default 1 --default-after 24h --blocks replies
    ```
 
 **On the answer** (`blocks=replies`): `retry` posts each recorded reply per [`per-comment-replies.md`](per-comment-replies.md); the ones that land leave `## Unposted replies` and their review ids leave `escalated_review_ids`. A reply refused again is posted as a new decision, `replies-<review id>-<n>`. `drop` clears the block and leaves the review ids escalated. Either way, respawn.

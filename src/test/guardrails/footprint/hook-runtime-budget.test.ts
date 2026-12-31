@@ -2,19 +2,25 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { EVENT_HOOK_RUNTIME_BUDGET_MS, HOOK_RUNTIME_BUDGET_MS } from "../../../hook-budget/constants.js";
 import {
   ASYNC_REWAKE_TIMEOUT_CAP_SECONDS,
+  CODEX_HOOK_RUNTIME_SCENARIOS,
   HOOK_RUNTIME_SCENARIOS,
   HOOK_TIMEOUT_CAPS,
   RUNTIME_MEASUREMENT_TIMEOUT_MS,
 } from "./constants.js";
 import { firingTimeoutSeconds, groupFiresForSlot, loadHooksManifest } from "./footprint.js";
 import { createSlowProgramShimDirectory, timeScenarioRuntime, waitForUpkeepSweeps } from "./runtime.js";
-import { HomeSeed, type HookEvent } from "./types.js";
+import { HomeSeed, HooksManifestFile, type HookEvent } from "./types.js";
 
 // Hooks fire on every tool call, prompt and turn end, so a slow one is paid for constantly. The harness kills a
 // hook at its declared timeout, which makes the timeout the hard cap; the timed firings hold each hook inside it
 // with the network and installer programs stalled, so a hook that waits on one fails here, not on a user's machine.
 const manifest = loadHooksManifest();
+const codexManifest = loadHooksManifest(HooksManifestFile.Codex);
 const scenarioRows = HOOK_RUNTIME_SCENARIOS.map((scenario) => [scenario.label, scenario] as const);
+const timedScenarioRows = [
+  ...HOOK_RUNTIME_SCENARIOS.map((scenario) => [scenario.label, manifest, scenario] as const),
+  ...CODEX_HOOK_RUNTIME_SCENARIOS.map((scenario) => [scenario.label, codexManifest, scenario] as const),
+];
 
 describe("hook runtime caps in the manifest", () => {
   it("every synchronous hook declares a timeout within its event's per-hook cap", () => {
@@ -60,10 +66,10 @@ describe("hook runtime budget", () => {
     slowShimDirectory = createSlowProgramShimDirectory();
   });
 
-  it.each(scenarioRows)(
+  it.each(timedScenarioRows)(
     `%s: each hook answers within ${HOOK_RUNTIME_BUDGET_MS}ms and all within ${EVENT_HOOK_RUNTIME_BUDGET_MS}ms`,
-    async (label, scenario) => {
-      const { commandRuntimes, homes } = timeScenarioRuntime(manifest, scenario, slowShimDirectory);
+    async (label, scenarioManifest, scenario) => {
+      const { commandRuntimes, homes } = timeScenarioRuntime(scenarioManifest, scenario, slowShimDirectory);
       // The upkeep a due start detaches must outlive the hook, and must be done before the next scenario is timed.
       if (scenario.homeSeed === HomeSeed.ColdCaches) {
         expect(await waitForUpkeepSweeps(homes), `${label}: the detached upkeep never finished its sweep`).toBe(true);

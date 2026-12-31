@@ -196,7 +196,7 @@ Every hook here fires on every tool call, prompt or turn end in every open sessi
 | Median wall time of one irrelevant firing | Linux/macOS 100 ms; Windows 250 ms, where each Git Bash start alone costs about 20 ms |
 | Distinct hook commands in the whole manifest (a command's `if` variants count once) | 15 |
 | Hook timeout | declared on every hook; 1 s each, 2 s summed over the hooks one firing launches, a command's `if` variants counted once since they start together and one claims the call; SessionStart 5 s each, 10 s summed |
-| Median wall time of each hook, on every scenario in `HOOK_RUNTIME_SCENARIOS`, every platform | 1 s |
+| Median wall time of each hook, on every scenario in `HOOK_RUNTIME_SCENARIOS` and, for `codex-hooks.json`, `CODEX_HOOK_RUNTIME_SCENARIOS`, every platform | 1 s |
 | Summed median wall time of the hooks one firing launches | 2 s |
 
 The wall-time harness fails when `bash` is not on `PATH` rather than timing hooks that never ran.

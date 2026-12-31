@@ -69,6 +69,9 @@ const NOOP_SESSION_ID = "footprint-noop";
 /** Stands in for transcript_path; the harness swaps in a real file, since Claude Code always sends one. */
 export const NOOP_TRANSCRIPT_PLACEHOLDER = "<footprint-transcript>";
 
+/** Stands in for a payload's cwd; the harness swaps in a committed git repository in the scenario's home. */
+export const RUNTIME_GIT_REPOSITORY_PLACEHOLDER = "<runtime-git-repository>";
+
 /**
  * Budget for a no-op firing's overhead: the median of hook minus calibration firing, per OS family. The calibration
  * makes the slot's shell launches and forks with nothing in them, so the runner's process-start cost cancels out and
@@ -505,5 +508,17 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
     slot: { event: HookEvent.PermissionRequest },
     homeSeed: HomeSeed.Installed,
     payload: { ...RUNTIME_PAYLOAD_BASE, tool_name: "Bash", tool_input: { command: "ls" } },
+  },
+];
+
+/** The Codex manifest's firings the runtime budget is held to, beside HOOK_RUNTIME_SCENARIOS for Claude Code's. */
+export const CODEX_HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
+  {
+    // Codex's edits raise no event, so with taste stored its synchronous gate starts Node at every turn end in a git
+    // repository to read the change set.
+    label: "Codex turn end in a git repository, taste stored",
+    slot: { event: HookEvent.Stop },
+    homeSeed: HomeSeed.TasteStored,
+    payload: { ...RUNTIME_PAYLOAD_BASE, cwd: RUNTIME_GIT_REPOSITORY_PLACEHOLDER, stop_hook_active: false },
   },
 ];

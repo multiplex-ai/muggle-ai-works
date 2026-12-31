@@ -32,6 +32,7 @@
   "tasteChatUpload": "ask",
   "tasteReviewCollection": "ask",
   "autoRunInBackground": "ask",
+  "autoBuildAfterDesign": "always",
   "watcherLifetime": "7d",
   "maxCatchUpRebases": "20"
 }

@@ -54,6 +54,7 @@ import {
   NEXT_OPTIONS_OFFER_TOOL_NAMES,
   WATCH_HOLD_PHRASE_PREFIX,
   WATCH_HOLD_TRANSCRIPT_TAIL_BYTES,
+  BUILD_HOLD_PHRASE_PREFIX,
   REAPED_WORK_TRANSCRIPT_TAIL_BYTES,
   REWAKE_HOOK_EVENTS,
   REWAKE_OUTCOME_POLL_MS,
@@ -128,6 +129,13 @@ import { isChatReachable } from "../pr-decision/chatReachability.js";
 import { resolveChannelPreference } from "../pr-decision/decisionPreferences.js";
 import { readFileTail } from "../transcript/userTurns.js";
 import { buildFollowthroughDecision, isBuildSkipMarker } from "./buildFollowthrough.js";
+import {
+  applyBuildHolds,
+  buildAfterDesignDecision,
+  findOwedDesignBuilds,
+  heldBuildPrNumbersIn,
+  readChatLedger,
+} from "./buildAfterDesign.js";
 import { findReapedWorkEpisode, reapedWorkBlockReason, reapedWorkDecision, waitForFreeMemoryCommand } from "./reapedWork.js";
 import { detectWalkthroughPost, detectWalkthroughPostTargets, isWalkthroughSkipMarker } from "./walkthroughPosted.js";
 import {
@@ -214,12 +222,14 @@ import {
   ReapedWorkAction,
   OwedWatchWorkKind,
   BuildFollowthroughAction,
+  BuildAfterDesignAction,
   GuardrailBackgroundJob,
   StateMutationKind,
   SyncHookOutcome,
   type ChangeIdentity,
   type HookInput,
   type OwedWatchWork,
+  type OwedDesignBuild,
   type ToolOutcomeMutation,
 } from "./types.js";
 
@@ -897,6 +907,52 @@ function watchFollowThroughGate(): string {
   return blockStop(reason, host);
 }
 
+function owedDesignBuildLine(build: OwedDesignBuild): string {
+  const specLabel = build.spec ? `\`${build.spec}\`` : "its design spec";
+  return `- PR #${build.prNumber} (${build.prUrl}), ${specLabel}: run \`${muggleSkill("/muggle-do")} ${build.dispatchArguments}\`.`;
+}
+
+// A merged design whose build never started waits on the user without asking them anything: the stall this gate ends.
+function buildAfterDesignGate(): string {
+  const owedBuilds = findOwedDesignBuilds(readChatLedger(sessionId));
+  const autoBuildAfterDesign = resolvePreferenceValue(PreferenceKey.AutoBuildAfterDesign);
+  const stateBefore = readState(sessionId);
+  // A hold is read only when it could change the answer, and kept once read.
+  const transcriptTail =
+    buildAfterDesignDecision(stateBefore, owedBuilds, autoBuildAfterDesign).action === BuildAfterDesignAction.Block &&
+    input.transcript_path
+      ? readFileTail(input.transcript_path, WATCH_HOLD_TRANSCRIPT_TAIL_BYTES)
+      : null;
+  const state = applyBuildHolds(stateBefore, transcriptTail ? heldBuildPrNumbersIn(transcriptTail) : []);
+  const decision = buildAfterDesignDecision(state, owedBuilds, autoBuildAfterDesign);
+  if (decision.action === BuildAfterDesignAction.None) {
+    if (state !== stateBefore || (state.buildAfterDesignBlockCount ?? 0) > 0) {
+      commitStateMutation(sessionId, {
+        kind: StateMutationKind.Fields,
+        fields: { buildHeldPrNumbers: state.buildHeldPrNumbers, buildAfterDesignBlockCount: 0 },
+      });
+    }
+    return "{}";
+  }
+  commitStateMutation(sessionId, {
+    kind: StateMutationKind.Fields,
+    fields: { buildHeldPrNumbers: state.buildHeldPrNumbers, buildAfterDesignBlockCount: decision.blockCount },
+  });
+  const owedList = decision.owed.map(owedDesignBuildLine).join("\n");
+  const holdInstruction =
+    `Only the user can hold it: their own message containing \`${BUILD_HOLD_PHRASE_PREFIX}<pr-number>\`, or ` +
+    `autoBuildAfterDesign set to ask or never. Never decide it for them.`;
+  const reason =
+    decision.blockCount === 1
+      ? `Do not end the turn yet. A design spec merged in this chat and autoBuildAfterDesign=always, but its build ` +
+        `never started:\n${owedList}\n` +
+        `The merge is the approval: start the build now, not as a next-step suggestion. Set the build's startedAt in ` +
+        `this chat's ledger (~/.muggle-ai/muggle-do/chats/${sessionId}.json) as you dispatch it — that, or the build ` +
+        `slot's \`Stage 3 done\` marker, clears this. ${holdInstruction}`
+      : `Design build still not started (reminder ${decision.blockCount}):\n${owedList}\n${holdInstruction}`;
+  return blockStop(reason, host);
+}
+
 // The notice tells the session not to restart what the reaper stopped; the user's standing rule says the opposite, and
 // a rule the session can ignore did not hold. Cleared only by a background launch after the notice or the user's hold.
 function reapedWorkGate(): string {
@@ -1391,6 +1447,7 @@ const handlers: Record<string, () => string> = {
   "watch-follow-through-gate": watchFollowThroughGate,
   "reaped-work-gate": reapedWorkGate,
   "build-followthrough-gate": buildFollowthroughGate,
+  "build-after-design-gate": buildAfterDesignGate,
   "walkthrough-gate": walkthroughGate,
   "record-comment-replies": recordCommentReplies,
   "comment-reply-gate": commentReplyGate,

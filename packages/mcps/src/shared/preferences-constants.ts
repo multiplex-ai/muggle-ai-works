@@ -36,6 +36,8 @@ export const PREFERENCES_VERSION = 1;
  * `autoRunInBackground` asks: a background agent frees the session but sees only
  * its brief, not the conversation, so each run offers the trade instead of
  * making it; a run that cannot ask keeps the work in the session.
+ * `autoBuildAfterDesign` starts the build: merging a design spec is the user's
+ * approval of it, so asking again only stalls the work the merge approved.
  * `chatQuestions` stays `ask` because `never` also answers the host's permission
  * prompts, which only the user's own choice may switch on.
  * `decisionChannel` defaults to `document` and `decisionDocument` to `auto`: a
@@ -76,6 +78,7 @@ export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.TasteChatUpload]: PreferenceValue.Ask,
   [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
   [PreferenceKey.AutoRunInBackground]: PreferenceValue.Ask,
+  [PreferenceKey.AutoBuildAfterDesign]: PreferenceValue.Always,
   [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
   [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
 };
@@ -172,6 +175,7 @@ export const PREFERENCE_ALLOWED_VALUES: Record<PreferenceKey, readonly Preferenc
   [PreferenceKey.TasteChatUpload]: ALWAYS_ASK_NEVER,
   [PreferenceKey.TasteReviewCollection]: ALWAYS_ASK_NEVER,
   [PreferenceKey.AutoRunInBackground]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.AutoBuildAfterDesign]: ALWAYS_ASK_NEVER,
   [PreferenceKey.WatcherLifetime]: WATCHER_LIFETIMES,
   [PreferenceKey.MaxCatchUpRebases]: CATCH_UP_REBASE_BUDGETS,
 };
@@ -276,6 +280,9 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
   },
   [PreferenceKey.AutoRunInBackground]: {
     description: "Run long-running work you start in a background agent, so the session stays free and is notified when it finishes",
+  },
+  [PreferenceKey.AutoBuildAfterDesign]: {
+    description: "When a PR carrying a design spec merges, start the muggle-do build of that design without asking",
   },
   [PreferenceKey.WatcherLifetime]: {
     description: "How long a muggle-pr-followup watch loop polls before retiring itself — 1d, 7d, or never (unbounded, which leaves no time-based reaper for an orphaned loop)",

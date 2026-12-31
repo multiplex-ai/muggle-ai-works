@@ -76,6 +76,8 @@ export enum PreferenceKey {
   TasteReviewCollection = "tasteReviewCollection",
   /** Run long-running work the user starts in a background agent instead of the session. */
   AutoRunInBackground = "autoRunInBackground",
+  /** Start the build of a design spec as soon as the PR carrying it merges. */
+  AutoBuildAfterDesign = "autoBuildAfterDesign",
 }
 
 /**

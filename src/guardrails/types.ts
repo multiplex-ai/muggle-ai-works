@@ -140,6 +140,10 @@ export interface GuardrailState {
   questionGateBlockCount?: number;
   /** Consecutive turn ends the reaped-work gate blocked; back to 0 once the stopped work is restarted or held. */
   reapedWorkBlockCount?: number;
+  /** Consecutive turn ends the build-after-design gate blocked; back to 0 once every owed build started or is held. */
+  buildAfterDesignBlockCount?: number;
+  /** PR numbers whose design builds the user held with their own `HOLD BUILD #<n>`. */
+  buildHeldPrNumbers?: number[];
 }
 
 /** A background acceptance-tester or do-runner that drives E2E, and the PRs it owns. */
@@ -431,6 +435,54 @@ export interface WatchFollowThroughDecision {
   action: WatchFollowThroughAction;
   blockCount: number;
   owed: OwedWatchWork[];
+}
+
+/**
+ * One spec's build as a chat-ledger record lists it.
+ *
+ * Output shape: `{ spec: "docs/designs/local-mode-charging.md", buildSlug: "local-mode-charging", startedAt: null, decision: null }`
+ */
+export interface LedgerDesignBuild {
+  spec?: string;
+  buildSlug?: string;
+  /** ISO-8601, written when cleanup started the build; null until then. */
+  startedAt?: string | null;
+  /** The decision id posted under `autoBuildAfterDesign=ask`. */
+  decision?: string | null;
+}
+
+/** The fields of a chat-ledger terminal record the build-after-design gate reads. */
+export interface LedgerDesignRecord {
+  pr?: unknown;
+  prUrl?: unknown;
+  state?: unknown;
+  title?: unknown;
+  designSpec?: unknown;
+  designBuilds?: unknown;
+}
+
+/** One build a merged design spec owes: the PR it merged in, and the dispatch that starts it. */
+export interface OwedDesignBuild {
+  prUrl: string;
+  prNumber: number;
+  /** The spec's repo-relative path; absent when the record lists no builds. */
+  spec?: string;
+  buildSlug?: string;
+  /** The `muggle-do` arguments that start the build. */
+  dispatchArguments: string;
+}
+
+/** Outcome of the build-after-design Stop gate. No release: only the build itself, a hold, or the preference clears it. */
+export enum BuildAfterDesignAction {
+  Block = "block",
+  None = "none",
+}
+
+/** A build-after-design decision: the action, the running block count, and the builds owed outside a user hold. */
+export interface BuildAfterDesignDecision {
+  action: BuildAfterDesignAction;
+  blockCount: number;
+  owed: OwedDesignBuild[];
 }
 
 /** What one muggle-do session slot says about the watch on its PR. */

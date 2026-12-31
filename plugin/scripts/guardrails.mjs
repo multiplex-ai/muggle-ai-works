@@ -104,6 +104,14 @@ var STOPPED_SLOT_SUFFIX = ".stopped";
 var WATCH_HOLD_PHRASE_PREFIX = "HOLD WATCH #";
 var WATCH_HOLD_INSTRUCTION = /HOLD WATCH #(\d+)\b/g;
 var WATCH_HOLD_TRANSCRIPT_TAIL_BYTES = 4e6;
+var BUILD_HOLD_PHRASE_PREFIX = "HOLD BUILD #";
+var BUILD_HOLD_INSTRUCTION = /HOLD BUILD #(\d+)\b/g;
+var MUGGLE_DO_CHATS_PATH_SEGMENTS = [".muggle-ai", "muggle-do", "chats"];
+var DESIGN_PR_TITLE_PREFIX = "[DESIGN]";
+var MERGED_PR_STATE = "merged";
+var BUILD_STARTED_MARKER = /^Stage 3 done\b/m;
+var LEDGER_PR_NUMBER_PATTERNS = [/\/pull\/(\d+)/, /\/merge_requests\/(\d+)/, /#(\d+)\b/];
+var LEDGER_PR_URL_PATTERN = /https?:\/\/\S+/;
 var MAX_BUILD_BLOCKS = 3;
 var MUGGLE_PLUGIN_NAMESPACE = "muggle";
 var MUGGLE_DO_COMMAND_NAMES = ["muggle-do", "mdo"];
@@ -3263,6 +3271,7 @@ var DEFAULT_PREFERENCES = {
   ["tasteChatUpload" /* TasteChatUpload */]: "ask" /* Ask */,
   ["tasteReviewCollection" /* TasteReviewCollection */]: "ask" /* Ask */,
   ["autoRunInBackground" /* AutoRunInBackground */]: "ask" /* Ask */,
+  ["autoBuildAfterDesign" /* AutoBuildAfterDesign */]: "always" /* Always */,
   ["watcherLifetime" /* WatcherLifetime */]: "7d" /* SevenDays */,
   ["maxCatchUpRebases" /* MaxCatchUpRebases */]: "20" /* TwentyRebases */
 };
@@ -3342,6 +3351,7 @@ var PREFERENCE_ALLOWED_VALUES = {
   ["tasteChatUpload" /* TasteChatUpload */]: ALWAYS_ASK_NEVER,
   ["tasteReviewCollection" /* TasteReviewCollection */]: ALWAYS_ASK_NEVER,
   ["autoRunInBackground" /* AutoRunInBackground */]: ALWAYS_ASK_NEVER,
+  ["autoBuildAfterDesign" /* AutoBuildAfterDesign */]: ALWAYS_ASK_NEVER,
   ["watcherLifetime" /* WatcherLifetime */]: WATCHER_LIFETIMES,
   ["maxCatchUpRebases" /* MaxCatchUpRebases */]: CATCH_UP_REBASE_BUDGETS
 };
@@ -3350,6 +3360,92 @@ var PREFERENCE_ALLOWED_VALUES = {
 function resolveChannelPreference(readPreference, preferenceKey) {
   const configuredValue = readPreference(preferenceKey);
   return PREFERENCE_ALLOWED_VALUES[preferenceKey].find((allowedValue) => allowedValue === configuredValue) ?? DEFAULT_PREFERENCES[preferenceKey];
+}
+function isRecord(candidate) {
+  return typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
+}
+function readChatLedger(sessionId2, chatsDirOverride) {
+  const chatsDir = join(homedir(), ...MUGGLE_DO_CHATS_PATH_SEGMENTS);
+  try {
+    const ledger = JSON.parse(readFileSync(join(chatsDir, `${sessionId2}.json`), "utf-8"));
+    return Array.isArray(ledger) ? ledger.filter(isRecord) : [];
+  } catch {
+    return [];
+  }
+}
+function prReferenceTexts(record) {
+  const references = [record.prUrl, ...isRecord(record.pr) ? Object.values(record.pr) : [record.pr]];
+  return references.filter((reference) => typeof reference === "string");
+}
+function prNumberIn(referenceTexts) {
+  for (const pattern of LEDGER_PR_NUMBER_PATTERNS) {
+    for (const referenceText of referenceTexts) {
+      const numberMatch = referenceText.match(pattern);
+      if (numberMatch) return Number(numberMatch[1]);
+    }
+  }
+  return void 0;
+}
+function isMergedDesignRecord(record) {
+  if (String(record.state ?? "").toLowerCase() !== MERGED_PR_STATE) return false;
+  if (record.designSpec === true) return true;
+  return typeof record.title === "string" && record.title.trimStart().startsWith(DESIGN_PR_TITLE_PREFIX);
+}
+function isBuildSlotPastDesign(sessionsDir, buildSlug) {
+  const iterationsDir = join(sessionsDir, buildSlug, SLOT_ITERATIONS_DIR_NAME);
+  try {
+    return readdirSync(iterationsDir).some(
+      (iterationFile) => BUILD_STARTED_MARKER.test(readFileSync(join(iterationsDir, iterationFile), "utf-8"))
+    );
+  } catch {
+    return false;
+  }
+}
+function buildDispatchArguments(prUrl, build, sessionsDir) {
+  const buildSlug = build.buildSlug ?? "<build-slug>";
+  if (build.buildSlug && existsSync(join(sessionsDir, build.buildSlug, SLOT_STATE_FILE_NAME))) {
+    return `resume slug=${build.buildSlug}`;
+  }
+  return `build design ${prUrl} spec=${build.spec ?? "<spec path>"} slug=${buildSlug}`;
+}
+function findOwedDesignBuilds(records, sessionsDirOverride) {
+  const sessionsDir = join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+  return records.filter(isMergedDesignRecord).flatMap((record) => {
+    const referenceTexts = prReferenceTexts(record);
+    const prNumber = prNumberIn(referenceTexts);
+    if (prNumber === void 0) return [];
+    const prUrl = referenceTexts.map((referenceText) => referenceText.match(LEDGER_PR_URL_PATTERN)?.[0]).find(Boolean) ?? referenceTexts[0];
+    const listedBuilds = Array.isArray(record.designBuilds) ? record.designBuilds.filter(isRecord) : [];
+    const builds = listedBuilds.length > 0 ? listedBuilds : [{}];
+    return builds.filter((build) => !(typeof build.startedAt === "string" && build.startedAt !== "")).filter((build) => !(typeof build.buildSlug === "string" && isBuildSlotPastDesign(sessionsDir, build.buildSlug))).map((build) => ({
+      prUrl,
+      prNumber,
+      spec: typeof build.spec === "string" ? build.spec : void 0,
+      buildSlug: typeof build.buildSlug === "string" ? build.buildSlug : void 0,
+      dispatchArguments: buildDispatchArguments(prUrl, build, sessionsDir)
+    }));
+  });
+}
+function heldBuildPrNumbersIn(transcriptJsonl) {
+  const heldPrNumbers = /* @__PURE__ */ new Set();
+  for (const userText of userAuthoredTextsContaining(transcriptJsonl, BUILD_HOLD_PHRASE_PREFIX)) {
+    for (const hold of userText.matchAll(BUILD_HOLD_INSTRUCTION)) heldPrNumbers.add(Number(hold[1]));
+  }
+  return [...heldPrNumbers];
+}
+function applyBuildHolds(state, heldPrNumbers) {
+  const recorded = state.buildHeldPrNumbers ?? [];
+  const newlyHeld = heldPrNumbers.filter((prNumber) => !recorded.includes(prNumber));
+  if (newlyHeld.length === 0) return state;
+  return { ...state, buildHeldPrNumbers: [...recorded, ...newlyHeld] };
+}
+function buildAfterDesignDecision(state, owedBuilds, autoBuildAfterDesign) {
+  const blockCount = state.buildAfterDesignBlockCount ?? 0;
+  const isGateAlways = (autoBuildAfterDesign ?? "always" /* Always */) === "always" /* Always */;
+  const heldPrNumbers = state.buildHeldPrNumbers ?? [];
+  const owed = isGateAlways ? owedBuilds.filter((build) => !heldPrNumbers.includes(build.prNumber)) : [];
+  if (owed.length === 0) return { action: "none" /* None */, blockCount, owed };
+  return { action: "block" /* Block */, blockCount: blockCount + 1, owed };
 }
 
 // src/memory-wait/constants.ts
@@ -5284,6 +5380,39 @@ ${owedList}
 ${holdInstruction}`;
   return blockStop(reason, host);
 }
+function owedDesignBuildLine(build) {
+  const specLabel = build.spec ? `\`${build.spec}\`` : "its design spec";
+  return `- PR #${build.prNumber} (${build.prUrl}), ${specLabel}: run \`${muggleSkill("/muggle-do")} ${build.dispatchArguments}\`.`;
+}
+function buildAfterDesignGate() {
+  const owedBuilds = findOwedDesignBuilds(readChatLedger(sessionId));
+  const autoBuildAfterDesign = resolvePreferenceValue("autoBuildAfterDesign" /* AutoBuildAfterDesign */);
+  const stateBefore = readState(sessionId);
+  const transcriptTail = buildAfterDesignDecision(stateBefore, owedBuilds, autoBuildAfterDesign).action === "block" /* Block */ && input.transcript_path ? readFileTail(input.transcript_path, WATCH_HOLD_TRANSCRIPT_TAIL_BYTES) : null;
+  const state = applyBuildHolds(stateBefore, transcriptTail ? heldBuildPrNumbersIn(transcriptTail) : []);
+  const decision = buildAfterDesignDecision(state, owedBuilds, autoBuildAfterDesign);
+  if (decision.action === "none" /* None */) {
+    if (state !== stateBefore || (state.buildAfterDesignBlockCount ?? 0) > 0) {
+      commitStateMutation(sessionId, {
+        kind: "fields" /* Fields */,
+        fields: { buildHeldPrNumbers: state.buildHeldPrNumbers, buildAfterDesignBlockCount: 0 }
+      });
+    }
+    return "{}";
+  }
+  commitStateMutation(sessionId, {
+    kind: "fields" /* Fields */,
+    fields: { buildHeldPrNumbers: state.buildHeldPrNumbers, buildAfterDesignBlockCount: decision.blockCount }
+  });
+  const owedList = decision.owed.map(owedDesignBuildLine).join("\n");
+  const holdInstruction = `Only the user can hold it: their own message containing \`${BUILD_HOLD_PHRASE_PREFIX}<pr-number>\`, or autoBuildAfterDesign set to ask or never. Never decide it for them.`;
+  const reason = decision.blockCount === 1 ? `Do not end the turn yet. A design spec merged in this chat and autoBuildAfterDesign=always, but its build never started:
+${owedList}
+The merge is the approval: start the build now, not as a next-step suggestion. Set the build's startedAt in this chat's ledger (~/.muggle-ai/muggle-do/chats/${sessionId}.json) as you dispatch it \u2014 that, or the build slot's \`Stage 3 done\` marker, clears this. ${holdInstruction}` : `Design build still not started (reminder ${decision.blockCount}):
+${owedList}
+${holdInstruction}`;
+  return blockStop(reason, host);
+}
 function reapedWorkGate() {
   const previousBlockCount = readState(sessionId).reapedWorkBlockCount ?? 0;
   const transcriptTail = input.transcript_path ? readFileTail(input.transcript_path, REAPED_WORK_TRANSCRIPT_TAIL_BYTES) : null;
@@ -5505,7 +5634,7 @@ function questionGate() {
   if (decision.action !== "block" /* Block */) return "{}";
   recordGateBlock("questionGateBlockCount", decision.blockCount);
   if (activeSlots.length === 0) return blockStop(chatQuestionBlockReason(decision.blockCount), host);
-  const postCommand = `muggle decision post --slot ${activeSlots[0]} --repo <owner/repo> --pr <n> --id <decisionId> --question "<one line>" --option "<choice 1> — <what picking it does>" --option "<choice 2> — <what picking it does>" [--default <n> --default-after 24h] --blocks <directive>`;
+  const postCommand = `muggle decision post --slot ${activeSlots[0]} --repo <owner/repo> --pr <n> --id <decisionId> --question "<one line>" --option "<choice 1> \u2014 <what picking it does>" --option "<choice 2> \u2014 <what picking it does>" [--default <n> --default-after 24h] --blocks <directive>`;
   const reason = decision.blockCount === 1 ? `Do not end the turn on a question. A muggle-do slot is active, so nobody is at the terminal to answer and the watch service never wakes a session waiting on its user: the PR would idle. Put the question on the PR with \`${postCommand}\`, keep working on everything it does not block, and end the turn with a report. The watcher resumes the blocked work when the decision is answered on the PR.` : `Closing question still in the session (reminder ${decision.blockCount}/${MAX_QUESTION_GATE_BLOCKS}): post it with \`muggle decision post\` and end on a report.`;
   return blockStop(reason, host);
 }
@@ -5592,6 +5721,7 @@ var handlers = {
   "watch-follow-through-gate": watchFollowThroughGate,
   "reaped-work-gate": reapedWorkGate,
   "build-followthrough-gate": buildFollowthroughGate,
+  "build-after-design-gate": buildAfterDesignGate,
   "walkthrough-gate": walkthroughGate,
   "record-comment-replies": recordCommentReplies,
   "comment-reply-gate": commentReplyGate,

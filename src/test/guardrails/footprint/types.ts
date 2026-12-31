@@ -87,6 +87,8 @@ export enum HomeSeed {
   E2eOwed = "e2e-owed",
   /** A slot the session owns whose watch recorded a stale branch and a red head nothing acted on: the follow-through gate's reads. */
   WatchWorkOwed = "watch-work-owed",
+  /** A stored taste profile: the artifact check's Node paths. */
+  TasteStored = "taste-stored",
 }
 
 /** One timed firing: the slot, the payload Claude Code would send, and the state its hooks find on disk. */

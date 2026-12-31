@@ -8,7 +8,7 @@ set -uo pipefail
 # A judgment takes far longer than a synchronous hook's cap, so under Claude Code only the asyncRewake companion
 # fires: it starts the check and wakes the agent with what stands. Codex has no companion, so its synchronous gate
 # journals the turn's change set and asks the agent to run the check in the foreground. Either way the irrelevant turn
-# end — no touch since the last check, nothing standing — is decided in shell with no process started.
+# end — no taste stored, no touch since the last check, nothing standing — is decided in shell with no process started.
 
 guardrail_script_dir="${BASH_SOURCE[0]%/*}"
 [[ $guardrail_script_dir == "${BASH_SOURCE[0]}" ]] && guardrail_script_dir=.
@@ -17,6 +17,7 @@ guardrail_script_dir="${BASH_SOURCE[0]%/*}"
 GUARDRAIL_SUBCOMMAND="taste-check-gate"
 
 guardrail_wants() {
+  guardrail_has_stored_taste || return 1
   guardrail_resolve_taste_check_stem
   local is_due=""
   [[ -e $TASTE_CHECK_STEM.pending || -s $TASTE_CHECK_STEM.holding ]] && is_due=1

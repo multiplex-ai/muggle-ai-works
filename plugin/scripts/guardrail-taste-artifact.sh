@@ -9,7 +9,8 @@ set -uo pipefail
 # Run as the file tools' own hook, it also answers the touch: on the first file of an extension this session, Node
 # delivers that discipline's rows, and findings a background check left wait here for the next tool result. Sourced by
 # guardrail-dispatch.sh for the shell and Muggle run events, its pre-filter journals the event, starts a due quiet
-# check in the background, and fires only when findings wait to be delivered.
+# check in the background, and fires only when findings wait to be delivered. A user with no taste stored gets none
+# of it: both entries end at that one file test.
 
 guardrail_script_dir="${BASH_SOURCE[0]%/*}"
 [[ $guardrail_script_dir == "${BASH_SOURCE[0]}" ]] && guardrail_script_dir=.
@@ -89,6 +90,7 @@ taste_artifact_start_due_quiet_check() {
 }
 
 guardrail_wants() {
+  guardrail_has_stored_taste || return 1
   guardrail_resolve_taste_check_stem
   taste_artifact_journal_command
   taste_artifact_journal_local_run
@@ -98,6 +100,10 @@ guardrail_wants() {
 
 if guardrail_is_hook_script; then
   guardrail_read_payload
+  if ! guardrail_has_stored_taste; then
+    printf '{}'
+    exit 0
+  fi
   guardrail_resolve_taste_check_stem
   if guardrail_payload_field file_path || guardrail_payload_field notebook_path; then
     touched_path="$GUARDRAIL_FIELD_VALUE"

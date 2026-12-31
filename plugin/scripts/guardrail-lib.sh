@@ -191,6 +191,14 @@ guardrail_resolve_taste_check_stem() {
   TASTE_CHECK_STEM="$TASTE_CHECK_DIR/${raw_session_id//[^A-Za-z0-9_-]/_}"
 }
 
+# Whether the user has a taste profile stored, at the path packages/mcps/src/shared/taste-profile/taste-paths.ts
+# gives it. Without one the artifact check has no row to deliver or judge with, so its hooks journal nothing and
+# start no process.
+guardrail_has_stored_taste() {
+  guardrail_resolve_home
+  [[ -f $GUARDRAIL_HOME/.muggle-ai/taste/profile.json ]]
+}
+
 # Loads this session's guardrail state once per process; returns 1 when the session has none.
 guardrail_load_state() {
   if [[ -z $GUARDRAIL_STATE_LOADED ]]; then

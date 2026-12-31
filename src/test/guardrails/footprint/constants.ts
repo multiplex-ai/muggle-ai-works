@@ -155,6 +155,18 @@ export const HOT_PATH_SLOT_CAPS: HookSlotCap[] = [
     },
   },
   {
+    slot: { event: HookEvent.PostToolUse, toolName: "Write" },
+    // The file tools' artifact recorder, for a user with no taste stored: one file test, nothing journaled.
+    maxCommands: 1,
+    maxNoopSpawns: 0,
+    noopPayload: {
+      session_id: NOOP_SESSION_ID,
+      tool_name: "Write",
+      tool_input: { file_path: "/tmp/notes.md", content: "# Notes\n" },
+      tool_response: { type: "create", filePath: "/tmp/notes.md" },
+    },
+  },
+  {
     slot: { event: HookEvent.Stop },
     // The synchronous gates, and their asyncRewake companion, which nothing waits on.
     maxCommands: 2,
@@ -382,6 +394,18 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
       tool_name: "Write",
       tool_input: { file_path: "/repo/docs/guide.md", content: "# Guide\n" },
       tool_response: { type: "create", filePath: "/repo/docs/guide.md" },
+    },
+  },
+  {
+    // Code rows are delivered on the first touch rather than carried inline, so Node reads the profile and renders them.
+    label: "first source file written this session, taste stored",
+    slot: { event: HookEvent.PostToolUse, toolName: "Write" },
+    homeSeed: HomeSeed.TasteStored,
+    payload: {
+      ...RUNTIME_SHELL_RESULT_BASE,
+      tool_name: "Write",
+      tool_input: { file_path: "/repo/src/export.ts", content: "export const rows = [];\n" },
+      tool_response: { type: "create", filePath: "/repo/src/export.ts" },
     },
   },
   {

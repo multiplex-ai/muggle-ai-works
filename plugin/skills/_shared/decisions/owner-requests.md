@@ -21,13 +21,13 @@ A request never carries a secret value, and never a field or reply that asks for
 
 Run the check for the step. Satisfied means no request.
 
-- `secret`: `muggle-remote-secret-list` names the secret. A secret the agent itself holds (its environment, the ticket) is stored by the agent and is not an owner step. Missing: the owner's action is the project's `dashboardUrl`, read with `muggle-remote-project-get`, and the command `muggle secret enter --project <projectId> --purpose "<why it is needed>" --field <secretName>=<description>:masked`, one `--field` per secret.
+- `secret`: `muggle-remote-secret-list` names the secret, and no run's `**Credentials:**` line reports it missing or rejected. A secret the agent itself holds (its environment, the ticket) is stored by the agent and is not an owner step. Missing: the owner's action is the project's `dashboardUrl`, read with `muggle-remote-project-get`, and the command `muggle secret enter --project <projectId> --purpose "<why it is needed>" --field <secretName>=<description>:masked`, one `--field` per secret.
 - `gmail`: `muggle-local-gmail-grant-access-token` returns a token. Missing: the request carries `muggle gmail connect --project <projectId>`.
 - `slack`: `muggle-remote-slack-channel-list` shows the workspace connected.
 - `github`: `muggle-remote-github-repository-list` shows the repository.
 - `wallet` top-up, id `owner-wallet-topup`: satisfied while no run stops on an `**Out of balance:**` line and no call is refused with `INSUFFICIENT_BALANCE`. That stop is the check, so `done` is re-checked by re-running the held case. The billing link is the refusal's `dashboardUrl`; for a run that stopped on balance it is the `dashboardUrl` `muggle-remote-wallet-payment-method-list` returns. A refusal whose `details.canViewerPurchase` is `false` comes from a viewer who cannot buy; the request is addressed to the organization's billing owner.
 - `wallet` payment method, id `owner-wallet-payment-method`, after a declined card: satisfied when `muggle-remote-wallet-payment-method-list` shows a payment method on file; its `dashboardUrl` is the billing link.
-- `handover`: satisfied when the run's handover state shows a person acted on the step; a report reading `Needs a person at the computer` leaves it undone.
+- `handover`: satisfied when the run's handover state shows a person acted on the step; a report reading `Needs a person at the computer` or `Needs the person, and the run is not interactive` leaves it undone.
 
 ## Ask when
 

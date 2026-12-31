@@ -1,13 +1,13 @@
 /**
- * A blocking (non-interactive) execute call answers the run's account, card and payment requests through Muggle
- * Works' secret entry page while it keeps waiting for the run's end; confirmation and text waits stay as they were.
+ * An execute call whose launch carries no interactive field, or any value but true, never asks the person: no secret
+ * entry page, no host form, whatever the run waits for. Its report carries the credential line the calling agent acts
+ * on. Only an explicit interactive opt-in, as muggle-browser-task passes, returns at the wait with the request.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   InputRequestKindEnum,
-  SecretEntryKindEnum,
   UserHandoverOutcomeEnum,
   UserHandoverStateEnum,
 } from "../mcp/local/services/studio-user-handover-types.js";
@@ -88,13 +88,6 @@ import { getTool } from "../mcp/tools/local/tool-registry.js";
 
 const RUN_ID = "66666666-6666-4666-8666-666666666666";
 const CARD_HANDOVER_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
-const SAVED_CARD = {
-  name: "payment_card_golfnow_com",
-  kind: SecretEntryKindEnum.PaymentCard,
-  site: "golfnow.com",
-  fieldNames: ["number", "expiry", "cardholderName", "billingPostalCode"],
-  hint: "Visa •••• 4242",
-};
 const WAITING_CARD_HANDOVER = {
   state: UserHandoverStateEnum.Waiting,
   instruction: "Enter the card for the booking",
@@ -103,14 +96,11 @@ const WAITING_CARD_HANDOVER = {
   handoverId: CARD_HANDOVER_ID,
   inputRequest: { kind: InputRequestKindEnum.PaymentCard, prompt: "Card to pay the booking", site: "golfnow.com" },
 };
-const ANSWERED_CARD_HANDOVER = {
+const NOT_INTERACTIVE_CARD_HANDOVER = {
   ...WAITING_CARD_HANDOVER,
   state: UserHandoverStateEnum.Ended,
-  outcome: UserHandoverOutcomeEnum.Resumed,
-  secretEntry: SAVED_CARD,
+  outcome: UserHandoverOutcomeEnum.NotInteractive,
 };
-const ANSWERED_CARD_LINE =
-  "Handover at step 5: Answered through Muggle Works: payment_card for golfnow.com (Visa •••• 4242), entry payment_card_golfnow_com";
 const STORED_RUN = {
   id: RUN_ID,
   runType: "generation",
@@ -157,20 +147,18 @@ type ExecuteParams = { onUserHandover?: (userHandover: HandoverRecord, runId: st
 
 const runThroughHandovers = (handoverRecords: HandoverRecord[]) => async (executeParams: ExecuteParams) => {
   for (const handoverRecord of handoverRecords) executeParams.onUserHandover?.(handoverRecord, RUN_ID);
-  return { id: RUN_ID, testScriptId: "ts-1", status: "passed", executionTimeMs: 10 };
+  return { id: RUN_ID, testScriptId: "ts-1", status: "failed", executionTimeMs: 10 };
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockOpenSecretEntryAsync.mockResolvedValue({ entryUrl: "http://127.0.0.1:53121/#entry", isBrowserOpened: true });
-  mockGetRunResult.mockReturnValue({ ...STORED_RUN, userHandover: ANSWERED_CARD_HANDOVER });
+  mockGetRunResult.mockReturnValue({ ...STORED_RUN, status: "failed", userHandover: NOT_INTERACTIVE_CARD_HANDOVER });
 });
 
-describe("a blocking execute call at a secret input request", () => {
-  it("opens the secret entry page once per wait, keeps blocking, and reports the saved card by metadata only", async () => {
-    mockExecuteTestGeneration.mockImplementation(
-      runThroughHandovers([WAITING_CARD_HANDOVER, WAITING_CARD_HANDOVER, ANSWERED_CARD_HANDOVER]),
-    );
+describe("an execute call with no interactive opt-in", () => {
+  it("never opens the secret entry page or a host form at a card step, and reports the missing card", async () => {
+    mockExecuteTestGeneration.mockImplementation(runThroughHandovers([NOT_INTERACTIVE_CARD_HANDOVER]));
     const requestHostForm = vi.fn();
 
     const toolResult = await getTool("muggle-local-execute-test-generation")!.execute({
@@ -179,23 +167,16 @@ describe("a blocking execute call at a secret input request", () => {
       requestHostForm: requestHostForm,
     });
 
-    expect(mockOpenSecretEntryAsync).toHaveBeenCalledTimes(1);
-    expect(mockOpenSecretEntryAsync).toHaveBeenCalledWith(
-      expect.objectContaining({
-        runId: RUN_ID,
-        handoverId: CARD_HANDOVER_ID,
-        tempDir: "/muggle-temp",
-        view: expect.objectContaining({ kind: InputRequestKindEnum.PaymentCard, site: "golfnow.com" }),
-      }),
-    );
+    expect(mockExecuteTestGeneration).toHaveBeenCalledWith(expect.objectContaining({ isInteractive: undefined }));
+    expect(mockOpenSecretEntryAsync).not.toHaveBeenCalled();
     expect(requestHostForm).not.toHaveBeenCalled();
-    expect(toolResult.isError).toBe(false);
-    expect(toolResult.content).toContain("## Test Generation Successful");
-    expect(toolResult.content.split(ANSWERED_CARD_LINE)).toHaveLength(2);
-    expect(toolResult.content).not.toContain("http://127.0.0.1:53121");
+    expect(toolResult.isError).toBe(true);
+    expect(toolResult.content).toContain(
+      "**Credentials:** Step 5 needs a payment card for golfnow.com: no card was given (needs_account).",
+    );
   });
 
-  it("opens a page for each new wait in a blocking replay", async () => {
+  it("blocks for the run's end and opens nothing even when an older Studio still reports a waiting account request", async () => {
     const accountHandover = {
       ...WAITING_CARD_HANDOVER,
       stepNumber: 2,
@@ -204,68 +185,68 @@ describe("a blocking execute call at a secret input request", () => {
     };
     mockExecuteReplay.mockImplementation(runThroughHandovers([accountHandover, WAITING_CARD_HANDOVER]));
 
-    await getTool("muggle-local-execute-replay")!.execute({ input: REPLAY_INPUT, correlationId: "c2" });
+    const toolResult = await getTool("muggle-local-execute-replay")!.execute({ input: REPLAY_INPUT, correlationId: "c2" });
 
-    expect(mockOpenSecretEntryAsync.mock.calls.map(([openParams]) => openParams.handoverId)).toEqual([
-      accountHandover.handoverId,
-      CARD_HANDOVER_ID,
-    ]);
+    expect(mockOpenSecretEntryAsync).not.toHaveBeenCalled();
+    expect(toolResult.content).toContain("## Test Replay Failed");
   });
 
-  it("leaves confirmation and text waits alone", async () => {
-    const confirmationHandover = {
-      ...WAITING_CARD_HANDOVER,
-      handoverId: "a1b2c3d4-0000-4000-8000-000000000003",
-      inputRequest: { kind: InputRequestKindEnum.Confirmation, prompt: "Post this reply?", content: "Thanks!" },
-    };
-    const textHandover = {
-      ...WAITING_CARD_HANDOVER,
-      handoverId: "a1b2c3d4-0000-4000-8000-000000000004",
-      inputRequest: { kind: InputRequestKindEnum.Text, prompt: "The code texted to you", destination: "+1 •••• 0199" },
-    };
-    mockExecuteTestGeneration.mockImplementation(runThroughHandovers([confirmationHandover, textHandover]));
-    mockGetRunResult.mockReturnValue(STORED_RUN);
+  it("reads a malformed interactive value as off instead of refusing the call", async () => {
+    mockExecuteTestGeneration.mockImplementation(runThroughHandovers([WAITING_CARD_HANDOVER]));
     const requestHostForm = vi.fn();
 
     const toolResult = await getTool("muggle-local-execute-test-generation")!.execute({
-      input: GENERATION_INPUT,
+      input: { ...GENERATION_INPUT, interactive: "true" },
       correlationId: "c3",
       requestHostForm: requestHostForm,
     });
 
+    expect(mockExecuteTestGeneration).toHaveBeenCalledWith(expect.objectContaining({ isInteractive: undefined }));
     expect(mockOpenSecretEntryAsync).not.toHaveBeenCalled();
     expect(requestHostForm).not.toHaveBeenCalled();
-    expect(toolResult.content).not.toContain("secret entry");
+    expect(toolResult.content).toContain("## Test Generation Failed");
   });
 
-  it("reports a page that did not open instead of failing the call", async () => {
-    mockOpenSecretEntryAsync.mockRejectedValue(new Error("The run's answers cannot be sealed from this process."));
-    mockExecuteTestGeneration.mockImplementation(runThroughHandovers([WAITING_CARD_HANDOVER]));
-    mockGetRunResult.mockReturnValue(STORED_RUN);
-
-    const toolResult = await getTool("muggle-local-execute-test-generation")!.execute({
-      input: GENERATION_INPUT,
-      correlationId: "c4",
+  it("reports the site's rejection of the account it was given from Studio's summary", async () => {
+    mockExecuteReplay.mockImplementation(runThroughHandovers([]));
+    mockGetRunResult.mockReturnValue({
+      ...STORED_RUN,
+      runType: "replay",
+      status: "failed",
+      studioReturnedResult: {
+        status: "goal_unachievable",
+        summaryStep: {
+          structuredSummary: {
+            status: "goal_unachievable",
+            failure: { reason: { text: "golfnow.com said \"Incorrect password\"", type: "invalid_credentials" } },
+          },
+        },
+      },
     });
 
-    expect(toolResult.isError).toBe(false);
+    const toolResult = await getTool("muggle-local-execute-replay")!.execute({ input: REPLAY_INPUT, correlationId: "c4" });
+
     expect(toolResult.content).toContain(
-      "Muggle Works' secret entry did not open for step 5 (payment_card): The run's answers cannot be sealed from this process.",
+      '**Credentials:** The site rejected the account given (invalid_credentials). golfnow.com said "Incorrect password". Fix the account attached to the project',
     );
   });
+});
 
-  it("leaves an interactive call's request to the report it returns at the wait", async () => {
+describe("an execute call with the explicit interactive opt-in", () => {
+  it("returns at the wait with the request, opening Muggle Works' secret entry for the card", async () => {
     mockExecuteTestGeneration.mockImplementation((executeParams: ExecuteParams) => {
       executeParams.onUserHandover?.(WAITING_CARD_HANDOVER, RUN_ID);
       return new Promise(() => undefined);
     });
     mockGetRunResult.mockReturnValue({ ...STORED_RUN, status: "running", userHandover: WAITING_CARD_HANDOVER });
+    mockOpenSecretEntryAsync.mockResolvedValue({ entryUrl: "http://127.0.0.1:53121/#entry", isBrowserOpened: true });
 
     const toolResult = await getTool("muggle-local-execute-test-generation")!.execute({
       input: { ...GENERATION_INPUT, interactive: true },
       correlationId: "c5",
     });
 
+    expect(mockExecuteTestGeneration).toHaveBeenCalledWith(expect.objectContaining({ isInteractive: true }));
     expect(mockOpenSecretEntryAsync).toHaveBeenCalledTimes(1);
     expect(toolResult.content).toContain("Muggle Works opened its secret entry in the person's browser");
   });

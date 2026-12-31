@@ -7,7 +7,8 @@ export const USER_HANDOVER_OUTCOME_LABELS: Record<UserHandoverOutcomeEnum, strin
   [UserHandoverOutcomeEnum.StoppedByPerson]: "Stopped by the person in the Muggle Test window",
   [UserHandoverOutcomeEnum.CancelledByLauncher]: "Cancelled while waiting for the person",
   [UserHandoverOutcomeEnum.NoWindow]: "Needs a person at the computer, and the run had no visible window",
-  [UserHandoverOutcomeEnum.NotInteractive]: "Needs input from the person, and the run is not interactive",
+  [UserHandoverOutcomeEnum.NotInteractive]:
+    "Needs the person, and the run is not interactive, so it failed without asking; only a muggle-browser-task run asks the person",
 };
 
 /** How the report names a handover the person resumed, by where they answered. */

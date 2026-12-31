@@ -165,6 +165,21 @@ export enum StudioVerdict {
 }
 
 /**
+ * Why a local run could not sign in, from the typed reason Studio gives a failed run. A wire contract with Studio:
+ * the values are its failure reason types.
+ */
+export enum CredentialFailureCode {
+  /** The run reached a sign-in wall, or an account or card step, holding nothing for that site. */
+  NeedsAccount = "needs_account",
+  /** The site rejected the account the run was given as incorrect. */
+  InvalidCredentials = "invalid_credentials",
+  /** The site locked the account the run was given after repeated attempts. */
+  AccountBlocked = "account_blocked",
+  /** The site suspended or barred the account the run was given. */
+  AccountDisabled = "account_disabled",
+}
+
+/**
  * How a local run that did not pass was ended before its verdict could stand, as the run-result upload reports it:
  * by its time limit, by an empty paying wallet, or by the person running it.
  */

@@ -4,11 +4,14 @@ A local run can stop and wait for the person: a **handover** (a step only they c
 
 ## Interactive mode
 
-Pass `interactive: true` to `muggle-local-execute-test-generation` or `muggle-local-execute-replay` only when the person is in this chat. The call then returns as soon as the run waits, reporting what it waits for. An input request needs no window; a handover still needs the window shown, and fails at once without it. Without `interactive` the call blocks until the run ends.
+Interactive mode is an explicit opt-in that only `muggle-browser-task` passes, with the person in this chat: `interactive: true` to `muggle-local-execute-test-generation` or `muggle-local-execute-replay`. The call then returns as soon as the run waits, reporting what it waits for. An input request needs no window; a handover still needs the window shown, and fails at once without it.
 
-A background agent (acceptance-tester, do-runner) never passes `interactive` and never calls the respond tool: nobody is in its chat.
+Every other caller never passes it: muggle-test, muggle-test-feature-local, muggle-do, and every background agent (acceptance-tester, do-runner), which also never call the respond tool. A missing, false or malformed value is off, and Studio keeps it off whatever the launch sends. Off, the call blocks until the run ends and the run never asks anyone, window shown or not: no window to the front, no secret entry page, no form. It signs in with what it was given, and fails at once otherwise.
 
-An unattended run ([definition](decisions/project-resolution.md#ask-when)) is never started `interactive`. When its report reads `Needs a person at the computer, and the run had no visible window`, the failure becomes an `owner-handover-<testCaseId>` request per [owner requests](decisions/owner-requests.md), carrying the step's instruction word for word; the test case's result is reported as blocked on it, not as a product failure.
+- A step that needs the person reads `Needs the person, and the run is not interactive…`, or `Needs a person at the computer, and the run had no visible window`: an `owner-handover-<testCaseId>` request per [owner requests](decisions/owner-requests.md), carrying the step's instruction word for word.
+- A sign-in it cannot pass carries a `**Credentials:**` line: the step, the site, missing or rejected with its code (`needs_account`, `invalid_credentials`), and the fix. That is an `owner-secret-<site>` request to attach or fix the project's secret.
+
+Either way the test case's result is reported as blocked, not as a product failure.
 
 ## The loop
 

@@ -163,7 +163,6 @@ import { formatRunStackRefusal, formatStackChangedDuringRun } from "./run-stack-
 import { secretEntryRequestTool, secretSafeListTool, secretSafeRemoveTool } from "./secret-entry-tools.js";
 import { runHandoverRespondTool, runWaitTool } from "./run-handover-tools.js";
 import { createFirstRunWaitSignal } from "./first-run-wait-signal.js";
-import type { IFirstRunWaitSignal } from "./first-run-wait-signal-types.js";
 import { reportWaitingRunAsync } from "./run-report.js";
 
 /**
@@ -496,11 +495,6 @@ function formatRunUserHandoverReportLine(runId: string): string {
   return storedRunResult ? formatRunUserHandoverLine(storedRunResult) : "";
 }
 
-// A secret request the run's record ended on is also the run's handover line; the report names it once.
-async function formatRunHandoverReportLinesAsync(runId: string, firstRunWait: IFirstRunWaitSignal): Promise<string[]> {
-  const secretEntryLines = await firstRunWait.formatSecretEntryReportLinesAsync();
-  return [...new Set([...secretEntryLines, formatRunUserHandoverReportLine(runId)])];
-}
 
 const executeTestGenerationTool: ILocalMcpTool = {
   name: EXECUTE_TEST_GENERATION_TOOL_NAME,
@@ -568,7 +562,6 @@ const executeTestGenerationTool: ILocalMcpTool = {
           }),
       });
       const finishGenerationReport = async (generationRun: Awaited<typeof generationRunPromise>) => {
-        const handoverReportLines = await formatRunHandoverReportLinesAsync(generationRun.id, firstRunWait);
         const content = [
           "## Test Generation " + (generationRun.status === "passed" ? "Successful" : "Failed"),
           "",
@@ -579,7 +572,7 @@ const executeTestGenerationTool: ILocalMcpTool = {
           formatLlmTierLine(input.lightMode),
           ...formatRunOutcomeLines(getRunResultStorageService().getRunResult(generationRun.id)),
           formatRunViewUrlLine(generationRun.id),
-          ...handoverReportLines,
+          formatRunUserHandoverReportLine(generationRun.id),
           formatElectronBrowserVisibilityLine(browserVisibility),
           generationRun.errorMessage ? `**Error:** ${generationRun.errorMessage}` : "",
         ].filter(Boolean).join("\n");
@@ -704,7 +697,6 @@ const executeReplayTool: ILocalMcpTool = {
               })
       });
       const finishReplayReport = async (replayRun: Awaited<typeof replayRunPromise>) => {
-        const handoverReportLines = await formatRunHandoverReportLinesAsync(replayRun.id, firstRunWait);
         const content = [
           "## Test Replay " + (replayRun.status === "passed" ? "Successful" : "Failed"),
           "",
@@ -718,7 +710,7 @@ const executeReplayTool: ILocalMcpTool = {
           formatLlmTierLine(input.lightMode),
           ...formatRunOutcomeLines(getRunResultStorageService().getRunResult(replayRun.id)),
           formatRunViewUrlLine(replayRun.id),
-          ...handoverReportLines,
+          formatRunUserHandoverReportLine(replayRun.id),
           formatElectronBrowserVisibilityLine(browserVisibility),
           replayRun.errorMessage ? `**Error:** ${replayRun.errorMessage}` : "",
         ].filter(Boolean).join("\n");

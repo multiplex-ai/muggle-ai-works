@@ -37,7 +37,8 @@ describe("formatUserHandoverLine", () => {
       stopped_by_person: "Stopped by the person in the Muggle Test window",
       cancelled_by_launcher: "Cancelled while waiting for the person",
       no_window: "Needs a person at the computer, and the run had no visible window",
-      not_interactive: "Needs input from the person, and the run is not interactive",
+      not_interactive:
+        "Needs the person, and the run is not interactive, so it failed without asking; only a muggle-browser-task run asks the person",
     });
   });
 

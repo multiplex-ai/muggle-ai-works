@@ -12,8 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const homeDirState = vi.hoisted(() => ({ path: "" }));
 const runStore = vi.hoisted(() => ({ records: new Map<string, unknown>() }));
+const { mockPresentInputRequestAsync } = vi.hoisted(() => ({ mockPresentInputRequestAsync: vi.fn() }));
 
 vi.mock("../shared/data-dir.js", () => ({ getDataDir: () => homeDirState.path }));
+vi.mock("../mcp/local/services/input-request/input-request-presentation.js", () => ({
+  presentInputRequestAsync: mockPresentInputRequestAsync,
+}));
 vi.mock("../mcp/local/services/run-result-storage-service.js", () => ({
   getRunResultStorageService: () => ({ getRunResult: (runId: string) => runStore.records.get(runId) }),
 }));
@@ -339,6 +343,22 @@ describe("createFirstRunWaitSignal", () => {
     const firstRunWait = createFirstRunWaitSignal({ isInteractive: false, onUserHandover: undefined });
     firstRunWait.onUserHandover(waitingHandover, RUN_ID);
     expect(await firstRunWait.raceRunAsync(Promise.resolve())).toBeNull();
+  });
+
+  it("never opens the secret entry page or a form for an account request when interactive mode is off", async () => {
+    const callListener = vi.fn();
+    const firstRunWait = createFirstRunWaitSignal({ isInteractive: false, onUserHandover: callListener });
+    const accountRequest = {
+      ...waitingHandover,
+      handoverId: HANDOVER_ID,
+      inputRequest: { kind: InputRequestKindEnum.Account, prompt: "Your sign-in for app.example.com", site: "app.example.com" },
+    };
+    firstRunWait.onUserHandover(accountRequest, RUN_ID);
+    expect(await firstRunWait.raceRunAsync(Promise.resolve())).toBeNull();
+    // Whatever the signal set off at the wait has its turn before the check.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(callListener).toHaveBeenCalledWith(accountRequest, RUN_ID);
+    expect(mockPresentInputRequestAsync).not.toHaveBeenCalled();
   });
 });
 

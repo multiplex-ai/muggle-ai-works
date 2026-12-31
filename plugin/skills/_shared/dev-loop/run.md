@@ -56,7 +56,7 @@ Per test case, or per record when it has [records](#records), branch on `mode`:
 1. `muggle-remote-test-case-get` → full test case object.
 2. `muggle-local-execute-test-generation` with `testCase`, `localUrl`, `cwd`, `showUi`, `freshSession` (omit it so the stored flag decides; pass it only to override for this run, per [`fresh-session.md`](fresh-session.md)), `timeoutMs`.
 
-**A run may wait for the person** (a handover or an input request). When the person is in this chat, pass `interactive: true` to either execute call and follow [`../run-handover.md`](../run-handover.md) whenever a call returns at a wait: Muggle Works shows a confirmation or code in the host's form or hands it to this chat, and gives a secret entry link for an account, card or payment, whose values never enter the chat. A background agent leaves it off, and the wait times out or fails.
+**A run never waits for the person.** Neither execute call passes `interactive`, which only `muggle-browser-task` passes ([`../run-handover.md`](../run-handover.md)). A step that needs the person, or an account or card the run was not given, fails at once, window shown or not; the report's `**Credentials:**` line names the step, the site, missing or rejected with its code (`needs_account`, `invalid_credentials`), and the fix. Such a run is blocked on credentials, never a product failure.
 
 Store the returned `runId`, tagged with its `mode` and record. If a run fails, log it and continue the batch — never abort. Read the result per [`failures.md`](failures.md), then [`publish.md`](publish.md).
 

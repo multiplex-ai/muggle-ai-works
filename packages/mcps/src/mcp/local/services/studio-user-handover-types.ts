@@ -16,9 +16,9 @@ export enum UserHandoverOutcomeEnum {
   StoppedByPerson = "stopped_by_person",
   /** The launcher cancelled the run during the wait. */
   CancelledByLauncher = "cancelled_by_launcher",
-  /** The step needs a person and the run had no visible window, so it fails without waiting. */
+  /** The step needs a person and the interactive or cloud run had no visible window, so it fails without waiting. */
   NoWindow = "no_window",
-  /** The step asks the caller for input and the run is not interactive, so it fails without waiting. */
+  /** The step needs the person or asks the caller for input, and the run is not interactive, so it fails without waiting. */
   NotInteractive = "not_interactive",
 }
 

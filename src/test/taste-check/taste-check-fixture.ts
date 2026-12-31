@@ -82,15 +82,11 @@ export interface ITasteCheckFixture {
 }
 
 /**
- * A fresh home holding the fixture profile, and a repository beside it.
- * @returns The fixture.
+ * Store the fixture's taste in a Muggle home: its rows, their context entries and its custom discipline.
+ * @param dataDir - The home's `.muggle-ai` directory.
  */
-export function createTasteCheckFixture(): ITasteCheckFixture {
-  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "taste-check-"));
-  const dataDir = path.join(rootDir, ".muggle-ai");
-  const repoDir = path.join(rootDir, "repo");
+export function writeFixtureTasteProfile(dataDir: string): void {
   fs.mkdirSync(path.join(dataDir, "taste"), { recursive: true });
-  fs.mkdirSync(repoDir, { recursive: true });
   const rows = [
     row(FIXTURE_ROW_IDS.writing, TasteDiscipline.Writing, "Open a design doc with the problem"),
     row(FIXTURE_ROW_IDS.general, TasteDiscipline.General, "Name the thing, not this or that"),
@@ -113,6 +109,18 @@ export function createTasteCheckFixture(): ITasteCheckFixture {
       ],
     }),
   );
+}
+
+/**
+ * A fresh home holding the fixture profile, and a repository beside it.
+ * @returns The fixture.
+ */
+export function createTasteCheckFixture(): ITasteCheckFixture {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "taste-check-"));
+  const dataDir = path.join(rootDir, ".muggle-ai");
+  const repoDir = path.join(rootDir, "repo");
+  fs.mkdirSync(repoDir, { recursive: true });
+  writeFixtureTasteProfile(dataDir);
   const judge: IFakeJudge = { answers: [], queries: [] };
   const clock = { nowMs: Date.parse("2026-12-14T12:00:00.000Z") };
   const usage = { isNearLimit: false };

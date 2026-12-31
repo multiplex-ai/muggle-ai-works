@@ -1,12 +1,13 @@
 /**
  * Codex's turn-end gate. Codex has no background companion and its hooks cannot wait on a judgment, so its turn end
  * journals the turn's change set and asks the agent to run the check in the foreground, holding the turn while
- * artifacts wait to be judged or violations stand, within the block budget.
+ * artifacts wait to be judged against stored taste rows or violations stand, within the block budget.
  */
 
 import * as fs from "fs";
 
 import type { HostId } from "../../packages/mcps/src/shared/hosts/types.js";
+import { readStoredTaste } from "../../packages/mcps/src/shared/taste-profile/taste-profile-store.js";
 import { blockStop } from "../guardrails/emit.js";
 import type { HookInput } from "../guardrails/types.js";
 import { listUnjudgedChangeSetEvents } from "./artifact-fold.js";
@@ -20,6 +21,7 @@ import {
   writeTasteCheckLedger,
 } from "./check-ledger-store.js";
 import { getTasteCheckSessionPaths } from "./check-paths.js";
+import { listJudgeableTasteRows } from "./check-rows.js";
 import { applyKeptViolations } from "./check-run.js";
 import { TASTE_CHECK_CODEX_RUN_INSTRUCTION, TASTE_CHECK_MAX_BLOCKS } from "./constants.js";
 import { TasteCheckTrigger, type ITasteCheckDeps } from "./types.js";
@@ -40,7 +42,9 @@ export function answerCodexTurnEnd(input: HookInput, deps: ITasteCheckDeps, host
     const nowIso = new Date(deps.nowMs()).toISOString();
     const ledger = readTasteCheckLedger(sessionPaths, sessionId, nowIso);
     const cwd = ledger.cwd ?? input.cwd;
-    if (cwd) {
+    // The check judges an artifact only against stored rows; with none it would pass every artifact unjudged.
+    const hasJudgeableRows = listJudgeableTasteRows(readStoredTaste(deps.dataDir), cwd ? deps.resolveProjectId(cwd) : undefined).length > 0;
+    if (cwd && hasJudgeableRows) {
       const changeSetEvents = listUnjudgedChangeSetEvents(ledger, cwd, deps.runCommand, deps.dataDir);
       if (changeSetEvents.length > 0) {
         appendTasteCheckEvents(sessionPaths, changeSetEvents);
@@ -49,7 +53,7 @@ export function answerCodexTurnEnd(input: HookInput, deps: ITasteCheckDeps, host
     }
     const kept = applyKeptViolations(ledger, { sessionId: sessionId, trigger: TasteCheckTrigger.TurnEnd, host: host, ...(input.last_assistant_message === undefined ? {} : { lastAssistantMessage: input.last_assistant_message }) }, deps);
     const hasStanding = kept.ledger.openFindings.some((finding) => !finding.isAdvisory);
-    const isPending = isTasteCheckMarkerSet(sessionPaths.pendingPath);
+    const isPending = hasJudgeableRows && isTasteCheckMarkerSet(sessionPaths.pendingPath);
     const baseLedger = { ...kept.ledger, ...(cwd === undefined ? {} : { cwd: cwd }), lastTurnEndAt: nowIso, updatedAt: nowIso };
     if ((!isPending && !hasStanding) || kept.ledger.blockCount >= TASTE_CHECK_MAX_BLOCKS) {
       writeTasteCheckLedger(sessionPaths, { ...baseLedger, blockCount: 0 });

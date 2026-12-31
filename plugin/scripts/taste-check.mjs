@@ -1,11 +1,11 @@
-import * as fs3 from 'fs';
+import * as fs4 from 'fs';
 import { readFileSync, openSync, fstatSync, readSync, closeSync, writeFileSync, renameSync, statSync } from 'fs';
-import * as path from 'path';
+import * as path2 from 'path';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
-import { createHash } from 'crypto';
 import * as os from 'os';
 import { homedir } from 'os';
+import { createHash } from 'crypto';
 import { spawnSync } from 'child_process';
 
 // src/taste-check/cli.ts
@@ -36,6 +36,575 @@ function normalizeHookInput(raw) {
     return { ...payload, tool_response: { output: payload.tool_response } };
   }
   return payload;
+}
+
+// packages/mcps/src/shared/taste-profile/types.ts
+var TastePolarity = /* @__PURE__ */ ((TastePolarity2) => {
+  TastePolarity2["Preferred"] = "Preferred";
+  TastePolarity2["Rejected"] = "Rejected";
+  return TastePolarity2;
+})(TastePolarity || {});
+var TasteSubject = /* @__PURE__ */ ((TasteSubject3) => {
+  TasteSubject3["Product"] = "Product";
+  TasteSubject3["Text"] = "Text";
+  TasteSubject3["WayOfWorking"] = "WayOfWorking";
+  return TasteSubject3;
+})(TasteSubject || {});
+var TasteDiscipline = /* @__PURE__ */ ((TasteDiscipline2) => {
+  TasteDiscipline2["WebUi"] = "WebUi";
+  TasteDiscipline2["MobileApp"] = "MobileApp";
+  TasteDiscipline2["VideoEditing"] = "VideoEditing";
+  TasteDiscipline2["ImageGeneration"] = "ImageGeneration";
+  TasteDiscipline2["Code"] = "Code";
+  TasteDiscipline2["Email"] = "Email";
+  TasteDiscipline2["Writing"] = "Writing";
+  TasteDiscipline2["General"] = "General";
+  return TasteDiscipline2;
+})(TasteDiscipline || {});
+var TASTE_PREFERENCE_ID_PREFIX = "tp_";
+var TASTE_PREFERENCE_ID_HEX_LENGTH = 12;
+var TASTE_PREFERENCE_ID_PATTERN = /^tp_[0-9a-f]{12}$/;
+var TASTE_LEGACY_SUBJECT_ALIASES = {
+  ["Writing" /* Writing */]: "Text" /* Text */
+};
+var TASTE_LOCAL_ONLY_EVIDENCE_KINDS = ["ChatChoice" /* ChatChoice */];
+var TASTE_DIR_NAME = "taste";
+var TASTE_PROFILE_FILE_NAME = "profile.json";
+var TASTE_CONTEXT_FILE_NAME = "context.json";
+var TASTE_PROFILE_SPLIT_BACKUP_FILE_PREFIX = "profile.before-split-";
+var TASTE_PROFILE_SPLIT_BACKUP_FILE_EXTENSION = ".json";
+var TASTE_DEFAULT_DISCIPLINE = "WebUi" /* WebUi */;
+var TASTE_DISCIPLINE_LABELS = {
+  ["WebUi" /* WebUi */]: "Web UI",
+  ["MobileApp" /* MobileApp */]: "Mobile app",
+  ["VideoEditing" /* VideoEditing */]: "Video editing",
+  ["ImageGeneration" /* ImageGeneration */]: "Image generation",
+  ["Code" /* Code */]: "Code",
+  ["Email" /* Email */]: "Email",
+  ["Writing" /* Writing */]: "Writing",
+  ["General" /* General */]: "General"
+};
+var TASTE_CUSTOM_DISCIPLINE_ID_PATTERN = /^td_[0-9a-f]{12}$/;
+var TASTE_CUSTOM_DISCIPLINES_FILE_NAME = "disciplines.json";
+var TASTE_USER_SECTION_NAME = "user";
+
+// packages/mcps/src/shared/taste-profile/taste-context-join.ts
+function buildSignalRefKey(signalRef) {
+  return `${signalRef.kind}|${signalRef.recordedAt}`;
+}
+function listEvidenceSignalRefs(evidence) {
+  return evidence.map((evidenceEntry) => ({ kind: evidenceEntry.kind, recordedAt: evidenceEntry.recordedAt }));
+}
+function uniteSignalRefs(...signalRefLists) {
+  const signalRefsByKey = /* @__PURE__ */ new Map();
+  for (const signalRef of signalRefLists.flat()) {
+    const signalRefKey = buildSignalRefKey(signalRef);
+    const knownSignalRef = signalRefsByKey.get(signalRefKey);
+    if (knownSignalRef === void 0 || knownSignalRef.signalId === void 0 && signalRef.signalId !== void 0) {
+      signalRefsByKey.set(signalRefKey, signalRef);
+    }
+  }
+  return [...signalRefsByKey.values()].sort(
+    (leftSignalRef, rightSignalRef) => Date.parse(leftSignalRef.recordedAt) - Date.parse(rightSignalRef.recordedAt)
+  );
+}
+function isChatBackedJoinedPreference(joinedPreference) {
+  return joinedPreference.isChatBacked === true || joinedPreference.evidence.some((evidenceEntry) => TASTE_LOCAL_ONLY_EVIDENCE_KINDS.includes(evidenceEntry.kind)) || (joinedPreference.signalRefs ?? []).some((signalRef) => TASTE_LOCAL_ONLY_EVIDENCE_KINDS.includes(signalRef.kind));
+}
+function joinTastePreference(row, contextEntry) {
+  return {
+    ...row,
+    context: contextEntry?.context ?? row.appliesWhen,
+    ...contextEntry?.examples === void 0 ? {} : { examples: contextEntry.examples },
+    evidence: contextEntry?.evidence ?? [],
+    signalRefs: contextEntry?.signalRefs ?? [],
+    ...contextEntry?.absorbed === void 0 || contextEntry.absorbed.length === 0 ? {} : { absorbed: contextEntry.absorbed }
+  };
+}
+function splitTastePreference(joinedPreference) {
+  const {
+    context,
+    examples,
+    evidence,
+    signalRefs,
+    absorbed,
+    isChatBacked: _joinedChatBackedFlag,
+    ...rowFields
+  } = joinedPreference;
+  return {
+    row: { ...rowFields, ...isChatBackedJoinedPreference(joinedPreference) ? { isChatBacked: true } : {} },
+    contextEntry: {
+      preferenceId: joinedPreference.id,
+      context: context ?? joinedPreference.appliesWhen,
+      ...examples === void 0 ? {} : { examples },
+      evidence,
+      signalRefs: uniteSignalRefs(signalRefs ?? [], listEvidenceSignalRefs(evidence)),
+      ...absorbed === void 0 || absorbed.length === 0 ? {} : { absorbed }
+    }
+  };
+}
+function joinTasteSection(tasteSection, sectionContext) {
+  return {
+    ...tasteSection,
+    preferences: tasteSection.preferences.map(
+      (row) => joinTastePreference(row, row.id === void 0 ? void 0 : sectionContext[row.id])
+    )
+  };
+}
+function splitTasteSection(joinedSection) {
+  const sectionContext = {};
+  const rows = joinedSection.preferences.map((joinedPreference) => {
+    const { row, contextEntry } = splitTastePreference(joinedPreference);
+    sectionContext[contextEntry.preferenceId] = contextEntry;
+    return row;
+  });
+  return { tasteSection: { ...joinedSection, preferences: rows }, sectionContext };
+}
+var DATA_DIR_NAME = ".muggle-ai";
+function getDataDir() {
+  return path2.join(os.homedir(), DATA_DIR_NAME);
+}
+
+// packages/mcps/src/shared/taste-profile/taste-paths.ts
+function getTasteDir(dataDirOverride) {
+  return path2.join(dataDirOverride ?? getDataDir(), TASTE_DIR_NAME);
+}
+function getTasteProfilePath(dataDirOverride) {
+  return path2.join(getTasteDir(dataDirOverride), TASTE_PROFILE_FILE_NAME);
+}
+function getTasteContextPath(dataDirOverride) {
+  return path2.join(getTasteDir(dataDirOverride), TASTE_CONTEXT_FILE_NAME);
+}
+function getTasteProfileSplitBackupPath(splitAt, dataDirOverride) {
+  const compactTimestamp = splitAt.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  return path2.join(
+    getTasteDir(dataDirOverride),
+    `${TASTE_PROFILE_SPLIT_BACKUP_FILE_PREFIX}${compactTimestamp}${TASTE_PROFILE_SPLIT_BACKUP_FILE_EXTENSION}`
+  );
+}
+function getTasteCustomDisciplinesPath(dataDirOverride) {
+  return path2.join(getTasteDir(dataDirOverride), TASTE_CUSTOM_DISCIPLINES_FILE_NAME);
+}
+function buildTastePreferenceStatementKey(preference) {
+  return `${preference.discipline}|${preference.statement.replace(/\s+/g, " ").trim().toLowerCase()}`;
+}
+function createTastePreferenceId(preference, usedPreferenceIds) {
+  for (let collisionIndex = 0; ; collisionIndex += 1) {
+    const idSeed = `${buildTastePreferenceStatementKey(preference)}|${preference.appliesWhen}|${collisionIndex}`;
+    const candidateId = TASTE_PREFERENCE_ID_PREFIX + createHash("sha256").update(idSeed).digest("hex").slice(0, TASTE_PREFERENCE_ID_HEX_LENGTH);
+    if (!usedPreferenceIds.has(candidateId)) {
+      return candidateId;
+    }
+  }
+}
+function hasResolvedIdentity(preference) {
+  return preference.id !== void 0 && TASTE_PREFERENCE_ID_PATTERN.test(preference.id);
+}
+function isSectionIdentityResolved(tasteSection) {
+  const sectionIds = new Set(tasteSection.preferences.map((preference) => preference.id));
+  return sectionIds.size === tasteSection.preferences.length && tasteSection.preferences.every(hasResolvedIdentity);
+}
+function resolveSectionPreferenceIdentity(tasteSection) {
+  const usedPreferenceIds = /* @__PURE__ */ new Set();
+  const identifiedPreferences = tasteSection.preferences.map((preference) => {
+    const isKeptId = preference.id !== void 0 && TASTE_PREFERENCE_ID_PATTERN.test(preference.id) && !usedPreferenceIds.has(preference.id);
+    const preferenceId = isKeptId ? preference.id : createTastePreferenceId(preference, usedPreferenceIds);
+    usedPreferenceIds.add(preferenceId);
+    return { ...preference, id: preferenceId };
+  });
+  return { ...tasteSection, preferences: identifiedPreferences };
+}
+
+// packages/mcps/src/shared/taste-profile/taste-iso-time.ts
+function isIsoTime(candidate) {
+  return typeof candidate === "string" && !Number.isNaN(Date.parse(candidate));
+}
+function laterIsoTime(leftTime, rightTime) {
+  return Date.parse(leftTime) >= Date.parse(rightTime) ? leftTime : rightTime;
+}
+function earlierIsoTime(leftTime, rightTime) {
+  if (leftTime === void 0 || rightTime === void 0) {
+    return leftTime ?? rightTime;
+  }
+  return Date.parse(leftTime) <= Date.parse(rightTime) ? leftTime : rightTime;
+}
+function earliestIsoTime(candidateTimes) {
+  return candidateTimes.filter(isIsoTime).reduce(earlierIsoTime, void 0);
+}
+
+// packages/mcps/src/shared/taste-profile/taste-record-times.ts
+function withCreationTime(storedRecord, createdAtField, creationTime) {
+  const { createdAtSource: _storedSource, ...recordFields } = storedRecord;
+  return {
+    ...recordFields,
+    [createdAtField]: creationTime.createdAt,
+    ...creationTime.createdAtSource === void 0 ? {} : { createdAtSource: creationTime.createdAtSource }
+  };
+}
+function firstPresentTime(candidateTimes, readAt) {
+  const presentCandidate = candidateTimes.find(([candidateTime]) => isIsoTime(candidateTime));
+  return presentCandidate === void 0 ? { createdAt: readAt, createdAtSource: "read-time" /* ReadTime */ } : { createdAt: presentCandidate[0], createdAtSource: presentCandidate[1] };
+}
+function resolveTasteRowCreationTime(row, contextEntry, distilledAt, fileModifiedAt, readAt) {
+  if (isIsoTime(row.firstSeenAt)) {
+    return { createdAt: row.firstSeenAt, ...row.createdAtSource === void 0 ? {} : { createdAtSource: row.createdAtSource } };
+  }
+  const oldestSignalAt = earliestIsoTime([
+    ...(contextEntry?.signalRefs ?? []).map((signalRef) => signalRef.recordedAt),
+    ...(contextEntry?.evidence ?? []).map((evidence) => evidence.recordedAt)
+  ]);
+  return firstPresentTime(
+    [
+      [oldestSignalAt, "signal" /* Signal */],
+      [row.lastSeenAt, "last-seen" /* LastSeen */],
+      [distilledAt, "distilled" /* Distilled */],
+      [fileModifiedAt, "file-modified" /* FileModified */]
+    ],
+    readAt
+  );
+}
+function resolveFallbackUpdatedAt(distilledAt, createdAt) {
+  return isIsoTime(distilledAt) ? laterIsoTime(distilledAt, createdAt) : createdAt;
+}
+function resolveEntryTimes(contextEntry, row, distilledAt) {
+  const rowCreationTime = {
+    createdAt: row.firstSeenAt,
+    ...row.createdAtSource === void 0 ? {} : { createdAtSource: row.createdAtSource }
+  };
+  const timedEntry = isIsoTime(contextEntry.createdAt) ? contextEntry : withCreationTime(contextEntry, "createdAt", rowCreationTime);
+  const updatedAt = isIsoTime(contextEntry.updatedAt) ? contextEntry.updatedAt : row.updatedAt;
+  const absorbedAt = isIsoTime(distilledAt) ? distilledAt : updatedAt;
+  return {
+    ...timedEntry,
+    updatedAt,
+    ...contextEntry.examples === void 0 ? {} : {
+      examples: {
+        ...contextEntry.examples,
+        writtenAt: isIsoTime(contextEntry.examples.writtenAt) ? contextEntry.examples.writtenAt : updatedAt
+      }
+    },
+    ...contextEntry.absorbed === void 0 ? {} : {
+      absorbed: contextEntry.absorbed.map((absorbedPreference) => ({
+        ...absorbedPreference,
+        absorbedAt: isIsoTime(absorbedPreference.absorbedAt) ? absorbedPreference.absorbedAt : absorbedAt
+      }))
+    }
+  };
+}
+function resolveSectionCreationTime(tasteSection, fileModifiedAt, readAt) {
+  if (isIsoTime(tasteSection.createdAt)) {
+    return {
+      createdAt: tasteSection.createdAt,
+      ...tasteSection.createdAtSource === void 0 ? {} : { createdAtSource: tasteSection.createdAtSource }
+    };
+  }
+  const earliestRow = [...tasteSection.preferences].filter((row) => isIsoTime(row.firstSeenAt)).sort((leftRow, rightRow) => Date.parse(leftRow.firstSeenAt) - Date.parse(rightRow.firstSeenAt))[0];
+  if (earliestRow !== void 0) {
+    return {
+      createdAt: earliestRow.firstSeenAt,
+      ...earliestRow.createdAtSource === void 0 ? {} : { createdAtSource: earliestRow.createdAtSource }
+    };
+  }
+  return firstPresentTime(
+    [
+      [tasteSection.distilledAt, "distilled" /* Distilled */],
+      [fileModifiedAt, "file-modified" /* FileModified */]
+    ],
+    readAt
+  );
+}
+function resolveTasteSectionTimes(tasteSection, sectionContext, backfillSources) {
+  const timedRows = tasteSection.preferences.map((row) => {
+    const contextEntry = row.id === void 0 ? void 0 : sectionContext[row.id];
+    const creationTime = resolveTasteRowCreationTime(
+      row,
+      contextEntry,
+      tasteSection.distilledAt,
+      backfillSources.profileModifiedAt,
+      backfillSources.readAt
+    );
+    return {
+      ...withCreationTime(row, "firstSeenAt", creationTime),
+      updatedAt: isIsoTime(row.updatedAt) ? row.updatedAt : resolveFallbackUpdatedAt(tasteSection.distilledAt, creationTime.createdAt)
+    };
+  });
+  const timedContext = Object.fromEntries(
+    timedRows.flatMap((row) => {
+      const contextEntry = row.id === void 0 ? void 0 : sectionContext[row.id];
+      return contextEntry === void 0 ? [] : [[row.id, resolveEntryTimes(contextEntry, row, tasteSection.distilledAt)]];
+    })
+  );
+  const timedSection = { ...tasteSection, preferences: timedRows };
+  const sectionCreationTime = resolveSectionCreationTime(timedSection, backfillSources.profileModifiedAt, backfillSources.readAt);
+  return {
+    tasteSection: {
+      ...withCreationTime(timedSection, "createdAt", sectionCreationTime),
+      updatedAt: isIsoTime(tasteSection.updatedAt) ? tasteSection.updatedAt : resolveFallbackUpdatedAt(tasteSection.distilledAt, sectionCreationTime.createdAt)
+    },
+    sectionContext: timedContext
+  };
+}
+function resolveTasteFileTimes(fileTimes, fileModifiedAt, readAt) {
+  const creationTime = isIsoTime(fileTimes.createdAt) ? { createdAt: fileTimes.createdAt, ...fileTimes.createdAtSource === void 0 ? {} : { createdAtSource: fileTimes.createdAtSource } } : firstPresentTime([[fileModifiedAt, "file-modified" /* FileModified */]], readAt);
+  return {
+    createdAt: creationTime.createdAt,
+    ...creationTime.createdAtSource === void 0 ? {} : { createdAtSource: creationTime.createdAtSource },
+    updatedAt: isIsoTime(fileTimes.updatedAt) ? fileTimes.updatedAt : laterIsoTime(isIsoTime(fileModifiedAt) ? fileModifiedAt : readAt, creationTime.createdAt)
+  };
+}
+function hasSectionTimes(tasteSection, sectionContext) {
+  return isIsoTime(tasteSection.createdAt) && isIsoTime(tasteSection.updatedAt) && tasteSection.preferences.every((row) => isIsoTime(row.firstSeenAt) && isIsoTime(row.updatedAt)) && Object.values(sectionContext).every(
+    (contextEntry) => isIsoTime(contextEntry.createdAt) && isIsoTime(contextEntry.updatedAt) && (contextEntry.examples === void 0 || isIsoTime(contextEntry.examples.writtenAt)) && (contextEntry.absorbed ?? []).every((absorbedPreference) => isIsoTime(absorbedPreference.absorbedAt))
+  );
+}
+function isStoredTasteTimesResolved(storedTaste) {
+  const { tasteProfile, tasteContext } = storedTaste;
+  const isRootTimed = (fileTimes) => isIsoTime(fileTimes.createdAt) && isIsoTime(fileTimes.updatedAt);
+  return isRootTimed(tasteProfile) && isRootTimed(tasteContext) && (tasteProfile.userSection === null || hasSectionTimes(tasteProfile.userSection, tasteContext.userSection ?? {})) && Object.entries(tasteProfile.projectSections).every(
+    ([projectId, projectSection]) => hasSectionTimes(projectSection, tasteContext.projectSections[projectId] ?? {})
+  );
+}
+function resolveStoredTasteTimes(storedTaste, backfillSources) {
+  const { tasteProfile, tasteContext } = storedTaste;
+  const timedUserSection = tasteProfile.userSection === null ? null : resolveTasteSectionTimes(tasteProfile.userSection, tasteContext.userSection ?? {}, backfillSources);
+  const timedProjectSections = Object.entries(tasteProfile.projectSections).map(
+    ([projectId, projectSection]) => [projectId, resolveTasteSectionTimes(projectSection, tasteContext.projectSections[projectId] ?? {}, backfillSources)]
+  );
+  return {
+    tasteProfile: {
+      ...tasteProfile,
+      ...resolveTasteFileTimes(tasteProfile, backfillSources.profileModifiedAt, backfillSources.readAt),
+      userSection: timedUserSection?.tasteSection ?? null,
+      projectSections: Object.fromEntries(timedProjectSections.map(([projectId, timedSection]) => [projectId, timedSection.tasteSection]))
+    },
+    tasteContext: {
+      ...tasteContext,
+      ...resolveTasteFileTimes(tasteContext, backfillSources.contextModifiedAt, backfillSources.readAt),
+      userSection: timedUserSection?.sectionContext ?? null,
+      projectSections: Object.fromEntries(timedProjectSections.map(([projectId, timedSection]) => [projectId, timedSection.sectionContext]))
+    }
+  };
+}
+
+// packages/mcps/src/shared/taste-profile/taste-subject.ts
+var legacySubjectAliases = TASTE_LEGACY_SUBJECT_ALIASES;
+function resolveTasteSubject(subject) {
+  if (subject === void 0) {
+    return void 0;
+  }
+  return Object.prototype.hasOwnProperty.call(legacySubjectAliases, subject) ? legacySubjectAliases[subject] : subject;
+}
+
+// packages/mcps/src/shared/taste-profile/taste-profile-store.ts
+function createEmptyTasteProfile() {
+  return { userSection: null, projectSections: {} };
+}
+function createEmptyTasteProfileContext() {
+  return { userSection: null, projectSections: {} };
+}
+function resolveSectionClassification(storedSection) {
+  return {
+    ...storedSection,
+    preferences: storedSection.preferences.map((storedPreference) => ({
+      ...storedPreference,
+      discipline: storedPreference.discipline ?? TASTE_DEFAULT_DISCIPLINE,
+      ...storedPreference.subject === void 0 ? {} : { subject: resolveTasteSubject(storedPreference.subject) }
+    }))
+  };
+}
+function mapProfileSections(tasteProfile, mapSection) {
+  return {
+    userSection: tasteProfile.userSection ? mapSection(tasteProfile.userSection) : null,
+    projectSections: Object.fromEntries(
+      Object.entries(tasteProfile.projectSections).map(([projectId, projectSection]) => [projectId, mapSection(projectSection)])
+    )
+  };
+}
+function listProfileSections(tasteProfile) {
+  return [...tasteProfile.userSection ? [tasteProfile.userSection] : [], ...Object.values(tasteProfile.projectSections)];
+}
+function isUnsplitProfile(storedProfile) {
+  return listProfileSections(storedProfile).some(
+    (storedSection) => storedSection.preferences.some((storedPreference) => Array.isArray(storedPreference.evidence))
+  );
+}
+function splitJoinedProfile(joinedProfile) {
+  const splitJoinedSection = (joinedSection) => splitTasteSection(resolveSectionPreferenceIdentity(joinedSection));
+  const splitUserSection = joinedProfile.userSection ? splitJoinedSection(joinedProfile.userSection) : null;
+  const splitProjectSections = Object.entries(joinedProfile.projectSections).map(
+    ([projectId, projectSection]) => [projectId, splitJoinedSection(projectSection)]
+  );
+  return {
+    tasteProfile: {
+      userSection: splitUserSection?.tasteSection ?? null,
+      projectSections: Object.fromEntries(
+        splitProjectSections.map(([projectId, splitSection]) => [projectId, splitSection.tasteSection])
+      )
+    },
+    tasteContext: {
+      userSection: splitUserSection?.sectionContext ?? null,
+      projectSections: Object.fromEntries(
+        splitProjectSections.map(([projectId, splitSection]) => [projectId, splitSection.sectionContext])
+      )
+    }
+  };
+}
+function pickFileTimes(storedFile) {
+  return {
+    ...storedFile.createdAt === void 0 ? {} : { createdAt: storedFile.createdAt },
+    ...storedFile.updatedAt === void 0 ? {} : { updatedAt: storedFile.updatedAt },
+    ...storedFile.createdAtSource === void 0 ? {} : { createdAtSource: storedFile.createdAtSource }
+  };
+}
+function readFileModifiedAt(filePath) {
+  try {
+    return fs4.statSync(filePath).mtime.toISOString();
+  } catch {
+    return void 0;
+  }
+}
+function readBackfillSources(dataDirOverride) {
+  const profileModifiedAt = readFileModifiedAt(getTasteProfilePath(dataDirOverride));
+  const contextModifiedAt = readFileModifiedAt(getTasteContextPath(dataDirOverride)) ?? profileModifiedAt;
+  return {
+    ...profileModifiedAt === void 0 ? {} : { profileModifiedAt },
+    ...contextModifiedAt === void 0 ? {} : { contextModifiedAt },
+    readAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function writeJsonFile(filePath, serializable) {
+  fs4.mkdirSync(path2.dirname(filePath), { recursive: true });
+  fs4.writeFileSync(filePath, `${JSON.stringify(serializable, null, 2)}
+`, "utf-8");
+}
+function findUnpairedTastePreferences(storedProfile) {
+  const sectionPairs = [
+    [TASTE_USER_SECTION_NAME, storedProfile.tasteProfile.userSection, storedProfile.tasteContext.userSection],
+    ...[
+      .../* @__PURE__ */ new Set([
+        ...Object.keys(storedProfile.tasteProfile.projectSections),
+        ...Object.keys(storedProfile.tasteContext.projectSections)
+      ])
+    ].map(
+      (projectId) => [
+        projectId,
+        storedProfile.tasteProfile.projectSections[projectId] ?? null,
+        storedProfile.tasteContext.projectSections[projectId] ?? null
+      ]
+    )
+  ];
+  return sectionPairs.flatMap(([sectionName, tasteSection, sectionContext]) => {
+    const rowIds = new Set((tasteSection?.preferences ?? []).map((row) => row.id));
+    const entryIds = Object.keys(sectionContext ?? {});
+    return [
+      ...[...rowIds].filter((rowId) => rowId === void 0 || sectionContext?.[rowId] === void 0).map(
+        (rowId) => `${sectionName}: row ${rowId ?? "(no id)"} has no context entry`
+      ),
+      ...entryIds.filter((entryId) => !rowIds.has(entryId)).map((entryId) => `${sectionName}: entry ${entryId} has no row`)
+    ];
+  });
+}
+function writeStoredTaste(storedProfile, dataDirOverride) {
+  const unpairedPreferences = findUnpairedTastePreferences(storedProfile);
+  if (unpairedPreferences.length > 0) {
+    throw new Error(`Refused to write the taste profile: ${unpairedPreferences.join("; ")}`);
+  }
+  writeJsonFile(getTasteContextPath(dataDirOverride), storedProfile.tasteContext);
+  writeJsonFile(getTasteProfilePath(dataDirOverride), storedProfile.tasteProfile);
+}
+function readStoredContext(dataDirOverride) {
+  const contextPath = getTasteContextPath(dataDirOverride);
+  try {
+    if (!fs4.existsSync(contextPath)) {
+      return createEmptyTasteProfileContext();
+    }
+    const storedContext = JSON.parse(fs4.readFileSync(contextPath, "utf-8"));
+    return {
+      ...pickFileTimes(storedContext),
+      userSection: storedContext.userSection ?? null,
+      projectSections: storedContext.projectSections ?? {}
+    };
+  } catch {
+    return createEmptyTasteProfileContext();
+  }
+}
+function pairSectionContext(tasteSection, sectionContext) {
+  const pairedContext = splitTasteSection(joinTasteSection(tasteSection, sectionContext ?? {})).sectionContext;
+  return Object.fromEntries(
+    Object.entries(pairedContext).map(([preferenceId, pairedEntry]) => {
+      const storedEntry = sectionContext?.[preferenceId];
+      return [
+        preferenceId,
+        storedEntry === void 0 ? pairedEntry : {
+          ...pairedEntry,
+          ...storedEntry.createdAt === void 0 ? {} : { createdAt: storedEntry.createdAt },
+          ...storedEntry.updatedAt === void 0 ? {} : { updatedAt: storedEntry.updatedAt },
+          ...storedEntry.createdAtSource === void 0 ? {} : { createdAtSource: storedEntry.createdAtSource }
+        }
+      ];
+    })
+  );
+}
+function pairStoredTaste(tasteProfile, storedContext) {
+  return {
+    tasteProfile,
+    tasteContext: {
+      ...pickFileTimes(storedContext),
+      userSection: tasteProfile.userSection ? pairSectionContext(tasteProfile.userSection, storedContext.userSection) : null,
+      projectSections: Object.fromEntries(
+        Object.entries(tasteProfile.projectSections).map(([projectId, projectSection]) => [
+          projectId,
+          pairSectionContext(projectSection, storedContext.projectSections[projectId] ?? null)
+        ])
+      )
+    }
+  };
+}
+function splitUnsplitProfile(unsplitProfile, dataDirOverride) {
+  const backfillSources = readBackfillSources(dataDirOverride);
+  const splitProfile = resolveStoredTasteTimes(splitJoinedProfile(unsplitProfile), backfillSources);
+  try {
+    fs4.copyFileSync(getTasteProfilePath(dataDirOverride), getTasteProfileSplitBackupPath(/* @__PURE__ */ new Date(), dataDirOverride));
+    writeStoredTaste(splitProfile, dataDirOverride);
+  } catch {
+  }
+  return splitProfile;
+}
+function readStoredTaste(dataDirOverride) {
+  const profilePath = getTasteProfilePath(dataDirOverride);
+  try {
+    if (!fs4.existsSync(profilePath)) {
+      return { tasteProfile: createEmptyTasteProfile(), tasteContext: createEmptyTasteProfileContext() };
+    }
+    const parsedProfile = JSON.parse(fs4.readFileSync(profilePath, "utf-8"));
+    const storedProfile = {
+      ...pickFileTimes(parsedProfile),
+      ...mapProfileSections(
+        { userSection: parsedProfile.userSection ?? null, projectSections: parsedProfile.projectSections ?? {} },
+        resolveSectionClassification
+      )
+    };
+    if (isUnsplitProfile(storedProfile)) {
+      return splitUnsplitProfile(storedProfile, dataDirOverride);
+    }
+    const storedContext = readStoredContext(dataDirOverride);
+    const isIdentityResolved = listProfileSections(storedProfile).every(isSectionIdentityResolved);
+    const pairedTaste = pairStoredTaste(
+      isIdentityResolved ? storedProfile : { ...storedProfile, ...mapProfileSections(storedProfile, resolveSectionPreferenceIdentity) },
+      storedContext
+    );
+    if (isIdentityResolved && isStoredTasteTimesResolved(pairedTaste)) {
+      return pairedTaste;
+    }
+    const resolvedTaste = resolveStoredTasteTimes(pairedTaste, readBackfillSources(dataDirOverride));
+    try {
+      writeStoredTaste(resolvedTaste, dataDirOverride);
+    } catch {
+    }
+    return resolvedTaste;
+  } catch {
+    return { tasteProfile: createEmptyTasteProfile(), tasteContext: createEmptyTasteProfileContext() };
+  }
 }
 
 // src/guardrails/emit.ts
@@ -69,30 +638,6 @@ var TasteApplicationOutcome = /* @__PURE__ */ ((TasteApplicationOutcome2) => {
   TasteApplicationOutcome2["NotObservable"] = "NotObservable";
   return TasteApplicationOutcome2;
 })(TasteApplicationOutcome || {});
-
-// packages/mcps/src/shared/taste-profile/types.ts
-var TastePolarity = /* @__PURE__ */ ((TastePolarity2) => {
-  TastePolarity2["Preferred"] = "Preferred";
-  TastePolarity2["Rejected"] = "Rejected";
-  return TastePolarity2;
-})(TastePolarity || {});
-var TasteSubject = /* @__PURE__ */ ((TasteSubject3) => {
-  TasteSubject3["Product"] = "Product";
-  TasteSubject3["Text"] = "Text";
-  TasteSubject3["WayOfWorking"] = "WayOfWorking";
-  return TasteSubject3;
-})(TasteSubject || {});
-var TasteDiscipline = /* @__PURE__ */ ((TasteDiscipline2) => {
-  TasteDiscipline2["WebUi"] = "WebUi";
-  TasteDiscipline2["MobileApp"] = "MobileApp";
-  TasteDiscipline2["VideoEditing"] = "VideoEditing";
-  TasteDiscipline2["ImageGeneration"] = "ImageGeneration";
-  TasteDiscipline2["Code"] = "Code";
-  TasteDiscipline2["Email"] = "Email";
-  TasteDiscipline2["Writing"] = "Writing";
-  TasteDiscipline2["General"] = "General";
-  return TasteDiscipline2;
-})(TasteDiscipline || {});
 
 // src/taste-check/types.ts
 var TasteConfirmVerdict = /* @__PURE__ */ ((TasteConfirmVerdict2) => {
@@ -404,15 +949,15 @@ var TASTE_SESSION_NO_TASTE_LINE = "No taste is recorded yet, so the corrections 
 var TASTE_CHECK_TOUCH_HOOK_EVENT = "PostToolUse";
 var isWindowsPath = process.platform === "win32";
 function comparablePath(filePath) {
-  const resolvedPath = path.resolve(filePath);
+  const resolvedPath = path2.resolve(filePath);
   return isWindowsPath ? resolvedPath.toLowerCase() : resolvedPath;
 }
 function isPathInside(filePath, directory) {
-  const relativePath = path.relative(comparablePath(directory), comparablePath(filePath));
-  return relativePath === "" || !relativePath.startsWith("..") && !path.isAbsolute(relativePath);
+  const relativePath = path2.relative(comparablePath(directory), comparablePath(filePath));
+  return relativePath === "" || !relativePath.startsWith("..") && !path2.isAbsolute(relativePath);
 }
 function fileExtensionOf(filePath) {
-  return path.extname(filePath).slice(1).toLowerCase();
+  return path2.extname(filePath).slice(1).toLowerCase();
 }
 function isExcludedPath(filePath, dataDir) {
   if (isPathInside(filePath, dataDir)) return true;
@@ -430,7 +975,7 @@ function isEmailPath(filePath, extension) {
 function resolveFileArtifactKind(filePath, dataDir) {
   if (isExcludedPath(filePath, dataDir)) return void 0;
   const extension = fileExtensionOf(filePath);
-  const fileName = path.basename(filePath).toLowerCase();
+  const fileName = path2.basename(filePath).toLowerCase();
   const fileKind = (medium, disciplineId) => ({
     kind: "File" /* File */,
     medium,
@@ -474,7 +1019,7 @@ function listCommandOutputPaths(command, cwd) {
     ...collectMatches(withoutHeredocs, TASTE_OUTPUT_REDIRECT_PATTERN),
     ...collectMatches(withoutHeredocs, TASTE_OUTPUT_CMDLET_PATTERN)
   ].filter(isLiteralPath);
-  return [...new Set(namedPaths.map((namedPath) => path.resolve(cwd, namedPath)))];
+  return [...new Set(namedPaths.map((namedPath) => path2.resolve(cwd, namedPath)))];
 }
 function isPublishingCommand(command) {
   if (TASTE_MUGGLE_POST_PATTERN.test(command)) return false;
@@ -483,7 +1028,7 @@ function isPublishingCommand(command) {
 function readBodyFile(bodyFilePath, cwd) {
   if (!isLiteralPath(bodyFilePath)) return void 0;
   try {
-    return fs3.readFileSync(path.resolve(cwd, bodyFilePath), "utf-8").slice(0, TASTE_CHECK_ARTIFACT_MAX_CHARACTERS * 2);
+    return fs4.readFileSync(path2.resolve(cwd, bodyFilePath), "utf-8").slice(0, TASTE_CHECK_ARTIFACT_MAX_CHARACTERS * 2);
   } catch {
     return void 0;
   }
@@ -536,7 +1081,7 @@ function listEventTouches(event, dataDir) {
         ];
       }
       if (!event.path) return [];
-      const filePath = path.resolve(cwd, event.path);
+      const filePath = path2.resolve(cwd, event.path);
       const isInWorkingDirectory = event.source === "OnDemand" /* OnDemand */ || !event.cwd || isPathInside(filePath, event.cwd);
       return isInWorkingDirectory ? fileTouch(filePath, event.source, event.at, dataDir).map((touch) => ({ ...touch, ...namedDiscipline })) : [];
     }
@@ -578,11 +1123,11 @@ function listIgnoredTouchRefs(touches, runCommand2) {
   const ignoredRefs = /* @__PURE__ */ new Set();
   const pathsByDirectory = /* @__PURE__ */ new Map();
   for (const checkedPath of checkedPaths) {
-    const directory = path.dirname(checkedPath);
+    const directory = path2.dirname(checkedPath);
     pathsByDirectory.set(directory, [...pathsByDirectory.get(directory) ?? [], checkedPath]);
   }
   for (const [directory, directoryPaths] of pathsByDirectory) {
-    if (!fs3.existsSync(directory)) continue;
+    if (!fs4.existsSync(directory)) continue;
     const outcome = runCommand2("git", ["-C", directory, "check-ignore", "--stdin"], {
       encoding: "utf-8",
       input: directoryPaths.join("\n"),
@@ -592,7 +1137,7 @@ function listIgnoredTouchRefs(touches, runCommand2) {
     if (outcome.status !== 0) continue;
     for (const ignoredLine of outcome.stdout.split(/\r?\n/)) {
       const ignoredPath = ignoredLine.trim();
-      if (ignoredPath) ignoredRefs.add(path.resolve(directory, ignoredPath));
+      if (ignoredPath) ignoredRefs.add(path2.resolve(directory, ignoredPath));
     }
   }
   return ignoredRefs;
@@ -638,9 +1183,9 @@ function listTurnChangeSetEvents(cwd, turnStartedAtMs, runCommand2) {
     const statusCode = statusEntry.slice(0, 2);
     if (statusCode.includes("R") || statusCode.includes("C")) entryIndex += 1;
     if (statusCode.includes("D")) continue;
-    const filePath = path.resolve(repositoryRoot, statusEntry.slice(3));
+    const filePath = path2.resolve(repositoryRoot, statusEntry.slice(3));
     try {
-      const modifiedAtMs = fs3.statSync(filePath).mtimeMs;
+      const modifiedAtMs = fs4.statSync(filePath).mtimeMs;
       if (modifiedAtMs >= turnStartedAtMs) {
         events.push({ source: "ChangeSet" /* ChangeSet */, path: filePath, cwd, at: Math.floor(modifiedAtMs / 1e3) });
       }
@@ -658,13 +1203,13 @@ function listUnjudgedChangeSetEvents(ledger, cwd, runCommand2, dataDir) {
   });
 }
 function getTasteCheckDir(dataDir) {
-  return path.join(dataDir, TASTE_CHECK_DIR_NAME);
+  return path2.join(dataDir, TASTE_CHECK_DIR_NAME);
 }
 function toSessionFileStem(sessionId) {
   return sessionId.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 function getTasteCheckSessionPaths(dataDir, sessionId) {
-  const stem = path.join(getTasteCheckDir(dataDir), toSessionFileStem(sessionId));
+  const stem = path2.join(getTasteCheckDir(dataDir), toSessionFileStem(sessionId));
   return {
     eventsPath: `${stem}${TASTE_CHECK_EVENTS_SUFFIX}`,
     ledgerPath: `${stem}${TASTE_CHECK_LEDGER_SUFFIX}`,
@@ -678,10 +1223,10 @@ function getTasteCheckSessionPaths(dataDir, sessionId) {
   };
 }
 function getTasteCheckModelCallLedgerPath(dataDir) {
-  return path.join(getTasteCheckDir(dataDir), TASTE_CHECK_MODEL_CALL_LEDGER_FILE_NAME);
+  return path2.join(getTasteCheckDir(dataDir), TASTE_CHECK_MODEL_CALL_LEDGER_FILE_NAME);
 }
 function getTasteCheckRunDir(dataDir) {
-  return path.join(getTasteCheckDir(dataDir), TASTE_CHECK_RUN_DIR_NAME);
+  return path2.join(getTasteCheckDir(dataDir), TASTE_CHECK_RUN_DIR_NAME);
 }
 
 // src/taste-check/check-ledger-store.ts
@@ -691,14 +1236,14 @@ function isArtifactEvent(candidate) {
   return typeof record.source === "string" && typeof record.at === "number";
 }
 function writeFileAtomically(filePath, fileText) {
-  fs3.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs4.mkdirSync(path2.dirname(filePath), { recursive: true });
   const stagingPath = `${filePath}.${process.pid}.tmp`;
-  fs3.writeFileSync(stagingPath, fileText, "utf-8");
-  fs3.renameSync(stagingPath, filePath);
+  fs4.writeFileSync(stagingPath, fileText, "utf-8");
+  fs4.renameSync(stagingPath, filePath);
 }
 function readTasteCheckLedger(sessionPaths, sessionId, nowIso) {
   try {
-    const storedLedger = JSON.parse(fs3.readFileSync(sessionPaths.ledgerPath, "utf-8"));
+    const storedLedger = JSON.parse(fs4.readFileSync(sessionPaths.ledgerPath, "utf-8"));
     return {
       sessionId,
       ...storedLedger.cwd === void 0 ? {} : { cwd: storedLedger.cwd },
@@ -731,14 +1276,14 @@ function writeTasteCheckLedger(sessionPaths, ledger) {
 }
 function appendTasteCheckEvents(sessionPaths, events) {
   if (events.length === 0) return;
-  fs3.mkdirSync(path.dirname(sessionPaths.eventsPath), { recursive: true });
-  fs3.appendFileSync(sessionPaths.eventsPath, events.map((event) => `${JSON.stringify(event)}
+  fs4.mkdirSync(path2.dirname(sessionPaths.eventsPath), { recursive: true });
+  fs4.appendFileSync(sessionPaths.eventsPath, events.map((event) => `${JSON.stringify(event)}
 `).join(""), "utf-8");
 }
 function readTasteCheckEvents(sessionPaths, fromOffset) {
   let journalBytes;
   try {
-    journalBytes = fs3.readFileSync(sessionPaths.eventsPath);
+    journalBytes = fs4.readFileSync(sessionPaths.eventsPath);
   } catch {
     return { events: [], endOffset: fromOffset };
   }
@@ -757,28 +1302,28 @@ function readTasteCheckEvents(sessionPaths, fromOffset) {
 }
 function setTasteCheckMarker(markerPath, isSet) {
   if (isSet) {
-    fs3.mkdirSync(path.dirname(markerPath), { recursive: true });
-    fs3.writeFileSync(markerPath, "", "utf-8");
+    fs4.mkdirSync(path2.dirname(markerPath), { recursive: true });
+    fs4.writeFileSync(markerPath, "", "utf-8");
   } else {
-    fs3.rmSync(markerPath, { force: true });
+    fs4.rmSync(markerPath, { force: true });
   }
 }
 function isTasteCheckMarkerSet(markerPath) {
-  return fs3.existsSync(markerPath);
+  return fs4.existsSync(markerPath);
 }
 function markTasteCheckExtensionTouched(sessionPaths, extension) {
   const markerName = extension.replace(/[^A-Za-z0-9]/g, "") || TASTE_CHECK_NO_EXTENSION_MARKER;
-  setTasteCheckMarker(path.join(sessionPaths.touchedDir, markerName), true);
+  setTasteCheckMarker(path2.join(sessionPaths.touchedDir, markerName), true);
 }
 function acquireTasteCheckLock(sessionPaths, nowMs) {
-  fs3.mkdirSync(path.dirname(sessionPaths.lockPath), { recursive: true });
+  fs4.mkdirSync(path2.dirname(sessionPaths.lockPath), { recursive: true });
   try {
-    fs3.writeFileSync(sessionPaths.lockPath, String(process.pid), { flag: "wx" });
+    fs4.writeFileSync(sessionPaths.lockPath, String(process.pid), { flag: "wx" });
     return true;
   } catch {
     try {
-      if (nowMs - fs3.statSync(sessionPaths.lockPath).mtimeMs < TASTE_CHECK_LOCK_STALE_MS) return false;
-      fs3.writeFileSync(sessionPaths.lockPath, String(process.pid), "utf-8");
+      if (nowMs - fs4.statSync(sessionPaths.lockPath).mtimeMs < TASTE_CHECK_LOCK_STALE_MS) return false;
+      fs4.writeFileSync(sessionPaths.lockPath, String(process.pid), "utf-8");
       return true;
     } catch {
       return false;
@@ -786,12 +1331,12 @@ function acquireTasteCheckLock(sessionPaths, nowMs) {
   }
 }
 function releaseTasteCheckLock(sessionPaths) {
-  fs3.rmSync(sessionPaths.lockPath, { force: true });
+  fs4.rmSync(sessionPaths.lockPath, { force: true });
 }
 function takeTasteCheckRequest(requestPath) {
   try {
-    const request = JSON.parse(fs3.readFileSync(requestPath, "utf-8"));
-    fs3.rmSync(requestPath, { force: true });
+    const request = JSON.parse(fs4.readFileSync(requestPath, "utf-8"));
+    fs4.rmSync(requestPath, { force: true });
     return typeof request.sessionId === "string" ? request : void 0;
   } catch {
     return void 0;
@@ -800,59 +1345,81 @@ function takeTasteCheckRequest(requestPath) {
 function writeTasteCheckTurnEndOutcome(requestPath, outcome) {
   writeFileAtomically(`${requestPath}${TASTE_CHECK_OUTCOME_SUFFIX}`, JSON.stringify(outcome));
 }
-var DATA_DIR_NAME = ".muggle-ai";
-function getDataDir() {
-  return path.join(os.homedir(), DATA_DIR_NAME);
-}
-var TASTE_PREFERENCE_ID_PREFIX = "tp_";
-var TASTE_PREFERENCE_ID_HEX_LENGTH = 12;
-var TASTE_PREFERENCE_ID_PATTERN = /^tp_[0-9a-f]{12}$/;
-var TASTE_LEGACY_SUBJECT_ALIASES = {
-  ["Writing" /* Writing */]: "Text" /* Text */
-};
-var TASTE_LOCAL_ONLY_EVIDENCE_KINDS = ["ChatChoice" /* ChatChoice */];
-var TASTE_DIR_NAME = "taste";
-var TASTE_PROFILE_FILE_NAME = "profile.json";
-var TASTE_CONTEXT_FILE_NAME = "context.json";
-var TASTE_PROFILE_SPLIT_BACKUP_FILE_PREFIX = "profile.before-split-";
-var TASTE_PROFILE_SPLIT_BACKUP_FILE_EXTENSION = ".json";
-var TASTE_DEFAULT_DISCIPLINE = "WebUi" /* WebUi */;
-var TASTE_DISCIPLINE_LABELS = {
-  ["WebUi" /* WebUi */]: "Web UI",
-  ["MobileApp" /* MobileApp */]: "Mobile app",
-  ["VideoEditing" /* VideoEditing */]: "Video editing",
-  ["ImageGeneration" /* ImageGeneration */]: "Image generation",
-  ["Code" /* Code */]: "Code",
-  ["Email" /* Email */]: "Email",
-  ["Writing" /* Writing */]: "Writing",
-  ["General" /* General */]: "General"
-};
-var TASTE_CUSTOM_DISCIPLINE_ID_PATTERN = /^td_[0-9a-f]{12}$/;
-var TASTE_CUSTOM_DISCIPLINES_FILE_NAME = "disciplines.json";
-var TASTE_USER_SECTION_NAME = "user";
 
-// packages/mcps/src/shared/taste-profile/taste-paths.ts
-function getTasteDir(dataDirOverride) {
-  return path.join(dataDirOverride ?? getDataDir(), TASTE_DIR_NAME);
+// packages/mcps/src/shared/taste-profile/taste-custom-discipline.ts
+function toNameKey(disciplineName) {
+  return disciplineName.replace(/\s+/g, " ").trim().toLowerCase();
 }
-function getTasteProfilePath(dataDirOverride) {
-  return path.join(getTasteDir(dataDirOverride), TASTE_PROFILE_FILE_NAME);
+function isTasteCustomDisciplineId(disciplineId) {
+  return TASTE_CUSTOM_DISCIPLINE_ID_PATTERN.test(disciplineId);
 }
-function getTasteContextPath(dataDirOverride) {
-  return path.join(getTasteDir(dataDirOverride), TASTE_CONTEXT_FILE_NAME);
-}
-function getTasteProfileSplitBackupPath(splitAt, dataDirOverride) {
-  const compactTimestamp = splitAt.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  return path.join(
-    getTasteDir(dataDirOverride),
-    `${TASTE_PROFILE_SPLIT_BACKUP_FILE_PREFIX}${compactTimestamp}${TASTE_PROFILE_SPLIT_BACKUP_FILE_EXTENSION}`
+function sortTasteCustomDisciplines(customDisciplines) {
+  return [...customDisciplines].sort(
+    (leftDiscipline, rightDiscipline) => toNameKey(leftDiscipline.name).localeCompare(toNameKey(rightDiscipline.name))
   );
 }
-function getTasteCustomDisciplinesPath(dataDirOverride) {
-  return path.join(getTasteDir(dataDirOverride), TASTE_CUSTOM_DISCIPLINES_FILE_NAME);
+function resolveTasteDisciplineLabel(disciplineId, customDisciplines) {
+  const builtInLabel = TASTE_DISCIPLINE_LABELS[disciplineId];
+  if (builtInLabel !== void 0) {
+    return builtInLabel;
+  }
+  return customDisciplines.find((customDiscipline) => customDiscipline.id === disciplineId)?.name ?? disciplineId;
+}
+function listTasteDisciplineHeadings(customDisciplines, presentDisciplineIds) {
+  const builtInHeadings = Object.entries(TASTE_DISCIPLINE_LABELS).filter(
+    ([disciplineValue]) => disciplineValue !== "General" /* General */
+  );
+  const customHeadings = sortTasteCustomDisciplines(customDisciplines).map(
+    (customDiscipline) => [customDiscipline.id, customDiscipline.name]
+  );
+  const shownIds = /* @__PURE__ */ new Set([...Object.keys(TASTE_DISCIPLINE_LABELS), ...customHeadings.map(([customId]) => customId)]);
+  const undefinedHeadings = [...new Set(presentDisciplineIds)].filter((disciplineId) => !shownIds.has(disciplineId)).sort().map((disciplineId) => [disciplineId, disciplineId]);
+  return [
+    ...builtInHeadings,
+    ...customHeadings,
+    ...undefinedHeadings,
+    ["General" /* General */, TASTE_DISCIPLINE_LABELS["General" /* General */]]
+  ];
 }
 
-// packages/mcps/src/shared/taste-profile/taste-custom-discipline-store.ts
+// src/taste-check/check-rows.ts
+function listJudgeableTasteRows(storedTaste, projectId) {
+  const projectSection = projectId ? storedTaste.tasteProfile.projectSections[projectId] : void 0;
+  const sections = [
+    { section: projectSection, sectionContext: projectId ? storedTaste.tasteContext.projectSections[projectId] : void 0 },
+    { section: storedTaste.tasteProfile.userSection ?? void 0, sectionContext: storedTaste.tasteContext.userSection ?? void 0 }
+  ];
+  const seenIds = /* @__PURE__ */ new Set();
+  return sections.flatMap(
+    ({ section, sectionContext }) => (section?.preferences ?? []).flatMap((preference) => {
+      if (!preference.id || seenIds.has(preference.id) || preference.subject === "WayOfWorking" /* WayOfWorking */) return [];
+      seenIds.add(preference.id);
+      const contextEntry = sectionContext?.[preference.id];
+      return [
+        {
+          preferenceId: preference.id,
+          disciplineId: preference.discipline,
+          ...preference.subject === void 0 ? {} : { subject: preference.subject },
+          statement: preference.statement,
+          appliesWhen: preference.appliesWhen,
+          ...contextEntry?.context ? { context: contextEntry.context } : {},
+          ...contextEntry?.examples ? { examples: contextEntry.examples } : {}
+        }
+      ];
+    })
+  );
+}
+function selectBatchRows(judgeableRows, disciplineId, customDisciplines) {
+  const isKindOnly = TASTE_CHECK_KIND_ONLY_DISCIPLINES.includes(disciplineId);
+  const customIds = new Set(customDisciplines.map((customDiscipline) => customDiscipline.id));
+  return judgeableRows.filter(
+    (row) => row.disciplineId === disciplineId || row.disciplineId === "General" /* General */ || !isKindOnly && isTasteCustomDisciplineId(row.disciplineId) && customIds.has(row.disciplineId)
+  );
+}
+function listCustomDisciplinesHoldingRows(judgeableRows, customDisciplines) {
+  const heldIds = new Set(judgeableRows.map((row) => row.disciplineId));
+  return customDisciplines.filter((customDiscipline) => heldIds.has(customDiscipline.id));
+}
 function isStoredCustomDiscipline(candidate) {
   const fields = candidate;
   return typeof fields === "object" && fields !== null && typeof fields.id === "string" && typeof fields.name === "string" && typeof fields.coversLine === "string" && typeof fields.createdAt === "string" && typeof fields.updatedAt === "string";
@@ -860,7 +1427,7 @@ function isStoredCustomDiscipline(candidate) {
 function readTasteCustomDisciplineFile(dataDirOverride) {
   try {
     const storedFile = JSON.parse(
-      fs3.readFileSync(getTasteCustomDisciplinesPath(dataDirOverride), "utf-8")
+      fs4.readFileSync(getTasteCustomDisciplinesPath(dataDirOverride), "utf-8")
     );
     return {
       ...storedFile.createdAt === void 0 ? {} : { createdAt: storedFile.createdAt },
@@ -869,500 +1436,6 @@ function readTasteCustomDisciplineFile(dataDirOverride) {
     };
   } catch {
     return { customDisciplines: [] };
-  }
-}
-
-// packages/mcps/src/shared/taste-profile/taste-context-join.ts
-function buildSignalRefKey(signalRef) {
-  return `${signalRef.kind}|${signalRef.recordedAt}`;
-}
-function listEvidenceSignalRefs(evidence) {
-  return evidence.map((evidenceEntry) => ({ kind: evidenceEntry.kind, recordedAt: evidenceEntry.recordedAt }));
-}
-function uniteSignalRefs(...signalRefLists) {
-  const signalRefsByKey = /* @__PURE__ */ new Map();
-  for (const signalRef of signalRefLists.flat()) {
-    const signalRefKey = buildSignalRefKey(signalRef);
-    const knownSignalRef = signalRefsByKey.get(signalRefKey);
-    if (knownSignalRef === void 0 || knownSignalRef.signalId === void 0 && signalRef.signalId !== void 0) {
-      signalRefsByKey.set(signalRefKey, signalRef);
-    }
-  }
-  return [...signalRefsByKey.values()].sort(
-    (leftSignalRef, rightSignalRef) => Date.parse(leftSignalRef.recordedAt) - Date.parse(rightSignalRef.recordedAt)
-  );
-}
-function isChatBackedJoinedPreference(joinedPreference) {
-  return joinedPreference.isChatBacked === true || joinedPreference.evidence.some((evidenceEntry) => TASTE_LOCAL_ONLY_EVIDENCE_KINDS.includes(evidenceEntry.kind)) || (joinedPreference.signalRefs ?? []).some((signalRef) => TASTE_LOCAL_ONLY_EVIDENCE_KINDS.includes(signalRef.kind));
-}
-function joinTastePreference(row, contextEntry) {
-  return {
-    ...row,
-    context: contextEntry?.context ?? row.appliesWhen,
-    ...contextEntry?.examples === void 0 ? {} : { examples: contextEntry.examples },
-    evidence: contextEntry?.evidence ?? [],
-    signalRefs: contextEntry?.signalRefs ?? [],
-    ...contextEntry?.absorbed === void 0 || contextEntry.absorbed.length === 0 ? {} : { absorbed: contextEntry.absorbed }
-  };
-}
-function splitTastePreference(joinedPreference) {
-  const {
-    context,
-    examples,
-    evidence,
-    signalRefs,
-    absorbed,
-    isChatBacked: _joinedChatBackedFlag,
-    ...rowFields
-  } = joinedPreference;
-  return {
-    row: { ...rowFields, ...isChatBackedJoinedPreference(joinedPreference) ? { isChatBacked: true } : {} },
-    contextEntry: {
-      preferenceId: joinedPreference.id,
-      context: context ?? joinedPreference.appliesWhen,
-      ...examples === void 0 ? {} : { examples },
-      evidence,
-      signalRefs: uniteSignalRefs(signalRefs ?? [], listEvidenceSignalRefs(evidence)),
-      ...absorbed === void 0 || absorbed.length === 0 ? {} : { absorbed }
-    }
-  };
-}
-function joinTasteSection(tasteSection, sectionContext) {
-  return {
-    ...tasteSection,
-    preferences: tasteSection.preferences.map(
-      (row) => joinTastePreference(row, row.id === void 0 ? void 0 : sectionContext[row.id])
-    )
-  };
-}
-function splitTasteSection(joinedSection) {
-  const sectionContext = {};
-  const rows = joinedSection.preferences.map((joinedPreference) => {
-    const { row, contextEntry } = splitTastePreference(joinedPreference);
-    sectionContext[contextEntry.preferenceId] = contextEntry;
-    return row;
-  });
-  return { tasteSection: { ...joinedSection, preferences: rows }, sectionContext };
-}
-function buildTastePreferenceStatementKey(preference) {
-  return `${preference.discipline}|${preference.statement.replace(/\s+/g, " ").trim().toLowerCase()}`;
-}
-function createTastePreferenceId(preference, usedPreferenceIds) {
-  for (let collisionIndex = 0; ; collisionIndex += 1) {
-    const idSeed = `${buildTastePreferenceStatementKey(preference)}|${preference.appliesWhen}|${collisionIndex}`;
-    const candidateId = TASTE_PREFERENCE_ID_PREFIX + createHash("sha256").update(idSeed).digest("hex").slice(0, TASTE_PREFERENCE_ID_HEX_LENGTH);
-    if (!usedPreferenceIds.has(candidateId)) {
-      return candidateId;
-    }
-  }
-}
-function hasResolvedIdentity(preference) {
-  return preference.id !== void 0 && TASTE_PREFERENCE_ID_PATTERN.test(preference.id);
-}
-function isSectionIdentityResolved(tasteSection) {
-  const sectionIds = new Set(tasteSection.preferences.map((preference) => preference.id));
-  return sectionIds.size === tasteSection.preferences.length && tasteSection.preferences.every(hasResolvedIdentity);
-}
-function resolveSectionPreferenceIdentity(tasteSection) {
-  const usedPreferenceIds = /* @__PURE__ */ new Set();
-  const identifiedPreferences = tasteSection.preferences.map((preference) => {
-    const isKeptId = preference.id !== void 0 && TASTE_PREFERENCE_ID_PATTERN.test(preference.id) && !usedPreferenceIds.has(preference.id);
-    const preferenceId = isKeptId ? preference.id : createTastePreferenceId(preference, usedPreferenceIds);
-    usedPreferenceIds.add(preferenceId);
-    return { ...preference, id: preferenceId };
-  });
-  return { ...tasteSection, preferences: identifiedPreferences };
-}
-
-// packages/mcps/src/shared/taste-profile/taste-iso-time.ts
-function isIsoTime(candidate) {
-  return typeof candidate === "string" && !Number.isNaN(Date.parse(candidate));
-}
-function laterIsoTime(leftTime, rightTime) {
-  return Date.parse(leftTime) >= Date.parse(rightTime) ? leftTime : rightTime;
-}
-function earlierIsoTime(leftTime, rightTime) {
-  if (leftTime === void 0 || rightTime === void 0) {
-    return leftTime ?? rightTime;
-  }
-  return Date.parse(leftTime) <= Date.parse(rightTime) ? leftTime : rightTime;
-}
-function earliestIsoTime(candidateTimes) {
-  return candidateTimes.filter(isIsoTime).reduce(earlierIsoTime, void 0);
-}
-
-// packages/mcps/src/shared/taste-profile/taste-record-times.ts
-function withCreationTime(storedRecord, createdAtField, creationTime) {
-  const { createdAtSource: _storedSource, ...recordFields } = storedRecord;
-  return {
-    ...recordFields,
-    [createdAtField]: creationTime.createdAt,
-    ...creationTime.createdAtSource === void 0 ? {} : { createdAtSource: creationTime.createdAtSource }
-  };
-}
-function firstPresentTime(candidateTimes, readAt) {
-  const presentCandidate = candidateTimes.find(([candidateTime]) => isIsoTime(candidateTime));
-  return presentCandidate === void 0 ? { createdAt: readAt, createdAtSource: "read-time" /* ReadTime */ } : { createdAt: presentCandidate[0], createdAtSource: presentCandidate[1] };
-}
-function resolveTasteRowCreationTime(row, contextEntry, distilledAt, fileModifiedAt, readAt) {
-  if (isIsoTime(row.firstSeenAt)) {
-    return { createdAt: row.firstSeenAt, ...row.createdAtSource === void 0 ? {} : { createdAtSource: row.createdAtSource } };
-  }
-  const oldestSignalAt = earliestIsoTime([
-    ...(contextEntry?.signalRefs ?? []).map((signalRef) => signalRef.recordedAt),
-    ...(contextEntry?.evidence ?? []).map((evidence) => evidence.recordedAt)
-  ]);
-  return firstPresentTime(
-    [
-      [oldestSignalAt, "signal" /* Signal */],
-      [row.lastSeenAt, "last-seen" /* LastSeen */],
-      [distilledAt, "distilled" /* Distilled */],
-      [fileModifiedAt, "file-modified" /* FileModified */]
-    ],
-    readAt
-  );
-}
-function resolveFallbackUpdatedAt(distilledAt, createdAt) {
-  return isIsoTime(distilledAt) ? laterIsoTime(distilledAt, createdAt) : createdAt;
-}
-function resolveEntryTimes(contextEntry, row, distilledAt) {
-  const rowCreationTime = {
-    createdAt: row.firstSeenAt,
-    ...row.createdAtSource === void 0 ? {} : { createdAtSource: row.createdAtSource }
-  };
-  const timedEntry = isIsoTime(contextEntry.createdAt) ? contextEntry : withCreationTime(contextEntry, "createdAt", rowCreationTime);
-  const updatedAt = isIsoTime(contextEntry.updatedAt) ? contextEntry.updatedAt : row.updatedAt;
-  const absorbedAt = isIsoTime(distilledAt) ? distilledAt : updatedAt;
-  return {
-    ...timedEntry,
-    updatedAt,
-    ...contextEntry.examples === void 0 ? {} : {
-      examples: {
-        ...contextEntry.examples,
-        writtenAt: isIsoTime(contextEntry.examples.writtenAt) ? contextEntry.examples.writtenAt : updatedAt
-      }
-    },
-    ...contextEntry.absorbed === void 0 ? {} : {
-      absorbed: contextEntry.absorbed.map((absorbedPreference) => ({
-        ...absorbedPreference,
-        absorbedAt: isIsoTime(absorbedPreference.absorbedAt) ? absorbedPreference.absorbedAt : absorbedAt
-      }))
-    }
-  };
-}
-function resolveSectionCreationTime(tasteSection, fileModifiedAt, readAt) {
-  if (isIsoTime(tasteSection.createdAt)) {
-    return {
-      createdAt: tasteSection.createdAt,
-      ...tasteSection.createdAtSource === void 0 ? {} : { createdAtSource: tasteSection.createdAtSource }
-    };
-  }
-  const earliestRow = [...tasteSection.preferences].filter((row) => isIsoTime(row.firstSeenAt)).sort((leftRow, rightRow) => Date.parse(leftRow.firstSeenAt) - Date.parse(rightRow.firstSeenAt))[0];
-  if (earliestRow !== void 0) {
-    return {
-      createdAt: earliestRow.firstSeenAt,
-      ...earliestRow.createdAtSource === void 0 ? {} : { createdAtSource: earliestRow.createdAtSource }
-    };
-  }
-  return firstPresentTime(
-    [
-      [tasteSection.distilledAt, "distilled" /* Distilled */],
-      [fileModifiedAt, "file-modified" /* FileModified */]
-    ],
-    readAt
-  );
-}
-function resolveTasteSectionTimes(tasteSection, sectionContext, backfillSources) {
-  const timedRows = tasteSection.preferences.map((row) => {
-    const contextEntry = row.id === void 0 ? void 0 : sectionContext[row.id];
-    const creationTime = resolveTasteRowCreationTime(
-      row,
-      contextEntry,
-      tasteSection.distilledAt,
-      backfillSources.profileModifiedAt,
-      backfillSources.readAt
-    );
-    return {
-      ...withCreationTime(row, "firstSeenAt", creationTime),
-      updatedAt: isIsoTime(row.updatedAt) ? row.updatedAt : resolveFallbackUpdatedAt(tasteSection.distilledAt, creationTime.createdAt)
-    };
-  });
-  const timedContext = Object.fromEntries(
-    timedRows.flatMap((row) => {
-      const contextEntry = row.id === void 0 ? void 0 : sectionContext[row.id];
-      return contextEntry === void 0 ? [] : [[row.id, resolveEntryTimes(contextEntry, row, tasteSection.distilledAt)]];
-    })
-  );
-  const timedSection = { ...tasteSection, preferences: timedRows };
-  const sectionCreationTime = resolveSectionCreationTime(timedSection, backfillSources.profileModifiedAt, backfillSources.readAt);
-  return {
-    tasteSection: {
-      ...withCreationTime(timedSection, "createdAt", sectionCreationTime),
-      updatedAt: isIsoTime(tasteSection.updatedAt) ? tasteSection.updatedAt : resolveFallbackUpdatedAt(tasteSection.distilledAt, sectionCreationTime.createdAt)
-    },
-    sectionContext: timedContext
-  };
-}
-function resolveTasteFileTimes(fileTimes, fileModifiedAt, readAt) {
-  const creationTime = isIsoTime(fileTimes.createdAt) ? { createdAt: fileTimes.createdAt, ...fileTimes.createdAtSource === void 0 ? {} : { createdAtSource: fileTimes.createdAtSource } } : firstPresentTime([[fileModifiedAt, "file-modified" /* FileModified */]], readAt);
-  return {
-    createdAt: creationTime.createdAt,
-    ...creationTime.createdAtSource === void 0 ? {} : { createdAtSource: creationTime.createdAtSource },
-    updatedAt: isIsoTime(fileTimes.updatedAt) ? fileTimes.updatedAt : laterIsoTime(isIsoTime(fileModifiedAt) ? fileModifiedAt : readAt, creationTime.createdAt)
-  };
-}
-function hasSectionTimes(tasteSection, sectionContext) {
-  return isIsoTime(tasteSection.createdAt) && isIsoTime(tasteSection.updatedAt) && tasteSection.preferences.every((row) => isIsoTime(row.firstSeenAt) && isIsoTime(row.updatedAt)) && Object.values(sectionContext).every(
-    (contextEntry) => isIsoTime(contextEntry.createdAt) && isIsoTime(contextEntry.updatedAt) && (contextEntry.examples === void 0 || isIsoTime(contextEntry.examples.writtenAt)) && (contextEntry.absorbed ?? []).every((absorbedPreference) => isIsoTime(absorbedPreference.absorbedAt))
-  );
-}
-function isStoredTasteTimesResolved(storedTaste) {
-  const { tasteProfile, tasteContext } = storedTaste;
-  const isRootTimed = (fileTimes) => isIsoTime(fileTimes.createdAt) && isIsoTime(fileTimes.updatedAt);
-  return isRootTimed(tasteProfile) && isRootTimed(tasteContext) && (tasteProfile.userSection === null || hasSectionTimes(tasteProfile.userSection, tasteContext.userSection ?? {})) && Object.entries(tasteProfile.projectSections).every(
-    ([projectId, projectSection]) => hasSectionTimes(projectSection, tasteContext.projectSections[projectId] ?? {})
-  );
-}
-function resolveStoredTasteTimes(storedTaste, backfillSources) {
-  const { tasteProfile, tasteContext } = storedTaste;
-  const timedUserSection = tasteProfile.userSection === null ? null : resolveTasteSectionTimes(tasteProfile.userSection, tasteContext.userSection ?? {}, backfillSources);
-  const timedProjectSections = Object.entries(tasteProfile.projectSections).map(
-    ([projectId, projectSection]) => [projectId, resolveTasteSectionTimes(projectSection, tasteContext.projectSections[projectId] ?? {}, backfillSources)]
-  );
-  return {
-    tasteProfile: {
-      ...tasteProfile,
-      ...resolveTasteFileTimes(tasteProfile, backfillSources.profileModifiedAt, backfillSources.readAt),
-      userSection: timedUserSection?.tasteSection ?? null,
-      projectSections: Object.fromEntries(timedProjectSections.map(([projectId, timedSection]) => [projectId, timedSection.tasteSection]))
-    },
-    tasteContext: {
-      ...tasteContext,
-      ...resolveTasteFileTimes(tasteContext, backfillSources.contextModifiedAt, backfillSources.readAt),
-      userSection: timedUserSection?.sectionContext ?? null,
-      projectSections: Object.fromEntries(timedProjectSections.map(([projectId, timedSection]) => [projectId, timedSection.sectionContext]))
-    }
-  };
-}
-
-// packages/mcps/src/shared/taste-profile/taste-subject.ts
-var legacySubjectAliases = TASTE_LEGACY_SUBJECT_ALIASES;
-function resolveTasteSubject(subject) {
-  if (subject === void 0) {
-    return void 0;
-  }
-  return Object.prototype.hasOwnProperty.call(legacySubjectAliases, subject) ? legacySubjectAliases[subject] : subject;
-}
-
-// packages/mcps/src/shared/taste-profile/taste-profile-store.ts
-function createEmptyTasteProfile() {
-  return { userSection: null, projectSections: {} };
-}
-function createEmptyTasteProfileContext() {
-  return { userSection: null, projectSections: {} };
-}
-function resolveSectionClassification(storedSection) {
-  return {
-    ...storedSection,
-    preferences: storedSection.preferences.map((storedPreference) => ({
-      ...storedPreference,
-      discipline: storedPreference.discipline ?? TASTE_DEFAULT_DISCIPLINE,
-      ...storedPreference.subject === void 0 ? {} : { subject: resolveTasteSubject(storedPreference.subject) }
-    }))
-  };
-}
-function mapProfileSections(tasteProfile, mapSection) {
-  return {
-    userSection: tasteProfile.userSection ? mapSection(tasteProfile.userSection) : null,
-    projectSections: Object.fromEntries(
-      Object.entries(tasteProfile.projectSections).map(([projectId, projectSection]) => [projectId, mapSection(projectSection)])
-    )
-  };
-}
-function listProfileSections(tasteProfile) {
-  return [...tasteProfile.userSection ? [tasteProfile.userSection] : [], ...Object.values(tasteProfile.projectSections)];
-}
-function isUnsplitProfile(storedProfile) {
-  return listProfileSections(storedProfile).some(
-    (storedSection) => storedSection.preferences.some((storedPreference) => Array.isArray(storedPreference.evidence))
-  );
-}
-function splitJoinedProfile(joinedProfile) {
-  const splitJoinedSection = (joinedSection) => splitTasteSection(resolveSectionPreferenceIdentity(joinedSection));
-  const splitUserSection = joinedProfile.userSection ? splitJoinedSection(joinedProfile.userSection) : null;
-  const splitProjectSections = Object.entries(joinedProfile.projectSections).map(
-    ([projectId, projectSection]) => [projectId, splitJoinedSection(projectSection)]
-  );
-  return {
-    tasteProfile: {
-      userSection: splitUserSection?.tasteSection ?? null,
-      projectSections: Object.fromEntries(
-        splitProjectSections.map(([projectId, splitSection]) => [projectId, splitSection.tasteSection])
-      )
-    },
-    tasteContext: {
-      userSection: splitUserSection?.sectionContext ?? null,
-      projectSections: Object.fromEntries(
-        splitProjectSections.map(([projectId, splitSection]) => [projectId, splitSection.sectionContext])
-      )
-    }
-  };
-}
-function pickFileTimes(storedFile) {
-  return {
-    ...storedFile.createdAt === void 0 ? {} : { createdAt: storedFile.createdAt },
-    ...storedFile.updatedAt === void 0 ? {} : { updatedAt: storedFile.updatedAt },
-    ...storedFile.createdAtSource === void 0 ? {} : { createdAtSource: storedFile.createdAtSource }
-  };
-}
-function readFileModifiedAt(filePath) {
-  try {
-    return fs3.statSync(filePath).mtime.toISOString();
-  } catch {
-    return void 0;
-  }
-}
-function readBackfillSources(dataDirOverride) {
-  const profileModifiedAt = readFileModifiedAt(getTasteProfilePath(dataDirOverride));
-  const contextModifiedAt = readFileModifiedAt(getTasteContextPath(dataDirOverride)) ?? profileModifiedAt;
-  return {
-    ...profileModifiedAt === void 0 ? {} : { profileModifiedAt },
-    ...contextModifiedAt === void 0 ? {} : { contextModifiedAt },
-    readAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-}
-function writeJsonFile(filePath, serializable) {
-  fs3.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs3.writeFileSync(filePath, `${JSON.stringify(serializable, null, 2)}
-`, "utf-8");
-}
-function findUnpairedTastePreferences(storedProfile) {
-  const sectionPairs = [
-    [TASTE_USER_SECTION_NAME, storedProfile.tasteProfile.userSection, storedProfile.tasteContext.userSection],
-    ...[
-      .../* @__PURE__ */ new Set([
-        ...Object.keys(storedProfile.tasteProfile.projectSections),
-        ...Object.keys(storedProfile.tasteContext.projectSections)
-      ])
-    ].map(
-      (projectId) => [
-        projectId,
-        storedProfile.tasteProfile.projectSections[projectId] ?? null,
-        storedProfile.tasteContext.projectSections[projectId] ?? null
-      ]
-    )
-  ];
-  return sectionPairs.flatMap(([sectionName, tasteSection, sectionContext]) => {
-    const rowIds = new Set((tasteSection?.preferences ?? []).map((row) => row.id));
-    const entryIds = Object.keys(sectionContext ?? {});
-    return [
-      ...[...rowIds].filter((rowId) => rowId === void 0 || sectionContext?.[rowId] === void 0).map(
-        (rowId) => `${sectionName}: row ${rowId ?? "(no id)"} has no context entry`
-      ),
-      ...entryIds.filter((entryId) => !rowIds.has(entryId)).map((entryId) => `${sectionName}: entry ${entryId} has no row`)
-    ];
-  });
-}
-function writeStoredTaste(storedProfile, dataDirOverride) {
-  const unpairedPreferences = findUnpairedTastePreferences(storedProfile);
-  if (unpairedPreferences.length > 0) {
-    throw new Error(`Refused to write the taste profile: ${unpairedPreferences.join("; ")}`);
-  }
-  writeJsonFile(getTasteContextPath(dataDirOverride), storedProfile.tasteContext);
-  writeJsonFile(getTasteProfilePath(dataDirOverride), storedProfile.tasteProfile);
-}
-function readStoredContext(dataDirOverride) {
-  const contextPath = getTasteContextPath(dataDirOverride);
-  try {
-    if (!fs3.existsSync(contextPath)) {
-      return createEmptyTasteProfileContext();
-    }
-    const storedContext = JSON.parse(fs3.readFileSync(contextPath, "utf-8"));
-    return {
-      ...pickFileTimes(storedContext),
-      userSection: storedContext.userSection ?? null,
-      projectSections: storedContext.projectSections ?? {}
-    };
-  } catch {
-    return createEmptyTasteProfileContext();
-  }
-}
-function pairSectionContext(tasteSection, sectionContext) {
-  const pairedContext = splitTasteSection(joinTasteSection(tasteSection, sectionContext ?? {})).sectionContext;
-  return Object.fromEntries(
-    Object.entries(pairedContext).map(([preferenceId, pairedEntry]) => {
-      const storedEntry = sectionContext?.[preferenceId];
-      return [
-        preferenceId,
-        storedEntry === void 0 ? pairedEntry : {
-          ...pairedEntry,
-          ...storedEntry.createdAt === void 0 ? {} : { createdAt: storedEntry.createdAt },
-          ...storedEntry.updatedAt === void 0 ? {} : { updatedAt: storedEntry.updatedAt },
-          ...storedEntry.createdAtSource === void 0 ? {} : { createdAtSource: storedEntry.createdAtSource }
-        }
-      ];
-    })
-  );
-}
-function pairStoredTaste(tasteProfile, storedContext) {
-  return {
-    tasteProfile,
-    tasteContext: {
-      ...pickFileTimes(storedContext),
-      userSection: tasteProfile.userSection ? pairSectionContext(tasteProfile.userSection, storedContext.userSection) : null,
-      projectSections: Object.fromEntries(
-        Object.entries(tasteProfile.projectSections).map(([projectId, projectSection]) => [
-          projectId,
-          pairSectionContext(projectSection, storedContext.projectSections[projectId] ?? null)
-        ])
-      )
-    }
-  };
-}
-function splitUnsplitProfile(unsplitProfile, dataDirOverride) {
-  const backfillSources = readBackfillSources(dataDirOverride);
-  const splitProfile = resolveStoredTasteTimes(splitJoinedProfile(unsplitProfile), backfillSources);
-  try {
-    fs3.copyFileSync(getTasteProfilePath(dataDirOverride), getTasteProfileSplitBackupPath(/* @__PURE__ */ new Date(), dataDirOverride));
-    writeStoredTaste(splitProfile, dataDirOverride);
-  } catch {
-  }
-  return splitProfile;
-}
-function readStoredTaste(dataDirOverride) {
-  const profilePath = getTasteProfilePath(dataDirOverride);
-  try {
-    if (!fs3.existsSync(profilePath)) {
-      return { tasteProfile: createEmptyTasteProfile(), tasteContext: createEmptyTasteProfileContext() };
-    }
-    const parsedProfile = JSON.parse(fs3.readFileSync(profilePath, "utf-8"));
-    const storedProfile = {
-      ...pickFileTimes(parsedProfile),
-      ...mapProfileSections(
-        { userSection: parsedProfile.userSection ?? null, projectSections: parsedProfile.projectSections ?? {} },
-        resolveSectionClassification
-      )
-    };
-    if (isUnsplitProfile(storedProfile)) {
-      return splitUnsplitProfile(storedProfile, dataDirOverride);
-    }
-    const storedContext = readStoredContext(dataDirOverride);
-    const isIdentityResolved = listProfileSections(storedProfile).every(isSectionIdentityResolved);
-    const pairedTaste = pairStoredTaste(
-      isIdentityResolved ? storedProfile : { ...storedProfile, ...mapProfileSections(storedProfile, resolveSectionPreferenceIdentity) },
-      storedContext
-    );
-    if (isIdentityResolved && isStoredTasteTimesResolved(pairedTaste)) {
-      return pairedTaste;
-    }
-    const resolvedTaste = resolveStoredTasteTimes(pairedTaste, readBackfillSources(dataDirOverride));
-    try {
-      writeStoredTaste(resolvedTaste, dataDirOverride);
-    } catch {
-    }
-    return resolvedTaste;
-  } catch {
-    return { tasteProfile: createEmptyTasteProfile(), tasteContext: createEmptyTasteProfileContext() };
   }
 }
 function readSavedFields(statePath) {
@@ -1504,8 +1577,8 @@ function selectJudgedText(currentText, checkedText) {
 }
 function readImage(filePath, mediaType) {
   try {
-    if (fs3.statSync(filePath).size > TASTE_CHECK_IMAGE_MAX_BYTES) return void 0;
-    return { mediaType, base64Data: fs3.readFileSync(filePath).toString("base64") };
+    if (fs4.statSync(filePath).size > TASTE_CHECK_IMAGE_MAX_BYTES) return void 0;
+    return { mediaType, base64Data: fs4.readFileSync(filePath).toString("base64") };
   } catch {
     return void 0;
   }
@@ -1522,16 +1595,16 @@ function selectRunScreens(screenFileNames) {
 }
 function readRunScreens(record, dataDir) {
   if (!record.runId) return void 0;
-  const screenshotDir = path.join(dataDir, RUN_SESSIONS_DIR_NAME, record.runId, ...SCREENSHOT_DIR_RELATIVE_PATH.split("/"));
+  const screenshotDir = path2.join(dataDir, RUN_SESSIONS_DIR_NAME, record.runId, ...SCREENSHOT_DIR_RELATIVE_PATH.split("/"));
   let screenFileNames;
   try {
-    screenFileNames = fs3.readdirSync(screenshotDir).filter((fileName) => fileName.endsWith(SCREENSHOT_FILE_EXTENSION)).sort();
+    screenFileNames = fs4.readdirSync(screenshotDir).filter((fileName) => fileName.endsWith(SCREENSHOT_FILE_EXTENSION)).sort();
   } catch {
     return void 0;
   }
   if (screenFileNames.length === 0) return void 0;
   const images = selectRunScreens(screenFileNames).flatMap((fileName) => {
-    const image = readImage(path.join(screenshotDir, fileName), TASTE_SCREEN_MEDIA_TYPE);
+    const image = readImage(path2.join(screenshotDir, fileName), TASTE_SCREEN_MEDIA_TYPE);
     return image ? [image] : [];
   });
   return { contentHash: hashOf(screenFileNames.join("\n")), images };
@@ -1544,27 +1617,27 @@ function sampleVideoFrames(videoPath, framesDir, runCommand2) {
   });
   const durationSeconds = Number.parseFloat(probe.stdout);
   if (probe.status !== 0 || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return void 0;
-  fs3.rmSync(framesDir, { recursive: true, force: true });
-  fs3.mkdirSync(framesDir, { recursive: true });
+  fs4.rmSync(framesDir, { recursive: true, force: true });
+  fs4.mkdirSync(framesDir, { recursive: true });
   const spreadFrameCount = TASTE_CHECK_CALL_MAX_FRAMES - 1;
   const framesPerSecond = Math.min(1 / TASTE_CHECK_FRAME_INTERVAL_SECONDS, spreadFrameCount / durationSeconds);
   const scaleFilter = `scale=${TASTE_CHECK_FRAME_WIDTH}:-2`;
   const spreadOutcome = runCommand2(
     "ffmpeg",
-    ["-v", "error", "-i", videoPath, "-vf", `fps=${framesPerSecond},${scaleFilter}`, "-frames:v", String(spreadFrameCount), path.join(framesDir, "frame_%03d.jpg")],
+    ["-v", "error", "-i", videoPath, "-vf", `fps=${framesPerSecond},${scaleFilter}`, "-frames:v", String(spreadFrameCount), path2.join(framesDir, "frame_%03d.jpg")],
     { encoding: "utf-8", timeout: TASTE_CHECK_FFMPEG_TIMEOUT_MS, windowsHide: true }
   );
   if (spreadOutcome.status !== 0) return void 0;
   runCommand2(
     "ffmpeg",
-    ["-v", "error", "-sseof", "-0.5", "-i", videoPath, "-vf", scaleFilter, "-frames:v", "1", path.join(framesDir, "frame_999.jpg")],
+    ["-v", "error", "-sseof", "-0.5", "-i", videoPath, "-vf", scaleFilter, "-frames:v", "1", path2.join(framesDir, "frame_999.jpg")],
     { encoding: "utf-8", timeout: TASTE_CHECK_FFMPEG_TIMEOUT_MS, windowsHide: true }
   );
-  const frames = fs3.readdirSync(framesDir).filter((fileName) => fileName.endsWith(".jpg")).sort().flatMap((fileName) => {
-    const frame = readImage(path.join(framesDir, fileName), TASTE_SCREEN_MEDIA_TYPE);
+  const frames = fs4.readdirSync(framesDir).filter((fileName) => fileName.endsWith(".jpg")).sort().flatMap((fileName) => {
+    const frame = readImage(path2.join(framesDir, fileName), TASTE_SCREEN_MEDIA_TYPE);
     return frame ? [frame] : [];
   });
-  fs3.rmSync(framesDir, { recursive: true, force: true });
+  fs4.rmSync(framesDir, { recursive: true, force: true });
   return frames.length > 0 ? frames.slice(0, TASTE_CHECK_CALL_MAX_FRAMES) : void 0;
 }
 function readJudgedArtifact(record, dataDir, framesDir, runCommand2) {
@@ -1578,7 +1651,7 @@ function readJudgedArtifact(record, dataDir, framesDir, runCommand2) {
   }
   let fileStats;
   try {
-    fileStats = fs3.statSync(record.artifactRef);
+    fileStats = fs4.statSync(record.artifactRef);
   } catch {
     return "Gone" /* Gone */;
   }
@@ -1588,7 +1661,7 @@ function readJudgedArtifact(record, dataDir, framesDir, runCommand2) {
     const frames = sampleVideoFrames(record.artifactRef, framesDir, runCommand2);
     return frames ? judgedArtifact(contentHash, { images: frames }) : "FramesUnavailable" /* FramesUnavailable */;
   }
-  const fileBytes = fs3.readFileSync(record.artifactRef);
+  const fileBytes = fs4.readFileSync(record.artifactRef);
   if (record.medium === "Image" /* Image */) {
     const mediaType = TASTE_IMAGE_MEDIA_TYPES[fileExtensionOf(record.artifactRef)];
     const image = mediaType && fileBytes.length <= TASTE_CHECK_IMAGE_MAX_BYTES ? { mediaType, base64Data: fileBytes.toString("base64") } : void 0;
@@ -1733,10 +1806,10 @@ var TASTE_APPLICATIONS_FILE_NAME = "applications.jsonl";
 
 // packages/mcps/src/shared/taste-profile/effect/taste-effect-paths.ts
 function getTasteEffectDir(dataDirOverride) {
-  return path.join(getTasteDir(dataDirOverride), TASTE_EFFECT_DIR_NAME);
+  return path2.join(getTasteDir(dataDirOverride), TASTE_EFFECT_DIR_NAME);
 }
 function getTasteApplicationsPath(dataDirOverride) {
-  return path.join(getTasteEffectDir(dataDirOverride), TASTE_APPLICATIONS_FILE_NAME);
+  return path2.join(getTasteEffectDir(dataDirOverride), TASTE_APPLICATIONS_FILE_NAME);
 }
 
 // packages/mcps/src/shared/taste-profile/effect/taste-effect-store.ts
@@ -1746,8 +1819,8 @@ function appendJsonLines(journalPath, journalEntries) {
   if (journalEntries.length === 0) {
     return;
   }
-  fs3.mkdirSync(path.dirname(journalPath), { recursive: true });
-  fs3.appendFileSync(journalPath, journalEntries.map((journalEntry) => `${JSON.stringify(journalEntry)}
+  fs4.mkdirSync(path2.dirname(journalPath), { recursive: true });
+  fs4.appendFileSync(journalPath, journalEntries.map((journalEntry) => `${JSON.stringify(journalEntry)}
 `).join(""), "utf-8");
 }
 function appendTasteApplications(applications, dataDirOverride) {
@@ -1769,7 +1842,7 @@ ${parsedLine.recordedAt}`);
 }
 function annotateKeptTasteViolations(keptViolations, annotatedAt, dataDirOverride) {
   const journalPath = getTasteApplicationsPath(dataDirOverride);
-  if (keptViolations.length === 0 || !fs3.existsSync(journalPath)) {
+  if (keptViolations.length === 0 || !fs4.existsSync(journalPath)) {
     return;
   }
   const annotationsByKey = new Map(
@@ -1777,14 +1850,14 @@ function annotateKeptTasteViolations(keptViolations, annotatedAt, dataDirOverrid
 ${keptViolation.ref}
 ${keptViolation.recordedAt}`, keptViolation])
   );
-  const journalLines = fs3.readFileSync(journalPath, "utf-8").split("\n");
+  const journalLines = fs4.readFileSync(journalPath, "utf-8").split("\n");
   const annotatedLines = journalLines.map((journalLine) => annotateKeptLine(journalLine, annotationsByKey, annotatedAt));
   if (annotatedLines.every((annotatedLine, lineIndex) => annotatedLine === journalLines[lineIndex])) {
     return;
   }
   const stagingPath = `${journalPath}.${process.pid}.tmp`;
-  fs3.writeFileSync(stagingPath, annotatedLines.join("\n"), "utf-8");
-  fs3.renameSync(stagingPath, journalPath);
+  fs4.writeFileSync(stagingPath, annotatedLines.join("\n"), "utf-8");
+  fs4.renameSync(stagingPath, journalPath);
 }
 
 // src/taste-check/check-recording.ts
@@ -1814,81 +1887,6 @@ function recordKeptTasteViolations(keptFindings, keptAt, dataDir) {
     dataDir
   );
 }
-
-// packages/mcps/src/shared/taste-profile/taste-custom-discipline.ts
-function toNameKey(disciplineName) {
-  return disciplineName.replace(/\s+/g, " ").trim().toLowerCase();
-}
-function isTasteCustomDisciplineId(disciplineId) {
-  return TASTE_CUSTOM_DISCIPLINE_ID_PATTERN.test(disciplineId);
-}
-function sortTasteCustomDisciplines(customDisciplines) {
-  return [...customDisciplines].sort(
-    (leftDiscipline, rightDiscipline) => toNameKey(leftDiscipline.name).localeCompare(toNameKey(rightDiscipline.name))
-  );
-}
-function resolveTasteDisciplineLabel(disciplineId, customDisciplines) {
-  const builtInLabel = TASTE_DISCIPLINE_LABELS[disciplineId];
-  if (builtInLabel !== void 0) {
-    return builtInLabel;
-  }
-  return customDisciplines.find((customDiscipline) => customDiscipline.id === disciplineId)?.name ?? disciplineId;
-}
-function listTasteDisciplineHeadings(customDisciplines, presentDisciplineIds) {
-  const builtInHeadings = Object.entries(TASTE_DISCIPLINE_LABELS).filter(
-    ([disciplineValue]) => disciplineValue !== "General" /* General */
-  );
-  const customHeadings = sortTasteCustomDisciplines(customDisciplines).map(
-    (customDiscipline) => [customDiscipline.id, customDiscipline.name]
-  );
-  const shownIds = /* @__PURE__ */ new Set([...Object.keys(TASTE_DISCIPLINE_LABELS), ...customHeadings.map(([customId]) => customId)]);
-  const undefinedHeadings = [...new Set(presentDisciplineIds)].filter((disciplineId) => !shownIds.has(disciplineId)).sort().map((disciplineId) => [disciplineId, disciplineId]);
-  return [
-    ...builtInHeadings,
-    ...customHeadings,
-    ...undefinedHeadings,
-    ["General" /* General */, TASTE_DISCIPLINE_LABELS["General" /* General */]]
-  ];
-}
-
-// src/taste-check/check-rows.ts
-function listJudgeableTasteRows(storedTaste, projectId) {
-  const projectSection = projectId ? storedTaste.tasteProfile.projectSections[projectId] : void 0;
-  const sections = [
-    { section: projectSection, sectionContext: projectId ? storedTaste.tasteContext.projectSections[projectId] : void 0 },
-    { section: storedTaste.tasteProfile.userSection ?? void 0, sectionContext: storedTaste.tasteContext.userSection ?? void 0 }
-  ];
-  const seenIds = /* @__PURE__ */ new Set();
-  return sections.flatMap(
-    ({ section, sectionContext }) => (section?.preferences ?? []).flatMap((preference) => {
-      if (!preference.id || seenIds.has(preference.id) || preference.subject === "WayOfWorking" /* WayOfWorking */) return [];
-      seenIds.add(preference.id);
-      const contextEntry = sectionContext?.[preference.id];
-      return [
-        {
-          preferenceId: preference.id,
-          disciplineId: preference.discipline,
-          ...preference.subject === void 0 ? {} : { subject: preference.subject },
-          statement: preference.statement,
-          appliesWhen: preference.appliesWhen,
-          ...contextEntry?.context ? { context: contextEntry.context } : {},
-          ...contextEntry?.examples ? { examples: contextEntry.examples } : {}
-        }
-      ];
-    })
-  );
-}
-function selectBatchRows(judgeableRows, disciplineId, customDisciplines) {
-  const isKindOnly = TASTE_CHECK_KIND_ONLY_DISCIPLINES.includes(disciplineId);
-  const customIds = new Set(customDisciplines.map((customDiscipline) => customDiscipline.id));
-  return judgeableRows.filter(
-    (row) => row.disciplineId === disciplineId || row.disciplineId === "General" /* General */ || !isKindOnly && isTasteCustomDisciplineId(row.disciplineId) && customIds.has(row.disciplineId)
-  );
-}
-function listCustomDisciplinesHoldingRows(judgeableRows, customDisciplines) {
-  const heldIds = new Set(judgeableRows.map((row) => row.disciplineId));
-  return customDisciplines.filter((customDiscipline) => heldIds.has(customDiscipline.id));
-}
 function parseKeptViolations(agentText, openFindingIds) {
   const keptById = /* @__PURE__ */ new Map();
   for (const match of agentText.matchAll(new RegExp(TASTE_KEPT_VIOLATION_PATTERN.source, TASTE_KEPT_VIOLATION_PATTERN.flags))) {
@@ -1901,7 +1899,7 @@ function parseKeptViolations(agentText, openFindingIds) {
   return [...keptById.values()];
 }
 function displayRef(artifactRef, cwd) {
-  if (cwd && path.isAbsolute(artifactRef) && isPathInside(artifactRef, cwd)) return path.relative(cwd, artifactRef) || artifactRef;
+  if (cwd && path2.isAbsolute(artifactRef) && isPathInside(artifactRef, cwd)) return path2.relative(cwd, artifactRef) || artifactRef;
   return artifactRef;
 }
 function findingLine(finding, parts) {
@@ -2015,7 +2013,7 @@ function askWithinCeiling(deps, query) {
   return deps.askJudge(query);
 }
 function describeBatch(batch, artifacts, note) {
-  const refs = artifacts.map((artifact) => path.basename(artifact.record.artifactRef)).join(", ");
+  const refs = artifacts.map((artifact) => path2.basename(artifact.record.artifactRef)).join(", ");
   return `${batch.disciplineId} (${refs}): ${note}`;
 }
 function judgeBatch(batch, deps, runDir) {
@@ -2098,12 +2096,12 @@ function writeMarkers(sessionPaths, ledger, checkText, request, nowMs, deferredC
   if (deferredCount > 0) setTasteCheckMarker(sessionPaths.pendingPath, true);
   const hasStanding = ledger.openFindings.some((finding) => !finding.isAdvisory);
   if (hasStanding) {
-    fs3.writeFileSync(sessionPaths.holdingPath, checkText, "utf-8");
+    fs4.writeFileSync(sessionPaths.holdingPath, checkText, "utf-8");
   } else {
     setTasteCheckMarker(sessionPaths.holdingPath, false);
   }
   if (checkText && request.trigger !== "OnDemand" /* OnDemand */) {
-    fs3.writeFileSync(sessionPaths.undeliveredPath, checkText, "utf-8");
+    fs4.writeFileSync(sessionPaths.undeliveredPath, checkText, "utf-8");
   }
   const unjudgedTouchTimes = Object.values(ledger.artifacts).filter((record) => !record.checkedAt || Date.parse(record.lastTouchedAt) > Date.parse(record.checkedAt)).map((record) => Date.parse(record.lastTouchedAt));
   if (unjudgedTouchTimes.length === 0) {
@@ -2114,13 +2112,13 @@ function writeMarkers(sessionPaths, ledger, checkText, request, nowMs, deferredC
     Math.floor(Math.min(...unjudgedTouchTimes) / 1e3) + TASTE_CHECK_QUIET_PERIOD_SECONDS,
     Math.floor(nowMs / 1e3) + TASTE_CHECK_QUIET_PERIOD_SECONDS
   );
-  fs3.writeFileSync(sessionPaths.quietDuePath, String(dueAtSeconds), "utf-8");
+  fs4.writeFileSync(sessionPaths.quietDuePath, String(dueAtSeconds), "utf-8");
 }
 function judgeChangedArtifacts(ledger, request, deps) {
   const nowMs = deps.nowMs();
   const runDir = getTasteCheckRunDir(deps.dataDir);
-  fs3.mkdirSync(runDir, { recursive: true });
-  const framesDir = path.join(runDir, TASTE_CHECK_FRAMES_DIR_NAME);
+  fs4.mkdirSync(runDir, { recursive: true });
+  const framesDir = path2.join(runDir, TASTE_CHECK_FRAMES_DIR_NAME);
   const artifacts = { ...ledger.artifacts };
   let openFindings = [...ledger.openFindings];
   const uncheckedNotes = [];
@@ -2132,7 +2130,7 @@ function judgeChangedArtifacts(ledger, request, deps) {
       delete artifacts[record.artifactRef];
       openFindings = openFindings.filter((finding) => finding.artifactRef !== record.artifactRef);
     } else if (readOutcome === "FramesUnavailable" /* FramesUnavailable */) {
-      uncheckedNotes.push(`${path.basename(record.artifactRef)}: ${TASTE_CHECK_UNCHECKED_NOTES.frames}`);
+      uncheckedNotes.push(`${path2.basename(record.artifactRef)}: ${TASTE_CHECK_UNCHECKED_NOTES.frames}`);
     } else if (typeof readOutcome !== "string") {
       candidates.push(readOutcome);
     }
@@ -2222,7 +2220,7 @@ function judgeChangedArtifacts(ledger, request, deps) {
 }
 function readTextQuietly(filePath) {
   try {
-    return fs3.readFileSync(filePath, "utf-8");
+    return fs4.readFileSync(filePath, "utf-8");
   } catch {
     return void 0;
   }
@@ -2305,7 +2303,8 @@ function answerCodexTurnEnd(input, deps, host) {
     const nowIso = new Date(deps.nowMs()).toISOString();
     const ledger = readTasteCheckLedger(sessionPaths, sessionId, nowIso);
     const cwd = ledger.cwd ?? input.cwd;
-    if (cwd) {
+    const hasJudgeableRows = listJudgeableTasteRows(readStoredTaste(deps.dataDir), cwd ? deps.resolveProjectId(cwd) : void 0).length > 0;
+    if (cwd && hasJudgeableRows) {
       const changeSetEvents = listUnjudgedChangeSetEvents(ledger, cwd, deps.runCommand, deps.dataDir);
       if (changeSetEvents.length > 0) {
         appendTasteCheckEvents(sessionPaths, changeSetEvents);
@@ -2314,7 +2313,7 @@ function answerCodexTurnEnd(input, deps, host) {
     }
     const kept = applyKeptViolations(ledger, { sessionId, trigger: "TurnEnd" /* TurnEnd */, host, ...input.last_assistant_message === void 0 ? {} : { lastAssistantMessage: input.last_assistant_message } }, deps);
     const hasStanding = kept.ledger.openFindings.some((finding) => !finding.isAdvisory);
-    const isPending = isTasteCheckMarkerSet(sessionPaths.pendingPath);
+    const isPending = hasJudgeableRows && isTasteCheckMarkerSet(sessionPaths.pendingPath);
     const baseLedger = { ...kept.ledger, ...cwd === void 0 ? {} : { cwd }, lastTurnEndAt: nowIso, updatedAt: nowIso };
     if (!isPending && !hasStanding || kept.ledger.blockCount >= TASTE_CHECK_MAX_BLOCKS) {
       writeTasteCheckLedger(sessionPaths, { ...baseLedger, blockCount: 0 });
@@ -2322,7 +2321,7 @@ function answerCodexTurnEnd(input, deps, host) {
     }
     const blockCount = kept.ledger.blockCount + 1;
     writeTasteCheckLedger(sessionPaths, { ...baseLedger, blockCount });
-    const holdingText = !isPending && fs3.existsSync(sessionPaths.holdingPath) ? fs3.readFileSync(sessionPaths.holdingPath, "utf-8") : "";
+    const holdingText = !isPending && fs4.existsSync(sessionPaths.holdingPath) ? fs4.readFileSync(sessionPaths.holdingPath, "utf-8") : "";
     const reason = holdingText || `${TASTE_CHECK_CODEX_RUN_INSTRUCTION}
 sessionId: ${sessionId}`;
     return blockStop(`${reason}
@@ -2332,21 +2331,21 @@ sessionId: ${sessionId}`;
   }
 }
 function resolveCwdCacheHomePath(cache, dataDir = getDataDir()) {
-  return path.join(dataDir, cache.fileName);
+  return path2.join(dataDir, cache.fileName);
 }
 function readCwdCacheHomeEntries(cache, onReadError, dataDir = getDataDir()) {
   const filePath = resolveCwdCacheHomePath(cache, dataDir);
   try {
-    if (!fs3.existsSync(filePath)) {
+    if (!fs4.existsSync(filePath)) {
       return {};
     }
-    return JSON.parse(fs3.readFileSync(filePath, "utf-8"))?.entries ?? {};
+    return JSON.parse(fs4.readFileSync(filePath, "utf-8"))?.entries ?? {};
   } catch (error) {
     return {};
   }
 }
 function readHomeCwdEntry(cache, cwd, dataDir = getDataDir()) {
-  return readCwdCacheHomeEntries(cache, void 0, dataDir)[path.resolve(cwd)] ?? null;
+  return readCwdCacheHomeEntries(cache, void 0, dataDir)[path2.resolve(cwd)] ?? null;
 }
 
 // packages/mcps/src/shared/last-project-constants.ts
@@ -2512,7 +2511,7 @@ function renderTasteRowLines(preference, contextEntry) {
 // src/taste-check/first-touch.ts
 function takeUndeliveredText(sessionPaths) {
   try {
-    const undeliveredText = fs3.readFileSync(sessionPaths.undeliveredPath, "utf-8");
+    const undeliveredText = fs4.readFileSync(sessionPaths.undeliveredPath, "utf-8");
     setTasteCheckMarker(sessionPaths.undeliveredPath, false);
     return undeliveredText;
   } catch {
@@ -2538,10 +2537,10 @@ function answerTasteArtifactTouch(input, deps, host) {
   const toolInput = input.tool_input ?? {};
   const touchedPath = typeof toolInput.file_path === "string" ? toolInput.file_path : typeof toolInput.notebook_path === "string" ? toolInput.notebook_path : void 0;
   if (touchedPath) {
-    const filePath = path.resolve(input.cwd ?? process.cwd(), touchedPath);
-    markTasteCheckExtensionTouched(sessionPaths, path.extname(filePath).slice(1));
+    const filePath = path2.resolve(input.cwd ?? process.cwd(), touchedPath);
+    markTasteCheckExtensionTouched(sessionPaths, path2.extname(filePath).slice(1));
     const disciplineId = resolveFileArtifactKind(filePath, deps.dataDir)?.disciplineId;
-    const deliveredMarker = disciplineId ? path.join(sessionPaths.touchedDir, `${TASTE_CHECK_DELIVERED_DISCIPLINE_PREFIX}${disciplineId}`) : void 0;
+    const deliveredMarker = disciplineId ? path2.join(sessionPaths.touchedDir, `${TASTE_CHECK_DELIVERED_DISCIPLINE_PREFIX}${disciplineId}`) : void 0;
     if (disciplineId && deliveredMarker && !TASTE_CHECK_INLINE_DISCIPLINES.includes(disciplineId) && !isTasteCheckMarkerSet(deliveredMarker)) {
       setTasteCheckMarker(deliveredMarker, true);
       contextBlocks.push(renderDisciplineRows(disciplineId, input.cwd, deps));
@@ -2551,12 +2550,12 @@ function answerTasteArtifactTouch(input, deps, host) {
 }
 function resetDeliveredRows(request) {
   if (!request.sessionId || !request.source || !TASTE_CHECK_CONTEXT_RESET_SOURCES.includes(request.source)) return;
-  fs3.rmSync(getTasteCheckSessionPaths(request.dataDir, request.sessionId).touchedDir, { recursive: true, force: true });
+  fs4.rmSync(getTasteCheckSessionPaths(request.dataDir, request.sessionId).touchedDir, { recursive: true, force: true });
 }
 function recordCodexSessionStart(request, nowIso) {
   if (request.host !== "codex" /* Codex */ || !request.sessionId) return;
   const sessionPaths = getTasteCheckSessionPaths(request.dataDir, request.sessionId);
-  if (fs3.existsSync(sessionPaths.ledgerPath)) return;
+  if (fs4.existsSync(sessionPaths.ledgerPath)) return;
   writeTasteCheckLedger(sessionPaths, {
     ...readTasteCheckLedger(sessionPaths, request.sessionId, nowIso),
     ...request.cwd === void 0 ? {} : { cwd: request.cwd },
@@ -2614,7 +2613,7 @@ function parsePayload(payloadText) {
 }
 function readStdinPayload() {
   try {
-    return parsePayload(fs3.readFileSync(0, "utf-8"));
+    return parsePayload(fs4.readFileSync(0, "utf-8"));
   } catch {
     return {};
   }
@@ -2672,7 +2671,7 @@ function isEntryPoint() {
   const invokedPath = process.argv[1];
   if (!invokedPath) return false;
   const comparable = (filePath) => process.platform === "win32" ? filePath.toLowerCase() : filePath;
-  return comparable(path.resolve(invokedPath)) === comparable(fileURLToPath(import.meta.url));
+  return comparable(path2.resolve(invokedPath)) === comparable(fileURLToPath(import.meta.url));
 }
 if (isEntryPoint()) {
   const [command, ...commandArgs] = process.argv.slice(2);

@@ -87,6 +87,14 @@ describe("Codex's turn-end gate", () => {
     expect(gateOutputs[3]).toBe("{}");
   });
 
+  it("lets a turn that changed artifacts end when no taste rows are stored", () => {
+    const fixture = createTasteCheckFixture();
+    fs.rmSync(path.join(fixture.dataDir, "taste", "profile.json"));
+    writeTouchedFile(fixture, "docs/design.md", "# Design");
+
+    expect(answerCodexTurnEnd(stopPayload(fixture.repoDir), fixture.deps, HostId.Codex)).toBe("{}");
+  });
+
   it("lets the turn end once nothing waits and nothing stands", () => {
     const fixture = createTasteCheckFixture();
     const sessionPaths = getTasteCheckSessionPaths(fixture.dataDir, FIXTURE_SESSION_ID);

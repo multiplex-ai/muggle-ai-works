@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TASTE_CHECK_CODEX_RUN_INSTRUCTION } from "../../taste-check/constants.js";
 import { TasteArtifactSource } from "../../taste-check/types.js";
+import { writeFixtureTasteProfile } from "./taste-check-fixture.js";
 
 // Each case spawns bash, and some a Node child of it.
 vi.setConfig({ testTimeout: 120_000 });
@@ -117,6 +118,7 @@ describe("the artifact check's turn-end gate", () => {
 
   it("leaves Claude Code's synchronous turn end to the companion", () => {
     const { home, checkDir, repoDir } = createHome();
+    writeFixtureTasteProfile(path.join(home, ".muggle-ai"));
     fs.mkdirSync(checkDir, { recursive: true });
     fs.writeFileSync(path.join(checkDir, `${SESSION_ID}.pending`), "");
 
@@ -125,6 +127,7 @@ describe("the artifact check's turn-end gate", () => {
 
   it("asks Codex's agent to run the check while artifacts wait", () => {
     const { home, checkDir, repoDir } = createHome();
+    writeFixtureTasteProfile(path.join(home, ".muggle-ai"));
     fs.mkdirSync(checkDir, { recursive: true });
     fs.writeFileSync(path.join(checkDir, `${SESSION_ID}.pending`), "");
 

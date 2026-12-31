@@ -16,12 +16,14 @@ import { TASTE_CHECK_USAGE_DEFER_PERCENT } from "./constants.js";
 import type { ITasteCheckDeps } from "./types.js";
 
 /**
- * Dependencies reading the user's own taste, usage and working trees, and calling `claude`.
+ * Dependencies reading the user's own taste, usage and working trees, and calling `claude`; an override replaces the
+ * dependency it names, as an eval's sandbox home does.
+ * @param overrides - Dependencies to use instead.
  * @returns The dependencies.
  */
-export function createDefaultTasteCheckDeps(): ITasteCheckDeps {
+export function createDefaultTasteCheckDeps(overrides: Partial<ITasteCheckDeps> = {}): ITasteCheckDeps {
   const watchPaths = resolveWatchPaths();
-  const dataDir = getDataDir();
+  const dataDir = overrides.dataDir ?? getDataDir();
   return {
     dataDir: dataDir,
     nowMs: Date.now,
@@ -33,5 +35,6 @@ export function createDefaultTasteCheckDeps(): ITasteCheckDeps {
       const outcome = spawnSync(executable, args, { ...options, windowsHide: true });
       return { status: outcome.status, stdout: outcome.stdout ?? "", ...(outcome.error ? { error: outcome.error } : {}) };
     },
+    ...overrides,
   };
 }

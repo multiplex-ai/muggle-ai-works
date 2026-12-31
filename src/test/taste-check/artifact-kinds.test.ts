@@ -64,6 +64,22 @@ describe("what a shell command made", () => {
     expect(listCommandOutputPaths('echo x > "$OUT"', REPO)).toEqual([]);
   });
 
+  it("names the media file a renderer writes as its last argument", () => {
+    expect(listCommandOutputPaths("npx remotion render src/index.ts Promo out/promo.mp4", REPO)).toEqual([path.join(REPO, "out/promo.mp4")]);
+    expect(listCommandOutputPaths('ffmpeg -y -i in.mov -vf "scale=1280:-2" \\\n  renders/cut.mp4 2>&1 | tail -3', REPO)).toEqual([
+      path.join(REPO, "renders/cut.mp4"),
+    ]);
+    expect(listCommandOutputPaths('magick "art/hero raw.png" -resize 50% "assets/hero small.png"', REPO)).toEqual([path.join(REPO, "assets/hero small.png")]);
+    expect(listCommandOutputPaths("C:/tools/ffmpeg.exe -i a.mp4 -frames:v 1 thumbs/a.jpg && echo done", REPO)).toEqual([path.join(REPO, "thumbs/a.jpg")]);
+  });
+
+  it("names nothing a renderer only reads or previews", () => {
+    expect(listCommandOutputPaths("ffmpeg -i in.mov", REPO)).toEqual([]);
+    expect(listCommandOutputPaths("magick identify assets/hero.png", REPO)).toEqual([]);
+    expect(listCommandOutputPaths("npx remotion studio src/index.ts", REPO)).toEqual([]);
+    expect(listCommandOutputPaths('git commit -m "convert hero.png to webp"', REPO)).toEqual([]);
+  });
+
   it("reads the text a pull request publishes from its flags, a here-document and a body file", () => {
     expect(readPublishedText('gh pr create --title "Add export" --body "Exports rows as CSV."', REPO)).toBe("Add export\n\nExports rows as CSV.");
     expect(readPublishedText(`gh pr comment 7 --body "$(cat <<'EOF'\nThanks, fixed.\nEOF\n)"`, REPO)).toBe("Thanks, fixed.");

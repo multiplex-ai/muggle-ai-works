@@ -232,6 +232,20 @@ export const TASTE_OUTPUT_REDIRECT_PATTERN = /(?:\d?>>?|\|\s*tee(?:\s+-a)?)\s*("
 /** A PowerShell cmdlet writing a file through its path argument. */
 export const TASTE_OUTPUT_CMDLET_PATTERN = /\b(?:Out-File|Set-Content|Add-Content)\s+(?:-(?:Path|FilePath|LiteralPath)\s+)?("[^"]+"|'[^']+'|[^\s;|&]+)/gi;
 
+/** Video and image renderers that write the file their last argument names; guardrail-taste-artifact.sh names the same. */
+export const TASTE_LAST_ARGUMENT_OUTPUT_PROGRAMS: readonly string[] = ["ffmpeg", "magick", "convert", "remotion"];
+
+/** Subcommands of those renderers that only read the file their last argument names. */
+export const TASTE_READ_ONLY_RENDER_SUBCOMMANDS: readonly string[] = ["identify", "display", "animate"];
+
+/** The renderer option whose value is an input file. */
+export const TASTE_RENDER_INPUT_FLAG = "-i";
+
+/** Words that run the program after them: package runners, their exec subcommands and shell wrappers. */
+export const TASTE_COMMAND_PREFIX_WORDS: readonly string[] = [
+  "npx", "pnpx", "bunx", "yarn", "pnpm", "npm", "bun", "exec", "dlx", "x", "time", "sudo", "nice", "env", "command",
+];
+
 /** A URL a code host prints for what was published. */
 export const TASTE_PUBLISHED_URL_PATTERN =
   /https?:\/\/[^\s"'<>]+\/(?:pull|issues|merge_requests|releases)\/[^\s"'<>]+|https?:\/\/[^\s"'<>]+#(?:issuecomment|discussion_r|pullrequestreview|note_)-?\d+/;

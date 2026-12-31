@@ -35,8 +35,9 @@ taste_artifact_journal() {
   fi
 }
 
-# Journals a shell command that may have made an artifact: an output file named by a flag, a redirection or a write
-# cmdlet, or text published to a code host. Redirections that only silence or merge streams are no artifact.
+# Journals a shell command that may have made an artifact: an output file named by a flag, a redirection, a write
+# cmdlet or a renderer's last argument, or text published to a code host. Redirections that only silence or merge
+# streams are no artifact. The renderers are TASTE_LAST_ARGUMENT_OUTPUT_PROGRAMS in src/taste-check/constants.ts.
 taste_artifact_journal_command() {
   guardrail_payload_field command || return 0
   local command_text="$GUARDRAIL_FIELD_VALUE"
@@ -49,9 +50,10 @@ taste_artifact_journal_command() {
   redirect_text="${redirect_text//=>/}"
   local publish_pattern='(^|[^[:alnum:]_-])(gh|glab)[[:space:]]+(pr|mr|issue|release|api)[[:space:]]'
   local output_pattern='(^|[[:space:]])(-o|--output|--out|--outfile|--output-file|-OutFile|-FilePath)([[:space:]]|=)|Out-File|Set-Content|Add-Content|\|[[:space:]]*tee[[:space:]]'
+  local render_pattern='(^|[[:space:];&|(/\\])(ffmpeg|magick|convert|remotion)(\.exe)?[[:space:]]'
   local is_artifact_command=""
   shopt -s nocasematch
-  if [[ $command_text =~ $publish_pattern || $command_text =~ $output_pattern || $redirect_text == *">"* ]]; then
+  if [[ $command_text =~ $publish_pattern || $command_text =~ $output_pattern || $command_text =~ $render_pattern || $redirect_text == *">"* ]]; then
     is_artifact_command=1
   fi
   shopt -u nocasematch

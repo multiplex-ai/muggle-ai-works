@@ -40,3 +40,6 @@ export const TasteArtifactCheckInputSchema = z.object({
     .optional()
     .describe("Violations you keep rather than fix."),
 });
+
+/** What the agent named to the check, parsed. */
+export type TasteArtifactCheckInput = z.infer<typeof TasteArtifactCheckInputSchema>;

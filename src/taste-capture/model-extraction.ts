@@ -59,9 +59,8 @@ export function askSmallModel(query: SmallModelQuery, runCommand: ModelCommandRu
       "--tools",
       "",
       "--strict-mcp-config",
-      ...(hasImages ? ["--input-format", "stream-json"] : []),
-      "--output-format",
-      "json",
+      // The CLI takes streamed input only with streamed output, and streams output in print mode only when verbose.
+      ...(hasImages ? ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]),
       "--json-schema",
       JSON.stringify(query.outputSchema),
       "--system-prompt",

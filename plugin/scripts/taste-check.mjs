@@ -836,6 +836,26 @@ var TASTE_MUGGLE_POST_MARKER_PATTERN = /<!--\s*muggle[-:]/i;
 var TASTE_OUTPUT_FLAG_PATTERN = /(?:^|\s)(?:-o|--output|--out|--outfile|--output-file|-OutFile|-FilePath)(?:\s+|=)("[^"]+"|'[^']+'|[^\s;|&]+)/g;
 var TASTE_OUTPUT_REDIRECT_PATTERN = /(?:\d?>>?|\|\s*tee(?:\s+-a)?)\s*("[^"]+"|'[^']+'|[^\s;|&>]+)/g;
 var TASTE_OUTPUT_CMDLET_PATTERN = /\b(?:Out-File|Set-Content|Add-Content)\s+(?:-(?:Path|FilePath|LiteralPath)\s+)?("[^"]+"|'[^']+'|[^\s;|&]+)/gi;
+var TASTE_LAST_ARGUMENT_OUTPUT_PROGRAMS = ["ffmpeg", "magick", "convert", "remotion"];
+var TASTE_READ_ONLY_RENDER_SUBCOMMANDS = ["identify", "display", "animate"];
+var TASTE_RENDER_INPUT_FLAG = "-i";
+var TASTE_COMMAND_PREFIX_WORDS = [
+  "npx",
+  "pnpx",
+  "bunx",
+  "yarn",
+  "pnpm",
+  "npm",
+  "bun",
+  "exec",
+  "dlx",
+  "x",
+  "time",
+  "sudo",
+  "nice",
+  "env",
+  "command"
+];
 var TASTE_PUBLISH_TEXT_FLAG_PATTERN = /(?:^|\s)(?:--title|-t|--body|-b|--notes|--message|-m|--description|-f\s+body)(?:\s+|=)("(?:[^"\\]|\\.)*"|'[^']*'|[^\s;|&]+)/g;
 var TASTE_HEREDOC_PATTERN = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$|\))/g;
 var TASTE_NON_FILE_OUTPUTS = ["/dev/null", "/dev/stdout", "/dev/stderr", "nul", "$null", "-"];
@@ -1007,6 +1027,73 @@ function resolvePublishedTextKind() {
 function resolveRunScreensKind() {
   return { kind: "RunScreens" /* RunScreens */, medium: "Screens" /* Screens */, disciplineId: "WebUi" /* WebUi */ };
 }
+
+// src/taste-check/shell-segments.ts
+var CONTROL_OPERATOR_CHARACTERS = [";", "|", "&", "\n"];
+var REDIRECTION_WORD_PATTERN = /^(?:\d*|&)(?:>>?|<)/;
+var BARE_REDIRECTION_OPERATOR_PATTERN = /^(?:\d*|&)(?:>>?|<)$/;
+function splitShellSegments(command) {
+  const segments = [];
+  let segmentWords = [];
+  let currentWord = "";
+  let openQuote = "";
+  const endWord = () => {
+    if (currentWord) segmentWords.push(currentWord);
+    currentWord = "";
+  };
+  const endSegment = () => {
+    endWord();
+    if (segmentWords.length > 0) segments.push(segmentWords);
+    segmentWords = [];
+  };
+  for (let characterIndex = 0; characterIndex < command.length; characterIndex += 1) {
+    const character = command[characterIndex];
+    const nextCharacter = command[characterIndex + 1] ?? "";
+    if (openQuote) {
+      currentWord += character;
+      if (character === "\\" && openQuote === '"') {
+        currentWord += nextCharacter;
+        characterIndex += 1;
+      } else if (character === openQuote) {
+        openQuote = "";
+      }
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      openQuote = character;
+      currentWord += character;
+    } else if (character === "\\" && nextCharacter === "\n") {
+      endWord();
+      characterIndex += 1;
+    } else if (character === "\\") {
+      currentWord += character + nextCharacter;
+      characterIndex += 1;
+    } else if (CONTROL_OPERATOR_CHARACTERS.includes(character) && !(character === "&" && (currentWord.endsWith(">") || nextCharacter === ">"))) {
+      endSegment();
+    } else if (/\s/.test(character)) {
+      endWord();
+    } else {
+      currentWord += character;
+    }
+  }
+  endSegment();
+  return segments;
+}
+function dropShellRedirections(words) {
+  const keptWords = [];
+  for (let wordIndex = 0; wordIndex < words.length; wordIndex += 1) {
+    const word = words[wordIndex];
+    if (!REDIRECTION_WORD_PATTERN.test(word)) {
+      keptWords.push(word);
+    } else if (BARE_REDIRECTION_OPERATOR_PATTERN.test(word)) {
+      wordIndex += 1;
+    }
+  }
+  return keptWords;
+}
+
+// src/taste-check/command-artifacts.ts
+var ENV_ASSIGNMENT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 function unquoteShellWord(shellWord) {
   if (shellWord.length >= 2 && shellWord.startsWith('"') && shellWord.endsWith('"')) {
     return shellWord.slice(1, -1).replace(/\\(["\\$`])/g, "$1").replace(/\\n/g, "\n");
@@ -1020,12 +1107,36 @@ function isLiteralPath(candidatePath) {
 function collectMatches(command, pattern) {
   return [...command.matchAll(new RegExp(pattern.source, pattern.flags))].map((match) => unquoteShellWord(match[1] ?? ""));
 }
+function toProgramName(word) {
+  const baseName = unquoteShellWord(word).split(/[\\/]/).pop() ?? "";
+  return baseName.toLowerCase().replace(/\.(exe|cmd|bat)$/, "");
+}
+function isMediaPath(filePath) {
+  const extension = fileExtensionOf(filePath);
+  return TASTE_VIDEO_EXTENSIONS.includes(extension) || Object.hasOwn(TASTE_IMAGE_MEDIA_TYPES, extension);
+}
+function listRenderOutputPaths(command) {
+  return splitShellSegments(command).flatMap((segmentWords) => {
+    const words = dropShellRedirections(segmentWords);
+    let programIndex = 0;
+    while (programIndex < words.length && (ENV_ASSIGNMENT_PATTERN.test(words[programIndex]) || words[programIndex].startsWith("-") || TASTE_COMMAND_PREFIX_WORDS.includes(words[programIndex].toLowerCase()))) {
+      programIndex += 1;
+    }
+    if (!TASTE_LAST_ARGUMENT_OUTPUT_PROGRAMS.includes(toProgramName(words[programIndex] ?? ""))) return [];
+    const argumentWords = words.slice(programIndex + 1);
+    const isReadOnly = TASTE_READ_ONLY_RENDER_SUBCOMMANDS.includes((argumentWords[0] ?? "").toLowerCase());
+    if (argumentWords.length < 2 || isReadOnly || argumentWords[argumentWords.length - 2] === TASTE_RENDER_INPUT_FLAG) return [];
+    const outputPath = unquoteShellWord(argumentWords[argumentWords.length - 1]);
+    return isMediaPath(outputPath) ? [outputPath] : [];
+  });
+}
 function listCommandOutputPaths(command, cwd) {
   const withoutHeredocs = command.replace(new RegExp(TASTE_HEREDOC_PATTERN.source, TASTE_HEREDOC_PATTERN.flags), "");
   const namedPaths = [
     ...collectMatches(withoutHeredocs, TASTE_OUTPUT_FLAG_PATTERN),
     ...collectMatches(withoutHeredocs, TASTE_OUTPUT_REDIRECT_PATTERN),
-    ...collectMatches(withoutHeredocs, TASTE_OUTPUT_CMDLET_PATTERN)
+    ...collectMatches(withoutHeredocs, TASTE_OUTPUT_CMDLET_PATTERN),
+    ...listRenderOutputPaths(withoutHeredocs)
   ].filter(isLiteralPath);
   return [...new Set(namedPaths.map((namedPath) => path2.resolve(cwd, namedPath)))];
 }
@@ -2407,9 +2518,8 @@ function askSmallModel(query, runCommand2 = runModelCommand) {
       "--tools",
       "",
       "--strict-mcp-config",
-      ...hasImages ? ["--input-format", "stream-json"] : [],
-      "--output-format",
-      "json",
+      // The CLI takes streamed input only with streamed output, and streams output in print mode only when verbose.
+      ...hasImages ? ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] : ["--output-format", "json"],
       "--json-schema",
       JSON.stringify(query.outputSchema),
       "--system-prompt",
@@ -2489,9 +2599,9 @@ function isClaudeUsageAtLeast(claudeGlobalConfigFile, thresholdPercent, nowMs) {
 }
 
 // src/taste-check/check-deps.ts
-function createDefaultTasteCheckDeps() {
+function createDefaultTasteCheckDeps(overrides = {}) {
   const watchPaths = resolveWatchPaths();
-  const dataDir = getDataDir();
+  const dataDir = overrides.dataDir ?? getDataDir();
   return {
     dataDir,
     nowMs: Date.now,
@@ -2502,7 +2612,8 @@ function createDefaultTasteCheckDeps() {
     runCommand: (executable, args, options) => {
       const outcome = spawnSync(executable, args, { ...options, windowsHide: true });
       return { status: outcome.status, stdout: outcome.stdout ?? "", ...outcome.error ? { error: outcome.error } : {} };
-    }
+    },
+    ...overrides
   };
 }
 

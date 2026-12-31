@@ -5,7 +5,7 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 import { describe, expect, it, vi } from "vitest";
 
-import { TASTE_CHECK_CODEX_RUN_INSTRUCTION } from "../../taste-check/constants.js";
+import { TASTE_CHECK_CODEX_RUN_INSTRUCTION, TASTE_LAST_ARGUMENT_OUTPUT_PROGRAMS } from "../../taste-check/constants.js";
 import { TasteArtifactSource } from "../../taste-check/types.js";
 import { writeFixtureTasteProfile } from "./taste-check-fixture.js";
 
@@ -91,6 +91,17 @@ describe("the artifact recorder hook", () => {
       expect.objectContaining({ source: TasteArtifactSource.Command, command: writeCommand }),
       expect.objectContaining({ source: TasteArtifactSource.Command, command: publishCommand, url: "https://github.com/o/r/pull/7" }),
     ]);
+  });
+
+  it("journals every renderer's command, whose output is its last argument", () => {
+    const { home, checkDir, repoDir } = createHome();
+    const renderCommands = TASTE_LAST_ARGUMENT_OUTPUT_PROGRAMS.map((program) => `${program} input.mov output/clip.mp4`);
+
+    for (const renderCommand of renderCommands) {
+      runHook(home, ["guardrail-dispatch.sh", "guardrail-taste-artifact.sh"], shellResult(repoDir, renderCommand));
+    }
+
+    expect(readJournal(checkDir).map((event) => event.command)).toEqual(renderCommands);
   });
 
   it("joins the findings a background check left to the next shell result", () => {

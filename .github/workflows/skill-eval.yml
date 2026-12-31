@@ -563,6 +563,137 @@ jobs:
           { echo "### Never-block eval"; echo '```'; cat never-block-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+  # The artifact taste check, one suite per predefined discipline in
+  # muggle-ai-brain's eval/taste-check-eval/scenarios: each rep makes its artifact
+  # through the shipped recorder hooks, runs the shipped check with its real judge,
+  # and fails on an artifact left unchecked, a row missed or misread, or a finding
+  # that names nothing to change, and on checks that outrun the turn-end wake or
+  # their judge spend (TASTE_EVAL_CHECK_BUDGETS). Reports without blocking — it is
+  # not in master's required checks. A scenario passes at TASTE_EVAL_PASS_THRESHOLD
+  # of its reps.
+  taste-check-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TASTE_CHECK_EVAL_RUNS: "5"
+      TASTE_CHECK_EVAL_CONCURRENCY: "8"
+      MUGGLE_BRAIN_DIR: ${{ github.workspace }}/muggle-ai-brain
+      CLAUDE_CONFIG_DIR: ${{ github.workspace }}/.cc-config
+      # The check, its hooks and bundle, the judge's model call, and the eval itself.
+      TASTE_CHECK_PATH_PREFIXES: src/taste-check/ src/taste-capture/model-extraction.ts plugin/scripts/guardrail-taste- plugin/scripts/taste-check.mjs packages/mcps/src/shared/taste-profile/ internal/taste-check-eval/
+    steps:
+      - name: Checkout works
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Determine scope
+        id: scope
+        env:
+          RUN_FULL_EVAL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-eval') }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_FULL_EVAL" = "true" ] || [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Full taste-check eval"
+            exit 0
+          fi
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          touched=false
+          while IFS= read -r changed_path; do
+            for prefix in $TASTE_CHECK_PATH_PREFIXES; do
+              case "$changed_path" in "$prefix"*) touched=true ;; esac
+            done
+          done < <(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          if [ "$touched" = "true" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Taste-check paths changed — running every discipline's suite."
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "No taste-check paths changed — taste-check eval not run." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Require secrets
+        if: steps.scope.outputs.should_run == 'true'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          BRAIN_DEPLOY_KEY: ${{ secrets.BRAIN_DEPLOY_KEY }}
+        run: |
+          : "${CLAUDE_CODE_OAUTH_TOKEN:?set the CLAUDE_CODE_OAUTH_TOKEN repo secret (run \`claude setup-token\`) to run skill evals}"
+          : "${BRAIN_DEPLOY_KEY:?set the BRAIN_DEPLOY_KEY repo secret (private half of a read-only deploy key on multiplex-ai/muggle-ai-brain)}"
+
+      # The suites live in muggle-ai-brain; skill-gate-eval's checkout step says why a deploy key.
+      - name: Checkout scenario data (muggle-ai-brain)
+        if: steps.scope.outputs.should_run == 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: multiplex-ai/muggle-ai-brain
+          ssh-key: ${{ secrets.BRAIN_DEPLOY_KEY }}
+          path: muggle-ai-brain
+
+      - name: Setup Node.js
+        if: steps.scope.outputs.should_run == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Setup pnpm
+        if: steps.scope.outputs.should_run == 'true'
+        uses: pnpm/action-setup@v6
+
+      - name: Install dependencies
+        if: steps.scope.outputs.should_run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      # The rep draws each scenario's pictures with ffmpeg in DejaVu Sans; the check cuts a video's frames with ffmpeg and ffprobe.
+      - name: Install ffmpeg and fonts
+        if: steps.scope.outputs.should_run == 'true'
+        run: |
+          if ! command -v ffmpeg >/dev/null || [ ! -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+          fi
+
+      - name: Install Claude Code CLI
+        if: steps.scope.outputs.should_run == 'true'
+        run: |
+          npm install -g "@anthropic-ai/claude-code@${CLAUDE_CLI_VERSION}"
+          claude --version
+
+      - name: Resolve subscription auth
+        if: steps.scope.outputs.should_run == 'true'
+        uses: ./.github/actions/resolve-claude-token
+        with:
+          primary-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          fallback-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
+          third-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_3 }}
+          fourth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_4 }}
+          fifth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_5 }}
+
+      - name: Run taste-check evals (every discipline's suite)
+        if: steps.scope.outputs.should_run == 'true'
+        run: |
+          set -uo pipefail
+          unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
+          mkdir -p "$CLAUDE_CONFIG_DIR"
+          pnpm exec tsx internal/taste-check-eval/src/run.ts \
+            --brain-dir "$MUGGLE_BRAIN_DIR" \
+            --runs "$TASTE_CHECK_EVAL_RUNS" \
+            --concurrency "$TASTE_CHECK_EVAL_CONCURRENCY" \
+            --results-dir "$RUNNER_TEMP/taste-check-eval" > taste-check-report.md
+          status=$?
+          cat taste-check-report.md
+          cat taste-check-report.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload results
+        if: always() && steps.scope.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: taste-check-eval-results-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/taste-check-eval/*.results.json
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Behavioral evals of the muggle-do skill and its watcher: every skill-target
   # suite in muggle-ai-brain's eval/agent-gate-eval/scenarios. Reports without blocking — it
   # is not in master's required checks — until two consecutive nightlies pass

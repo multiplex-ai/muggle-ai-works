@@ -22,6 +22,10 @@ Read with `ffprobe` unless a step names another tool.
 
 Transcribe spoken content with a speech-to-text tool available on the machine, and compare the transcript with the script or the criterion.
 
+## Taste
+
+Runs after the review. Sound itself is not observable to the check; judge the transcript, show notes or script the deliverable ships through the artifact check, `muggle-local-taste-artifact-check`, per [`../artifact-taste.md`](../artifact-taste.md#deliverable-checks), with `deliverableDiscipline` naming a custom discipline's work when a covers line names it. A violation that stands makes the verdict `FAIL`; with nothing to judge, record `taste: none applied`.
+
 ## Inconclusive when
 
 - `ffprobe` or `ffmpeg` is missing.

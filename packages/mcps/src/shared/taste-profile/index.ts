@@ -29,5 +29,6 @@ export * from "./taste-profile-service.js";
 export * from "./taste-preference-identity.js";
 export * from "./taste-preference-fold.js";
 export * from "./taste-repeat-corrections.js";
+export * from "./taste-subject.js";
 export * from "./taste-profile-shrink-guard.js";
 export * from "./effect/index.js";

@@ -178,6 +178,27 @@ guardrail_resolve_state_file() {
   GUARDRAIL_STATE_FILE="$GUARDRAIL_HOME/.muggle-ai/guardrails/${raw_session_id//[^A-Za-z0-9_-]/_}.json"
 }
 
+# Sets TASTE_CHECK_DIR and TASTE_CHECK_STEM to the artifact check's directory and this session's files' common path,
+# named as src/taste-check/check-paths.ts names them.
+guardrail_resolve_taste_check_stem() {
+  local session_id_pattern='"session_id"[[:space:]]*:[[:space:]]*"([^"]*)"'
+  local raw_session_id="unknown"
+  if [[ $GUARDRAIL_PAYLOAD =~ $session_id_pattern ]] && [[ -n ${BASH_REMATCH[1]} ]]; then
+    raw_session_id="${BASH_REMATCH[1]}"
+  fi
+  guardrail_resolve_home
+  TASTE_CHECK_DIR="$GUARDRAIL_HOME/.muggle-ai/taste-check"
+  TASTE_CHECK_STEM="$TASTE_CHECK_DIR/${raw_session_id//[^A-Za-z0-9_-]/_}"
+}
+
+# Whether the user has a taste profile stored, at the path packages/mcps/src/shared/taste-profile/taste-paths.ts
+# gives it. Without one the artifact check has no row to deliver or judge with, so its hooks journal nothing and
+# start no process.
+guardrail_has_stored_taste() {
+  guardrail_resolve_home
+  [[ -f $GUARDRAIL_HOME/.muggle-ai/taste/profile.json ]]
+}
+
 # Loads this session's guardrail state once per process; returns 1 when the session has none.
 guardrail_load_state() {
   if [[ -z $GUARDRAIL_STATE_LOADED ]]; then
@@ -291,6 +312,19 @@ guardrail_run_node() {
 guardrail_run_rewake_node() {
   local root="${CLAUDE_PLUGIN_ROOT:-${CURSOR_PLUGIN_ROOT:-}}"
   node "${root}/scripts/guardrails.mjs" "$@" <<<"$GUARDRAIL_PAYLOAD"
+}
+
+# Runs the artifact check's bundle on the payload for a hook answer. Never blocks a turn: any failure degrades to {}.
+guardrail_run_taste_check() {
+  local root="${CLAUDE_PLUGIN_ROOT:-${CURSOR_PLUGIN_ROOT:-}}"
+  node "${root}/scripts/taste-check.mjs" "$@" <<<"$GUARDRAIL_PAYLOAD" 2>/dev/null || printf '{}'
+}
+
+# Starts the artifact check's bundle on the payload in the background; every stream is redirected so the harness sees
+# the hook finish without waiting on it.
+guardrail_start_taste_check() {
+  local root="${CLAUDE_PLUGIN_ROOT:-${CURSOR_PLUGIN_ROOT:-}}"
+  node "${root}/scripts/taste-check.mjs" "$@" <<<"$GUARDRAIL_PAYLOAD" >/dev/null 2>&1 &
 }
 
 # Entry for a gate script executed directly: its guardrail_wants decides whether Node runs.

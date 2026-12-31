@@ -20,6 +20,7 @@ import {
   TasteSubject,
   type ITasteJoinedPreference,
 } from "../../../packages/mcps/src/shared/taste-profile/types.js";
+import { TASTE_ARTIFACT_SESSION_RULE } from "../../taste-check/constants.js";
 import { sectionBody } from "./helpers/markdown-sections";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,13 +29,11 @@ const PLUGIN_DIR = path.resolve(__dirname, "../../../plugin");
 const BUILDER = fs.readFileSync(path.join(PLUGIN_DIR, "agents", "taste-profile-builder.md"), "utf8");
 const COMPARER = fs.readFileSync(path.join(PLUGIN_DIR, "agents", "taste-effect-comparer.md"), "utf8");
 const SKILL = fs.readFileSync(path.join(PLUGIN_DIR, "skills", "muggle-taste-profile", "SKILL.md"), "utf8");
-const CODE_TASTE = fs.readFileSync(path.join(PLUGIN_DIR, "skills", "_shared", "code-taste.md"), "utf8");
-const CUSTOM_DISCIPLINE_TASTE = fs.readFileSync(path.join(PLUGIN_DIR, "skills", "_shared", "custom-discipline-taste.md"), "utf8");
+const ARTIFACT_TASTE = fs.readFileSync(path.join(PLUGIN_DIR, "skills", "_shared", "artifact-taste.md"), "utf8");
 const EMAIL_FLOW = fs.readFileSync(
   path.join(PLUGIN_DIR, "skills", "_shared", "deliverable-categories", "email.md"),
   "utf8",
 );
-const EMAIL_RULE_HOOK = fs.readFileSync(path.join(PLUGIN_DIR, "scripts", "ensure-electron-app.sh"), "utf8");
 
 const COMPARE_OP = sectionBody(SKILL, /^## Compare$/m);
 const VIEW_OP = sectionBody(SKILL, /^## View$/m);
@@ -230,28 +229,28 @@ describe("the View op", () => {
 });
 
 describe("consumers record what they applied", () => {
-  it("a coding agent records Applied", () => {
-    expect(CODE_TASTE).toContain("muggle-local-taste-application-record");
-    expect(CODE_TASTE).toContain('consumer: "CodingAgent"');
+  it("the artifact check records every row it judges itself", () => {
+    expect(ARTIFACT_TASTE).toContain("records every judged row itself");
+    expect(ARTIFACT_TASTE).toContain('`consumer: "ArtifactCheck"`');
   });
 
-  it("an agent doing a custom discipline's work reads it plus General and records Applied", () => {
-    expect(CUSTOM_DISCIPLINE_TASTE).toContain('disciplines: ["<its td_ id>"]');
-    expect(CUSTOM_DISCIPLINE_TASTE).toContain('consumer: "CodingAgent"');
-    expect(EMAIL_RULE_HOOK).toContain("muggle-local-taste-application-record (consumer CodingAgent, outcome Applied)");
+  it("an email or text drafted only in a reply records Applied", () => {
+    expect(ARTIFACT_TASTE).toContain("muggle-local-taste-application-record");
+    expect(ARTIFACT_TASTE).toContain('`consumer: "EmailDrafting"` for an email and `"CodingAgent"` otherwise');
+    expect(TASTE_ARTIFACT_SESSION_RULE).toContain(
+      "muggle-local-taste-application-record (consumer EmailDrafting for an email, CodingAgent otherwise; outcome Applied)",
+    );
   });
 
-  it("every email drafted records Applied through the session rule", () => {
-    expect(EMAIL_RULE_HOOK).toContain("muggle-local-taste-application-record (consumer EmailDrafting, outcome Applied)");
+  it("an agent doing a custom discipline's work reads it plus General", () => {
+    expect(ARTIFACT_TASTE).toContain("takes its `td_` id");
+    expect(ARTIFACT_TASTE).toContain('disciplines: ["<discipline or td_ id>"]');
   });
 
-  it("the email check judges Email taste and records held, violated or not observable", () => {
-    expect(EMAIL_TASTE_SECTION).toContain('disciplines: ["Email"]');
-    expect(EMAIL_TASTE_SECTION).toContain('consumer: "EmailCheck"');
-    for (const outcome of ["Held", "Violated", "NotObservable"]) {
-      expect(EMAIL_TASTE_SECTION).toContain(outcome);
-    }
-    expect(EMAIL_TASTE_SECTION).toContain("A violated preference makes the verdict `FAIL`");
+  it("the email check runs the artifact check on the rendered message", () => {
+    expect(EMAIL_TASTE_SECTION).toContain("muggle-local-taste-artifact-check");
+    expect(EMAIL_TASTE_SECTION).toContain('`deliverableDiscipline: "Email"`');
+    expect(EMAIL_TASTE_SECTION).toContain("A violation that stands makes the verdict `FAIL`");
   });
 });
 

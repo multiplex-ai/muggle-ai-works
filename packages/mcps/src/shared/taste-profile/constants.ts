@@ -7,6 +7,7 @@ import {
   type ITasteLegacySizeFallbackStep,
   type ITastePreferenceRetirement,
   TasteDiscipline,
+  TasteLegacySubject,
   TasteSectionUploadStatus,
   TasteSignalKind,
   TasteSubject,
@@ -31,6 +32,11 @@ export const TASTE_PREFERENCE_ID_PATTERN = /^tp_[0-9a-f]{12}$/;
 
 /** Subjects whose preferences never leave the machine; their only consumers read the local profile. */
 export const TASTE_LOCAL_ONLY_SUBJECTS: readonly TasteSubject[] = [TasteSubject.WayOfWorking];
+
+/** The subject each former name reads as; a renamed value says the same thing, so reading it stamps nothing. */
+export const TASTE_LEGACY_SUBJECT_ALIASES: Readonly<Record<TasteLegacySubject, TasteSubject>> = {
+  [TasteLegacySubject.Writing]: TasteSubject.Text,
+};
 
 /** Evidence kinds that keep their preference on the machine unless `tasteChatUpload` is `always`: chat-derived taste needs its own consent. */
 export const TASTE_LOCAL_ONLY_EVIDENCE_KINDS: readonly TasteSignalKind[] = [TasteSignalKind.ChatChoice];
@@ -114,6 +120,7 @@ export const TASTE_DISCIPLINE_LABELS: Readonly<Record<TasteDiscipline, string>> 
   [TasteDiscipline.ImageGeneration]: "Image generation",
   [TasteDiscipline.Code]: "Code",
   [TasteDiscipline.Email]: "Email",
+  [TasteDiscipline.Writing]: "Writing",
   [TasteDiscipline.General]: "General",
 };
 
@@ -136,7 +143,11 @@ export const TASTE_CUSTOM_DISCIPLINE_COVERS_LINE_MAX_CHARACTERS = 200;
 export const TASTE_CUSTOM_DISCIPLINES_FILE_NAME = "disciplines.json";
 
 /** Disciplines added after the first release; a backend older than one of them refuses its preferences. */
-export const TASTE_LATER_DISCIPLINES: readonly TasteDiscipline[] = [TasteDiscipline.Code, TasteDiscipline.Email];
+export const TASTE_LATER_DISCIPLINES: readonly TasteDiscipline[] = [
+  TasteDiscipline.Code,
+  TasteDiscipline.Email,
+  TasteDiscipline.Writing,
+];
 
 /** Wording for each section upload status in the readable profile. */
 export const TASTE_SECTION_UPLOAD_STATUS_LABELS: Readonly<Record<TasteSectionUploadStatus, string>> = {

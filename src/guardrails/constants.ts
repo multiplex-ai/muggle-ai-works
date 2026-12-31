@@ -714,3 +714,12 @@ export const REAPED_WORK_LABEL_MAX_CHARS = 160;
 
 /** The tag opening a background task's notification; text carrying it is the harness's, never a typed hold. */
 export const TASK_NOTIFICATION_OPEN_TAG = "<task-notification>";
+
+/** The artifact check's turn-end gate: Codex's foreground ask, and the subcommand the Stop companion starts the check for. */
+export const TASTE_CHECK_GATE_SUBCOMMAND = "taste-check-gate";
+
+/** Delivers the findings a background artifact check left for the agent's next tool result. */
+export const TASTE_CHECK_DELIVER_SUBCOMMAND = "taste-check-deliver";
+
+/** Longest Codex's turn-end gate waits on the check's change set; Codex allows its hooks the launcher allowance on top. */
+export const TASTE_CHECK_GATE_TIMEOUT_MS = 8_000;

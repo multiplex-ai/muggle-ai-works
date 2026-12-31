@@ -20,6 +20,7 @@ import {
 } from "./support/mockResponsesServer.js";
 import { ALIASES, CANONICAL_SKILLS, SKILL_NAMES, skillDescription } from "./support/skills.js";
 import { SKILL_GET_TOOL_NAME } from "../../server/skill-resources/constants.js";
+import { TASTE_ARTIFACT_CHECK_TOOL_NAME } from "../../taste-check/constants.js";
 import type { CodexExecResult, ModelRequest, ModelTool } from "./support/types.js";
 
 // The plugin under the real Codex CLI, end to end: installed from this
@@ -49,8 +50,9 @@ const ADVERTISED_TOOLS = [
         "utf-8",
       ).matchAll(/"name": "(muggle-[a-z0-9-]+)"/g),
     ].map(([, name]) => name),
-    // The server registers this one itself, outside the package's tool registry the snapshot pins.
+    // The server registers these itself, outside the package's tool registry the snapshot pins.
     SKILL_GET_TOOL_NAME,
+    TASTE_ARTIFACT_CHECK_TOOL_NAME,
   ]),
 ];
 const CODEX_HOOKS = JSON.parse(readFileSync(join(REPO_ROOT, "plugin", "hooks", "codex-hooks.json"), "utf-8")) as {

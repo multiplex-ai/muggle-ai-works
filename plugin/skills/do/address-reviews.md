@@ -62,7 +62,7 @@ Group (a), (b) and (c) into one combined batch.
 
 ### Step 2 — Classify each review
 
-Read the user's [code taste](../_shared/code-taste.md) first; it shapes how each comment is answered.
+Apply the user's [artifact taste](../_shared/artifact-taste.md) to every change and reply; it shapes how each comment is answered.
 
 Apply the classify rule in [`../_shared/pr-followup-helpers/classify.md`](../_shared/pr-followup-helpers/classify.md). Two outcomes per review:
 

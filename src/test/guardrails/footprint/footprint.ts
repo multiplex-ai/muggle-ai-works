@@ -13,9 +13,11 @@ import {
   NOOP_TRANSCRIPT_PLACEHOLDER,
   PLUGIN_ROOT,
   REGEXP_SYNTAX_CHARACTERS,
+  RUNTIME_GIT_REPOSITORY_PLACEHOLDER,
   SHIMMED_PROGRAMS,
 } from "./constants.js";
 import {
+  HooksManifestFile,
   PlatformFamily,
   type FiringBatch,
   type FiringPair,
@@ -29,12 +31,14 @@ import {
   type SlotFootprint,
 } from "./types.js";
 
-const MANIFEST_PATH = join(PLUGIN_ROOT, "hooks", "hooks.json");
 const UNSHIMMED_PATTERN = /(?:^|\s)([\w.+-]+): (?:command not found|No such file or directory)/g;
 
-/** Reads plugin/hooks/hooks.json. */
-export function loadHooksManifest(): HooksManifest {
-  return JSON.parse(readFileSync(MANIFEST_PATH, "utf-8")) as HooksManifest;
+/**
+ * Reads a hook manifest under plugin/hooks.
+ * @param manifestFile - Which host's manifest; Claude Code's by default.
+ */
+export function loadHooksManifest(manifestFile: HooksManifestFile = HooksManifestFile.ClaudeCode): HooksManifest {
+  return JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks", manifestFile), "utf-8")) as HooksManifest;
 }
 
 /** Every hook command in the manifest, across all events and matchers. */
@@ -154,15 +158,41 @@ function createInstalledUserHome(): string {
   return home;
 }
 
+function createCommittedGitRepository(home: string): string {
+  const repository = join(home, "repo");
+  mkdirSync(repository, { recursive: true });
+  writeFileSync(join(repository, "README.md"), "# Repo\n");
+  // HOME is the scenario's own, so no git config of the user's, signing included, reaches the fixture commit.
+  const gitEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@example.com",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@example.com",
+  };
+  for (const gitArgs of [["init", "-q"], ["add", "README.md"], ["commit", "-q", "-m", "init"]]) {
+    spawnSync("git", gitArgs, { cwd: repository, env: gitEnv, encoding: "utf-8", windowsHide: true });
+  }
+  return repository;
+}
+
 /**
- * `payload` as the JSON Claude Code would send, with a transcript placeholder swapped for a real file under `home`
- * whose last turn claims nothing, so the capability-claim gate reads it and stays quiet.
+ * `payload` as the JSON a host would send: a transcript placeholder swapped for a real file under `home` whose last
+ * turn claims nothing, so the capability-claim gate reads it and stays quiet, and a working-directory placeholder
+ * swapped for a committed git repository under `home`.
  */
 export function hookPayloadJson(payload: Record<string, unknown>, home: string): string {
-  if (payload.transcript_path !== NOOP_TRANSCRIPT_PLACEHOLDER) return JSON.stringify(payload);
-  const transcriptPath = join(home, "transcript.jsonl");
-  writeFileSync(transcriptPath, `${JSON.stringify({ type: "assistant", message: "All tests pass." })}\n`);
-  return JSON.stringify({ ...payload, transcript_path: transcriptPath });
+  const hostPayload: Record<string, unknown> = { ...payload };
+  if (payload.transcript_path === NOOP_TRANSCRIPT_PLACEHOLDER) {
+    const transcriptPath = join(home, "transcript.jsonl");
+    writeFileSync(transcriptPath, `${JSON.stringify({ type: "assistant", message: "All tests pass." })}\n`);
+    hostPayload.transcript_path = transcriptPath;
+  }
+  if (payload.cwd === RUNTIME_GIT_REPOSITORY_PLACEHOLDER) hostPayload.cwd = createCommittedGitRepository(home);
+  return JSON.stringify(hostPayload);
 }
 
 function noopFiringInput(cap: HookSlotCap): { payload: string; env: NodeJS.ProcessEnv } {

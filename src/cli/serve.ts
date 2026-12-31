@@ -22,6 +22,7 @@ import { startClientTelemetry } from "../client-telemetry/start-client-telemetry
 import { buildEvalRecordingServerOptions, stubToolsForEvalRecording } from "../server/eval-recording/eval-recording.js";
 import { createUnifiedMcpServer, registerTools, startStdioServer } from "../server/index.js";
 import { createSkillGetTool } from "../server/skill-resources/skill-resources.js";
+import { createTasteArtifactCheckTool } from "../taste-check/taste-check-tool.js";
 import { resolveDisclosureCopy } from "./disclosure/disclosure-copy.js";
 import {
   APPLICATIONINSIGHTS_CONNECTION_STRING,
@@ -110,7 +111,7 @@ export async function serveCommand (options: IServeOptions): Promise<void> {
     }
 
     if (enableLocal) {
-      const localTools = prepareTools(getLocalQaTools());
+      const localTools = prepareTools([...getLocalQaTools(), createTasteArtifactCheckTool()]);
       registerTools(localTools);
       logger.info("Registered local E2E acceptance tools", { count: localTools.length });
     }

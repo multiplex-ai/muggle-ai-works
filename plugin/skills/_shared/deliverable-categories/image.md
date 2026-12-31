@@ -28,6 +28,10 @@ View the image against the criterion:
 
 A changed image is also viewed beside its base-branch version; every difference the criterion does not ask for is a finding.
 
+## Taste
+
+Runs after the review. Judge each generated image with the artifact check, `muggle-local-taste-artifact-check`, per [`../artifact-taste.md`](../artifact-taste.md#deliverable-checks): `artifactPaths` naming the images. Each is judged as it is, against the image generation and General rows. A violation that stands makes the verdict `FAIL`.
+
 ## Inconclusive when
 
 - `ffprobe` is missing for a raster image.

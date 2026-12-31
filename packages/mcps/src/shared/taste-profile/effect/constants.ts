@@ -28,3 +28,9 @@ export const TASTE_COMPARISON_DEFAULT_PREFERENCE_COUNT = 20;
 
 /** Milliseconds in a day, for the effect windows. */
 export const TASTE_EFFECT_DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Fewest first judgments in the window before a preference violated at most of them is marked as not taking hold. */
+export const TASTE_FIRST_JUDGMENT_MIN_COUNT = 3;
+
+/** Key the artifact check summary files an application under when it names no artifact discipline. */
+export const TASTE_UNKNOWN_ARTIFACT_DISCIPLINE = "unknown";

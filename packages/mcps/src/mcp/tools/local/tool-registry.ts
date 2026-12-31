@@ -1080,7 +1080,7 @@ const tasteSignalAppendTool: ILocalMcpTool = {
     `Append one taste signal to the local, append-only journal (${TASTE_JOURNAL_DISPLAY_PATH}). ` +
     "Call it when a Muggle flow sees the user's taste: a review comment a muggle-do cycle addressed (kind ReviewComment, with its classification), " +
     "E2E feedback the user submitted (E2eFeedback), or the goal and criteria of a request the user approved (ApprovedRequest). " +
-    "Pass the discipline of what the signal is about: Code for how code is written, structured or reviewed, Email for an email the user or their product sends, a custom discipline's td_ id for work its covers line names, the product's discipline for how it looks or behaves. " +
+    "Pass the discipline of what the signal is about: Code for how code is written, structured or reviewed, Email for an email the user or their product sends, Writing for a document (doc, spec, design doc, README, skill file, pull request description, release notes, deck, slide notes), a custom discipline's td_ id for work its covers line names, the product's discipline for how it looks or behaves. " +
     "The journal never leaves the machine; /muggle-taste-profile distills it into the profile, and only the short screened excerpts it picks as evidence are uploaded.",
   inputSchema: TasteSignalAppendInputSchema,
   execute: async (ctx) => {
@@ -1159,11 +1159,13 @@ const tasteProfileGetTool: ILocalMcpTool = {
   name: "muggle-local-taste-profile-get",
   description:
     `Get the local taste profile's rows (${TASTE_PROFILE_DISPLAY_PATH}) with each section's character counts of rules and scopes (statement + appliesWhen) against the budget. ` +
-    'Pass disciplines to read only those plus General, e.g. ["Code"] before writing or reviewing code, ["Email"] before drafting or reviewing an email, a custom discipline\'s td_ id before work its covers line names. ' +
+    'Pass disciplines to read only those plus General, e.g. ["Code"] before writing or reviewing code, ["Email"] before drafting or reviewing an email, ["Writing"] before writing or revising a document, a custom discipline\'s td_ id before work its covers line names. ' +
     `A row is terse; when it alone does not settle whether or how it applies, pass its id in contextPreferenceIds for its context entry from ${TASTE_CONTEXT_DISPLAY_PATH} (context, examples { follows, breaks }, evidence, signalRefs, absorbed), and isSignalsIncluded for the journaled signals behind it. ` +
     "Returns JSON { path, contextPath, viewPath (readable profile.md), customDisciplines: [{ id, name, coversLine, createdAt, updatedAt }], sectionUploadStatus: { <user|projectId>: { status: never-uploaded|matches-uploaded-copy|matches-uploaded-copy-except-held-back|changed-since-upload, uploadedAt } }, " +
     "effectSummary: { windowDays, appliedPreferenceCount, heldCount, violatedCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparison: { comparedAt, reportPath, overallDifference }, " +
-    "preferenceEffects: { <preferenceId>: { applicationCount, heldCount, violatedCount, repeatCorrectionCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparisonDifference, isNotTakingHold, isDeadWeight } } }, " +
+    "artifactCheck: { judgedCount, heldCount, violatedCount, notObservableCount, keptCount, disciplineRecords: { <discipline>: { judgedCount, violatedCount, disputedCount, missedViolationCount } } }, " +
+    "preferenceEffects: { <preferenceId>: { applicationCount, heldCount, violatedCount, repeatCorrectionCount, recentRepeatCorrectionCount, priorRepeatCorrectionCount, lastComparisonDifference, isNotTakingHold, isDeadWeight, " +
+    "firstJudgmentCount, firstJudgmentViolatedCount, isViolatedAtFirstJudgment, missedViolationCount } } }, " +
     "buildOverflow (the last build that could not fit, when it still stands), characterBudget (per allowance), userSectionCharacters: { Code, OtherDisciplines }, projectSectionCharacters: { <projectId>: { Code, OtherDisciplines } }, " +
     "profile: { userSection, projectSections }, contextEntries: { <user|projectId>: { <id>: { entry, signals: [{ signalRef, signal | null }] } } } }; every row carries its id, which consumers pass to muggle-local-taste-application-record. " +
     "Rows carry createdAt (when the row entered the profile), firstSeenAt (its earliest supporting signal) and updatedAt, sections, entries and the files createdAt and updatedAt, examples writtenAt, absorbed rules absorbedAt; createdAtSource names where an estimated creation time came from. An unbuilt profile has a null userSection and no projectSections.",
@@ -1200,8 +1202,8 @@ const tasteProfileSetTool: ILocalMcpTool = {
     "The write derives the support of every preference of each named section, re-sent or not, from the journaled signals it references, and reads no count or time the build sends: signalCount is the stored count plus the signals newly referenced, never below its distinct references; firstSeenAt and lastSeenAt are the earliest and newest supporting signal's recordedAt, never later or earlier than stored; repeatCorrectionsByDay counts per UTC day the corrective signals (ReviewComment, E2eFeedback, a Rejected ChatChoice) recorded after firstSeenAt, never lower than stored. A signal referenced again adds nothing. " +
     "Name in retiredPreferenceIds the stored preferences deleted by the user or overturned by newer signals. Name in mergedPreferences each stored preference converged into another { preferenceId, intoPreferenceId }: the survivor keeps its id (the older one), wording and scope, unites both preferences' signal references and counts a signal both cite once, keeps the newest 3 evidence and lists the absorbed id and rule; a merge across discipline, subject or chat backing is refused. " +
     "Name in setAsideSignals { kind, recordedAt, signalId } each signal read this build that carries no reusable taste. Each section's fold point, kept on the machine, then advances through the longest run of its new signals, in arrival order, that the write references or sets aside; a signal skipped, or one that arrived during the build, stays new for the next (muggle-local-taste-signal-list with isNewOnly). A signalId the journal does not hold, in signalRefs or setAsideSignals, is refused with UNKNOWN_SIGNAL and nothing is written. " +
-    `Each preference is a row: id (keep the stored one; omit for a new preference), subject (Product, Writing or WayOfWorking), statement (the rule in keyword form, at most ${TASTE_ROW_STATEMENT_MAX_WORDS} words), appliesWhen (its scope in keyword form, at most ${TASTE_ROW_SCOPE_MAX_WORDS} words), category, ` +
-    "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, Email, a defined custom discipline's td_ id, or General only when its signals span two or more disciplines other than Code; an undefined td_ id is refused with UNKNOWN_DISCIPLINE), " +
+    `Each preference is a row: id (keep the stored one; omit for a new preference), subject (Product, Text or WayOfWorking), statement (the rule in keyword form, at most ${TASTE_ROW_STATEMENT_MAX_WORDS} words), appliesWhen (its scope in keyword form, at most ${TASTE_ROW_SCOPE_MAX_WORDS} words), category, ` +
+    "discipline (WebUi, MobileApp, VideoEditing, ImageGeneration, Code, Email, Writing, a defined custom discipline's td_ id, or General only when its signals span two or more disciplines other than Code; an undefined td_ id is refused with UNKNOWN_DISCIPLINE), " +
     "signalCount, lastSeenAt and firstSeenAt only on a preference restored from a seed, taken from the seed: they only raise what its references give; " +
     `and its context entry: context (the situation it was drawn from, prose), 1–3 evidence entries, newest first, each { kind, excerpt (the user's own words, at most ${TASTE_EVIDENCE_EXCERPT_MAX_CHARACTERS} characters, screened before upload), sourceRef, recordedAt } copied from the journal and required on a new preference, ` +
     "signalRefs { kind, recordedAt, signalId (the journal's id, when the signal has one) } for every signal folded in, and examples { follows, breaks }: one short instance that follows it and one that breaks it, screened before upload. " +
@@ -1285,7 +1287,7 @@ const tasteDisciplineListTool: ILocalMcpTool = {
   description:
     `List the user's custom taste disciplines (${TASTE_CUSTOM_DISCIPLINES_DISPLAY_PATH}): kinds of work no built-in discipline covers, such as slide decks. ` +
     "Returns JSON { customDisciplines: [{ id (td_ plus 12 hex), name, coversLine, createdAt, updatedAt }] } in name order. " +
-    "A signal mainly about the work a covers line names takes that id as its discipline; Code and Email keep their own rule.",
+    "A signal mainly about the work a covers line names takes that id as its discipline, ahead of Writing and the product disciplines; Code and Email keep their own rule.",
   inputSchema: TasteDisciplineListInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
@@ -1357,8 +1359,8 @@ const tasteApplicationRecordTool: ILocalMcpTool = {
   name: TASTE_APPLICATION_RECORD_TOOL_NAME,
   description:
     "Record which taste preferences a consumer applied to one piece of work and what came of them, kept on this machine. " +
-    "Call it after applying taste: a coding agent (consumer CodingAgent) or an agent drafting email (EmailDrafting) passes outcome Applied for the preferences it used; " +
-    "a check that judges its output against taste (VideoCheck, EmailCheck) calls once per outcome: Held for preferences the work followed, Violated for those it broke, NotObservable for those it could not show. " +
+    "Call it after applying taste to work Muggle's artifact check does not judge, such as an email or text drafted only in a reply: a coding agent (consumer CodingAgent) or an agent drafting email (EmailDrafting) passes outcome Applied for the preferences it used. " +
+    "The artifact check records its own outcomes (consumer ArtifactCheck), which this tool refuses. " +
     "Pass preferenceIds from muggle-local-taste-profile-get and ref for the work (PR URL, branch or file). " +
     `Returns JSON { recordedCount, unknownPreferenceIds }; ids the local profile does not hold are skipped. Re-renders ${TASTE_PROFILE_VIEW_DISPLAY_PATH}. Nothing is uploaded.`,
   inputSchema: TasteApplicationRecordInputSchema,

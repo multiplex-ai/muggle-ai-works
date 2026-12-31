@@ -120,6 +120,10 @@ describe("custom discipline rules", () => {
     expect(findMatchingTasteDisciplineName("Podcast audio", [slideDecks])).toBeUndefined();
   });
 
+  it("refuses a new custom discipline named Writing, the built-in for documents, ignoring case", () => {
+    expect(findMatchingTasteDisciplineName("writing", [])).toBe("Writing");
+  });
+
   it("orders headings built-ins, then custom by name, then undefined ids, then General", () => {
     const customDisciplines = [
       { id: "td_00000000000b", name: "slide decks", coversLine: "s", createdAt: "", updatedAt: "" },
@@ -136,6 +140,7 @@ describe("custom discipline rules", () => {
       "Image generation",
       "Code",
       "Email",
+      "Writing",
       "Podcast audio",
       "slide decks",
       "td_ffffffffffff",

@@ -1,8 +1,9 @@
-import { spawnSync, execFileSync, spawn } from 'child_process';
+import { spawnSync, spawn, execFileSync } from 'child_process';
+import * as fs from 'fs';
 import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, statSync, writeSync, unlinkSync, renameSync, appendFileSync } from 'fs';
 import * as os from 'os';
 import { freemem, homedir, hostname, tmpdir } from 'os';
-import * as path from 'path';
+import * as path2 from 'path';
 import { join, dirname, isAbsolute, resolve, basename } from 'path';
 import { fileURLToPath } from 'url';
 import { createHash, randomUUID } from 'crypto';
@@ -284,6 +285,9 @@ var REAPED_WORK_LABEL = /^[^"]*"([\s\S]*)"\s+was stopped\b/;
 var MONITOR_TOOL_NAME = "Monitor";
 var REAPED_WORK_LABEL_MAX_CHARS = 160;
 var TASK_NOTIFICATION_OPEN_TAG = "<task-notification>";
+var TASTE_CHECK_GATE_SUBCOMMAND = "taste-check-gate";
+var TASTE_CHECK_DELIVER_SUBCOMMAND = "taste-check-deliver";
+var TASTE_CHECK_GATE_TIMEOUT_MS = 8e3;
 
 // src/guardrails/store/fileLock.ts
 function isProcessAlive(pid) {
@@ -655,9 +659,9 @@ var OAUTH_SESSION_FILE = /^oauth-session[\w.-]*\.json$/;
 var MUGGLE_HOME_DIR_NAME = ".muggle-ai";
 
 // src/e2e-skip/probes.ts
-var readTextFile = (path2) => {
+var readTextFile = (path4) => {
   try {
-    return readFileSync(path2, "utf8");
+    return readFileSync(path4, "utf8");
   } catch {
     return null;
   }
@@ -981,14 +985,14 @@ function inlineShellScript(programWords) {
 function normalizeProgramName(programWord) {
   return basename(programWord.replaceAll("\\", "/")).toLowerCase().replace(/\.exe$/, "");
 }
-function resolveShellPath(path2, workingDirectory) {
-  return isAbsolute(path2) || WINDOWS_ABSOLUTE_PATH.test(path2) ? path2 : resolve(workingDirectory, path2);
+function resolveShellPath(path4, workingDirectory) {
+  return isAbsolute(path4) || WINDOWS_ABSOLUTE_PATH.test(path4) ? path4 : resolve(workingDirectory, path4);
 }
 
 // src/guardrails/directoryMove.ts
-var isExistingDirectory = (path2) => {
+var isExistingDirectory = (path4) => {
   try {
-    return statSync(path2).isDirectory();
+    return statSync(path4).isDirectory();
   } catch {
     return false;
   }
@@ -1020,23 +1024,23 @@ function directoryAtStep(steps, stepIndex, startDirectory, isDirectory) {
   const mayMove = (step) => isDirectoryMove(step) || mentionsDirectoryMove(step.words.join(" "));
   if (!earlierSteps.some(mayMove)) return startDirectory;
   if (steps.slice(0, stepIndex + 1).some((step) => /[()]/.test(step.operator))) return void 0;
-  let path2 = startDirectory;
+  let path4 = startDirectory;
   for (const [index, step] of earlierSteps.entries()) {
     if (!mayMove(step)) continue;
     if (!isDirectoryMove(step) || !isMoveCertain(steps, index, stepIndex)) return void 0;
     const destination = readDestination(step.words);
     if (destination === void 0) return void 0;
     const isRooted = isAbsolute(destination) || WINDOWS_ABSOLUTE_PATH.test(destination);
-    if (!isRooted && path2 === void 0) return void 0;
-    path2 = resolveShellPath(destination, path2 ?? "");
-    if (!isDirectory(path2)) return void 0;
+    if (!isRooted && path4 === void 0) return void 0;
+    path4 = resolveShellPath(destination, path4 ?? "");
+    if (!isDirectory(path4)) return void 0;
   }
-  return path2;
+  return path4;
 }
 
 // src/guardrails/changeIdentity.ts
-function toRepoKey(host2, path2) {
-  const repoPath = path2.replace(/^\/+|\/+$/g, "").replace(/\.git$/i, "");
+function toRepoKey(host2, path4) {
+  const repoPath = path4.replace(/^\/+|\/+$/g, "").replace(/\.git$/i, "");
   return host2 && repoPath ? `${host2}/${repoPath}`.toLowerCase() : void 0;
 }
 function repoKeyOfPrUrl(prUrl) {
@@ -1664,9 +1668,9 @@ var PR_PROSE_CMD = /\bgh\s+pr\s+(comment|create|edit)\b/;
 var GH_API_CMD = /\bgh\s+api\b/;
 var ISSUE_COMMENT_PATH = /\bissues\/comments\/\d+/;
 var PATCH_METHOD = /(?:--method|-X)[=\s]+PATCH\b/;
-var defaultFileReader = (path2, cwd) => {
+var defaultFileReader = (path4, cwd) => {
   try {
-    const abs = isAbsolute(path2) ? path2 : resolve(cwd ?? process.cwd(), path2);
+    const abs = isAbsolute(path4) ? path4 : resolve(cwd ?? process.cwd(), path4);
     if (!existsSync(abs)) return null;
     return readFileSync(abs, "utf-8");
   } catch {
@@ -1689,9 +1693,9 @@ function isPrReportPostCommand(cmd) {
 function collectPrPostText(cmd, cwd, read) {
   let text = cmd;
   for (const match of cmd.matchAll(/(?:--body-file|--input)[=\s]+("[^"]+"|'[^']+'|\S+)/g)) {
-    const path2 = unquote(match[1]);
-    if (path2 && path2 !== "-") {
-      const contents = read(path2, cwd);
+    const path4 = unquote(match[1]);
+    if (path4 && path4 !== "-") {
+      const contents = read(path4, cwd);
       if (contents) text += "\n" + contents;
     }
   }
@@ -2570,12 +2574,12 @@ ${input2.tool_response?.output ?? ""}`;
   const m = out.match(GITHUB_PR_URL) ?? out.match(GITLAB_MR_URL);
   return m ? m[0] : null;
 }
-function comparablePath(path2) {
-  const forwardSlashed = path2.replace(/\\/g, "/").replace(/\/+$/, "");
+function comparablePath(path4) {
+  const forwardSlashed = path4.replace(/\\/g, "/").replace(/\/+$/, "");
   return /^[A-Za-z]:/.test(forwardSlashed) ? forwardSlashed.toLowerCase() : forwardSlashed;
 }
 function slotWorkingTrees(stateText) {
-  return [...stateText.matchAll(SLOT_WORKING_TREE_LINE)].map((lineMatch) => ABSOLUTE_PATH_IN_TEXT.exec(lineMatch[1])?.[1]).filter((path2) => path2 !== void 0);
+  return [...stateText.matchAll(SLOT_WORKING_TREE_LINE)].map((lineMatch) => ABSOLUTE_PATH_IN_TEXT.exec(lineMatch[1])?.[1]).filter((path4) => path4 !== void 0);
 }
 function isInsideWorkingTree(cwd, workingTrees) {
   const comparableCwd = comparablePath(cwd);
@@ -2998,7 +3002,7 @@ function watchQosHostOfHookHost(host2) {
 }
 var DATA_DIR_NAME = ".muggle-ai";
 function getDataDir() {
-  return path.join(os.homedir(), DATA_DIR_NAME);
+  return path2.join(os.homedir(), DATA_DIR_NAME);
 }
 
 // packages/mcps/src/shared/install_id.ts
@@ -3794,9 +3798,9 @@ function pathsWithChangedPatch(beforeDiff, afterDiff) {
   const before = changedLinesByPath(beforeDiff);
   const after = changedLinesByPath(afterDiff);
   const paths = /* @__PURE__ */ new Set([...before.keys(), ...after.keys()]);
-  return [...paths].filter((path2) => {
-    const beforeLines = before.get(path2);
-    const afterLines = after.get(path2);
+  return [...paths].filter((path4) => {
+    const beforeLines = before.get(path4);
+    const afterLines = after.get(path4);
     return !beforeLines || !afterLines || beforeLines.join("\n") !== afterLines.join("\n");
   });
 }
@@ -4024,7 +4028,7 @@ var verifyRebasedNoAppLogicChange = (context, preCycleSha, baseTipSha) => {
   if (before === null || after === null) {
     return refuted(`${preCycleSha} does not resolve to a commit here, or the PR's patch against ${baseTipSha} could not be read`);
   }
-  const appLogicPaths = pathsWithChangedPatch(before, after).filter((path2) => !isNonAppPath(path2));
+  const appLogicPaths = pathsWithChangedPatch(before, after).filter((path4) => !isNonAppPath(path4));
   if (appLogicPaths.length > 0) {
     return refuted(`the rebase onto ${baseTipSha} changed this PR's own patch on app-logic paths: ${namePaths(appLogicPaths)}`);
   }
@@ -4049,7 +4053,7 @@ var verifyNoAppLogicChange = (context, detail) => {
   if (changedPaths.length === 0) {
     return refuted(`HEAD carries no change since ${sha} \u2014 declare the skip once the cycle's commits are on HEAD`);
   }
-  const appLogicPaths = changedPaths.filter((path2) => !isNonAppPath(path2));
+  const appLogicPaths = changedPaths.filter((path4) => !isNonAppPath(path4));
   if (appLogicPaths.length > 0) return refuted(`app-logic paths changed since ${sha}: ${namePaths(appLogicPaths)}`);
   return verified;
 };
@@ -4207,10 +4211,10 @@ function newThreadEntry(provider) {
   };
 }
 function readLedger(slotPath) {
-  const path2 = ledgerPath(slotPath);
-  if (!existsSync(path2)) return { version: LEDGER_VERSION, threads: {} };
+  const path4 = ledgerPath(slotPath);
+  if (!existsSync(path4)) return { version: LEDGER_VERSION, threads: {} };
   try {
-    const parsed = JSON.parse(readFileSync(path2, "utf-8"));
+    const parsed = JSON.parse(readFileSync(path4, "utf-8"));
     return { version: parsed.version ?? LEDGER_VERSION, threads: parsed.threads ?? {} };
   } catch {
     return { version: LEDGER_VERSION, threads: {} };
@@ -4791,6 +4795,87 @@ function resolveHookHost(env = process.env) {
 function skillInvocation(slashCommand, host2) {
   if (host2 !== "codex" /* Codex */) return slashCommand;
   return `$muggle:${slashCommand.replace(/^\/(?:muggle:)?/, "")}`;
+}
+
+// src/taste-check/types.ts
+var TasteConfirmVerdict = /* @__PURE__ */ ((TasteConfirmVerdict2) => {
+  TasteConfirmVerdict2["Violated"] = "Violated";
+  TasteConfirmVerdict2["Held"] = "Held";
+  TasteConfirmVerdict2["NotApplicable"] = "NotApplicable";
+  return TasteConfirmVerdict2;
+})(TasteConfirmVerdict || {});
+
+// src/taste-check/constants.ts
+var TASTE_CHECK_DIR_NAME = "taste-check";
+var TASTE_CHECK_EVENTS_SUFFIX = ".events.jsonl";
+var TASTE_CHECK_LEDGER_SUFFIX = ".ledger.json";
+var TASTE_CHECK_PENDING_SUFFIX = ".pending";
+var TASTE_CHECK_QUIET_DUE_SUFFIX = ".quiet-due";
+var TASTE_CHECK_UNDELIVERED_SUFFIX = ".undelivered";
+var TASTE_CHECK_HOLDING_SUFFIX = ".holding";
+var TASTE_CHECK_LOCK_SUFFIX = ".lock";
+var TASTE_CHECK_REQUEST_SUFFIX = ".request.json";
+var TASTE_CHECK_TOUCHED_SUFFIX = ".touched";
+var TASTE_CHECK_REWAKE_WAIT_MS = 24e3;
+var TASTE_CHECK_REWAKE_POLL_MS = 500;
+({
+  properties: {
+    confirmations: {
+      items: {
+        properties: {
+          outcome: { enum: Object.values(TasteConfirmVerdict) }}
+      }
+    }
+  }
+});
+var TASTE_CHECK_SCRIPT_NAME = "taste-check.mjs";
+var TASTE_CHECK_OUTCOME_SUFFIX = ".outcome.json";
+function getTasteCheckDir(dataDir) {
+  return path2.join(dataDir, TASTE_CHECK_DIR_NAME);
+}
+function toSessionFileStem(sessionId2) {
+  return sessionId2.replace(/[^A-Za-z0-9_-]/g, "_");
+}
+function getTasteCheckSessionPaths(dataDir, sessionId2) {
+  const stem = path2.join(getTasteCheckDir(dataDir), toSessionFileStem(sessionId2));
+  return {
+    eventsPath: `${stem}${TASTE_CHECK_EVENTS_SUFFIX}`,
+    ledgerPath: `${stem}${TASTE_CHECK_LEDGER_SUFFIX}`,
+    pendingPath: `${stem}${TASTE_CHECK_PENDING_SUFFIX}`,
+    quietDuePath: `${stem}${TASTE_CHECK_QUIET_DUE_SUFFIX}`,
+    undeliveredPath: `${stem}${TASTE_CHECK_UNDELIVERED_SUFFIX}`,
+    holdingPath: `${stem}${TASTE_CHECK_HOLDING_SUFFIX}`,
+    lockPath: `${stem}${TASTE_CHECK_LOCK_SUFFIX}`,
+    requestPath: `${stem}${TASTE_CHECK_REQUEST_SUFFIX}`,
+    touchedDir: `${stem}${TASTE_CHECK_TOUCHED_SUFFIX}`
+  };
+}
+
+// src/taste-check/check-ledger-store.ts
+function writeFileAtomically(filePath, fileText) {
+  fs.mkdirSync(path2.dirname(filePath), { recursive: true });
+  const stagingPath = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(stagingPath, fileText, "utf-8");
+  fs.renameSync(stagingPath, filePath);
+}
+function setTasteCheckMarker(markerPath, isSet) {
+  {
+    fs.rmSync(markerPath, { force: true });
+  }
+}
+function writeTasteCheckRequest(sessionPaths, request) {
+  fs.rmSync(`${sessionPaths.requestPath}${TASTE_CHECK_OUTCOME_SUFFIX}`, { force: true });
+  writeFileAtomically(sessionPaths.requestPath, JSON.stringify(request));
+}
+function takeTasteCheckTurnEndOutcome(requestPath) {
+  const outcomePath = `${requestPath}${TASTE_CHECK_OUTCOME_SUFFIX}`;
+  try {
+    const outcome = JSON.parse(fs.readFileSync(outcomePath, "utf-8"));
+    fs.rmSync(outcomePath, { force: true });
+    return outcome;
+  } catch {
+    return void 0;
+  }
 }
 
 // src/guardrails/cli.ts
@@ -5424,6 +5509,65 @@ function questionGate() {
   const reason = decision.blockCount === 1 ? `Do not end the turn on a question. A muggle-do slot is active, so nobody is at the terminal to answer and the watch service never wakes a session waiting on its user: the PR would idle. Put the question on the PR with \`${postCommand}\`, keep working on everything it does not block, and end the turn with a report. The watcher resumes the blocked work when the decision is answered on the PR.` : `Closing question still in the session (reminder ${decision.blockCount}/${MAX_QUESTION_GATE_BLOCKS}): post it with \`muggle decision post\` and end on a report.`;
   return blockStop(reason, host);
 }
+function pluginScriptsDir() {
+  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
+  return pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
+}
+function tasteCheckGate() {
+  if (host !== "codex" /* Codex */) return "{}";
+  const gateRun = spawnSync(process.execPath, [join(pluginScriptsDir(), TASTE_CHECK_SCRIPT_NAME), "gate" /* Gate */], {
+    input: rawPayload,
+    encoding: "utf-8",
+    timeout: TASTE_CHECK_GATE_TIMEOUT_MS,
+    windowsHide: true
+  });
+  return gateRun.status === 0 && gateRun.stdout.trim() ? gateRun.stdout : "{}";
+}
+function tasteCheckDeliver() {
+  const sessionPaths = getTasteCheckSessionPaths(getDataDir(), sessionId);
+  try {
+    const deliveredText = readFileSync(sessionPaths.undeliveredPath, "utf-8");
+    rmSync(sessionPaths.undeliveredPath, { force: true });
+    return envelope(input.hook_event_name ?? "PostToolUse", deliveredText, host);
+  } catch {
+    return "{}";
+  }
+}
+function startTurnEndTasteCheck() {
+  try {
+    const sessionPaths = getTasteCheckSessionPaths(getDataDir(), sessionId);
+    writeTasteCheckRequest(sessionPaths, {
+      sessionId,
+      trigger: "TurnEnd" /* TurnEnd */,
+      ...input.cwd === void 0 ? {} : { cwd: input.cwd },
+      ...input.transcript_path === void 0 ? {} : { transcriptPath: input.transcript_path },
+      ...input.last_assistant_message === void 0 ? {} : { lastAssistantMessage: input.last_assistant_message },
+      host
+    });
+    const child = spawn(process.execPath, [join(pluginScriptsDir(), TASTE_CHECK_SCRIPT_NAME), "check" /* Check */, sessionPaths.requestPath], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true
+    });
+    child.on("error", () => void 0);
+    child.unref();
+    return sessionPaths.requestPath;
+  } catch {
+    return void 0;
+  }
+}
+function awaitTurnEndTasteCheck(requestPath, deadline) {
+  for (; ; ) {
+    const outcome = takeTasteCheckTurnEndOutcome(requestPath);
+    if (outcome) {
+      if (!outcome.isHolding) return "";
+      setTasteCheckMarker(getTasteCheckSessionPaths(getDataDir(), sessionId).undeliveredPath);
+      return outcome.holdText;
+    }
+    if (Date.now() >= deadline) return "";
+    waitSync(TASTE_CHECK_REWAKE_POLL_MS);
+  }
+}
 function runFiringGates() {
   const gateOutputs = process.argv.slice(3).map((firingSubcommand) => {
     try {
@@ -5467,7 +5611,9 @@ var handlers = {
   "debug-path-gate": debugPathGate,
   "ask-question-gate": askQuestionGate,
   "question-gate": questionGate,
-  "permission-gate": permissionGate
+  "permission-gate": permissionGate,
+  [TASTE_CHECK_GATE_SUBCOMMAND]: tasteCheckGate,
+  [TASTE_CHECK_DELIVER_SUBCOMMAND]: tasteCheckDeliver
 };
 var jobArgs = process.argv.slice(3);
 function scanWalkthroughsJob() {
@@ -5566,10 +5712,8 @@ function awaitSyncHookOutcome(hookEventName) {
   }
 }
 function readGuardrailScript(scriptName) {
-  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
-  const scriptsDir = pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
   try {
-    return readFileSync(join(scriptsDir, scriptName), "utf-8");
+    return readFileSync(join(pluginScriptsDir(), scriptName), "utf-8");
   } catch {
     return null;
   }
@@ -5593,6 +5737,13 @@ function reconcileCancelledRecorders() {
 }
 function rewake() {
   const hookEventName = input.hook_event_name ?? "";
+  const tasteCheckDeadline = Date.now() + TASTE_CHECK_REWAKE_WAIT_MS;
+  const tasteCheckRequestPath = hookEventName === "Stop" && process.argv.slice(3).includes(TASTE_CHECK_GATE_SUBCOMMAND) ? startTurnEndTasteCheck() : void 0;
+  const gatesText = rewakeGates(hookEventName);
+  const tasteCheckText = tasteCheckRequestPath ? awaitTurnEndTasteCheck(tasteCheckRequestPath, tasteCheckDeadline) : "";
+  return [gatesText, tasteCheckText].filter((wakeText) => wakeText).join("\n\n");
+}
+function rewakeGates(hookEventName) {
   if (hookEventName === "Stop") reconcileCancelledRecorders();
   const outcome = awaitSyncHookOutcome(hookEventName);
   const savedOutput = takeSyncHookOutput(sessionId, hookEventName, payloadDigest(rawPayload));

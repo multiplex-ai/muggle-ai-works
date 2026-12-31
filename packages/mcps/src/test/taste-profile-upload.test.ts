@@ -443,6 +443,71 @@ describe("upload to a server that does not accept Email", () => {
   });
 });
 
+describe("upload to a server from before Writing and Text", () => {
+  function buildPreferenceIn(statement: string, discipline: TasteDiscipline, subject: TasteSubject) {
+    return { ...buildSection(statement).preferences[0], discipline: discipline, subject: subject };
+  }
+
+  function listSentPreferences(callIndex: number): { discipline: string; subject: string }[] {
+    return upstreamPut.mock.calls[callIndex][0].body.userSection.preferences;
+  }
+
+  beforeEach(() => {
+    setLocalTasteProfileSections(
+      {
+        userSection: {
+          ...buildSection("Primary actions sit bottom-right"),
+          preferences: [
+            buildPreferenceIn("Primary actions sit bottom-right", TasteDiscipline.WebUi, TasteSubject.Product),
+            buildPreferenceIn("Button labels: verb first", TasteDiscipline.WebUi, TasteSubject.Text),
+            buildPreferenceIn("Design docs: problem before details", TasteDiscipline.Writing, TasteSubject.Text),
+          ],
+        },
+      },
+      dataDir,
+    );
+    setUploadPreference(PreferenceValue.Always);
+  });
+
+  it("holds Writing back on the machine when the server refuses it", async () => {
+    upstreamPut.mockRejectedValueOnce(buildRefusal("userSection.preferences.2.discipline: Invalid enum value, received 'Writing'"));
+
+    const uploadResult = await upload(false);
+
+    expect(upstreamPut).toHaveBeenCalledTimes(2);
+    expect(listSentPreferences(1).map((preference) => preference.discipline)).toEqual([
+      TasteDiscipline.WebUi,
+      TasteDiscipline.WebUi,
+    ]);
+    expect(uploadResult.heldBackDisciplines).toEqual([TasteDiscipline.Writing]);
+    expect(uploadResult.message).toContain("without Writing taste");
+    expect(readTasteUploadState(dataDir).user.heldBackDisciplines).toEqual([TasteDiscipline.Writing]);
+  });
+
+  it("resends the Text subject under its former name when the server refuses it, keeping Text locally", async () => {
+    upstreamPut.mockRejectedValueOnce(buildRefusal("userSection.preferences.1.subject: Invalid enum value, received 'Text'"));
+
+    await upload(false);
+
+    expect(upstreamPut).toHaveBeenCalledTimes(2);
+    expect(listSentPreferences(1).map((preference) => preference.subject)).toEqual(["Product", "Writing", "Writing"]);
+    expect(readLocalTasteProfile(dataDir).userSection?.preferences.map((preference) => preference.subject)).toEqual([
+      TasteSubject.Product,
+      TasteSubject.Text,
+      TasteSubject.Text,
+    ]);
+  });
+
+  it("gives up on a second subject refusal instead of resending forever", async () => {
+    const refusal = buildRefusal("userSection.preferences.1.subject: Invalid enum value");
+    upstreamPut.mockRejectedValue(refusal);
+
+    await expect(upload(false)).rejects.toBe(refusal);
+
+    expect(upstreamPut).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("remote taste profile tools", () => {
   it("get passes projectId as a query parameter", () => {
     const upstreamCall = getQaToolByName("muggle-remote-taste-profile-get")!.mapToUpstream({ projectId: "p1" });
@@ -709,7 +774,7 @@ describe("preferences that stay on the machine", () => {
         }),
         buildPreferenceWith("Open a draft PR only when asked", { subject: TasteSubject.WayOfWorking }),
         buildPreferenceWith("Never say free", {
-          subject: TasteSubject.Writing,
+          subject: TasteSubject.Text,
           evidence: [{ kind: TasteSignalKind.ChatChoice, excerpt: "don't fucking say free", recordedAt: "2026-12-11T00:00:00.000Z" }],
         }),
       ],
@@ -779,7 +844,7 @@ describe("preferences that stay on the machine", () => {
                 evidence: [{ kind: TasteSignalKind.ChatChoice, excerpt: "one pass please", recordedAt: "2026-12-10T00:00:00.000Z" }],
               }),
               buildPreferenceWith("Never say free to jane.doe@example.com", {
-                subject: TasteSubject.Writing,
+                subject: TasteSubject.Text,
                 evidence: [{ kind: TasteSignalKind.ChatChoice, excerpt: "don't fucking say free", recordedAt: "2026-12-11T00:00:00.000Z" }],
                 examples: { follows: "Available for all plans", breaks: "Free shit for everyone" },
               }),

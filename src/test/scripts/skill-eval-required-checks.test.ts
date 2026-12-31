@@ -12,7 +12,7 @@ const workflowPath = fileURLToPath(
 const requiredEvalChecks = ["skill-gate-eval", "agent-gate-eval", "skill-routing-eval", "never-block-eval"];
 
 // LLM eval jobs that report without blocking a merge yet.
-const advisoryEvalChecks = ["muggle-do-eval"];
+const advisoryEvalChecks = ["muggle-do-eval", "taste-check-eval"];
 
 const workflowLines = readWorkflowLines(workflowPath);
 const topLevelBlock = (key: string): string[] => readTopLevelBlock(workflowLines, key);

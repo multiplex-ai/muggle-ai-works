@@ -10,7 +10,11 @@ import {
   TASTE_TIME_SOURCE_LABELS,
   TASTE_USER_SECTION_NAME,
 } from "./constants.js";
-import { listTasteDisciplineHeadings, sortTasteCustomDisciplines } from "./taste-custom-discipline.js";
+import {
+  listTasteDisciplineHeadings,
+  resolveTasteDisciplineLabel,
+  sortTasteCustomDisciplines,
+} from "./taste-custom-discipline.js";
 import { listNamedTasteSections } from "./taste-named-sections.js";
 import {
   TasteSectionUploadStatus,
@@ -102,9 +106,15 @@ function renderPreferenceEffectLines(preferenceEffect: ITastePreferenceEffect | 
     preferenceEffect.lastComparisonDifference === undefined
       ? "never compared"
       : formatPercentagePoints(preferenceEffect.lastComparisonDifference);
+  const hasArtifactCheckRecord = preferenceEffect.firstJudgmentCount > 0 || preferenceEffect.missedViolationCount > 0;
   return [
     `- Applications: ${preferenceEffect.applicationCount} (held ${preferenceEffect.heldCount}, violated ${preferenceEffect.violatedCount})`,
     `- Repeat corrections since first seen: ${preferenceEffect.repeatCorrectionCount} (last two weeks ${preferenceEffect.recentRepeatCorrectionCount}, two before ${preferenceEffect.priorRepeatCorrectionCount})${renderEffectMarks(preferenceEffect)}`,
+    ...(hasArtifactCheckRecord
+      ? [
+          `- Artifact check, last two weeks: ${preferenceEffect.firstJudgmentCount} first judgments, ${preferenceEffect.firstJudgmentViolatedCount} violated at first; ${preferenceEffect.missedViolationCount} missed violations${preferenceEffect.isViolatedAtFirstJudgment ? " — **not taking hold**" : ""}`,
+        ]
+      : []),
     `- Last comparison: ${lastComparison}`,
   ];
 }
@@ -156,7 +166,27 @@ function renderBuildOverflow(buildOverflow: ITasteBuildOverflow): string[] {
   ];
 }
 
-function renderEffectSummary(effectSummary: ITasteEffectSummary): string[] {
+function renderArtifactCheckLines(
+  effectSummary: ITasteEffectSummary,
+  customDisciplines: readonly ITasteCustomDiscipline[],
+): string[] {
+  const artifactCheck = effectSummary.artifactCheck;
+  if (artifactCheck.judgedCount === 0) {
+    return [];
+  }
+  return [
+    `Artifact check: ${artifactCheck.judgedCount} findings, ${artifactCheck.heldCount} held, ${artifactCheck.violatedCount} violated, ${artifactCheck.notObservableCount} not observable; ${artifactCheck.keptCount} violations kept with a reason.`,
+    ...Object.entries(artifactCheck.disciplineRecords).map(
+      ([disciplineId, disciplineRecord]) =>
+        `- ${resolveTasteDisciplineLabel(disciplineId, customDisciplines)}: ${disciplineRecord.judgedCount} findings, ${disciplineRecord.violatedCount} violated, ${disciplineRecord.disputedCount} disputed, ${disciplineRecord.missedViolationCount} missed violations`,
+    ),
+  ];
+}
+
+function renderEffectSummary(
+  effectSummary: ITasteEffectSummary,
+  customDisciplines: readonly ITasteCustomDiscipline[],
+): string[] {
   const lastComparison = effectSummary.lastComparison;
   const comparisonLine =
     lastComparison === undefined
@@ -167,6 +197,7 @@ function renderEffectSummary(effectSummary: ITasteEffectSummary): string[] {
     "",
     `Last ${effectSummary.windowDays} days: ${effectSummary.appliedPreferenceCount} preferences applied, ${effectSummary.heldCount} held, ${effectSummary.violatedCount} violated.`,
     `Repeat corrections: ${effectSummary.recentRepeatCorrectionCount} in the last ${effectSummary.windowDays} days, ${effectSummary.priorRepeatCorrectionCount} in the ${effectSummary.windowDays} before.`,
+    ...renderArtifactCheckLines(effectSummary, customDisciplines),
     comparisonLine,
     "",
   ];
@@ -261,7 +292,7 @@ export function renderTasteProfileView(
   if (namedSections.length === 0) {
     viewLines.push("No sections yet. Build the profile with /muggle-taste-profile.", "");
   } else if (effectSummary !== undefined) {
-    viewLines.push(...renderEffectSummary(effectSummary));
+    viewLines.push(...renderEffectSummary(effectSummary, customDisciplines));
   }
   for (const [sectionName, tasteSection] of namedSections) {
     viewLines.push(...renderSection(sectionName, tasteSection, uploadReports[sectionName], effectSummary, customDisciplines));

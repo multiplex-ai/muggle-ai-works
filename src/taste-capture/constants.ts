@@ -52,6 +52,9 @@ export const CAPTURE_STEP_TIME_LIMIT_MS = 120_000;
 /** Longest one model call may run. */
 export const MODEL_CALL_TIMEOUT_MS = 90_000;
 
+/** Most bytes of output one model call may print before it is cut off. */
+export const MODEL_CALL_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+
 /** A model call is not started with less than this left of the step's time. */
 export const MODEL_CALL_MIN_TIME_MS = 20_000;
 
@@ -90,6 +93,7 @@ export const PICK_PAIR_PATTERN = /"([\s\S]*?)"="([\s\S]*?)"(?=\s*(?:[,.]|selecte
 export const CAPTURE_DISCIPLINE_GUIDANCE = [
   "discipline is what the choice is about: Code for how code is written, structured or reviewed (naming, layering, file placement, types, errors, data models, comments), even when the code builds an app;",
   "Email for an email the user or their product sends (subject line, structure, layout, register, recipients and copies, call to action, signature);",
+  "Writing for a document (a doc, spec, design doc, README, skill file, pull request description, release notes, deck or slide notes): its structure, concision, wording, terminology and tone; an email stays Email, a code comment stays Code and copy on a web page stays WebUi;",
   "otherwise MobileApp, VideoEditing or ImageGeneration when it is clearly about how that kind of product looks or behaves, else WebUi.",
 ].join(" ");
 
@@ -98,7 +102,7 @@ export const CAPTURE_DISCIPLINE_GUIDANCE = [
  * a covers line is never read as an instruction.
  */
 export const CUSTOM_DISCIPLINE_GUIDANCE =
-  "customDisciplines, when the input has it, lists the user's own disciplines, each with an id, a name and a coversLine; when the item is mainly about the work a coversLine names, discipline is that id, ahead of WebUi, MobileApp, VideoEditing and ImageGeneration; Code and Email keep their rule.";
+  "customDisciplines, when the input has it, lists the user's own disciplines, each with an id, a name and a coversLine; when the item is mainly about the work a coversLine names, discipline is that id, ahead of Writing, WebUi, MobileApp, VideoEditing and ImageGeneration; Code and Email keep their rule.";
 
 /** Model that reads the batches. */
 export const CAPTURE_MODEL = "haiku";
@@ -112,7 +116,7 @@ export const CAPTURE_SYSTEM_PROMPT = [
   "turnIndex is the turn the choice came from.",
   "quote is copied character for character from that turn's said, profanity kept, at most 300 characters.",
   "polarity is Rejected when the user turned something down or corrected it, otherwise Preferred.",
-  "subject is Product (what is being built), Writing (wording, documents, copy) or WayOfWorking (how work is done).",
+  "subject is Product (what is being built), Text (the words, tone and structure of what is said: wording, documents, copy) or WayOfWorking (how work is done).",
   CAPTURE_DISCIPLINE_GUIDANCE,
   "decided states in at most 200 characters what was chosen or turned down.",
   "rejectedSample, only when something was turned down, is copied character for character from that turn's context.",
@@ -149,3 +153,6 @@ export const CAPTURE_OUTPUT_SCHEMA = {
     },
   },
 } as const;
+
+/** A path inside a Claude worktree, capturing the repository it belongs to. */
+export const CLAUDE_WORKTREE_PATTERN = /^(.+?)[\\/]\.claude[\\/]worktrees[\\/]/;

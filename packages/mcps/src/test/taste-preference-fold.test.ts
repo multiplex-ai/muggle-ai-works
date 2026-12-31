@@ -174,10 +174,10 @@ describe("foldTastePreference", () => {
       id: "tp_aaaaaaaaaaaa",
     });
     delete subjectlessPreference.subject;
-    const writingPreference = { ...storedPreference, subject: TasteSubject.Writing };
+    const writingPreference = { ...storedPreference, subject: TasteSubject.Text };
 
     expect(foldTastePreference(writingPreference, subjectlessPreference as ITasteJoinedPreference, EMPTY_JOURNAL).subject).toBe(
-      TasteSubject.Writing,
+      TasteSubject.Text,
     );
     expect(foldTastePreference(writingPreference, { ...storedPreference, subject: TasteSubject.Product }, EMPTY_JOURNAL).subject).toBe(
       TasteSubject.Product,
@@ -424,7 +424,7 @@ describe("convergence", () => {
       { discipline: TasteDiscipline.Code },
       TasteFoldRefusalReason.MergeAcrossClassification,
     ],
-    ["across subjects", { subject: TasteSubject.Writing }, TasteFoldRefusalReason.MergeAcrossClassification],
+    ["across subjects", { subject: TasteSubject.Text }, TasteFoldRefusalReason.MergeAcrossClassification],
     [
       "a chat-backed row with one that is not",
       { evidence: [buildEvidence("2026-12-04T00:00:00.000Z", TasteSignalKind.ChatChoice)], signalRefs: [] },

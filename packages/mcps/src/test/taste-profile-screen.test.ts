@@ -50,7 +50,7 @@ function screenOne(statement: string): { statement: string; redactionCount: numb
 describe("isLocalOnlyTastePreference", () => {
   it("decides from the row alone: way-of-working or chat-backed rows stay on the machine", () => {
     expect(isLocalOnlyTastePreference({ subject: TasteSubject.WayOfWorking }, false)).toBe(true);
-    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Writing, isChatBacked: true }, false)).toBe(true);
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Text, isChatBacked: true }, false)).toBe(true);
     expect(isLocalOnlyTastePreference({ subject: TasteSubject.Product }, false)).toBe(false);
   });
 
@@ -66,7 +66,7 @@ describe("isLocalOnlyTastePreference", () => {
   });
 
   it("lets a chat-backed row leave once chat upload is allowed, but never a way-of-working one", () => {
-    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Writing, isChatBacked: true }, true)).toBe(false);
+    expect(isLocalOnlyTastePreference({ subject: TasteSubject.Text, isChatBacked: true }, true)).toBe(false);
     expect(isLocalOnlyTastePreference({ subject: TasteSubject.WayOfWorking }, true)).toBe(true);
     expect(isLocalOnlyTastePreference({ subject: TasteSubject.WayOfWorking, isChatBacked: true }, true)).toBe(true);
   });
@@ -78,7 +78,7 @@ describe("screenTasteProfile with chat upload", () => {
     const [productRow, chatRow, wayOfWorkingRow, chatWayOfWorkingRow] = chatProfile.userSection!.preferences;
     productRow.subject = TasteSubject.Product;
     Object.assign(chatRow, {
-      subject: TasteSubject.Writing,
+      subject: TasteSubject.Text,
       isChatBacked: true,
       statement: "Never say free, mail jane.doe@example.com",
       appliesWhen: "Damn pricing copy",

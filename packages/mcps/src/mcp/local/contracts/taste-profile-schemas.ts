@@ -15,6 +15,7 @@ import {
   TASTE_APPENDABLE_SIGNAL_KINDS,
 } from "../../../shared/taste-profile/constants.js";
 import { TasteApplicationOutcome, TasteConsumer } from "../../../shared/taste-profile/effect/types.js";
+import { resolveTasteSubject } from "../../../shared/taste-profile/taste-subject.js";
 import { TasteCategory, TasteDiscipline, TasteSignalKind, TasteSubject } from "../../../shared/taste-profile/types.js";
 
 const isoDateTimeSchema = z.string().datetime({ offset: true });
@@ -58,7 +59,9 @@ export const TasteDisciplineIdSchema = z.union([z.nativeEnum(TasteDiscipline), c
 /** One preference a build writes: its row, with its context entry's fields beside it. */
 export const TastePreferenceSchema = z.object({
   id: preferenceIdSchema.optional().describe("Keep the stored id; omit for a new one."),
-  subject: z.nativeEnum(TasteSubject),
+  subject: z
+    .preprocess((subject) => (typeof subject === "string" ? resolveTasteSubject(subject) : subject), z.nativeEnum(TasteSubject))
+    .describe("Product, Text or WayOfWorking; the former Writing reads as Text."),
   statement: z.string().trim().min(1).describe("Rule, keyword form."),
   appliesWhen: z.string().trim().min(1).describe("Scope, keyword form."),
   context: z.string().trim().min(1).optional().describe("Situation drawn from, prose."),
@@ -180,7 +183,12 @@ export type TasteProfileClearInput = z.infer<typeof TasteProfileClearInputSchema
 /** Input for muggle-local-taste-application-record. */
 export const TasteApplicationRecordInputSchema = z.object({
   preferenceIds: z.array(preferenceIdSchema).min(1).describe("Ids of the preferences applied, from the local profile."),
-  consumer: z.nativeEnum(TasteConsumer).describe("Who applied them."),
+  consumer: z
+    .nativeEnum(TasteConsumer)
+    .refine((consumer) => consumer !== TasteConsumer.ArtifactCheck, {
+      message: "ArtifactCheck outcomes are recorded by the artifact check itself",
+    })
+    .describe("Who applied them."),
   outcome: z
     .nativeEnum(TasteApplicationOutcome)
     .describe("Applied for a consumer that only steers; Held, Violated or NotObservable for one that judges its output."),

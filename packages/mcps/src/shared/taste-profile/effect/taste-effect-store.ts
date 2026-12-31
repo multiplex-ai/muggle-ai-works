@@ -7,7 +7,13 @@ import * as fs from "fs";
 import * as path from "path";
 
 import { getTasteApplicationsPath, getTasteComparisonsPath } from "./taste-effect-paths.js";
-import { TasteApplicationOutcome, TasteConsumer, type ITasteApplication, type ITasteComparisonResult } from "./types.js";
+import {
+  TasteApplicationOutcome,
+  TasteConsumer,
+  type ITasteApplication,
+  type ITasteComparisonResult,
+  type ITasteKeptViolationAnnotation,
+} from "./types.js";
 
 const knownConsumers = new Set<string>(Object.values(TasteConsumer));
 const knownOutcomes = new Set<string>(Object.values(TasteApplicationOutcome));
@@ -159,6 +165,54 @@ export function rekeyTasteEffectRecords(
   }
   rekeyJournal(getTasteApplicationsPath(dataDirOverride), survivorIdByAbsorbedId, rekeyedAt);
   rekeyJournal(getTasteComparisonsPath(dataDirOverride), survivorIdByAbsorbedId);
+}
+
+function annotateKeptLine(
+  journalLine: string,
+  annotationsByKey: ReadonlyMap<string, ITasteKeptViolationAnnotation>,
+  annotatedAt: string,
+): string {
+  try {
+    const parsedLine = JSON.parse(journalLine) as Partial<ITasteApplication>;
+    if (parsedLine.consumer !== TasteConsumer.ArtifactCheck || parsedLine.outcome !== TasteApplicationOutcome.Violated) {
+      return journalLine;
+    }
+    const annotation = annotationsByKey.get(`${parsedLine.preferenceId}\n${parsedLine.ref}\n${parsedLine.recordedAt}`);
+    return annotation === undefined
+      ? journalLine
+      : JSON.stringify({ ...parsedLine, keptReason: annotation.keptReason, keptNote: annotation.keptNote, updatedAt: annotatedAt });
+  } catch {
+    return journalLine;
+  }
+}
+
+/**
+ * Mark the artifact check's violations the agent kept with its reason and words; each marked application records
+ * `updatedAt` and stays Violated. Lines that do not parse are kept as they are.
+ * @param keptViolations - The kept violations, each naming the application its judgment recorded.
+ * @param annotatedAt - ISO-8601 time the agent kept them.
+ * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ */
+export function annotateKeptTasteViolations(
+  keptViolations: readonly ITasteKeptViolationAnnotation[],
+  annotatedAt: string,
+  dataDirOverride?: string,
+): void {
+  const journalPath = getTasteApplicationsPath(dataDirOverride);
+  if (keptViolations.length === 0 || !fs.existsSync(journalPath)) {
+    return;
+  }
+  const annotationsByKey = new Map(
+    keptViolations.map((keptViolation) => [`${keptViolation.preferenceId}\n${keptViolation.ref}\n${keptViolation.recordedAt}`, keptViolation]),
+  );
+  const journalLines = fs.readFileSync(journalPath, "utf-8").split("\n");
+  const annotatedLines = journalLines.map((journalLine) => annotateKeptLine(journalLine, annotationsByKey, annotatedAt));
+  if (annotatedLines.every((annotatedLine, lineIndex) => annotatedLine === journalLines[lineIndex])) {
+    return;
+  }
+  const stagingPath = `${journalPath}.${process.pid}.tmp`;
+  fs.writeFileSync(stagingPath, annotatedLines.join("\n"), "utf-8");
+  fs.renameSync(stagingPath, journalPath);
 }
 
 /**

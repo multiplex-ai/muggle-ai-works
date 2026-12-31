@@ -12,12 +12,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { CWD_KEYED_CACHE_VERSION, LEGACY_CACHE_DIR_NAME } from "./cwd-keyed-cache-constants.js";
+import { readCwdCacheHomeEntries, resolveCwdCacheHomePath } from "./cwd-keyed-cache-home.js";
 import type { ICwdKeyedCache, ICwdKeyedCacheFile } from "./cwd-keyed-cache-types.js";
 import { getDataDir } from "./data-dir.js";
 import { getLogger } from "./logger.js";
 
 function resolveHomeFilePath(cache: ICwdKeyedCache): string {
-  return path.join(getDataDir(), cache.fileName);
+  return resolveCwdCacheHomePath(cache);
 }
 
 function resolveLegacyFilePath(cache: ICwdKeyedCache, cwd: string): string {
@@ -40,8 +41,12 @@ function parseJsonFile<TParsed>(filePath: string): TParsed | null {
 }
 
 function readHomeEntries<TEntry>(cache: ICwdKeyedCache): Record<string, TEntry> {
-  const parsed = parseJsonFile<ICwdKeyedCacheFile<TEntry>>(resolveHomeFilePath(cache));
-  return parsed?.entries ?? {};
+  return readCwdCacheHomeEntries<TEntry>(cache, (filePath, error) => {
+    getLogger().warn("Failed to read cache file", {
+      path: filePath,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 }
 
 function writeHomeEntries<TEntry>(

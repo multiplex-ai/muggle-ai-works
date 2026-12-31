@@ -2,10 +2,16 @@
  * Records what consumers did with taste and summarizes its effect per preference and for the whole profile.
  */
 
-import { listNamedTasteSections } from "../taste-named-sections.js";
-import { selectRepeatCorrectionsAfterDay, sumRepeatCorrections, toTasteCorrectionDay } from "../taste-repeat-corrections.js";
-import type { ITastePreferenceRow, ITasteProfile } from "../types.js";
-import { TASTE_EFFECT_DAY_MS, TASTE_EFFECT_WINDOW_DAYS } from "./constants.js";
+import { findNamedSectionContext, listNamedTasteSections } from "../taste-named-sections.js";
+import { isRepeatCorrection, selectRepeatCorrectionsAfterDay, sumRepeatCorrections, toTasteCorrectionDay } from "../taste-repeat-corrections.js";
+import { resolveTasteSignalRefs } from "../taste-signal-journal.js";
+import type { ITastePreferenceRow, ITasteProfile, ITasteProfileContext, ITasteSignalRef } from "../types.js";
+import {
+  TASTE_EFFECT_DAY_MS,
+  TASTE_EFFECT_WINDOW_DAYS,
+  TASTE_FIRST_JUDGMENT_MIN_COUNT,
+  TASTE_UNKNOWN_ARTIFACT_DISCIPLINE,
+} from "./constants.js";
 import {
   appendTasteApplications,
   appendTasteComparisonResults,
@@ -14,14 +20,27 @@ import {
 } from "./taste-effect-store.js";
 import {
   TasteApplicationOutcome,
+  TasteConsumer,
+  TasteKeptViolationReason,
   type ITasteApplication,
   type ITasteApplicationRecordResult,
   type ITasteApplicationReport,
+  type ITasteArtifactCheckDisciplineRecord,
+  type ITasteArtifactCheckSummary,
   type ITasteComparisonResult,
   type ITasteComparisonRunSummary,
   type ITasteEffectSummary,
   type ITastePreferenceEffect,
+  type ITasteRepeatCorrectionSource,
 } from "./types.js";
+
+/** Corrective signals each preference received after it first appeared, keyed by preference id. */
+type TasteRepeatCorrectionSources = Readonly<Record<string, readonly ITasteRepeatCorrectionSource[]>>;
+
+interface IMissedViolation {
+  heldApplication: ITasteApplication;
+  correction: ITasteRepeatCorrectionSource;
+}
 
 interface IEffectWindowDays {
   recentFromDay: string;
@@ -93,12 +112,63 @@ function summarizeLatestComparisonRun(
   };
 }
 
+function isArtifactCheckJudgment(application: ITasteApplication): boolean {
+  return (
+    application.consumer === TasteConsumer.ArtifactCheck &&
+    (application.outcome === TasteApplicationOutcome.Held || application.outcome === TasteApplicationOutcome.Violated)
+  );
+}
+
+// The earliest judgment of each artifact is its first; a re-check after a fix is not.
+function listFirstJudgments(preferenceApplications: readonly ITasteApplication[]): ITasteApplication[] {
+  const firstByArtifact = new Map<string, ITasteApplication>();
+  for (const application of preferenceApplications.filter(isArtifactCheckJudgment)) {
+    const artifactRef = application.ref ?? "";
+    const knownJudgment = firstByArtifact.get(artifactRef);
+    if (knownJudgment === undefined || Date.parse(application.recordedAt) < Date.parse(knownJudgment.recordedAt)) {
+      firstByArtifact.set(artifactRef, application);
+    }
+  }
+  return [...firstByArtifact.values()];
+}
+
+function isCorrectionOfArtifact(correction: ITasteRepeatCorrectionSource, artifactRef: string): boolean {
+  return (
+    correction.sourceRef !== undefined &&
+    (correction.sourceRef === artifactRef || correction.sourceRef.startsWith(`${artifactRef}#`))
+  );
+}
+
+// A correction counts once, against the latest held judgment of its artifact before it.
+function findMissedViolations(
+  preferenceApplications: readonly ITasteApplication[],
+  corrections: readonly ITasteRepeatCorrectionSource[],
+): IMissedViolation[] {
+  const heldApplications = preferenceApplications.filter(
+    (application) =>
+      application.consumer === TasteConsumer.ArtifactCheck &&
+      application.outcome === TasteApplicationOutcome.Held &&
+      application.ref !== undefined,
+  );
+  return corrections.flatMap((correction): IMissedViolation[] => {
+    const heldBefore = heldApplications
+      .filter(
+        (application) =>
+          isCorrectionOfArtifact(correction, application.ref as string) &&
+          Date.parse(application.recordedAt) < Date.parse(correction.recordedAt),
+      )
+      .sort((earlier, later) => Date.parse(later.recordedAt) - Date.parse(earlier.recordedAt));
+    return heldBefore.length === 0 ? [] : [{ heldApplication: heldBefore[0], correction: correction }];
+  });
+}
+
 function summarizePreferenceEffect(
   preferenceId: string,
   preference: ITastePreferenceRow,
   preferenceApplications: readonly ITasteApplication[],
   latestComparison: ITasteComparisonResult | undefined,
   windowDays: IEffectWindowDays,
+  missedViolations: readonly IMissedViolation[],
 ): ITastePreferenceEffect {
   const recentRepeatCorrectionCount = sumRepeatCorrections(
     preference.repeatCorrectionsByDay,
@@ -119,6 +189,12 @@ function summarizePreferenceEffect(
   const priorCorrectionsSinceCreation = sumRepeatCorrections(correctionsSinceCreation, windowDays.priorFromDay, windowDays.priorToDay);
   const countOutcome = (outcome: TasteApplicationOutcome): number =>
     preferenceApplications.filter((application) => application.outcome === outcome).length;
+  const recentFirstJudgments = listFirstJudgments(preferenceApplications).filter(
+    (application) => toTasteCorrectionDay(application.recordedAt) >= windowDays.recentFromDay,
+  );
+  const firstJudgmentViolatedCount = recentFirstJudgments.filter(
+    (application) => application.outcome === TasteApplicationOutcome.Violated,
+  ).length;
   return {
     preferenceId: preferenceId,
     applicationCount: preferenceApplications.length,
@@ -133,6 +209,54 @@ function summarizePreferenceEffect(
       latestComparison !== undefined &&
       latestComparison.situationCount > 0 &&
       latestComparison.withoutProfileFollowedCount === latestComparison.situationCount,
+    firstJudgmentCount: recentFirstJudgments.length,
+    firstJudgmentViolatedCount: firstJudgmentViolatedCount,
+    isViolatedAtFirstJudgment:
+      recentFirstJudgments.length >= TASTE_FIRST_JUDGMENT_MIN_COUNT && firstJudgmentViolatedCount * 2 > recentFirstJudgments.length,
+    missedViolationCount: missedViolations.length,
+  };
+}
+
+function createArtifactCheckDisciplineRecord(): ITasteArtifactCheckDisciplineRecord {
+  return { judgedCount: 0, violatedCount: 0, disputedCount: 0, missedViolationCount: 0 };
+}
+
+function summarizeArtifactCheck(
+  recentApplications: readonly ITasteApplication[],
+  missedViolations: readonly IMissedViolation[],
+  windowDays: IEffectWindowDays,
+): ITasteArtifactCheckSummary {
+  const checkApplications = recentApplications.filter((application) => application.consumer === TasteConsumer.ArtifactCheck);
+  const disciplineRecords: Record<string, ITasteArtifactCheckDisciplineRecord> = {};
+  const recordOf = (application: ITasteApplication): ITasteArtifactCheckDisciplineRecord => {
+    const disciplineId = application.artifactDisciplineId ?? TASTE_UNKNOWN_ARTIFACT_DISCIPLINE;
+    disciplineRecords[disciplineId] ??= createArtifactCheckDisciplineRecord();
+    return disciplineRecords[disciplineId];
+  };
+  for (const application of checkApplications) {
+    const disciplineRecord = recordOf(application);
+    disciplineRecord.judgedCount += 1;
+    if (application.outcome === TasteApplicationOutcome.Violated) {
+      disciplineRecord.violatedCount += 1;
+    }
+    if (application.keptReason === TasteKeptViolationReason.NotAViolation) {
+      disciplineRecord.disputedCount += 1;
+    }
+  }
+  for (const missedViolation of missedViolations) {
+    if (toTasteCorrectionDay(missedViolation.correction.recordedAt) >= windowDays.recentFromDay) {
+      recordOf(missedViolation.heldApplication).missedViolationCount += 1;
+    }
+  }
+  const countOutcome = (outcome: TasteApplicationOutcome): number =>
+    checkApplications.filter((application) => application.outcome === outcome).length;
+  return {
+    judgedCount: checkApplications.length,
+    heldCount: countOutcome(TasteApplicationOutcome.Held),
+    violatedCount: countOutcome(TasteApplicationOutcome.Violated),
+    notObservableCount: countOutcome(TasteApplicationOutcome.NotObservable),
+    keptCount: checkApplications.filter((application) => application.keptReason !== undefined).length,
+    disciplineRecords: disciplineRecords,
   };
 }
 
@@ -143,6 +267,7 @@ function summarizePreferenceEffect(
  * @param applications - Every recorded application.
  * @param comparisonResults - Every recorded comparison result.
  * @param now - The time the windows end at.
+ * @param repeatCorrectionSources - Each preference's corrective signals since it first appeared, for missed violations.
  * @returns The summary, with one effect per preference id.
  */
 export function buildTasteEffectSummary(
@@ -150,19 +275,25 @@ export function buildTasteEffectSummary(
   applications: readonly ITasteApplication[],
   comparisonResults: readonly ITasteComparisonResult[],
   now: Date,
+  repeatCorrectionSources: TasteRepeatCorrectionSources = {},
 ): ITasteEffectSummary {
   const windowDays = resolveEffectWindowDays(now);
   const latestComparisonByPreference = findLatestComparisonByPreference(comparisonResults);
   const preferences = listProfilePreferences(tasteProfile).filter((preference) => preference.id !== undefined);
   const preferenceEffects: Record<string, ITastePreferenceEffect> = {};
+  const allMissedViolations: IMissedViolation[] = [];
   for (const preference of preferences) {
     const preferenceId = preference.id as string;
+    const preferenceApplications = applications.filter((application) => application.preferenceId === preferenceId);
+    const missedViolations = findMissedViolations(preferenceApplications, repeatCorrectionSources[preferenceId] ?? []);
+    allMissedViolations.push(...missedViolations);
     preferenceEffects[preferenceId] = summarizePreferenceEffect(
       preferenceId,
       preference,
-      applications.filter((application) => application.preferenceId === preferenceId),
+      preferenceApplications,
       latestComparisonByPreference.get(preferenceId),
       windowDays,
+      missedViolations,
     );
   }
 
@@ -185,8 +316,42 @@ export function buildTasteEffectSummary(
       0,
     ),
     ...(lastComparison === undefined ? {} : { lastComparison: lastComparison }),
+    artifactCheck: summarizeArtifactCheck(recentApplications, allMissedViolations, windowDays),
     preferenceEffects: preferenceEffects,
   };
+}
+
+// One journal read for every row: the references are resolved together, then split back by row.
+function listRepeatCorrectionSources(
+  tasteProfile: ITasteProfile,
+  tasteContext: ITasteProfileContext,
+  dataDirOverride: string | undefined,
+): TasteRepeatCorrectionSources {
+  const referencedRows = listNamedTasteSections(tasteProfile).flatMap(([sectionName, tasteSection]) =>
+    tasteSection.preferences.flatMap((preference): { preference: ITastePreferenceRow; signalRefs: ITasteSignalRef[] }[] => {
+      const contextEntry =
+        preference.id === undefined ? undefined : findNamedSectionContext(tasteContext, sectionName)[preference.id];
+      return contextEntry === undefined || preference.firstSeenAt === undefined
+        ? []
+        : [{ preference: preference, signalRefs: contextEntry.signalRefs }];
+    }),
+  );
+  const resolvedSignals = resolveTasteSignalRefs(
+    referencedRows.flatMap((referencedRow) => referencedRow.signalRefs),
+    dataDirOverride,
+  );
+  const sources: Record<string, ITasteRepeatCorrectionSource[]> = {};
+  let resolvedIndex = 0;
+  for (const referencedRow of referencedRows) {
+    const rowSignals = resolvedSignals.slice(resolvedIndex, resolvedIndex + referencedRow.signalRefs.length);
+    resolvedIndex += referencedRow.signalRefs.length;
+    sources[referencedRow.preference.id as string] = rowSignals.flatMap((resolvedSignal) =>
+      resolvedSignal.signal !== null && isRepeatCorrection(resolvedSignal.signal, referencedRow.preference.firstSeenAt as string)
+        ? [{ recordedAt: resolvedSignal.signal.recordedAt, sourceRef: resolvedSignal.signal.sourceRef }]
+        : [],
+    );
+  }
+  return sources;
 }
 
 /**
@@ -194,18 +359,22 @@ export function buildTasteEffectSummary(
  * @param tasteProfile - The local profile, every preference identified.
  * @param now - The time the windows end at.
  * @param dataDirOverride - Muggle home directory to use instead of `~/.muggle-ai` (tests).
+ * @param tasteContext - The profile's context entries, whose signal references find the artifact check's missed
+ *   violations; none are counted without it.
  * @returns The summary.
  */
 export function summarizeLocalTasteEffect(
   tasteProfile: ITasteProfile,
   now: Date = new Date(),
   dataDirOverride?: string,
+  tasteContext?: ITasteProfileContext,
 ): ITasteEffectSummary {
   return buildTasteEffectSummary(
     tasteProfile,
     listTasteApplications(dataDirOverride),
     listTasteComparisonResults(dataDirOverride),
     now,
+    tasteContext === undefined ? {} : listRepeatCorrectionSources(tasteProfile, tasteContext, dataDirOverride),
   );
 }
 

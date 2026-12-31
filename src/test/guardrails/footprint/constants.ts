@@ -49,9 +49,10 @@ export const NOOP_MEASUREMENT_TIMEOUT_MS = 120_000;
  * Ratchet ceiling on distinct hook commands across the whole manifest, every event and matcher. Two of them are the
  * Stop and UserPromptSubmit `asyncRewake` companions, which hold no turn but deliver what a cancelled synchronous run
  * would have said. One is the PermissionRequest gate, which fires only when the host is about to show a permission
- * prompt and answers in-shell.
+ * prompt and answers in-shell. One is the file tools' artifact recorder, which journals each touch in-shell and starts
+ * Node only for a session's first file of an extension.
  */
-export const MAX_TOTAL_HOOK_COMMANDS = 17;
+export const MAX_TOTAL_HOOK_COMMANDS = 18;
 
 /** Programs whose cold start dwarfs a hook's real work; none may run when the event is irrelevant. */
 export const NOOP_FORBIDDEN_PROGRAMS = ["node", "gh", "python", "python3"];
@@ -370,6 +371,17 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
       tool_name: "PowerShell",
       tool_input: { command: "pnpm test; gh pr create --title Fix --body-file notes.md" },
       tool_response: { stdout: `Tests  3 passed\n${FIXTURE_PR_URL}\n`, stderr: "", interrupted: false },
+    },
+  },
+  {
+    label: "first document written this session",
+    slot: { event: HookEvent.PostToolUse, toolName: "Write" },
+    homeSeed: HomeSeed.Installed,
+    payload: {
+      ...RUNTIME_SHELL_RESULT_BASE,
+      tool_name: "Write",
+      tool_input: { file_path: "/repo/docs/guide.md", content: "# Guide\n" },
+      tool_response: { type: "create", filePath: "/repo/docs/guide.md" },
     },
   },
   {

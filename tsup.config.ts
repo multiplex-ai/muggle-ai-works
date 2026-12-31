@@ -43,6 +43,7 @@ export default defineConfig([
       "pr-watch-verdict": "src/pr-watch/cli.ts",
       "watch-qos-record": "src/watch-qos/cli.ts",
       "wait-for-free-memory": "src/memory-wait/cli.ts",
+      "taste-check": "src/taste-check/cli.ts",
     },
     format: ["esm"],
     target: "node22",

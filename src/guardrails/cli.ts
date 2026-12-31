@@ -1,5 +1,5 @@
-import { spawnSync } from "child_process";
-import { readFileSync } from "fs";
+import { spawn, spawnSync } from "child_process";
+import { readFileSync, rmSync } from "fs";
 import { freemem } from "os";
 import { dirname, join } from "path";
 import {
@@ -64,6 +64,9 @@ import {
   SKIP_DECLARED_FOR_ANOTHER_CHANGE_REASON,
   WATCH_GATE_SUBCOMMAND,
   WATCH_SCAN_REWAKE_PREFIX,
+  TASTE_CHECK_DELIVER_SUBCOMMAND,
+  TASTE_CHECK_GATE_SUBCOMMAND,
+  TASTE_CHECK_GATE_TIMEOUT_MS,
   WATCH_SCAN_WAIT_MS,
 } from "./constants.js";
 import { detectFalseCapabilityClaim, lastAssistantText } from "./capabilityClaim.js";
@@ -193,6 +196,11 @@ import { findCancelledRecorderEvents, recorderSubcommands } from "./reconcile.js
 import { resolveHookHost, skillInvocation } from "./hookHost.js";
 import { isShellToolCall } from "./shellTool.js";
 import { enforceHookChildProcessDeadline } from "../hook-budget/childProcessBudget.js";
+import { getDataDir } from "../../packages/mcps/src/shared/data-dir.js";
+import { setTasteCheckMarker, takeTasteCheckTurnEndOutcome, writeTasteCheckRequest } from "../taste-check/check-ledger-store.js";
+import { getTasteCheckSessionPaths } from "../taste-check/check-paths.js";
+import { TASTE_CHECK_REWAKE_POLL_MS, TASTE_CHECK_REWAKE_WAIT_MS, TASTE_CHECK_SCRIPT_NAME } from "../taste-check/constants.js";
+import { TasteCheckCommand, TasteCheckTrigger } from "../taste-check/types.js";
 import {
   type GuardrailState,
   CommentReplyGateAction,
@@ -1274,6 +1282,84 @@ function questionGate(): string {
   return blockStop(reason, host);
 }
 
+function pluginScriptsDir(): string {
+  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
+  return pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
+}
+
+/**
+ * The artifact check's turn-end gate. Codex has no companion to wait on a judgment, so its turn end asks the agent to
+ * run the check in the foreground; under Claude Code the Stop companion starts the check itself, so this says nothing.
+ */
+function tasteCheckGate(): string {
+  if (host !== HostId.Codex) return "{}";
+  const gateRun = spawnSync(process.execPath, [join(pluginScriptsDir(), TASTE_CHECK_SCRIPT_NAME), TasteCheckCommand.Gate], {
+    input: rawPayload,
+    encoding: "utf-8",
+    timeout: TASTE_CHECK_GATE_TIMEOUT_MS,
+    windowsHide: true,
+  });
+  return gateRun.status === 0 && gateRun.stdout.trim() ? gateRun.stdout : "{}";
+}
+
+/** The findings a background artifact check left, joined to this tool result. */
+function tasteCheckDeliver(): string {
+  const sessionPaths = getTasteCheckSessionPaths(getDataDir(), sessionId);
+  try {
+    const deliveredText = readFileSync(sessionPaths.undeliveredPath, "utf-8");
+    rmSync(sessionPaths.undeliveredPath, { force: true });
+    return envelope(input.hook_event_name ?? "PostToolUse", deliveredText, host);
+  } catch {
+    return "{}";
+  }
+}
+
+/**
+ * Starts the artifact check of the turn that ended, detached, since a judgment outlasts this companion's allowance.
+ * @returns The request it runs from, whose outcome the companion waits on.
+ */
+function startTurnEndTasteCheck(): string | undefined {
+  try {
+    const sessionPaths = getTasteCheckSessionPaths(getDataDir(), sessionId);
+    writeTasteCheckRequest(sessionPaths, {
+      sessionId: sessionId,
+      trigger: TasteCheckTrigger.TurnEnd,
+      ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+      ...(input.transcript_path === undefined ? {} : { transcriptPath: input.transcript_path }),
+      ...(input.last_assistant_message === undefined ? {} : { lastAssistantMessage: input.last_assistant_message }),
+      host: host,
+    });
+    const child = spawn(process.execPath, [join(pluginScriptsDir(), TASTE_CHECK_SCRIPT_NAME), TasteCheckCommand.Check, sessionPaths.requestPath], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    child.on("error", () => undefined);
+    child.unref();
+    return sessionPaths.requestPath;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Waits until the deadline for the turn-end check, and returns what holds the agent. A check still running then
+ * leaves its findings for the agent's next tool result or turn end.
+ * @returns The wake text, or "" when nothing holds the agent.
+ */
+function awaitTurnEndTasteCheck(requestPath: string, deadline: number): string {
+  for (;;) {
+    const outcome = takeTasteCheckTurnEndOutcome(requestPath);
+    if (outcome) {
+      if (!outcome.isHolding) return "";
+      setTasteCheckMarker(getTasteCheckSessionPaths(getDataDir(), sessionId).undeliveredPath, false);
+      return outcome.holdText;
+    }
+    if (Date.now() >= deadline) return "";
+    waitSync(TASTE_CHECK_REWAKE_POLL_MS);
+  }
+}
+
 /**
  * `run <subcommand...>`: every gate guardrail-dispatch.sh's pre-filters let through, in one
  * process, merged into one response. Each gate is isolated so a throwing handler cannot
@@ -1324,6 +1410,8 @@ const handlers: Record<string, () => string> = {
   "ask-question-gate": askQuestionGate,
   "question-gate": questionGate,
   "permission-gate": permissionGate,
+  [TASTE_CHECK_GATE_SUBCOMMAND]: tasteCheckGate,
+  [TASTE_CHECK_DELIVER_SUBCOMMAND]: tasteCheckDeliver,
 };
 
 const jobArgs = process.argv.slice(3);
@@ -1453,10 +1541,8 @@ function awaitSyncHookOutcome(hookEventName: string): SyncHookOutcome {
  * @returns "" when the synchronous run delivered, or there is nothing to say.
  */
 function readGuardrailScript(scriptName: string): string | null {
-  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT ?? process.env.CURSOR_PLUGIN_ROOT;
-  const scriptsDir = pluginRoot ? join(pluginRoot, "scripts") : dirname(process.argv[1]);
   try {
-    return readFileSync(join(scriptsDir, scriptName), "utf-8");
+    return readFileSync(join(pluginScriptsDir(), scriptName), "utf-8");
   } catch {
     return null;
   }
@@ -1489,6 +1575,16 @@ function reconcileCancelledRecorders(): void {
 
 function rewake(): string {
   const hookEventName = input.hook_event_name ?? "";
+  // Counted from the companion's start, since the gates' own waits run while the check judges.
+  const tasteCheckDeadline = Date.now() + TASTE_CHECK_REWAKE_WAIT_MS;
+  const tasteCheckRequestPath =
+    hookEventName === "Stop" && process.argv.slice(3).includes(TASTE_CHECK_GATE_SUBCOMMAND) ? startTurnEndTasteCheck() : undefined;
+  const gatesText = rewakeGates(hookEventName);
+  const tasteCheckText = tasteCheckRequestPath ? awaitTurnEndTasteCheck(tasteCheckRequestPath, tasteCheckDeadline) : "";
+  return [gatesText, tasteCheckText].filter((wakeText) => wakeText).join("\n\n");
+}
+
+function rewakeGates(hookEventName: string): string {
   if (hookEventName === "Stop") reconcileCancelledRecorders();
   const outcome = awaitSyncHookOutcome(hookEventName);
   const savedOutput = takeSyncHookOutput(sessionId, hookEventName, payloadDigest(rawPayload));

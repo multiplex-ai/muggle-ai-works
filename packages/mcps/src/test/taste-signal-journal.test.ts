@@ -146,7 +146,7 @@ describe("chat choice signals", () => {
     kind: TasteSignalKind.ChatChoice,
     text: "that headline is crap",
     polarity: TastePolarity.Rejected,
-    subject: TasteSubject.Writing,
+    subject: TasteSubject.Text,
     decided: "Rejected the hero headline",
     rejectedSample: "Ship Faster Than Ever!!!",
     discipline: TasteDiscipline.WebUi,

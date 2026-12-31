@@ -3,7 +3,7 @@
  */
 
 import { spawnSync } from "child_process";
-import { CAPTURE_MODEL, CAPTURE_OUTPUT_SCHEMA, CAPTURE_SYSTEM_PROMPT } from "./constants.js";
+import { CAPTURE_MODEL, CAPTURE_OUTPUT_SCHEMA, CAPTURE_SYSTEM_PROMPT, MODEL_CALL_MAX_OUTPUT_BYTES } from "./constants.js";
 import {
   buildClassificationInput,
   buildClassificationOutputSchema,
@@ -14,15 +14,32 @@ import type { ChoiceExtractionRequest, ModelCommandRunner, SmallModelQuery } fro
 const runModelCommand: ModelCommandRunner = (executable, args, options) =>
   spawnSync(executable, args, { ...options, windowsHide: true });
 
-// The result envelope carries the schema-checked answer in `structured_output`.
+// The result envelope carries the schema-checked answer in `structured_output`; with streamed input the envelope is the
+// last line of its kind.
 function answerOfEnvelope(stdout: string, answerKey: string): unknown[] | undefined {
-  try {
-    const envelope = JSON.parse(stdout) as { is_error?: unknown; structured_output?: Record<string, unknown> };
-    const answer = envelope.structured_output?.[answerKey];
-    return envelope.is_error !== true && Array.isArray(answer) ? answer : undefined;
-  } catch {
-    return undefined;
+  const envelopeLines = [stdout, ...stdout.split("\n").reverse()];
+  for (const envelopeLine of envelopeLines) {
+    try {
+      const envelope = JSON.parse(envelopeLine) as { is_error?: unknown; structured_output?: Record<string, unknown> };
+      const answer = envelope.structured_output?.[answerKey];
+      if (envelope.is_error !== true && Array.isArray(answer)) return answer;
+    } catch {
+      // Not a complete envelope; the next line may be.
+    }
   }
+  return undefined;
+}
+
+// Images reach the model only as content blocks of a streamed user message.
+function buildStreamedInput(query: SmallModelQuery): string {
+  const contentBlocks = [
+    { type: "text", text: JSON.stringify(query.input) },
+    ...(query.images ?? []).map((image) => ({
+      type: "image",
+      source: { type: "base64", media_type: image.mediaType, data: image.base64Data },
+    })),
+  ];
+  return `${JSON.stringify({ type: "user", message: { role: "user", content: contentBlocks } })}\n`;
 }
 
 /**
@@ -30,6 +47,7 @@ function answerOfEnvelope(stdout: string, answerKey: string): unknown[] | undefi
  * @returns The raw answer list, or undefined when the call failed or timed out.
  */
 export function askSmallModel(query: SmallModelQuery, runCommand: ModelCommandRunner = runModelCommand): unknown[] | undefined {
+  const hasImages = (query.images ?? []).length > 0;
   const outcome = runCommand(
     "claude",
     [
@@ -41,6 +59,7 @@ export function askSmallModel(query: SmallModelQuery, runCommand: ModelCommandRu
       "--tools",
       "",
       "--strict-mcp-config",
+      ...(hasImages ? ["--input-format", "stream-json"] : []),
       "--output-format",
       "json",
       "--json-schema",
@@ -48,7 +67,13 @@ export function askSmallModel(query: SmallModelQuery, runCommand: ModelCommandRu
       "--system-prompt",
       query.systemPrompt,
     ],
-    { cwd: query.runDir, input: JSON.stringify(query.input), encoding: "utf-8", timeout: query.timeoutMs },
+    {
+      cwd: query.runDir,
+      input: hasImages ? buildStreamedInput(query) : JSON.stringify(query.input),
+      encoding: "utf-8",
+      timeout: query.timeoutMs,
+      maxBuffer: MODEL_CALL_MAX_OUTPUT_BYTES,
+    },
   );
   if (outcome.error || outcome.status !== 0) return undefined;
   return answerOfEnvelope(outcome.stdout, query.answerKey);

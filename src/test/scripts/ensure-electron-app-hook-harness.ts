@@ -48,10 +48,12 @@ export function writeMuggleDataFile(home: string, relativePath: string, contents
 /**
  * Runs the SessionStart hook with the given home and returns the context it injects.
  * @param home - Home created by {@link makeWarmHookHome}.
+ * @param payload - The SessionStart payload on standard input; none by default.
  * @returns The hook's `additional_context` text.
  */
-export function runEnsureElectronAppHook(home: string): string {
+export function runEnsureElectronAppHook(home: string, payload: string = ""): string {
   const stdout = execFileSync("bash", [ensureElectronAppScriptPath], {
+    input: payload,
     env: {
       ...process.env,
       HOME: toBashPath(home),

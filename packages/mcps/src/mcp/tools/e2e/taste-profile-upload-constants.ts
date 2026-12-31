@@ -12,6 +12,12 @@ export const TASTE_PROFILE_INVALID_STATUS_CODE = 400;
 export const TASTE_REJECTED_DISCIPLINE_PATTERN = /(?:userSection|projectSections\.(.+?))\.preferences\.(\d+)\.discipline:/i;
 
 /**
+ * The field path the backend's refusal names when it does not know a preference's subject, as a backend from before
+ * the subject Text was renamed from Writing refuses Text.
+ */
+export const TASTE_REJECTED_SUBJECT_PATTERN = /(?:userSection|projectSections\.(.+?))\.preferences\.(\d+)\.subject:/i;
+
+/**
  * What a backend that still counts evidence and examples against the allowance says when it refuses an upload for size;
  * the client then resends with less of them.
  */

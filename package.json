@@ -66,6 +66,8 @@
     "test:gates:behavioral": "tsx internal/skill-gate-eval/src/run.ts",
     "test:agents:behavioral": "tsx internal/agent-gate-eval/src/run.ts",
     "eval:studio-gen": "tsx internal/studio-gen-eval/src/run.ts",
+    "eval:taste-check": "tsx internal/taste-check-eval/src/run.ts",
+    "typecheck:taste-check-eval": "tsc --noEmit -p internal/taste-check-eval/tsconfig.json",
     "eval:harness-install": "tsx internal/harness-evals/src/install/run.ts",
     "eval:harness-load": "tsx internal/harness-evals/src/load/run.ts",
     "eval:harness-use": "tsx internal/harness-evals/src/use/run.ts",

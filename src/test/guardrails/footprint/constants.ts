@@ -49,9 +49,10 @@ export const NOOP_MEASUREMENT_TIMEOUT_MS = 120_000;
  * Ratchet ceiling on distinct hook commands across the whole manifest, every event and matcher. Two of them are the
  * Stop and UserPromptSubmit `asyncRewake` companions, which hold no turn but deliver what a cancelled synchronous run
  * would have said. One is the PermissionRequest gate, which fires only when the host is about to show a permission
- * prompt and answers in-shell.
+ * prompt and answers in-shell. One is the file tools' artifact recorder, which journals each touch in-shell and starts
+ * Node only for a session's first file of an extension.
  */
-export const MAX_TOTAL_HOOK_COMMANDS = 17;
+export const MAX_TOTAL_HOOK_COMMANDS = 18;
 
 /** Programs whose cold start dwarfs a hook's real work; none may run when the event is irrelevant. */
 export const NOOP_FORBIDDEN_PROGRAMS = ["node", "gh", "python", "python3"];
@@ -67,6 +68,9 @@ const NOOP_SESSION_ID = "footprint-noop";
 
 /** Stands in for transcript_path; the harness swaps in a real file, since Claude Code always sends one. */
 export const NOOP_TRANSCRIPT_PLACEHOLDER = "<footprint-transcript>";
+
+/** Stands in for a payload's cwd; the harness swaps in a committed git repository in the scenario's home. */
+export const RUNTIME_GIT_REPOSITORY_PLACEHOLDER = "<runtime-git-repository>";
 
 /**
  * Budget for a no-op firing's overhead: the median of hook minus calibration firing, per OS family. The calibration
@@ -151,6 +155,18 @@ export const HOT_PATH_SLOT_CAPS: HookSlotCap[] = [
       tool_name: "Read",
       tool_input: { file_path: "/tmp/notes.txt" },
       tool_response: { type: "text" },
+    },
+  },
+  {
+    slot: { event: HookEvent.PostToolUse, toolName: "Write" },
+    // The file tools' artifact recorder, for a user with no taste stored: one file test, nothing journaled.
+    maxCommands: 1,
+    maxNoopSpawns: 0,
+    noopPayload: {
+      session_id: NOOP_SESSION_ID,
+      tool_name: "Write",
+      tool_input: { file_path: "/tmp/notes.md", content: "# Notes\n" },
+      tool_response: { type: "create", filePath: "/tmp/notes.md" },
     },
   },
   {
@@ -373,6 +389,29 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
     },
   },
   {
+    label: "first document written this session",
+    slot: { event: HookEvent.PostToolUse, toolName: "Write" },
+    homeSeed: HomeSeed.Installed,
+    payload: {
+      ...RUNTIME_SHELL_RESULT_BASE,
+      tool_name: "Write",
+      tool_input: { file_path: "/repo/docs/guide.md", content: "# Guide\n" },
+      tool_response: { type: "create", filePath: "/repo/docs/guide.md" },
+    },
+  },
+  {
+    // Code rows are delivered on the first touch rather than carried inline, so Node reads the profile and renders them.
+    label: "first source file written this session, taste stored",
+    slot: { event: HookEvent.PostToolUse, toolName: "Write" },
+    homeSeed: HomeSeed.TasteStored,
+    payload: {
+      ...RUNTIME_SHELL_RESULT_BASE,
+      tool_name: "Write",
+      tool_input: { file_path: "/repo/src/export.ts", content: "export const rows = [];\n" },
+      tool_response: { type: "create", filePath: "/repo/src/export.ts" },
+    },
+  },
+  {
     label: "replay finished",
     slot: { event: HookEvent.PostToolUse, toolName: `${MUGGLE_TOOL_PREFIX}execute-replay` },
     homeSeed: HomeSeed.WalkthroughOwed,
@@ -469,5 +508,17 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
     slot: { event: HookEvent.PermissionRequest },
     homeSeed: HomeSeed.Installed,
     payload: { ...RUNTIME_PAYLOAD_BASE, tool_name: "Bash", tool_input: { command: "ls" } },
+  },
+];
+
+/** The Codex manifest's firings the runtime budget is held to, beside HOOK_RUNTIME_SCENARIOS for Claude Code's. */
+export const CODEX_HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
+  {
+    // Codex's edits raise no event, so with taste stored its synchronous gate starts Node at every turn end in a git
+    // repository to read the change set.
+    label: "Codex turn end in a git repository, taste stored",
+    slot: { event: HookEvent.Stop },
+    homeSeed: HomeSeed.TasteStored,
+    payload: { ...RUNTIME_PAYLOAD_BASE, cwd: RUNTIME_GIT_REPOSITORY_PLACEHOLDER, stop_hook_active: false },
   },
 ];

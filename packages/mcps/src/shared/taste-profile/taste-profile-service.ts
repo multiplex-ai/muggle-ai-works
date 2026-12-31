@@ -92,7 +92,7 @@ function renderTasteProfileViewFile(storedTaste: ITasteStoredProfile, dataDirOve
     readTasteUploadState(dataDirOverride),
     isLocalTasteChatUploadAllowed(dataDirOverride),
   );
-  const effectSummary = summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride);
+  const effectSummary = summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride, storedTaste.tasteContext);
   const viewPath = getTasteProfileViewPath(dataDirOverride);
   fs.mkdirSync(path.dirname(viewPath), { recursive: true });
   fs.writeFileSync(
@@ -145,7 +145,7 @@ export function getLocalTasteProfileOverview(dataDirOverride?: string): ITastePr
       readTasteUploadState(dataDirOverride),
       isLocalTasteChatUploadAllowed(dataDirOverride),
     ),
-    effectSummary: summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride),
+    effectSummary: summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride, storedTaste.tasteContext),
     ...(buildOverflow === undefined ? {} : { buildOverflow: buildOverflow }),
     viewPath: getTasteProfileViewPath(dataDirOverride),
   };
@@ -658,7 +658,7 @@ export function recordLocalTasteComparison(
   recordTasteComparisonResults(comparisonResults, dataDirOverride);
   const storedTaste = readStoredTaste(dataDirOverride);
   renderTasteProfileViewFile(storedTaste, dataDirOverride);
-  return summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride);
+  return summarizeLocalTasteEffect(storedTaste.tasteProfile, new Date(), dataDirOverride, storedTaste.tasteContext);
 }
 
 /**

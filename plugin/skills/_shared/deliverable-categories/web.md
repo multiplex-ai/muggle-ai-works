@@ -16,6 +16,10 @@ Each criterion maps to the impacted or new Muggle test cases that exercise it, r
 
 The run's step screenshots, read against the criterion: the element the criterion names is on screen, in the stated state, at the step that asserts it.
 
+## Taste
+
+Runs after the review. Judge the run's screens with the artifact check, `muggle-local-taste-artifact-check`, per [`../artifact-taste.md`](../artifact-taste.md#deliverable-checks): `runIds` naming the local runs. A run shows more than the change, so a violation is advisory: its entry records it and the verdict never fails on it. A run whose screens are not on this machine is not judged; record `taste: none applied`.
+
 ## Inconclusive when
 
 - No replayable script exists and generation fails.

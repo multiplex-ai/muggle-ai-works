@@ -68,22 +68,19 @@ fi
 prefs_defaults_file="${hook_dir}/../config/preference-defaults.json"
 prefs_limits_file="${hook_dir}/../config/onboarding-limits.json"
 
-# Every session carries the Email taste rule, so an email drafted in an ordinary
-# chat follows it as surely as one a skill drafts. The preferences always ride
-# inline, bounded by the profile's own size allowance: a pointer would rely on the
-# agent remembering to fetch them.
-email_taste_rule='Email taste: before you draft or revise any email, in a skill or in an ordinary chat, follow the user'"'"'s Email taste; the user'"'"'s instruction in this session and the drafting flow'"'"'s own rules come first. Once the draft is written, record the ids of the Email preferences you applied with muggle-local-taste-application-record (consumer EmailDrafting, outcome Applied). When the user edits or rejects a draft, record what changed and why with muggle-local-taste-signal-append (kind ReviewComment, classification draft-edit, discipline Email).'
-
-# Custom disciplines travel the same way: a session carries each one's name, id and
-# covers line with the reader rule, and nothing at all when the user has none.
-custom_discipline_taste_rule='Custom taste disciplines: before you make, revise or judge work a covers line below names, read that discipline plus General with muggle-local-taste-profile-get (disciplines: [its id]); use the user-wide section and, inside a Muggle Test project, that project'"'"'s section. Apply a row only where its appliesWhen matches the work; when the row alone does not settle how, read its context entry. The user'"'"'s instruction in this session comes first, then the repository'"'"'s written standards and the playbook for that work, then the project section, then the user-wide section. Record the ids you applied with muggle-local-taste-application-record (consumer CodingAgent, outcome Applied). When the user corrects such work, record it with muggle-local-taste-signal-append with discipline set to that id.'
+# Every session carries the one artifact taste rule, built by the taste check's own
+# bundle so the rule, the disciplines holding rows and the Email, Writing and
+# General rows riding inline match what the check judges against. Rows inline
+# within the session bound, a pointer past it: a pointer alone would rely on the
+# agent remembering to fetch them for work no file event precedes.
+taste_check_script="${hook_dir}/taste-check.mjs"
 
 onboarding_directive='Muggle Test first-run setup has not been run on this machine. Before acting on the user request, acknowledge what they asked for, then offer them the one-time setup walkthrough (the `onboard` operation of the muggle-preferences skill) which explains how Muggle Test works and saves their preferences. Accepting the recommended defaults takes one keystroke. If they decline, record the skip and carry on with their request using defaults.'
 
 # A missing preferences file is not a special case: the resolver below falls back to
 # the shipped defaults, which is exactly what the code will use until setup seeds them.
 session_notes=""
-session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ONBOARDING_LIMITS_FILE="$prefs_limits_file" MUGGLE_ONBOARDING_DIRECTIVE="$onboarding_directive" MUGGLE_EMAIL_TASTE_RULE="$email_taste_rule" MUGGLE_CUSTOM_DISCIPLINE_TASTE_RULE="$custom_discipline_taste_rule" node -e "
+session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ONBOARDING_LIMITS_FILE="$prefs_limits_file" MUGGLE_ONBOARDING_DIRECTIVE="$onboarding_directive" MUGGLE_TASTE_CHECK_SCRIPT="$taste_check_script" MUGGLE_SESSION_START_PAYLOAD="$GUARDRAIL_PAYLOAD" node -e "
     const fs = require('fs');
     const os = require('os');
     const path = require('path');
@@ -167,52 +164,11 @@ session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ON
       } catch { return ''; }
     };
 
-    const emailTasteNotes = () => {
-      try {
-        let profile = null;
-        let tasteContext = null;
-        try { profile = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.muggle-ai', 'taste', 'profile.json'), 'utf-8')); } catch {}
-        // A row's examples sit in its context entry; a profile not yet split still holds them inline.
-        try { tasteContext = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.muggle-ai', 'taste', 'context.json'), 'utf-8')); } catch {}
-        const userContextEntries = (tasteContext && tasteContext.userSection) || {};
-        // Emails are not tied to a Muggle Test project, so only the user-wide section applies.
-        const userPreferences = (profile && profile.userSection && profile.userSection.preferences) || [];
-        const emailLines = userPreferences
-          .filter((preference) => preference && preference.discipline === 'Email' && typeof preference.statement === 'string')
-          .map((preference) => {
-            const preferenceLine = '- ' + preference.statement + (preference.appliesWhen ? ' (' + preference.appliesWhen + ')' : '') + (typeof preference.id === 'string' ? ' [' + preference.id + ']' : '');
-            const contextEntry = typeof preference.id === 'string' ? userContextEntries[preference.id] : undefined;
-            const examples = (contextEntry && contextEntry.examples) || preference.examples;
-            if (!examples || typeof examples.follows !== 'string' || typeof examples.breaks !== 'string') {
-              return preferenceLine;
-            }
-            return [preferenceLine, '  Follows: ' + examples.follows, '  Breaks: ' + examples.breaks].join('\\n');
-          });
-        const blocks = [process.env.MUGGLE_EMAIL_TASTE_RULE];
-        if (emailLines.length === 0) {
-          blocks.push('No Email taste is recorded yet, so the edits you record are what builds it.');
-        } else {
-          blocks.push('The user' + String.fromCharCode(39) + 's Email taste:\\n' + emailLines.join('\\n'));
-        }
-        return '\\n\\n' + blocks.join('\\n');
-      } catch { return ''; }
-    };
+    const artifactTasteNotes = () => import(require('url').pathToFileURL(process.env.MUGGLE_TASTE_CHECK_SCRIPT).href)
+      .then((tasteCheck) => tasteCheck.renderSessionStartTasteNotes(process.env.MUGGLE_SESSION_START_PAYLOAD || '{}'))
+      .catch(() => '');
 
-    const customDisciplineNotes = () => {
-      try {
-        let disciplineFile = null;
-        try { disciplineFile = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.muggle-ai', 'taste', 'disciplines.json'), 'utf-8')); } catch {}
-        const definitionLines = ((disciplineFile && disciplineFile.customDisciplines) || [])
-          .filter((definition) => definition && typeof definition.id === 'string' && typeof definition.name === 'string' && typeof definition.coversLine === 'string')
-          .map((definition) => '- ' + definition.name + ' [' + definition.id + ']: ' + definition.coversLine);
-        if (definitionLines.length === 0) {
-          return '';
-        }
-        return '\\n\\n' + process.env.MUGGLE_CUSTOM_DISCIPLINE_TASTE_RULE + '\\n' + definitionLines.join('\\n');
-      } catch { return ''; }
-    };
-
-    process.stdout.write(preferenceNotes() + lastCacheNotes() + emailTasteNotes() + customDisciplineNotes());
+    artifactTasteNotes().then((tasteNotes) => process.stdout.write(preferenceNotes() + lastCacheNotes() + tasteNotes));
   " 2>/dev/null || true)
 
 # --- Host notes ---

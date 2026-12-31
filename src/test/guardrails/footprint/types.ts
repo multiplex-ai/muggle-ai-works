@@ -34,9 +34,15 @@ export interface HookGroup {
   hooks: HookCommand[];
 }
 
-/** The parsed plugin/hooks/hooks.json manifest. */
+/** The parsed plugin/hooks/hooks.json manifest, or a host's manifest of the same shape. */
 export interface HooksManifest {
   hooks: Record<string, HookGroup[]>;
+}
+
+/** The hook manifests under plugin/hooks, one per host that runs them. */
+export enum HooksManifestFile {
+  ClaudeCode = "hooks.json",
+  Codex = "codex-hooks.json",
 }
 
 /** `OSTYPE` values that steer hook-entry.sh: Git Bash sources a hook's script in place, any other shell gives it a bash of its own. */
@@ -87,6 +93,8 @@ export enum HomeSeed {
   E2eOwed = "e2e-owed",
   /** A slot the session owns whose watch recorded a stale branch and a red head nothing acted on: the follow-through gate's reads. */
   WatchWorkOwed = "watch-work-owed",
+  /** A stored taste profile: the artifact check's Node paths. */
+  TasteStored = "taste-stored",
 }
 
 /** One timed firing: the slot, the payload Claude Code would send, and the state its hooks find on disk. */

@@ -26,6 +26,10 @@ A changed dataset is also diffed against its base-branch version: fields added o
 
 Read the first rows and a random sample of rows against the criterion.
 
+## Taste
+
+Runs after the review. A dataset has no discipline and is not judged; judge the report or charts the deliverable ships with it through the artifact check, `muggle-local-taste-artifact-check`, per [`../artifact-taste.md`](../artifact-taste.md#deliverable-checks). A violation that stands makes the verdict `FAIL`; with nothing to judge, record `taste: none applied`.
+
 ## Inconclusive when
 
 - The dataset cannot be produced for an environment reason.

@@ -40,7 +40,7 @@ Each situation runs twice, through the preference's consumer, as two general-pur
 | :-- | :-- | :-- |
 | `Code` | Coding agent | The code or review reply, as text |
 | `Email` | Email drafting | The draft email |
-| Writing subject, any discipline | Writing agent | The text |
+| `Writing`, or the Text subject in any discipline | Writing agent | The document or text |
 | `WebUi`, `MobileApp`, `VideoEditing`, `ImageGeneration` | Agent designing the screen, flow or edit | A short description of what it would do |
 | `General` | The consumer of the situation's own discipline | As that row |
 
@@ -61,7 +61,7 @@ A situation counts toward the preference's result only when the judge found it a
 Write `~/.muggle-ai/taste/effect/reports/<YYYY-MM-DD>.md` (add `-2`, `-3` when that day already has one) with the Write tool. Its first line is `Compared at <ISO-8601 UTC time the comparison finished>`; the report is written once and never changed. Then:
 
 1. **Overall** — situations run, and the share where the profile moved the outcome toward the user's taste: with-profile follow rate minus without-profile follow rate, in points.
-2. **Per discipline** — the same, one row per discipline.
+2. **Per discipline** — the same, one row per discipline, beside the artifact check's record for it from the effect summary's `artifactCheck.disciplineRecords`: judged, violated, disputed and missed.
 3. **Per preference** — `id`, statement, situations, with-profile follows, without-profile follows, difference; **dead weight** when the output without the profile already followed in every situation, a candidate to drop.
 4. **Situations** — for each: preference, new work or source case, the task, both outputs under their real arm names, the judge's verdicts and reasons, and the Studio output when there was one.
 5. **Left out** — preferences past the ceiling or without a buildable situation.

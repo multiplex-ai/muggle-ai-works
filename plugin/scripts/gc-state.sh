@@ -17,6 +17,10 @@ set -uo pipefail
 #   guardrails/claims/<event>-<tool call>   one per guarded tool call that started
 #       Node. Only the launches Claude Code starts together for that one call ever
 #       read it, so a claim an hour old is dead.
+#   taste-check/<session>.*     one set per session whose agent made an artifact:
+#       the touch journal, the ledger every check rewrites, the markers and the
+#       directory of disciplines already delivered. Quiet for the whole window
+#       means the session has ended.
 #   muggle-do/sessions/<slug>/  a PR-follow-up slot. Pruned only once finalized:
 #       result.md records its PR merged or closed, or prs.json records every PR
 #       terminal. An OPEN slot, a PR watched for any length of time, is never
@@ -53,6 +57,7 @@ home="${HOME}"
 guardrails_dir="${home}/.muggle-ai/guardrails"
 claims_dir="${guardrails_dir}/claims"
 sessions_dir="${home}/.muggle-ai/muggle-do/sessions"
+taste_check_dir="${home}/.muggle-ai/taste-check"
 marker_dir="${home}/.cache/muggle"
 marker="${marker_dir}/state-gc-checked"
 guardrails_ttl_days="${MUGGLE_GUARDRAILS_TTL_DAYS:-14}"
@@ -82,6 +87,12 @@ fi
 
 if [ -d "$claims_dir" ]; then
     find "$claims_dir" -maxdepth 1 -type f -mmin +60 -delete 2>/dev/null || true
+fi
+
+if [ -d "$taste_check_dir" ]; then
+    find "$taste_check_dir" -maxdepth 1 -type f -mtime "+${guardrails_ttl_days}" -delete 2>/dev/null || true
+    find "$taste_check_dir" -mindepth 1 -maxdepth 1 -type d -name '*.touched' \
+        -mtime "+${guardrails_ttl_days}" -exec rm -rf {} + 2>/dev/null || true
 fi
 
 if [ -d "$sessions_dir" ]; then

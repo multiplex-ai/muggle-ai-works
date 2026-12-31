@@ -28,7 +28,7 @@ function echoChoices(request: ChoiceExtractionRequest): unknown[] {
     turnIndex: index,
     quote: turn.said,
     polarity: "Rejected",
-    subject: "Writing",
+    subject: "Text",
     discipline: "WebUi",
     decided: "Rejected it",
   }));
@@ -174,7 +174,7 @@ describe("runCaptureStep: capture", () => {
         kind: "ChatChoice",
         text: "no fucking drafts",
         polarity: "Rejected",
-        subject: "Writing",
+        subject: "Text",
         decided: "Rejected it",
         rejectedSample: "I opened a draft PR.",
         discipline: "WebUi",

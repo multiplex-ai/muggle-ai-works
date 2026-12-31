@@ -131,6 +131,13 @@ export interface ChoiceExtractionRequest {
   customDisciplines?: readonly ITasteCustomDiscipline[];
 }
 
+/** One image a question shows the small model, as base64. */
+export interface SmallModelImage {
+  /** `image/png`, `image/jpeg`, `image/webp` or `image/gif`. */
+  mediaType: string;
+  base64Data: string;
+}
+
 /** One tool-less question to the small model, answered as a list under `answerKey`. */
 export interface SmallModelQuery {
   systemPrompt: string;
@@ -138,6 +145,8 @@ export interface SmallModelQuery {
   answerKey: string;
   /** Sent as JSON on standard input. */
   input: unknown;
+  /** Shown after the input, in order; none for a text-only question. */
+  images?: readonly SmallModelImage[];
   runDir: string;
   timeoutMs: number;
 }

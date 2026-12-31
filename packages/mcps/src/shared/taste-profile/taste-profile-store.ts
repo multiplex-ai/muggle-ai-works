@@ -13,6 +13,7 @@ import { joinTasteSection, splitTasteSection } from "./taste-context-join.js";
 import { getTasteContextPath, getTasteProfilePath, getTasteProfileSplitBackupPath } from "./taste-paths.js";
 import { isSectionIdentityResolved, resolveSectionPreferenceIdentity } from "./taste-preference-identity.js";
 import { isStoredTasteTimesResolved, resolveStoredTasteTimes } from "./taste-record-times.js";
+import { resolveTasteSubject } from "./taste-subject.js";
 import { stampTasteWrite } from "./taste-write-stamp.js";
 import type {
   ITasteFileTimes,
@@ -52,7 +53,8 @@ export function isTasteProfileEmpty<TPreference>(tasteProfile: ITasteProfile<TPr
   return tasteProfile.userSection === null && Object.keys(tasteProfile.projectSections).length === 0;
 }
 
-function resolveSectionDisciplines<TPreference extends ITastePreferenceRow>(
+// A subject stored under its former name reads under its current one, which says the same thing and stamps nothing.
+function resolveSectionClassification<TPreference extends ITastePreferenceRow>(
   storedSection: ITasteSection<TPreference>,
 ): ITasteSection<TPreference> {
   return {
@@ -60,6 +62,7 @@ function resolveSectionDisciplines<TPreference extends ITastePreferenceRow>(
     preferences: storedSection.preferences.map((storedPreference) => ({
       ...storedPreference,
       discipline: storedPreference.discipline ?? TASTE_DEFAULT_DISCIPLINE,
+      ...(storedPreference.subject === undefined ? {} : { subject: resolveTasteSubject(storedPreference.subject) }),
     })),
   };
 }
@@ -256,7 +259,8 @@ function splitUnsplitProfile(
 }
 
 /**
- * Read the local profile's rows and their context entries. A preference stored without a discipline reads as WebUi;
+ * Read the local profile's rows and their context entries. A preference stored without a discipline reads as WebUi, and
+ * one whose subject has a former name reads under the current name;
  * one without an id gets one, and a record without its creation or last-change time has it filled from the best real
  * source, both written back so every later read gives the same ids and times. A profile in the old shape is split into
  * rows and entries with no change to ids, counts or dates, after a backup of the file.
@@ -274,7 +278,7 @@ export function readStoredTaste(dataDirOverride?: string): ITasteStoredProfile {
       ...pickFileTimes(parsedProfile),
       ...mapProfileSections(
         { userSection: parsedProfile.userSection ?? null, projectSections: parsedProfile.projectSections ?? {} },
-        resolveSectionDisciplines,
+        resolveSectionClassification,
       ),
     };
     if (isUnsplitProfile(storedProfile)) {

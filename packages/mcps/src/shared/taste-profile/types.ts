@@ -40,14 +40,20 @@ export enum TastePolarity {
   Rejected = "Rejected",
 }
 
-/** What a chat choice or a preference is about; only Product and Writing reach runs, and WayOfWorking never leaves the machine. Values match the prompt-service contract. */
+/** What a chat choice or a preference is about; only Product and Text reach runs, and WayOfWorking never leaves the machine. Values match the prompt-service contract. */
 export enum TasteSubject {
   /** The product being built. */
   Product = "Product",
-  /** Wording, documents and copy. */
-  Writing = "Writing",
+  /** The words, tone and structure of what the product or the company says, in any discipline. */
+  Text = "Text",
   /** How the user likes work to be done. */
   WayOfWorking = "WayOfWorking",
+}
+
+/** A subject's former name, which older profiles store and older backends accept in its place. */
+export enum TasteLegacySubject {
+  /** The subject now named Text, renamed when Writing became a discipline. */
+  Writing = "Writing",
 }
 
 /** Kind of work a taste belongs to; a consumer applies only its own discipline's taste plus General. Values match the prompt-service contract. */
@@ -64,6 +70,8 @@ export enum TasteDiscipline {
   Code = "Code",
   /** Emails the user or their product sends; read by agents that draft emails, never by runs. */
   Email = "Email",
+  /** Documents: docs, specs, design docs, READMEs, skill files, pull request descriptions, release notes, decks and slide notes; never read by runs. */
+  Writing = "Writing",
   /** Taste whose supporting signals span two or more disciplines. */
   General = "General",
 }
@@ -391,7 +399,8 @@ export interface ITasteFoldBasis {
 /** One preference as uploaded and as the backend stores it: the row's shared fields with its examples and evidence inline. */
 export interface ITasteUploadedPreference {
   id?: string;
-  subject?: TasteSubject;
+  /** The former name only in a resend to a backend that refuses the current one. */
+  subject?: TasteSubject | TasteLegacySubject;
   statement: string;
   appliesWhen: string;
   /** One to three screened excerpts. */

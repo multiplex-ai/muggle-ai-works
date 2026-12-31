@@ -181,7 +181,7 @@ describe("taste profile store", () => {
 describe("split of a profile in the old shape", () => {
   const unsplitPreference = {
     id: "tp_00000000a001",
-    subject: TasteSubject.Writing,
+    subject: TasteSubject.Text,
     statement: "Open each email with what the reader gains, in its first sentence",
     appliesWhen: "Outreach emails to prospects",
     evidence: [

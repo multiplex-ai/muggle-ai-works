@@ -4,6 +4,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { performance } from "perf_hooks";
 import { setTimeout as sleep } from "timers/promises";
+import { writeFixtureTasteProfile } from "../../taste-check/taste-check-fixture.js";
 import { writeSessionSlotFiles } from "../hook-harness/hookHarness.js";
 import {
   HOME_SEED_SESSION_SLOTS,
@@ -53,6 +54,7 @@ function seedScenarioHome(homeSeed: HomeSeed): string {
   for (const [slug, slotFiles] of Object.entries(HOME_SEED_SESSION_SLOTS[homeSeed] ?? {})) {
     writeSessionSlotFiles(home, slug, slotFiles);
   }
+  if (homeSeed === HomeSeed.TasteStored) writeFixtureTasteProfile(join(home, ".muggle-ai"));
   return home;
 }
 

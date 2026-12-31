@@ -3,6 +3,7 @@
  */
 
 import { getDataDir } from "../../packages/mcps/src/shared/data-dir.js";
+import { readLastProject } from "../../packages/mcps/src/shared/last-project.js";
 import { resolvePreferences } from "../../packages/mcps/src/shared/preferences-service.js";
 import { PreferenceKey } from "../../packages/mcps/src/shared/preferences-types.js";
 import { resolveWatchPaths } from "../watch/paths.js";
@@ -21,7 +22,7 @@ export function createDefaultCaptureDeps(): CaptureDeps {
     readCapturePreference: () => resolvePreferences()[PreferenceKey.TasteChatCapture],
     isUsageNearLimit: (nowMs) => isClaudeUsageAtLeast(watchPaths.claudeGlobalConfigFile, CAPTURE_USAGE_DEFER_PERCENT, nowMs),
     extractChoices: (request) => extractChoicesWithClaude(request),
-    resolveProjectId: (cwd) => resolveCaptureProjectId(cwd),
+    resolveProjectId: (cwd) => resolveCaptureProjectId(cwd, readLastProject),
     nowMs: Date.now,
   };
 }

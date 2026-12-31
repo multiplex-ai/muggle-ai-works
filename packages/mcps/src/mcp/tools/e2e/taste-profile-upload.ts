@@ -30,6 +30,8 @@ import {
   TASTE_SECTION_CHARACTER_BUDGET,
   TASTE_UPLOAD_SHRINK_THRESHOLD,
   TasteProfileUploadDecision,
+  TasteSubject,
+  toLegacyTasteSubject,
   type ITasteAbsorbedPreference,
   type ITasteCustomDiscipline,
   type ITasteLegacySizeFallbackStep,
@@ -45,6 +47,7 @@ import {
   TASTE_PROFILE_INVALID_STATUS_CODE,
   TASTE_REJECTED_DISCIPLINE_PATTERN,
   TASTE_REJECTED_SIZE_PATTERN,
+  TASTE_REJECTED_SUBJECT_PATTERN,
 } from "./taste-profile-upload-constants.js";
 import {
   TasteProfileUploadOutcome,
@@ -145,6 +148,47 @@ function findRefusedLaterDiscipline(
   return isHeldBackable ? refusedDiscipline : undefined;
 }
 
+// A backend from before the rename knows Text only by its former name; any other subject refusal is a real error.
+function isTextSubjectRefused(error: unknown, sentProfile: ITasteProfile<ITasteUploadedPreference>): boolean {
+  if (!(error instanceof GatewayError) || error.statusCode !== TASTE_PROFILE_INVALID_STATUS_CODE) {
+    return false;
+  }
+  const refusedFieldMatch = TASTE_REJECTED_SUBJECT_PATTERN.exec(error.message);
+  if (!refusedFieldMatch) {
+    return false;
+  }
+  const [, refusedProjectId, refusedPreferenceIndex] = refusedFieldMatch;
+  const refusedSection =
+    refusedProjectId === undefined ? sentProfile.userSection : sentProfile.projectSections[refusedProjectId];
+  return refusedSection?.preferences[Number(refusedPreferenceIndex)]?.subject === TasteSubject.Text;
+}
+
+function toLegacySubjectSection(
+  screenedSection: ITasteSection<ITasteUploadedPreference>,
+): ITasteSection<ITasteUploadedPreference> {
+  return {
+    ...screenedSection,
+    preferences: screenedSection.preferences.map((preference) =>
+      preference.subject === TasteSubject.Text ? { ...preference, subject: toLegacyTasteSubject(preference.subject) } : preference,
+    ),
+  };
+}
+
+// The local profile keeps Text; only the resend carries the former name.
+function toLegacySubjectProfile(
+  screenedProfile: ITasteProfile<ITasteUploadedPreference>,
+): ITasteProfile<ITasteUploadedPreference> {
+  return {
+    userSection: screenedProfile.userSection ? toLegacySubjectSection(screenedProfile.userSection) : null,
+    projectSections: Object.fromEntries(
+      Object.entries(screenedProfile.projectSections).map(([projectId, projectSection]) => [
+        projectId,
+        toLegacySubjectSection(projectSection),
+      ]),
+    ),
+  };
+}
+
 function isRefusedForSize(error: unknown): boolean {
   return (
     error instanceof GatewayError &&
@@ -185,7 +229,8 @@ function reduceUploadedProfile(
 }
 
 // A backend older than a later discipline refuses the whole body, so it is sent again without that discipline,
-// once per discipline it refuses; one that refuses for size gets each smaller fallback in turn.
+// once per discipline it refuses; one that refuses for size gets each smaller fallback in turn, and one that refuses the
+// Text subject gets it under its former name.
 async function putTasteProfileAsync(
   screenedProfile: ITasteProfile<ITasteUploadedPreference>,
   screenedDisciplines: readonly ITasteCustomDiscipline[],
@@ -212,6 +257,10 @@ async function putTasteProfileAsync(
       if (isRefusedForSize(error) && sizeFallbackIndex < TASTE_LEGACY_SIZE_FALLBACK_STEPS.length) {
         sentProfile = reduceUploadedProfile(sentProfile, TASTE_LEGACY_SIZE_FALLBACK_STEPS[sizeFallbackIndex]);
         sizeFallbackIndex += 1;
+        continue;
+      }
+      if (isTextSubjectRefused(error, sentProfile)) {
+        sentProfile = toLegacySubjectProfile(sentProfile);
         continue;
       }
       const refusedDiscipline = findRefusedLaterDiscipline(error, sentProfile);

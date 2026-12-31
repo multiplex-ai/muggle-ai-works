@@ -11,6 +11,7 @@ import { TASTE_DEFAULT_DISCIPLINE, TASTE_SIGNAL_ID_HEX_LENGTH, TASTE_SIGNAL_ID_P
 import { isIsoTime } from "./taste-iso-time.js";
 import { getTasteSignalJournalPath } from "./taste-paths.js";
 import { reviewCommentKeyOf } from "./taste-review-comment-key.js";
+import { resolveTasteSubject } from "./taste-subject.js";
 import {
   TasteSignalKind,
   type ITasteResolvedSignal,
@@ -138,7 +139,11 @@ export function listTasteSignals(listFilter: ITasteSignalListFilter = {}, dataDi
     try {
       const parsedLine: unknown = JSON.parse(journalLine);
       if (isTasteSignal(parsedLine)) {
-        signals.push({ ...parsedLine, discipline: parsedLine.discipline ?? TASTE_DEFAULT_DISCIPLINE });
+        signals.push({
+          ...parsedLine,
+          discipline: parsedLine.discipline ?? TASTE_DEFAULT_DISCIPLINE,
+          ...(parsedLine.subject === undefined ? {} : { subject: resolveTasteSubject(parsedLine.subject) }),
+        });
       }
     } catch {
       // A line torn by an interrupted write is skipped so the rest of the journal stays readable.

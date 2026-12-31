@@ -46,9 +46,9 @@ const SHIPPED_DEFAULTS_PATH = path.join(
 );
 
 describe("PreferenceKey enum", () => {
-  it("has exactly 35 keys", () => {
+  it("has exactly 36 keys", () => {
     const keys = Object.values(PreferenceKey);
-    expect(keys).toHaveLength(35);
+    expect(keys).toHaveLength(36);
   });
 
   it("contains all expected keys", () => {
@@ -83,6 +83,7 @@ describe("PreferenceKey enum", () => {
     expect(PreferenceKey.TasteChatUpload).toBe("tasteChatUpload");
     expect(PreferenceKey.TasteReviewCollection).toBe("tasteReviewCollection");
     expect(PreferenceKey.AutoRunInBackground).toBe("autoRunInBackground");
+    expect(PreferenceKey.AutoBuildAfterDesign).toBe("autoBuildAfterDesign");
     expect(PreferenceKey.WatcherLifetime).toBe("watcherLifetime");
     expect(PreferenceKey.MaxCatchUpRebases).toBe("maxCatchUpRebases");
   });
@@ -432,6 +433,17 @@ describe("PreferencesService", () => {
 
     it("asks per run for autoRunInBackground when unset, so moving a run to the background is the user's choice", () => {
       expect(DEFAULT_PREFERENCES[PreferenceKey.AutoRunInBackground]).toBe(PreferenceValue.Ask);
+    });
+
+    it("accepts always/ask/never for autoBuildAfterDesign and rejects anything else", () => {
+      expect(validatePreference("autoBuildAfterDesign", "always")).toBe(true);
+      expect(validatePreference("autoBuildAfterDesign", "ask")).toBe(true);
+      expect(validatePreference("autoBuildAfterDesign", "never")).toBe(true);
+      expect(validatePreference("autoBuildAfterDesign", "local")).toBe(false);
+    });
+
+    it("starts the build of a merged design when autoBuildAfterDesign is unset, since the merge approved it", () => {
+      expect(DEFAULT_PREFERENCES[PreferenceKey.AutoBuildAfterDesign]).toBe(PreferenceValue.Always);
     });
 
     it("rejects invalid key", () => {

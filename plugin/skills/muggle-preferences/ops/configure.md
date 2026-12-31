@@ -40,6 +40,7 @@ For each option: label = key name, description = first paragraph of `preference-
 - `multiSelect: false`, `header: "E2E acceptance"` — `autoE2ETest`. Options: `Always run Stage 6 at the end` (`always` — default), `Ask each cycle` (`ask`). No `never` option.
 - `multiSelect: false`, `header: "Default mode"` — `defaultExecutionMode`. Options: `Local — run on my computer` (`local`), `Remote — run in the Muggle Test cloud` (`remote`), `Ask each time` (don't change).
 - `multiSelect: false`, `header: "Background"` — `autoRunInBackground`. Options: `Always — run in the background` (`always`), `Ask me each run` (`ask` — default), `Never — run in the session` (`never`).
+- `multiSelect: false`, `header: "Build after design"` — `autoBuildAfterDesign`. Options: `Always — start the build when a design merges` (`always` — default), `Ask me on the merged PR` (`ask`), `Never — only suggest it` (`never`).
 - `multiSelect: false`, `header: "Questions"` — `frontloadQuestions`. Options: `All up front — then run unattended` (`always` — default), `As each one comes up` (`never`). No `ask` option.
 - `multiSelect: false`, `header: "Chat questions"` — `chatQuestions`. Options: `Ask — questions and permission prompts reach me` (`ask` — default), `Never — during Muggle work, take defaults and approve permission prompts` (`never`). No `always` option.
 - `multiSelect: false`, `header: "Decision channel"` — `decisionChannel`. Options: `Document — write decisions into a document` (`document` — default), `Chat — ask decisions in the session` (`chat`).

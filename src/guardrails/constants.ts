@@ -127,6 +127,33 @@ export const WATCH_HOLD_INSTRUCTION = /HOLD WATCH #(\d+)\b/g;
 /** How much of the transcript tail the follow-through gate searches for a hold. A hold it finds is kept for the session, so this bounds only how long ago an unrecorded one may have been typed. */
 export const WATCH_HOLD_TRANSCRIPT_TAIL_BYTES = 4_000_000;
 
+/**
+ * The literal the user types to hold the build of a merged design spec, followed by the PR's number:
+ * `HOLD BUILD #<pr-number>`. A literal for the same reason `HOLD WATCH #` is one: the agent cannot infer it.
+ */
+export const BUILD_HOLD_PHRASE_PREFIX = "HOLD BUILD #";
+
+/** A build hold as the user writes it; the group is the PR number. */
+export const BUILD_HOLD_INSTRUCTION = /HOLD BUILD #(\d+)\b/g;
+
+/** Where a chat's ledger of finished PRs lives under HOME: `<dir>/<session-id>.json`. */
+export const MUGGLE_DO_CHATS_PATH_SEGMENTS = [".muggle-ai", "muggle-do", "chats"] as const;
+
+/** The title prefix a design PR carries; a merged PR titled with it carries a design spec. */
+export const DESIGN_PR_TITLE_PREFIX = "[DESIGN]";
+
+/** The terminal state a ledger record carries for a merged PR. */
+export const MERGED_PR_STATE = "merged";
+
+/** A build slot's iteration-log marker proving its build reached code. */
+export const BUILD_STARTED_MARKER = /^Stage 3 done\b/m;
+
+/** The PR number in a ledger record's PR reference: a GitHub PR or GitLab MR URL, else `<owner>/<repo>#<n>`. */
+export const LEDGER_PR_NUMBER_PATTERNS = [/\/pull\/(\d+)/, /\/merge_requests\/(\d+)/, /#(\d+)\b/] as const;
+
+/** A URL inside a ledger record's PR reference. */
+export const LEDGER_PR_URL_PATTERN = /https?:\/\/\S+/;
+
 /** Stop-hook reminders about an unanswered build request before the gate releases the session. */
 export const MAX_BUILD_BLOCKS = 3;
 

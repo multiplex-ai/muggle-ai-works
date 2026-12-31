@@ -195,6 +195,16 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
     ],
   },
   {
+    header: "Design build",
+    key: PreferenceKey.AutoBuildAfterDesign,
+    prompt: "When a design spec merges, start building it right away? Merging the design is the approval.",
+    optionLabels: [
+      { value: PreferenceValue.Always, label: "Always — start the build" },
+      { value: PreferenceValue.Ask, label: "Ask me on the merged PR" },
+      { value: PreferenceValue.Never, label: "Never — only suggest it" },
+    ],
+  },
+  {
     header: "Chat questions",
     key: PreferenceKey.ChatQuestions,
     prompt: "May the agent stop to ask you things in chat? Never also approves the coding agent's permission prompts for you.",

@@ -81,6 +81,10 @@ Never add a "confirm these defaults?" question, in the session or on the PR.
 
 **Where an open item goes.** Record each one in `state.md` under `## Open decisions` — its id (`preflight-<item>`, e.g. `preflight-validation`), question, options and the default taken. When Stage 2.5 opens a design PR, it posts them there as decision comments ([`design.md`](design.md#design-pr)). When no design PR is owed — a supplied spec or a trivial change — nothing is posted: the default stands, and the handoff names it.
 
+## Merged design specs
+
+A task of the form `build design <PR url> spec=<spec path> slug=<build-slug>` comes from post-merge cleanup ([`cleanup.md`](cleanup.md#build-hand-off)) on a merged PR carrying a design spec. Its slug is `<build-slug>`, and its task is the spec at `<spec path>` as merged in that PR. Write `Design: finalized — <PR url> merged <mergedAt>` into `state.md` beside the pre-flight answers (`mergedAt` from `gh pr view <PR url> --json mergedAt`), so Stage 2.5 is closed, and `Spec document:` per the rule below. Stage 2 takes the spec's build list — its unchecked checklist items, or its `pending/` tracker's — as the requirements' scope.
+
 ## Output
 
 Write **`state.md`** with every resolved value, verbatim, in this format:

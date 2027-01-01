@@ -26,6 +26,7 @@ export {
 export { helpCommand } from "../../../../src/cli/help.js";
 export { initCommand } from "../../../../src/cli/init/init-command.js";
 export { iosBuildCommand } from "../../../../src/cli/ios-build.js";
+export { iosSetupCommand } from "../../../../src/cli/ios-setup/ios-setup-command.js";
 export { llmSourceCommand } from "../../../../src/cli/llm-source/llm-source-command.js";
 export { generateCommand } from "../../../../src/cli/local/local-generate.js";
 export { localScanCommand } from "../../../../src/cli/local/local-scan.js";

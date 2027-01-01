@@ -460,6 +460,7 @@ muggle checkout-freshness [--base <branch>] [--no-fetch]  # Fetch the base and c
 
 # iOS apps (runs on this Mac need Apple silicon and Xcode, which you install yourself)
 muggle test-preflight [<changed-file> ...] [--target <ios|web|both|url|app>] [--location here|infrastructure] [--unattended] [--json]  # Is the change to a web or an iOS app, and where does its test run
+muggle ios-setup [--dry-run] [--yes] [--json]  # Set up this Mac for iOS tests, or say what is left for you to do
 muggle ios-build [--app-dir <dir>] [--command <command>] [--app-path <path>] [--approve <fingerprint>] [--json]  # Build the app for the simulator; shows a new command before running it
 
 # Authentication

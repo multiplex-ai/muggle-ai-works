@@ -2,18 +2,20 @@ import { readFileSync } from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { testPreflightCommand, iosBuildCommand } = vi.hoisted(() => ({
+const { testPreflightCommand, iosBuildCommand, iosSetupCommand } = vi.hoisted(() => ({
   testPreflightCommand: vi.fn(),
   iosBuildCommand: vi.fn(),
+  iosSetupCommand: vi.fn(),
 }));
 
 vi.mock("../../cli/test-preflight.js", () => ({ testPreflightCommand: testPreflightCommand }));
 vi.mock("../../cli/ios-build.js", () => ({ iosBuildCommand: iosBuildCommand }));
+vi.mock("../../cli/ios-setup/ios-setup-command.js", () => ({ iosSetupCommand: iosSetupCommand }));
 
 import { runCli } from "../../../packages/commands/src/cli/run-cli.js";
 import { getHelpGuidance } from "../../cli/help.js";
 
-const IOS_COMMANDS = ["test-preflight", "ios-build"];
+const IOS_COMMANDS = ["test-preflight", "ios-build", "ios-setup"];
 const originalArguments = process.argv;
 
 let output: string;
@@ -48,6 +50,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   testPreflightCommand.mockReset();
   iosBuildCommand.mockReset();
+  iosSetupCommand.mockReset();
 });
 
 describe("iOS command registration", () => {
@@ -81,12 +84,20 @@ describe("iOS command registration", () => {
     });
   });
 
+  it("passes ios-setup only the flags given, so nothing implies consent", async () => {
+    await runMuggle("ios-setup", "--json");
+    await runMuggle("ios-setup", "--dry-run", "--yes");
+    expect(iosSetupCommand.mock.calls.map(([options]) => options)).toEqual([{ json: true }, { dryRun: true, yes: true }]);
+  });
+
   it.each([
     [["test-preflight", "--nope"], "unknown option '--nope'"],
     [["test-preflight", "--target"], "argument missing"],
     [["ios-build", "--nope"], "unknown option '--nope'"],
     [["ios-build", "--approve"], "argument missing"],
     [["ios-build", "stray"], "too many arguments"],
+    [["ios-setup", "--nope"], "unknown option '--nope'"],
+    [["ios-setup", "stray"], "too many arguments"],
   ])("rejects %j on stderr without running anything", async (args, message) => {
     await expect(runMuggle(...args)).rejects.toThrow("process exited");
     expect(exitCodes[0]).toBe(1);
@@ -94,10 +105,11 @@ describe("iOS command registration", () => {
     expect(output).toBe("");
     expect(testPreflightCommand).not.toHaveBeenCalled();
     expect(iosBuildCommand).not.toHaveBeenCalled();
+    expect(iosSetupCommand).not.toHaveBeenCalled();
   });
 
-  it("says in ios-build's help that Xcode is the user's own step", async () => {
-    await expect(runMuggle("ios-build", "--help")).rejects.toThrow("process exited");
+  it.each(["ios-build", "ios-setup"])("says in %s's help that Xcode is the user's own step", async (command) => {
+    await expect(runMuggle(command, "--help")).rejects.toThrow("process exited");
     expect(exitCodes[0]).toBe(0);
     expect(output.replace(/\s+/g, " ")).toContain("You install Xcode yourself");
   });

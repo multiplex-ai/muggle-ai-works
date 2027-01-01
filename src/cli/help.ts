@@ -140,6 +140,7 @@ export function getHelpGuidance(): string {
     "",
     `  ${colorize("iOS Apps:", COLORS.bold)}`,
     `    ${cmd("muggle test-preflight")}   Say whether a change is to a web or an iOS app, and where its test runs`,
+    `    ${cmd("muggle ios-setup")}        Set up this Mac to run iOS tests (you install Xcode yourself)`,
     `    ${cmd("muggle ios-build")}        Build your app for the simulator (you install Xcode yourself)`,
     "",
     `  ${colorize("Inspecting Runs:", COLORS.bold)}`,

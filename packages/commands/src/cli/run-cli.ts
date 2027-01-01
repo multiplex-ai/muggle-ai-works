@@ -29,6 +29,7 @@ import {
   helpCommand,
   initCommand,
   iosBuildCommand,
+  iosSetupCommand,
   llmSourceCommand,
   localScanCommand,
   localSetupCommand,
@@ -253,6 +254,14 @@ function createProgram (): Command {
     .option("--unattended", "Nobody can answer a question: stop instead of asking")
     .option("--json", "Print the full result as JSON")
     .action(testPreflightCommand);
+
+  program
+    .command("ios-setup")
+    .description("Set up this Mac to run iOS tests. You install Xcode yourself; setup does the rest, or says what is left")
+    .option("--dry-run", "Print the plan and change nothing")
+    .option("--yes", "Skip the one confirmation")
+    .option("--json", "Print the plan or the report as JSON")
+    .action(iosSetupCommand);
 
   program
     .command("ios-build")

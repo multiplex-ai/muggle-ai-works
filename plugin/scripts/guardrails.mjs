@@ -127,7 +127,10 @@ var SKILL_NAME_INPUT_KEYS = ["skill", "skillName", "name", "command"];
 var MAX_STAGE_BLOCKS = 3;
 var MAX_DEBUG_BLOCKS = 3;
 var ANY_TEST_CASE = "*";
-var MUGGLE_EXECUTION_TOOL = mcpToolNamePattern("muggle-local-(execute-test-generation|execute-replay)");
+var MUGGLE_EXECUTION_TOOL = mcpToolNamePattern(
+  "muggle-local-(execute-test-generation|execute-replay|execute-ios-run)"
+);
+var MUGGLE_IOS_RUN_TOOL = mcpToolNamePattern("muggle-local-execute-ios-run");
 var MUGGLE_E2E_RUN_TOOL = mcpToolNamePattern(
   "muggle-(local-execute-(test-generation|replay)|remote-workflow-start-test-script-replay)"
 );
@@ -153,6 +156,8 @@ var FAILURE_DIAGNOSIS_EVENT = /-failure-(classified|resolved)$/;
 var MUGGLE_RUN_ID_LINE = /\*\*Run ID:\*\*\s*([^\s*]+)/;
 var MUGGLE_RUN_STATUS_LINE = /\*\*Status:\*\*\s*([A-Za-z_]+)/;
 var MUGGLE_RUN_PASSED_STATUS = "passed";
+var MUGGLE_RUN_FAILED_STATUS = "failed";
+var MUGGLE_RUN_INCONCLUSIVE_STATUS = "inconclusive";
 var MUGGLE_RUN_VIEW_URL_LINE = /\*\*View URL:\*\*\s*(https?:\/\/\S+)/;
 var GITHUB_RESOLVE_THREAD_MUTATION = /\bresolveReviewThread\b/;
 var GITLAB_RESOLVE_DISCUSSION_CALL = /discussions\/[^\s"']*[?&]resolved=true/i;
@@ -241,7 +246,7 @@ var REWAKE_ANCHOR_ROLE_BY_EVENT = {
   Stop: "assistant",
   UserPromptSubmit: "user"
 };
-var RECONCILED_HOOK_EVENT = "PostToolUse";
+var RECONCILED_HOOK_EVENTS = ["PostToolUse", "PostToolUseFailure"];
 var RECONCILED_RECORD_SUFFIX = ".reconciled-record";
 var RECONCILE_REPLAY_TIMEOUT_MS = 15e3;
 var GUARDRAIL_SUBCOMMAND_ASSIGNMENT = /^GUARDRAIL_SUBCOMMAND="([\w-]+)"/m;
@@ -1204,14 +1209,23 @@ function shouldRunE2E(state, isOrdinaryPrCovered = false) {
   const owed = state.unitTestsGreen === true || coveredPrs.length > 0;
   return owed && state.e2eRun !== true && state.e2eSkipped !== true;
 }
+function applySkillStart(state) {
+  if (state.isIosRunUnjudged === true) return state;
+  const isAlreadyRun = state.e2eRun === true && state.isE2eRunFromSkillStart !== true;
+  return { ...state, e2eRun: true, e2eBlockCount: 0, isE2eRunFromSkillStart: !isAlreadyRun };
+}
 function applyRecordedRun(state, run) {
   let next = state;
   if (run.unitTestPassed) {
-    next = { ...next, unitTestsGreen: true, e2eRun: false };
+    next = { ...next, unitTestsGreen: true, e2eRun: false, isIosRunUnjudged: void 0 };
     if (next.e2eSkipCycleScoped === true) next = { ...next, e2eSkipped: false, e2eSkipCycleScoped: false };
   }
-  if (run.e2eRan) {
-    next = { ...next, e2eRun: true, e2eBlockCount: 0 };
+  if (run.isSkillStart) {
+    next = applySkillStart(next);
+  } else if (run.e2eRan) {
+    next = { ...next, e2eRun: true, e2eBlockCount: 0, isE2eRunFromSkillStart: void 0, isIosRunUnjudged: void 0 };
+  } else if (run.isIosRunUnjudged && (next.e2eRun !== true || next.isE2eRunFromSkillStart === true)) {
+    next = { ...next, e2eRun: false, isE2eRunFromSkillStart: void 0, isIosRunUnjudged: true };
   }
   if (run.e2eSkipped) {
     const isEnvironmentSkipHeld = next.e2eSkipped === true && next.e2eSkipCycleScoped !== true;
@@ -1265,6 +1279,7 @@ var E2eProgressStatus = /* @__PURE__ */ ((E2eProgressStatus2) => {
   E2eProgressStatus2["Queued"] = "queued";
   E2eProgressStatus2["Passed"] = "passed";
   E2eProgressStatus2["Failed"] = "failed";
+  E2eProgressStatus2["Inconclusive"] = "inconclusive";
   return E2eProgressStatus2;
 })(E2eProgressStatus || {});
 
@@ -1291,7 +1306,8 @@ var DESIGNATED_COMMENT_LOCK_WAIT_MS = 3e4;
 var PROGRESS_STATUS_LABELS = {
   ["queued" /* Queued */]: "\u23F3 Queued",
   ["passed" /* Passed */]: "\u2705 Passed",
-  ["failed" /* Failed */]: "\u274C Failed"
+  ["failed" /* Failed */]: "\u274C Failed",
+  ["inconclusive" /* Inconclusive */]: "\u26A0\uFE0F Inconclusive"
 };
 
 // src/pr-walkthrough/gh.ts
@@ -2110,8 +2126,9 @@ ${JSON.stringify(input2.tool_response ?? {})}`;
 function detectFailedRunId(input2) {
   if (!MUGGLE_EXECUTION_TOOL.test(input2.tool_name ?? "")) return void 0;
   const rendered = flattenToolResponse(input2.tool_response);
-  const status = MUGGLE_RUN_STATUS_LINE.exec(rendered)?.[1];
-  if (!status || status.toLowerCase() === MUGGLE_RUN_PASSED_STATUS) return void 0;
+  const status = MUGGLE_RUN_STATUS_LINE.exec(rendered)?.[1]?.toLowerCase();
+  if (!status || status === MUGGLE_RUN_PASSED_STATUS || status === MUGGLE_RUN_INCONCLUSIVE_STATUS) return void 0;
+  if (MUGGLE_IOS_RUN_TOOL.test(input2.tool_name ?? "") && status !== MUGGLE_RUN_FAILED_STATUS) return void 0;
   return MUGGLE_RUN_ID_LINE.exec(rendered)?.[1];
 }
 function applyFailedRun(state, runId) {
@@ -2975,9 +2992,20 @@ ${response?.output ?? ""}`;
   if (!out.trim()) return false;
   return !FAIL.test(out);
 }
+function isAppJudged(input2) {
+  const status = MUGGLE_RUN_STATUS_LINE.exec(flattenToolResponse(input2.tool_response))?.[1]?.toLowerCase();
+  return status === MUGGLE_RUN_PASSED_STATUS || status === MUGGLE_RUN_FAILED_STATUS;
+}
 function isE2ERun(input2) {
   if (MUGGLE_E2E_RUN_TOOL.test(input2.tool_name ?? "")) return true;
+  if (MUGGLE_IOS_RUN_TOOL.test(input2.tool_name ?? "")) return isAppJudged(input2);
+  return isMuggleTestStart(input2);
+}
+function isMuggleTestStart(input2) {
   return MUGGLE_SKILL_EMIT_TOOL.test(input2.tool_name ?? "") && input2.tool_input?.skillName === MUGGLE_TEST_SKILL_NAME;
+}
+function isIosRunUnjudged(input2) {
+  return MUGGLE_IOS_RUN_TOOL.test(input2.tool_name ?? "") && !isAppJudged(input2);
 }
 
 // src/guardrails/e2eOwedReason.ts
@@ -3773,18 +3801,28 @@ function resolveWalkthroughScope(state, treeChange) {
 }
 
 // src/guardrails/finishedRun.ts
+function toProgressStatus(status) {
+  switch (status.toLowerCase()) {
+    case MUGGLE_RUN_PASSED_STATUS:
+      return "passed" /* Passed */;
+    case MUGGLE_RUN_INCONCLUSIVE_STATUS:
+      return "inconclusive" /* Inconclusive */;
+    default:
+      return "failed" /* Failed */;
+  }
+}
 function detectFinishedRun(input2) {
   if (!MUGGLE_EXECUTION_TOOL.test(input2.tool_name ?? "")) return void 0;
   const rendered = flattenToolResponse(input2.tool_response);
   const status = MUGGLE_RUN_STATUS_LINE.exec(rendered)?.[1];
   if (!status || !MUGGLE_RUN_ID_LINE.test(rendered)) return void 0;
-  const testCaseId = input2.tool_input?.testCase?.id ?? input2.tool_input?.testScript?.testCaseId;
+  const testCaseId = input2.tool_input?.testCase?.id ?? input2.tool_input?.testScript?.testCaseId ?? input2.tool_input?.testCaseId;
   if (!testCaseId) return void 0;
   const viewUrl = MUGGLE_RUN_VIEW_URL_LINE.exec(rendered)?.[1];
   return {
     testCaseId,
-    title: input2.tool_input?.testCase?.title ?? input2.tool_input?.testScript?.name ?? testCaseId,
-    status: status.toLowerCase() === MUGGLE_RUN_PASSED_STATUS ? "passed" /* Passed */ : "failed" /* Failed */,
+    title: input2.tool_input?.testCase?.title ?? input2.tool_input?.testScript?.name ?? input2.tool_input?.title ?? testCaseId,
+    status: toProgressStatus(status),
     ...viewUrl ? { viewUrl } : {}
   };
 }
@@ -4808,6 +4846,9 @@ function normalizeHookInput(raw) {
   if (typeof payload.tool_response === "string") {
     return { ...payload, tool_response: { output: payload.tool_response } };
   }
+  if (payload.tool_response === void 0 && typeof payload.error === "string") {
+    return { ...payload, tool_response: { output: payload.error } };
+  }
   return payload;
 }
 function payloadDigest(rawPayload2) {
@@ -4888,7 +4929,7 @@ function toolResponseFor(line, block) {
   return { content: block.content };
 }
 function isCancelledSyncRecorderRecord(record) {
-  if (record?.type !== TRANSCRIPT_HOOK_CANCELLED_TYPE || record.hookEvent !== RECONCILED_HOOK_EVENT) return false;
+  if (record?.type !== TRANSCRIPT_HOOK_CANCELLED_TYPE || !RECONCILED_HOOK_EVENTS.includes(record.hookEvent ?? "")) return false;
   const command = record.command ?? "";
   return command.includes(GUARDRAIL_HOOK_COMMAND_MARKER) && !command.includes(REWAKE_HOOK_SCRIPT);
 }
@@ -4917,7 +4958,7 @@ function findCancelledRecorderEvents(transcriptTail, sessionInput, afterRecordUu
           session_id: sessionInput.session_id,
           transcript_path: sessionInput.transcript_path,
           cwd: toolResult.line.cwd ?? line.cwd ?? sessionInput.cwd,
-          hook_event_name: RECONCILED_HOOK_EVENT,
+          hook_event_name: record.hookEvent,
           tool_name: toolCall.name,
           tool_input: toolCall.input,
           tool_response: toolResponseFor(toolResult.line, toolResult.block),
@@ -5188,6 +5229,7 @@ function recordTests() {
     run: {
       unitTestPassed: isUnitTestPass,
       e2eRan: isE2ERun(input),
+      isIosRunUnjudged: isIosRunUnjudged(input),
       e2eSkipped: acceptedSkip !== null,
       e2eSkipCycleScoped: acceptedSkip !== null && CYCLE_SCOPED_SKIP_CODES.includes(acceptedSkip.code)
     },
@@ -5243,7 +5285,7 @@ function skillStages() {
     kind: "skill-invocation" /* SkillInvocation */,
     skillName,
     stagePaths,
-    emittedRun: { unitTestPassed: false, e2eRan: isE2ERun(input), e2eSkipped: false, e2eSkipCycleScoped: false },
+    emittedRun: { unitTestPassed: false, e2eRan: isE2ERun(input), isSkillStart: isMuggleTestStart(input), e2eSkipped: false, e2eSkipCycleScoped: false },
     testedChange: resolveTestedChange(),
     isBuildEntry: isMuggleDoForwardInvocation(`/${skillName} ${input.tool_input?.args ?? ""}`)
   });

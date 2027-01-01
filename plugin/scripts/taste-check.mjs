@@ -14,7 +14,10 @@ function mcpToolNamePattern(hyphenatedSource) {
   return new RegExp(hyphenatedSource.replaceAll("-", "[-_]"), "i");
 }
 mcpToolNamePattern("muggle-local-telemetry-skill-emit");
-mcpToolNamePattern("muggle-local-(execute-test-generation|execute-replay)");
+mcpToolNamePattern(
+  "muggle-local-(execute-test-generation|execute-replay|execute-ios-run)"
+);
+mcpToolNamePattern("muggle-local-execute-ios-run");
 mcpToolNamePattern(
   "muggle-(local-execute-(test-generation|replay)|remote-workflow-start-test-script-replay)"
 );
@@ -34,6 +37,9 @@ function normalizeHookInput(raw) {
   const payload = raw;
   if (typeof payload.tool_response === "string") {
     return { ...payload, tool_response: { output: payload.tool_response } };
+  }
+  if (payload.tool_response === void 0 && typeof payload.error === "string") {
+    return { ...payload, tool_response: { output: payload.error } };
   }
   return payload;
 }

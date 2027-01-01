@@ -52,7 +52,7 @@ The `DRAIN` lines it prints, in the watch's output, are the outstanding work as 
 4. **On exit.** Polling never enters the session: the cadence lives entirely in the detached loop (step 3), and the session hears it only when the loop exits. Read the tail of the task's output — its last lines say why it ended:
 
    - `EVENT` lines — run the tick (step 1) with `--wake=<event>`. A tick that dispatches a cycle leaves re-arming to the cycle's settle; a tick that idles re-arms per [`contract.md`](contract.md) Step 7.5.
-   - `TERMINAL` — run the tick, which finalizes the slot.
+   - `TERMINAL` — run the tick, which finalizes the slot. A merged slot watching a build decision ends its loop with `TERMINAL pr=<n> state=MERGED build-decision-watch=<settle|expired>` instead, and the tick's Step 0.5 settles that decision ([`contract.md`](contract.md#step-05--post-merge-build-decision-watch)).
    - `WATCH-FAIL` — surface the reason; [`reconcile.md`](reconcile.md) re-arms the slot at the next start of the session that owns it.
    - `EXPIRED` (or `ROLLOVER`, from a loop given a monitor window) — not an event to tick on: re-arm per Step 3, without its dedup. The new arm's `DRAIN` read covers anything that landed between the old loop's last poll and the new one's first.
    - No line — a newer arm superseded the loop, and that arm's loop owns the slot. Nothing to do.

@@ -1,4 +1,5 @@
 import { resolveArmFloorEvidence } from "./armFloors.js";
+import { resolvePostMergeWatch } from "./buildDecisionWatch.js";
 import {
   BODY_REVIEWS_FLAG,
   CI_FLAG,
@@ -54,7 +55,9 @@ const usageFailure = (problem: string): PrWatchVerdictOutcome => ({
  * `CONVERSATION_FLOOR_CEILING=\nFORWARD_HOLD=0\nOPEN_DECISIONS=e2e-repair:6809364360\nOPEN_DOC_DECISIONS=retry-policy:docs/specs/retry.md\n`
  * — a ceiling is empty when nothing below it is unhandled;
  * `tick` prints `VERDICT=dispatch-rebase\n`;
- * `forward-hold` prints `FORWARD_HOLD=1\n`.
+ * `forward-hold` prints `FORWARD_HOLD=1\n`;
+ * `post-merge-watch` prints `POST_MERGE_WATCH=settle\nBUILD_DECISION=build-after-design\nBUILD_DECISION_CHOICE=1\n`
+ * — the last two empty unless the state is `settle`.
  */
 export function runPrWatchVerdictCommand(
   commandLine: string[],
@@ -111,6 +114,18 @@ export function runPrWatchVerdictCommand(
 
   if (subcommand === PrWatchVerdictCommand.ForwardHold) {
     return { stdout: `FORWARD_HOLD=${isForwardStagesInFlight(lastSeenEntry) ? 1 : 0}\n`, stderr: "", exitCode: 0 };
+  }
+
+  if (subcommand === PrWatchVerdictCommand.PostMergeWatch) {
+    const postMergeWatch = resolvePostMergeWatch(lastSeenEntry, nowEpochSeconds);
+    return {
+      stdout:
+        `POST_MERGE_WATCH=${postMergeWatch.state}\n` +
+        `BUILD_DECISION=${postMergeWatch.decisionId ?? ""}\n` +
+        `BUILD_DECISION_CHOICE=${postMergeWatch.choice ?? ""}\n`,
+      stderr: "",
+      exitCode: 0,
+    };
   }
 
   return usageFailure(`unknown subcommand ${subcommand ?? "(none)"}`);

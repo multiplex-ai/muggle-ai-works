@@ -50,6 +50,15 @@ read_owner_session_id() {
     fi
 }
 
+# Whether a slot's last_seen.json records a build_decision_watch, read in-shell
+# for the same reason as owner.json above.
+slot_watches_build_decision() {
+    local last_seen_json=""
+    [ -f "${1}last_seen.json" ] || return 1
+    IFS= read -r -d '' last_seen_json <"${1}last_seen.json" || true
+    [[ $last_seen_json == *'"build_decision_watch"'* ]]
+}
+
 guardrail_read_payload
 current_session_id=""
 if guardrail_payload_field session_id; then
@@ -58,7 +67,9 @@ fi
 
 # A slot is an open watcher iff it has prs.json (a tracked PR) and is not
 # finalized: no result.md recording its PR merged or closed. A result.md seeded
-# when the PR opened does not finalize it. A *.stopped dir is the owner's kill switch — it keeps its
+# when the PR opened does not finalize it. A finalized slot whose last_seen.json
+# still holds a build_decision_watch counts too: its merged PR is watched for a
+# build decision, and nothing but this session's reconcile re-arms that watch. A *.stopped dir is the owner's kill switch — it keeps its
 # prs.json, so the name check is the only thing that distinguishes a slot the
 # owner deliberately killed from one awaiting recovery. Counting those reports
 # stopped watchers back as work.
@@ -70,7 +81,7 @@ if [ -d "$sessions_dir" ]; then
         [ -d "$slot" ] || continue
         case "$slot" in *.stopped/) continue ;; esac
         [ -f "${slot}prs.json" ] || continue
-        guardrail_slot_is_finalized "${slot%/}" && continue
+        guardrail_slot_is_finalized "${slot%/}" && ! slot_watches_build_decision "$slot" && continue
         [ ! -f "${slot}watch-registration.json" ] || continue
 
         slot_owner=""

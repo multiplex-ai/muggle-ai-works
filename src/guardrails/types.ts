@@ -449,6 +449,16 @@ export interface LedgerDesignBuild {
   startedAt?: string | null;
   /** The decision id posted under `autoBuildAfterDesign=ask`. */
   decision?: string | null;
+  /** Why the build was settled without starting, under `ask`; null until then. */
+  notStarted?: BuildNotStartedReason | null;
+}
+
+/** Why a build decision under `autoBuildAfterDesign=ask` ended without a build. */
+export enum BuildNotStartedReason {
+  /** The owner answered with something other than starting the build. */
+  Declined = "declined",
+  /** The merged PR's build decision watch reached its `expires_at` unanswered. */
+  Expired = "expired",
 }
 
 /** The fields of a chat-ledger terminal record the build-after-design gate reads. */

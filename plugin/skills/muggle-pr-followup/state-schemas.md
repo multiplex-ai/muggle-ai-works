@@ -141,6 +141,7 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
         "fallbackReason": "<text-or-null>"
       }
     },
+    "build_decision_watch": { "decisions": ["<decisionId>", ...], "expires_at": "<ISO-8601-or-null>" },
     "owner_offline_notice_comment_id": <int-or-null>,
     "blocked": {
       "reason": "conflict_escalated" | "ci_escalated" | "reviews_escalated",
@@ -177,6 +178,13 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
   - `channel`: where the decision was asked — `pr` (a decision comment) or `spec` (a block in the spec document). A decision asked in chat writes no record. A record without it was asked on the PR.
   - `documentPath`: the spec document's repo-relative path for a `spec` decision, `null` otherwise. Its `commentId` is `0`: no comment carries it.
   - `fallbackFrom` / `fallbackReason`: the channel the owner's preferences picked and why the decision was asked elsewhere, `null` when it was asked where they picked.
+- `build_decision_watch`: the one state in which a **merged** PR stays watched. Written by `muggle-do`'s post-merge cleanup under `autoBuildAfterDesign=ask` after it posts the build decisions, and only on a merged PR whose slot carries a design spec. `decisions` lists the build decisions cleanup has not settled yet; `expires_at` is cleanup's time plus the [`watcherLifetime`](../muggle-preferences/preference-gates/watcherLifetime.md) preference, `null` under `never`. While it is present the slot keeps its PR's `prs.json` state `merged` and its finalized `result.md`, but:
+  - `pr-watch-verdict.mjs post-merge-watch` answers `polling` (a listed decision open, `expires_at` ahead), `settle` (a listed decision `answered` or `defaulted`, with its id and choice), `expired` (`expires_at` passed, none settled) or `none` (nothing listed). It is the one place the state is decided; an absent or unreadable `expires_at` reads as passed.
+  - On `polling` the arm seeds only `DECISIONS`, records nothing due, claims the slot without registering it with the muggle watch service, and starts the loop; the loop polls the merged PR and wakes only on a decision answer. Any other state ends the arm and the loop with `TERMINAL pr=<n> state=MERGED build-decision-watch=<state>`, and `none` with the plain `TERMINAL` line, as for every merged PR.
+  - The tick runs [`contract.md`](contract.md) Step 0.5 instead of a stale-tick exit, and dispatches nothing but the build decision.
+  - The session-start hook and [`reconcile.md`](reconcile.md) treat the slot as open, so an owned one is re-armed after a restart.
+
+  Cleanup removes each id once it acts on it and deletes the key with the last one, before it finishes the teardown. Absent means the merged PR ends its watch as any terminal PR does.
 - `owner_offline_notice_comment_id`: the one PR comment the muggle watch service posted saying the owning session is offline and how to adopt the slot; `null` or absent when none was posted. It keeps the notice to one per PR.
 - `ci_wait`: a red head whose E2E repair a **temporary blocker** outside the repo stopped — a provider outage, an API usage limit or quota — with the blocker named in `reason` and the instant it is expected to clear in `retry_at`. Written by the fix-ci cycle that hit the blocker, alongside its `ci_escalated_shas` entry, and deleted by the cycle that resumes the repair. A temporary blocker is a wait, not a stop: once `retry_at` passes, the verdict script dispatches fix-ci on that red head past its escalation and spent budget, the loop wakes the session at that time (`CI_RETRY_AT` below), and a held block resumes ([`blocked-tick.md`](blocked-tick.md)). No prompt from anyone is needed. One naming another head is stale and ignored.
 

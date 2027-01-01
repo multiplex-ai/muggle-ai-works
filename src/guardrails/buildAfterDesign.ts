@@ -18,6 +18,7 @@ import {
 } from "./constants.js";
 import {
   BuildAfterDesignAction,
+  BuildNotStartedReason,
   type BuildAfterDesignDecision,
   type GuardrailState,
   type LedgerDesignBuild,
@@ -63,6 +64,11 @@ export function isMergedDesignRecord(record: LedgerDesignRecord): boolean {
   return typeof record.title === "string" && record.title.trimStart().startsWith(DESIGN_PR_TITLE_PREFIX);
 }
 
+// An owner's answer, or the watch expiring, settled the build under `ask`; an `always` gate set later owes nothing for it.
+function isBuildSettledNotStarted(build: LedgerDesignBuild): boolean {
+  return Object.values(BuildNotStartedReason).some((reason) => reason === build.notStarted);
+}
+
 function isBuildSlotPastDesign(sessionsDir: string, buildSlug: string): boolean {
   const iterationsDir = join(sessionsDir, buildSlug, SLOT_ITERATIONS_DIR_NAME);
   try {
@@ -84,8 +90,8 @@ export function buildDispatchArguments(prUrl: string, build: LedgerDesignBuild, 
 }
 
 /**
- * The builds the merged design specs in a chat's ledger owe: every listed build with no `startedAt` whose build slot
- * records no `Stage 3 done`, or the whole PR when its record lists no builds at all.
+ * The builds the merged design specs in a chat's ledger owe: every listed build with no `startedAt` and no `notStarted`
+ * whose build slot records no `Stage 3 done`, or the whole PR when its record lists no builds at all.
  *
  * `sessionsDirOverride` points the slot reads at a throwaway tree for tests.
  */
@@ -101,6 +107,7 @@ export function findOwedDesignBuilds(records: LedgerDesignRecord[], sessionsDirO
     const builds: LedgerDesignBuild[] = listedBuilds.length > 0 ? listedBuilds : [{}];
     return builds
       .filter((build) => !(typeof build.startedAt === "string" && build.startedAt !== ""))
+      .filter((build) => !isBuildSettledNotStarted(build))
       .filter((build) => !(typeof build.buildSlug === "string" && isBuildSlotPastDesign(sessionsDir, build.buildSlug)))
       .map((build) => ({
         prUrl: prUrl,

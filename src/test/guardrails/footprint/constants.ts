@@ -436,6 +436,19 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
     },
   },
   {
+    label: "PostToolUseFailure after a failed iOS run",
+    slot: { event: HookEvent.PostToolUseFailure, toolName: `${MUGGLE_TOOL_PREFIX}execute-ios-run` },
+    homeSeed: HomeSeed.WalkthroughOwed,
+    payload: {
+      ...RUNTIME_PAYLOAD_BASE,
+      hook_event_name: HookEvent.PostToolUseFailure,
+      tool_use_id: "toolu_runtime",
+      tool_name: `${MUGGLE_TOOL_PREFIX}execute-ios-run`,
+      tool_input: { title: "Sign in", task: "Sign in with a valid account" },
+      error: "**Run ID:** run-runtime\n**Status:** failed",
+    },
+  },
+  {
     label: "stage telemetry emitted",
     slot: { event: HookEvent.PostToolUse, toolName: `${MUGGLE_TOOL_PREFIX}telemetry-event-emit` },
     homeSeed: HomeSeed.WalkthroughOwed,

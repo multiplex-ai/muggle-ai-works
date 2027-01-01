@@ -95,7 +95,12 @@ export const ONBOARDING_TOGGLE_GROUPS: readonly IOnboardingGroupLayout[] = [
   },
   {
     header: "Watch work",
-    keys: [PreferenceKey.WatchArmPullRequests, PreferenceKey.WatchRestartReapedWork, PreferenceKey.WatchMonitorLocalE2e],
+    keys: [
+      PreferenceKey.WatchArmPullRequests,
+      PreferenceKey.WatchRestartReapedWork,
+      PreferenceKey.WatchNudgeSessions,
+      PreferenceKey.WatchMonitorLocalE2e,
+    ],
   },
 ];
 

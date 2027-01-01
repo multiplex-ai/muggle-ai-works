@@ -88,6 +88,8 @@ export enum PreferenceKey {
   WatchArmPullRequests = "watchArmPullRequests",
   /** Let Muggle Watch wake a session to restart background work the low-memory reaper killed. */
   WatchRestartReapedWork = "watchRestartReapedWork",
+  /** Let Muggle Watch wake a session that stopped with work left. */
+  WatchNudgeSessions = "watchNudgeSessions",
   /** Let Muggle Watch record who holds the local E2E slot and flag a holder that runs nothing. */
   WatchMonitorLocalE2e = "watchMonitorLocalE2e",
 }

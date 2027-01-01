@@ -9,6 +9,7 @@ export const CAPABILITY_PREFERENCE_KEYS: Record<WatchCapability, PreferenceKey> 
   [WatchCapability.AlignTitles]: PreferenceKey.WatchAlignTitles,
   [WatchCapability.ArmOpenPullRequests]: PreferenceKey.WatchArmPullRequests,
   [WatchCapability.RestartReapedWork]: PreferenceKey.WatchRestartReapedWork,
+  [WatchCapability.NudgeSessions]: PreferenceKey.WatchNudgeSessions,
   [WatchCapability.MonitorLocalE2e]: PreferenceKey.WatchMonitorLocalE2e,
 };
 
@@ -19,6 +20,7 @@ export const CAPABILITY_LABELS: Record<WatchCapability, string> = {
   [WatchCapability.AlignTitles]: "Align claude.ai titles",
   [WatchCapability.ArmOpenPullRequests]: "Arm open pull requests",
   [WatchCapability.RestartReapedWork]: "Restart reaped work",
+  [WatchCapability.NudgeSessions]: "Nudge idle sessions",
   [WatchCapability.MonitorLocalE2e]: "Monitor local E2E",
 };
 
@@ -61,6 +63,15 @@ export const REAPED_WORK_MAX_WAKES = 2;
 
 /** The window `REAPED_WORK_MAX_WAKES` counts over. */
 export const REAPED_WORK_WAKE_WINDOW_MS = 24 * 60 * 60_000;
+
+/** Nudges one session gets inside `NUDGE_WINDOW_MS`, failed ones included, and how many without progress raise an alert. */
+export const MAX_NUDGES = 2;
+
+/** The window `MAX_NUDGES` counts over. */
+export const NUDGE_WINDOW_MS = 24 * 60 * 60_000;
+
+/** Characters of a recorded next step a nudge quotes. */
+export const NUDGE_NEXT_STEP_MAX_LENGTH = 500;
 
 /** The keep-down list, in the watch dir. */
 export const KEEP_DOWN_FILE = "keep-down.json";

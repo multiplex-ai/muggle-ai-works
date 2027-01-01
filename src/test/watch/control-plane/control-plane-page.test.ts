@@ -2,6 +2,7 @@ import { readFileSync, rmSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { WatchCapability } from "../../../watch/capabilities/types.js";
 import { PAGE_FILES } from "../../../watch/control-plane/constants.js";
 import { readControlPlaneOverview, readSessionRows } from "../../../watch/control-plane/control-plane-service.js";
 import { appendWatchEvents, writeWatchSnapshot } from "../../../watch/ledger.js";
@@ -84,7 +85,7 @@ describe("control plane panels", () => {
   it("render one switch per capability with the before and after of the last change", () => {
     const overview = fixtureOverview();
     const html = render.renderCapabilitiesPanel(overview.capabilities, { capability: "alignTitles", previousValue: "ask", resultingValue: "always" });
-    expect(html.match(/data-action="switch"/g)).toHaveLength(6);
+    expect(html.match(/data-action="switch"/g)).toHaveLength(Object.values(WatchCapability).length);
     expect(html).toContain("ask &rarr; always");
   });
 

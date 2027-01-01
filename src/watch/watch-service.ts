@@ -60,16 +60,19 @@ import {
   runAlignTitlesPass,
   runArmPullRequestsPass,
   runLocalE2eMonitorPass,
+  runNudgeSessionsPass,
   runRestartReapedWorkPass,
   runRestoreSessionsPass,
 } from "./capabilities/capability-passes.js";
 import { capabilitySwitchesOf } from "./capabilities/capability-switches.js";
 import { isKeptDown, readKeepDownList } from "./capabilities/keep-down-list.js";
 import { memoryShortfallOf } from "./capabilities/memory-gate.js";
+import { stalledSessionFindings } from "./capabilities/nudge-sessions.js";
 import {
   WatchCapability,
   type CapabilityPassEdges,
   type CapabilityState,
+  type NudgeReport,
   type PullRequestArmReport,
   type ReapedWorkReport,
   type TitleAlignReport,
@@ -383,6 +386,16 @@ function recordWatchQos(deps: WatchTickDeps, input: Omit<WatchQosTickInput, "now
   for (const observation of observations) recordWatchQosObservation(observation, deps.nowMs, watchQosPaths);
 }
 
+// Where each owner's open pull requests stand, so a pushed commit counts as progress.
+function openPullRequestHeadsBySession(assessments: WatchSlotAssessment[]): Map<string, string> {
+  const headsBySession = new Map<string, string[]>();
+  for (const { ownerSessionId, live } of assessments) {
+    if (ownerSessionId === undefined || live?.headSha === undefined) continue;
+    headsBySession.set(ownerSessionId, [...(headsBySession.get(ownerSessionId) ?? []), live.headSha]);
+  }
+  return new Map([...headsBySession].map(([sessionId, heads]) => [sessionId, heads.sort().join("+")]));
+}
+
 function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   const at = new Date(deps.nowMs).toISOString();
   const installs = readInstallHistory(deps.paths.muggleInstallLogFile);
@@ -390,7 +403,9 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   const switches = capabilitySwitchesOf(deps.capabilities ?? []);
   const keptDownSessions = readKeepDownList(deps.paths.watchDir);
   const freeMemoryBytes = (deps.readFreeMemoryBytes ?? freemem)();
-  const isListingNeeded = switches[WatchCapability.RestoreSessions] || switches[WatchCapability.ArmOpenPullRequests] || switches[WatchCapability.RestartReapedWork];
+  const isListingNeeded = switches[WatchCapability.RestoreSessions] || switches[WatchCapability.ArmOpenPullRequests] ||
+    switches[WatchCapability.RestartReapedWork] ||
+    switches[WatchCapability.NudgeSessions];
   // Ended background sessions appear only in the full listing; the restore, arm and reaped-work passes need them.
   const allClaudeSessions = isListingNeeded ? readClaudeSessions(deps.runCommand, deps.paths.claudeSessionRegistryDir, true) : null;
   const edges: CapabilityPassEdges = {
@@ -447,6 +462,9 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
     nowMs: deps.nowMs,
   });
   const capabilityEvents: WatchEvent[] = [];
+  const headShaBySessionId = openPullRequestHeadsBySession(assessments);
+  let nudgesBySession = state.nudgesBySession ?? {};
+  if (switches[WatchCapability.NudgeSessions]) findings.push(...stalledSessionFindings(register.entries, nudgesBySession, headShaBySessionId));
 
   let localE2e: LocalE2eSnapshot | undefined;
   let localE2eState = state.localE2e;
@@ -544,7 +562,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
       if (decision.outcome !== undefined) restartedSessionIds.add(decision.sessionId);
     }
   }
-  const resumesThisTick = restartedSessionIds.size;
+  let resumesThisTick = restartedSessionIds.size;
 
   let pendingReload = state.pendingReload;
   let reload: ReloadReport | undefined;
@@ -653,6 +671,35 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
     reapedWork = pass.report;
     reapedWorkWakesBySession = pass.record;
     events.push(...pass.events);
+    for (const decision of pass.report.decisions) {
+      if (decision.outcome === undefined) continue;
+      restartedSessionIds.add(decision.sessionId);
+      resumesThisTick++;
+    }
+  }
+
+  // Last, so a session another pass has just restarted or woken is not stopped again for a nudge.
+  let nudges: NudgeReport | undefined;
+  if (switches[WatchCapability.NudgeSessions] && allClaudeSessions !== null) {
+    const pass = runNudgeSessionsPass(
+      edges,
+      register.entries,
+      restartedSessionIds,
+      nudgesBySession,
+      {
+        nowMs: deps.nowMs,
+        sessions: allClaudeSessions,
+        keptDownSessions: keptDownSessions,
+        freeMemoryBytes: freeMemoryBytes,
+        signedInAccountId: claudeLogin?.accountUuid,
+        isUsageLimitInForce: usageLimitResetsAtMs !== undefined,
+        headShaBySessionId: headShaBySessionId,
+        maxNudges: Math.max(0, MAX_RESUMES_PER_TICK - resumesThisTick),
+      },
+    );
+    nudges = pass.report;
+    nudgesBySession = pass.record;
+    events.push(...pass.events);
   }
 
   appendWatchEvents(deps.paths.watchDir, events);
@@ -670,6 +717,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
     restoreRestartsBySession: restoreRestartsBySession,
     titleAlignAttemptsBySession: titleAlignAttemptsBySession,
     reapedWorkWakesBySession: reapedWorkWakesBySession,
+    nudgesBySession: nudgesBySession,
     pullRequestOwnersByUrl: pullRequestOwnersByUrl,
     ...(localE2eState === undefined ? {} : { localE2e: localE2eState }),
   });
@@ -694,6 +742,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
     alignTitles: alignTitles,
     armPullRequests: armPullRequests,
     reapedWork: reapedWork,
+    nudges: nudges,
     localE2e: localE2e,
     keptDownSessions: keptDownSessions,
   };

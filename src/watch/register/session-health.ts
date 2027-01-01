@@ -53,6 +53,8 @@ export function deriveSessionHealth(
   if (isWorkLeft && usage !== undefined && isAtLimit(usage)) return judged(SessionHealth.AtLimit, "its account is at a usage limit");
 
   if (entry.declaredState === undefined) return judged(SessionHealth.Unknown, "it records no state");
+  if (entry.declaredState === ClaudeJobState.Stopped) return judged(SessionHealth.Unknown, "it was stopped");
+  if (entry.declaredState === ClaudeJobState.Failed) return judged(SessionHealth.Unknown, "its job failed");
   const unwatched = entry.watchers.filter((watcher) => watcher.liveness === WatcherLiveness.Dead);
   if (unwatched.length > 0 && !isWorkLeft) return judged(SessionHealth.Unknown, `no live watcher on ${unwatched.map((watcher) => watcher.prUrl).join(", ")}`);
   if (entry.watchers.length > unwatched.length) return judged(SessionHealth.Watching, `waiting on ${entry.watchers.map((watcher) => watcher.prUrl).join(", ")}`);

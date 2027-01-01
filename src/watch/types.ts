@@ -1,6 +1,8 @@
 import type {
   CapabilityState,
   KeptDownSession,
+  NudgeAttempt,
+  NudgeReport,
   PullRequestArmReport,
   PullRequestOwnerRecord,
   ReapedWorkReport,
@@ -321,6 +323,8 @@ export enum WatchFindingCode {
   LocalE2eOccupiedIdle = "LOCAL_E2E_OCCUPIED_IDLE",
   /** An open pull request the user authored has no watch and no session to own one. */
   PullRequestUnowned = "PULL_REQUEST_UNOWNED",
+  /** A session still has work left after every nudge it gets in a day. */
+  SessionStalled = "SESSION_STALLED",
 }
 
 /** One condition the watch found this tick. `key` is stable for as long as the condition is the same one. */
@@ -605,6 +609,7 @@ export interface WatchLedgerState {
   titleAlignAttemptsBySession?: Record<string, string[]>;
   /** Wakes of sessions whose background work the low-memory reaper killed, per session id. */
   reapedWorkWakesBySession?: Record<string, ReapedWorkWakeAttempt[]>;
+  nudgesBySession?: Record<string, NudgeAttempt[]>;
   /** Where each open pull request's owner was last looked for, keyed by PR url. */
   pullRequestOwnersByUrl?: Record<string, PullRequestOwnerRecord>;
   /** The local E2E slot as the last tick saw it, so the next one logs only changes. */
@@ -676,6 +681,7 @@ export enum WatchEventKind {
   /** The program guard refused to start a program outside the allowlist. */
   ExecutableRefused = "executable-refused",
   TitleAligned = "title-aligned",
+  Nudged = "nudged",
   PullRequestArmed = "pull-request-armed",
   PullRequestArmFailed = "pull-request-arm-failed",
   SessionHeld = "session-held",
@@ -745,6 +751,7 @@ export interface WatchSnapshot {
   alignTitles?: TitleAlignReport;
   armPullRequests?: PullRequestArmReport;
   reapedWork?: ReapedWorkReport;
+  nudges?: NudgeReport;
   localE2e?: LocalE2eSnapshot;
   keptDownSessions?: KeptDownSession[];
 }

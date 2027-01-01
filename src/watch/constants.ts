@@ -208,6 +208,7 @@ export const WATCH_FINDING_SEVERITY: Record<WatchFindingCode, WatchFindingSeveri
   [WatchFindingCode.SlotTerminalUnfinalized]: WatchFindingSeverity.Notice,
   [WatchFindingCode.OwnerWakePending]: WatchFindingSeverity.Alert,
   [WatchFindingCode.LocalE2eOccupiedIdle]: WatchFindingSeverity.Warning,
+  [WatchFindingCode.SessionStalled]: WatchFindingSeverity.Alert,
   [WatchFindingCode.PullRequestUnowned]: WatchFindingSeverity.Notice,
 };
 

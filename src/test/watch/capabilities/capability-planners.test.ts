@@ -74,6 +74,7 @@ describe("capability switches", () => {
       [WatchCapability.AlignTitles]: false,
       [WatchCapability.ArmOpenPullRequests]: false,
       [WatchCapability.RestartReapedWork]: false,
+      [WatchCapability.NudgeSessions]: false,
       [WatchCapability.MonitorLocalE2e]: false,
     });
   });

@@ -9,6 +9,7 @@ import type {
   WatchEventSource,
   WatchFinding,
   WatchTickDeps,
+  WorkSession,
 } from "../types.js";
 
 /** The standing service's switchable capabilities, each named after its preference. */
@@ -18,6 +19,7 @@ export enum WatchCapability {
   AlignTitles = "alignTitles",
   ArmOpenPullRequests = "armOpenPullRequests",
   RestartReapedWork = "restartReapedWork",
+  NudgeSessions = "nudgeSessions",
   MonitorLocalE2e = "monitorLocalE2e",
 }
 
@@ -136,6 +138,55 @@ export interface ReapedWorkWakeAttempt {
 export interface ReapedWorkReport {
   freeMemoryBytes: number;
   decisions: ReapedWorkWakeDecision[];
+}
+
+/** What the nudge pass does with one slacking session. */
+export enum NudgeAction {
+  Nudge = "nudge",
+  Wait = "wait",
+  Skip = "skip",
+}
+
+/** The nudge pass's decision for one slacking session. */
+export interface NudgeDecision {
+  sessionId: string;
+  shortId?: string;
+  name?: string;
+  action: NudgeAction;
+  reason: string;
+  nextStep?: string;
+  /** The heads of the session's open pull requests, joined; unset when it has none. */
+  headSha?: string;
+  /** Set when the session's process is still up between turns: the id `claude stop` takes before the nudge. */
+  runningShortId?: string;
+  outcome?: WatcherRecoveryOutcome;
+}
+
+/** One nudge of a session, with where its work stood at the time. */
+export interface NudgeAttempt {
+  at: string;
+  nextStep?: string;
+  headSha?: string;
+  isSent: boolean;
+}
+
+/** What the nudge plan weighs beside each session's register entry. */
+export interface NudgePlanContext {
+  nowMs: number;
+  /** Claude's full listing, ended background sessions included. */
+  sessions: WorkSession[];
+  keptDownSessions: KeptDownSession[];
+  freeMemoryBytes: number;
+  signedInAccountId?: string;
+  isUsageLimitInForce: boolean;
+  headShaBySessionId: ReadonlyMap<string, string>;
+  /** Nudges this pass may still make, after the tick's other resumes. */
+  maxNudges: number;
+}
+
+/** The nudge pass's report. */
+export interface NudgeReport {
+  decisions: NudgeDecision[];
 }
 
 /** Reads the title claude.ai shows for a session; undefined when its transcript names none. */

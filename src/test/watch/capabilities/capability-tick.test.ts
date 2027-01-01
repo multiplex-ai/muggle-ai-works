@@ -9,6 +9,8 @@ import { holdSession } from "../../../watch/capabilities/keep-down-list.js";
 import { PullRequestArmAction } from "../../../watch/capabilities/types.js";
 import { TRUST_PROBE_SESSION_NAME } from "../../../watch/constants.js";
 import { LocalE2eActivity } from "../../../watch/local-e2e/types.js";
+import { readRegister } from "../../../watch/register/register-store.js";
+import { SessionHealth } from "../../../watch/register/types.js";
 import { WatchEventKind, WatchEventSource, WatchFindingCode, type WatchPaths, type WatchTickDeps } from "../../../watch/types.js";
 import { runWatchTick } from "../../../watch/watch-service.js";
 import { makeTempDir, makeWatchPaths, scriptedRunner, succeeded } from "../fixtures.js";
@@ -197,6 +199,56 @@ describe("runWatchTick with capability switches", () => {
     expect(woken.reapedWork?.decisions[0]).toMatchObject({ action: "wake", noticeKey: "b5fzo8j91" });
     expect(runner.calls.filter((call) => call.args[0] === "--resume").map((call) => call.args[1])).toEqual([sessionId]);
     expect(runWatchTick({ ...deps, nowMs: NOW_MS + 60_000 }).reapedWork?.decisions).toEqual([]);
+  });
+
+  // An offline session whose job record says it stopped with work left, 11 minutes after its last turn.
+  function addSlackingSession(machine: Machine, sessionId: string, nextStep: string): void {
+    const transcriptDir = join(machine.paths.claudeProjectsDir, "repo");
+    mkdirSync(transcriptDir, { recursive: true });
+    const lastTurn = {
+      type: "assistant",
+      timestamp: new Date(NOW_MS - 11 * 60_000).toISOString(),
+      cwd: machine.projectCwd,
+      message: { role: "assistant", content: "Stopping here." },
+    };
+    writeFileSync(join(transcriptDir, `${sessionId}.jsonl`), `${JSON.stringify(lastTurn)}\n`);
+    const jobDir = join(machine.paths.claudeJobsDir, sessionId.slice(0, 8));
+    mkdirSync(jobDir, { recursive: true });
+    const jobState = { sessionId: sessionId, name: "csv export", cwd: machine.projectCwd, state: "working", detail: nextStep };
+    writeFileSync(join(jobDir, "state.json"), JSON.stringify(jobState));
+    machine.fullListing.push(offlineListing(machine, sessionId, "working"));
+  }
+
+  it("nudges a slacking session twice at most, then raises one alert that leaves its next step out", () => {
+    const machine = buildMachine();
+    addSlackingSession(machine, "slacking-session", "start the Key Vault build");
+    const { deps, runner } = tickDeps(machine, [PreferenceKey.WatchNudgeSessions]);
+    const notices: string[] = [];
+    const tickAt = (minutes: number) => runWatchTick({ ...deps, nowMs: NOW_MS + minutes * 60_000, notify: (_title, lines) => void notices.push(...lines) });
+    const resumes = () => runner.calls.filter((call) => call.args[0] === "--resume");
+    expect(tickAt(0).nudges?.decisions).toMatchObject([{ sessionId: "slacking-session", action: "nudge", outcome: "resumed" }]);
+    expect(resumes()).toHaveLength(1);
+    expect(resumes()[0].args[1]).toBe("slacking-session");
+    expect(resumes()[0].args[3]).toContain('Your last recorded next step was: "start the Key Vault build".');
+    tickAt(20);
+    expect(resumes()).toHaveLength(2);
+    expect(notices).toEqual([]);
+    expect(tickAt(40).findings.map((finding) => finding.code)).toEqual([WatchFindingCode.SessionStalled]);
+    tickAt(60);
+    expect(resumes()).toHaveLength(2);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain("csv export");
+    expect(notices[0]).not.toContain("Key Vault");
+    expect(readEvents(machine.paths.watchDir).filter((event) => event.kind === WatchEventKind.Nudged)).toHaveLength(2);
+  });
+
+  it("nudges nobody while the switch is off, and still lists the session as slacking", () => {
+    const machine = buildMachine();
+    addSlackingSession(machine, "slacking-session", "start the build");
+    const { deps, runner } = tickDeps(machine, []);
+    expect(runWatchTick(deps).nudges).toBeUndefined();
+    expect(runner.calls.some((call) => call.args[0] === "--resume")).toBe(false);
+    expect(readRegister(machine.paths.watchDir).entries.map((entry) => entry.health)).toEqual([SessionHealth.Slacking]);
   });
 
   it("aligns a mismatched claude.ai title by recording the local name, then restarting the idle session", () => {

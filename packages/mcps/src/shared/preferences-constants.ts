@@ -88,6 +88,7 @@ export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.WatchAlignTitles]: PreferenceValue.Ask,
   [PreferenceKey.WatchArmPullRequests]: PreferenceValue.Ask,
   [PreferenceKey.WatchRestartReapedWork]: PreferenceValue.Ask,
+  [PreferenceKey.WatchNudgeSessions]: PreferenceValue.Ask,
   [PreferenceKey.WatchMonitorLocalE2e]: PreferenceValue.Ask,
   [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
   [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
@@ -191,6 +192,7 @@ export const PREFERENCE_ALLOWED_VALUES: Record<PreferenceKey, readonly Preferenc
   [PreferenceKey.WatchAlignTitles]: ALWAYS_ASK_NEVER,
   [PreferenceKey.WatchArmPullRequests]: ALWAYS_ASK_NEVER,
   [PreferenceKey.WatchRestartReapedWork]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.WatchNudgeSessions]: ALWAYS_ASK_NEVER,
   [PreferenceKey.WatchMonitorLocalE2e]: ALWAYS_ASK_NEVER,
   [PreferenceKey.WatcherLifetime]: WATCHER_LIFETIMES,
   [PreferenceKey.MaxCatchUpRebases]: CATCH_UP_REBASE_BUDGETS,
@@ -314,6 +316,9 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
   },
   [PreferenceKey.WatchRestartReapedWork]: {
     description: "Let Muggle Watch wake a session whose background work Claude Code's low-memory reaper killed, once 2 GB of memory is free again, so it restarts that work — between turns only. Only always turns it on",
+  },
+  [PreferenceKey.WatchNudgeSessions]: {
+    description: "Let Muggle Watch wake a Claude background session that stopped with work left and has run nothing for 10 minutes, with one prompt to continue its recorded next step — at most twice a day, only for the account signed in now, and only with 2 GB of memory free. After two nudges with no progress it alerts you once instead. Only always turns it on",
   },
   [PreferenceKey.WatchMonitorLocalE2e]: {
     description: "Let Muggle Watch record who holds the local E2E slot, since when, whether a run is in flight and who waits, and alert once when a holder runs nothing past the product's idle window. It only reads: it never releases, takes or reorders the slot. Only always turns it on",

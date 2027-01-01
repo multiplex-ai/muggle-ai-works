@@ -4,7 +4,7 @@ import { formatDuration, shortSessionId } from "../format.js";
 import { participantLabel } from "../local-e2e/local-e2e-monitor.js";
 import { LocalE2eActivity, type LocalE2eSnapshot } from "../local-e2e/types.js";
 import { ReloadAction, type ReloadReport, type WatchSnapshot } from "../types.js";
-import { PullRequestArmAction, ReapedWorkWakeAction, type PullRequestArmReport, type ReapedWorkReport } from "./types.js";
+import { NudgeAction, PullRequestArmAction, ReapedWorkWakeAction, type NudgeReport, type PullRequestArmReport, type ReapedWorkReport } from "./types.js";
 
 function decisionRows(report: ReloadReport): string[] {
   return report.decisions.map((decision) => {
@@ -57,6 +57,19 @@ function reapedSection(report: ReapedWorkReport): string[] {
   ];
 }
 
+function nudgeSection(report: NudgeReport): string[] {
+  if (report.decisions.length === 0) return [];
+  const countAction = (action: NudgeAction): number => report.decisions.filter((decision) => decision.action === action).length;
+  return [
+    "",
+    `Nudges: ${countAction(NudgeAction.Nudge)} nudged, ${countAction(NudgeAction.Wait)} waiting, ${countAction(NudgeAction.Skip)} skipped`,
+    ...report.decisions.map(
+      (decision) =>
+        `  ${decision.action.padEnd(6)} ${shortSessionId(decision.sessionId)} ${decision.name ?? ""} — ${decision.reason}${decision.outcome ? ` — ${decision.outcome}` : ""}`,
+    ),
+  ];
+}
+
 function localE2eSection(localE2e: LocalE2eSnapshot, nowMs: number): string[] {
   if (localE2e.holder === undefined) {
     return ["", `Local E2E: free, ${localE2e.waiters.length} runs waiting, ${localE2e.queueLength} checkouts queued`];
@@ -88,6 +101,7 @@ export function renderCapabilitySections(snapshot: WatchSnapshot, nowMs: number)
   }
   if (snapshot.armPullRequests) lines.push(...armSection(snapshot.armPullRequests));
   if (snapshot.reapedWork) lines.push(...reapedSection(snapshot.reapedWork));
+  if (snapshot.nudges) lines.push(...nudgeSection(snapshot.nudges));
   if (snapshot.localE2e) lines.push(...localE2eSection(snapshot.localE2e, nowMs));
   lines.push("", "Isolation: file access and child processes held to the service's roots in code; `muggle watch audit` shows how each layer is enforced");
   return lines;

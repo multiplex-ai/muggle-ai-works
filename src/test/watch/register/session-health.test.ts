@@ -51,6 +51,8 @@ describe("deriveSessionHealth", () => {
     ["work left on a watched pull request", { watchers: watcherWith(WatcherLiveness.Polling) }, SessionHealth.Watching],
     ["no readable last turn", { lastTurnAtMs: undefined }, SessionHealth.Unknown],
     ["no declared state", { declaredState: undefined }, SessionHealth.Unknown],
+    ["stopped with claude stop", { ...offline, declaredState: ClaudeJobState.Stopped }, SessionHealth.Unknown],
+    ["failed", { ...offline, declaredState: ClaudeJobState.Failed }, SessionHealth.Unknown],
     ["Codex mid-turn", { ...codex, turnStatus: ClaudeTurnStatus.Busy, lastTurnAtMs: NOW_MS - 9 * MINUTE_MS }, SessionHealth.Working],
     ["Codex mid-turn but silent", { ...codex, turnStatus: ClaudeTurnStatus.Busy }, SessionHealth.Unknown],
     ["Codex between turns", codex, SessionHealth.Unknown],

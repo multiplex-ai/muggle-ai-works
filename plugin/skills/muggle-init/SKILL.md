@@ -36,4 +36,5 @@ description: "Run the Muggle onboarding walkthrough in the agent: saves first-ti
 | `watchAlignTitles` | Step 6.5 — make claude.ai titles match local session names, default `ask` (off) |
 | `watchArmPullRequests` | Step 6.5 — arm a watcher on every unwatched open PR you authored, default `ask` (off) |
 | `watchRestartReapedWork` | Step 6.5 — wake a session to restart work the low-memory reaper killed, default `ask` (off) |
+| `watchNudgeSessions` | Step 6.5 — wake a session that stopped with work left, default `ask` (off) |
 | `watchMonitorLocalE2e` | Step 6.5 — record who holds the local E2E slot and alert on an idle holder, default `ask` (off) |

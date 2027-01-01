@@ -2,6 +2,7 @@ import { findReapedWorkEpisode } from "../../guardrails/reapedWork.js";
 import { isSessionWorkingFolderPresent } from "../../service-isolation/child-process-policy.js";
 import type { ReapedWorkEpisode } from "../../guardrails/types.js";
 import { readClaudeJobSummaries } from "../claude-jobs.js";
+import { readClaudeSessions } from "../claude-sessions.js";
 import {
   appendCustomTitleEntry,
   findFirstTranscriptMentionAtMs,
@@ -13,8 +14,10 @@ import { createParticipantSessionResolver } from "../local-e2e/participant-sessi
 import { localE2eFindings, localE2eTransitions, observeLocalE2e } from "../local-e2e/local-e2e-monitor.js";
 import { readLocalE2eSources } from "../local-e2e/local-e2e-sources.js";
 import type { LocalE2eLedgerState, LocalE2eSnapshot } from "../local-e2e/types.js";
+import type { SessionRegisterEntry } from "../register/types.js";
 import { executeReloadFanOut } from "../reload-plugins.js";
 import { recordRestartAttempts, restartEventsOf } from "../restart-plan.js";
+import { hasLiveProcess, isTurnOver } from "../session-liveness.js";
 import { readStoppedSlotPullRequestUrls, seedPullRequestSlot, writeSlotRegistration } from "../watch-slots.js";
 import {
   ReloadAction,
@@ -27,12 +30,14 @@ import {
   type ServiceLoopLauncher,
   type WatchEvent,
   type WatchFinding,
+  type WatchTickDeps,
   type WorkSession,
 } from "../types.js";
 import { planTitleAlignment, observeSessionTitles } from "./align-titles.js";
 import { executePullRequestArms, planPullRequestArms, resolvePullRequestOwners } from "./arm-pull-requests.js";
 import { listAuthoredOpenPullRequests, readPullRequestBaseBranch } from "./authored-pull-requests.js";
 import { OWNER_SEARCH_BYTE_BUDGET, RESTORE_RESTART_WINDOW_MS, TITLE_ALIGN_ATTEMPT_WINDOW_MS } from "./constants.js";
+import { executeNudges, planNudges } from "./nudge-sessions.js";
 import { executeReapedWorkWakes, planReapedWorkWakes } from "./restart-reaped-work.js";
 import { planSessionRestores } from "./restore-sessions.js";
 import {
@@ -40,6 +45,9 @@ import {
   type CapabilityPassEdges,
   type CapabilityPassOutcome,
   type KeptDownSession,
+  type NudgeAttempt,
+  type NudgePlanContext,
+  type NudgeReport,
   type PullRequestArmer,
   type PullRequestArmReport,
   type PullRequestOwnerRecord,
@@ -230,6 +238,36 @@ export function runRestartReapedWorkPass(
     events: executed.events,
     findings: [],
   };
+}
+
+// A session with no process left has no turn to cut off; an unreadable listing counts as busy.
+function betweenTurnsLookupOf(deps: WatchTickDeps): (sessionId: string) => boolean {
+  return (sessionId) => {
+    const sessions = readClaudeSessions(deps.runCommand, deps.paths.claudeSessionRegistryDir);
+    const session = sessions?.find((candidate) => candidate.sessionId === sessionId);
+    return sessions !== null && (session === undefined || !hasLiveProcess(session) || isTurnOver(session));
+  };
+}
+
+/**
+ * Nudge each session that stopped with work left, in place, within every cap on it.
+ *
+ * @param restartedSessionIds - Sessions another pass acted on this tick; they wait for the next one.
+ */
+export function runNudgeSessionsPass(
+  edges: CapabilityPassEdges,
+  entries: SessionRegisterEntry[],
+  restartedSessionIds: ReadonlySet<string>,
+  attemptsBySession: Record<string, NudgeAttempt[]>,
+  context: NudgePlanContext,
+): CapabilityPassOutcome<NudgeReport, Record<string, NudgeAttempt[]>> {
+  const planned = planNudges(
+    entries.filter((entry) => !restartedSessionIds.has(entry.sessionId)),
+    attemptsBySession,
+    context,
+  );
+  const executed = executeNudges(planned, attemptsBySession, entries, edges.resumeDeps, betweenTurnsLookupOf(edges.deps));
+  return { report: { decisions: executed.decisions }, record: executed.attemptsBySession, events: executed.events, findings: [] };
 }
 
 /**

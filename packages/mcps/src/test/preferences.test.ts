@@ -48,9 +48,9 @@ const SHIPPED_DEFAULTS_PATH = path.join(
 );
 
 describe("PreferenceKey enum", () => {
-  it("has exactly 42 keys", () => {
+  it("has exactly 43 keys", () => {
     const keys = Object.values(PreferenceKey);
-    expect(keys).toHaveLength(42);
+    expect(keys).toHaveLength(43);
   });
 
   it("contains all expected keys", () => {
@@ -93,6 +93,7 @@ describe("PreferenceKey enum", () => {
     expect(PreferenceKey.WatchAlignTitles).toBe("watchAlignTitles");
     expect(PreferenceKey.WatchArmPullRequests).toBe("watchArmPullRequests");
     expect(PreferenceKey.WatchRestartReapedWork).toBe("watchRestartReapedWork");
+    expect(PreferenceKey.WatchNudgeSessions).toBe("watchNudgeSessions");
     expect(PreferenceKey.WatchMonitorLocalE2e).toBe("watchMonitorLocalE2e");
   });
 });
@@ -196,6 +197,7 @@ describe("DEFAULT_PREFERENCES", () => {
       [PreferenceKey.WatchAlignTitles]: PreferenceValue.Ask,
       [PreferenceKey.WatchArmPullRequests]: PreferenceValue.Ask,
       [PreferenceKey.WatchRestartReapedWork]: PreferenceValue.Ask,
+      [PreferenceKey.WatchNudgeSessions]: PreferenceValue.Ask,
       [PreferenceKey.WatchMonitorLocalE2e]: PreferenceValue.Ask,
       [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
       [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
@@ -521,6 +523,7 @@ describe("PreferencesService", () => {
       PreferenceKey.WatchAlignTitles,
       PreferenceKey.WatchArmPullRequests,
       PreferenceKey.WatchRestartReapedWork,
+      PreferenceKey.WatchNudgeSessions,
       PreferenceKey.WatchMonitorLocalE2e,
     ];
     for (const key of capabilityKeys) {

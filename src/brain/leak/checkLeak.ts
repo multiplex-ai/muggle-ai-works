@@ -96,14 +96,17 @@ function findBrainRepository(brain: BrainConnection, deps: LeakDeps): string | u
   if (root === undefined) return undefined;
   const timeoutMs = boundedChildTimeoutMs(GIT_LOCAL_TIMEOUT_MS);
   if (timeoutMs === null) return undefined;
-  const listFiles = (...options: string[]): string[] | undefined => {
-    const listed = deps.runGit(["ls-files", "-z", ...options, "--", "."], { cwd: brain.location, timeoutMs: timeoutMs });
+  const listFiles = (...command: string[]): string[] | undefined => {
+    const listed = deps.runGit([...command, "-z", "--", "."], { cwd: brain.location, timeoutMs: timeoutMs });
     return listed?.exitCode === 0 ? listed.stdout.toString("utf8").split("\0").filter(Boolean) : undefined;
   };
-  const tracked = listFiles();
+  const tracked = listFiles("ls-files");
   // Ignored files are listed too: a folder the repository holds only part of is not published.
-  const untracked = listFiles("--others")?.filter((path) => !path.split("/").some((segment) => segment.startsWith(".")));
-  return tracked?.length && untracked?.length === 0 ? resolveRepositoryKey(root) : undefined;
+  const unstaged = listFiles("ls-files", "--others", "--modified");
+  const staged = listFiles("diff", "--cached", "--name-only", "--relative", "HEAD");
+  if (!tracked?.length || !unstaged || !staged) return undefined;
+  const isVisible = (path: string): boolean => !path.split("/").some((segment) => segment.startsWith("."));
+  return [...unstaged, ...staged].some(isVisible) ? undefined : resolveRepositoryKey(root);
 }
 
 /** The first target that may not learn of the brain; undefined when all may. */

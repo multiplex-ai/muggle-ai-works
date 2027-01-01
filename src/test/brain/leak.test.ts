@@ -170,7 +170,7 @@ describe("where it is published", () => {
     expect(check(mention).outcome).toBe(LeakOutcome.Clear);
   });
 
-  it("treats a folder the public repository publishes as public, unless it holds something git does not track", () => {
+  it("treats a folder the public repository publishes as public, unless it holds something not committed", () => {
     const folder = join(cwd, "docs", "brain");
     mkdirSync(folder, { recursive: true });
     connectFolder(folder);
@@ -179,6 +179,12 @@ describe("where it is published", () => {
     writeFiles(folder, { "a.md": "A\n" });
     commitAll(cwd);
     writeFiles(folder, { ".DS_Store": "x" });
+    expect(check(sentence).outcome).toBe(LeakOutcome.Clear);
+    writeFiles(folder, { "a.md": "Changed\n" });
+    expect(check(sentence).outcome).toBe(LeakOutcome.Refused);
+    git(folder, "add", ".");
+    expect(check(sentence).outcome).toBe(LeakOutcome.Refused);
+    git(folder, "reset", "--hard", "--quiet");
     expect(check(sentence).outcome).toBe(LeakOutcome.Clear);
     writeFiles(folder, { "draft.md": "B\n" });
     expect(check(sentence).outcome).toBe(LeakOutcome.Refused);

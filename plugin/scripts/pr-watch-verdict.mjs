@@ -7,6 +7,8 @@ import { fileURLToPath } from 'url';
 // src/pr-watch/cli.ts
 
 // src/pr-decision/constants.ts
+var DECISION_HEADING = "### Muggle AI needs a decision";
+var TICKET_DECISION_LINE = /^Decision `([A-Za-z0-9._-]+)`(?: on \S+)?$/m;
 var REPLY_OPTION_ANSWER = /^\/muggle\s+(\d+)(?:\s|$)/;
 var REPLY_OTHER_ANSWER = /^\/muggle\s+other:\s*(\S[\s\S]*)$/;
 var REPLY_ADDRESSABLE_DECISION_ID_SOURCE = "[A-Za-z][A-Za-z0-9._-]*";
@@ -24,8 +26,8 @@ var LINEAR_API_URL = "https://api.linear.app/graphql";
 var LINEAR_API_KEY_ENV = "LINEAR_API_KEY";
 var LINEAR_REQUEST_TIMEOUT_MS = 15e3;
 var LINEAR_CHILD_TIMEOUT_MS = LINEAR_REQUEST_TIMEOUT_MS + 5e3;
-var LINEAR_UNKNOWN_AUTHOR_NAME = "unknown";
-var LINEAR_COMMENTS_QUERY = "query DecisionComments($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body createdAt parent { id } user { name } botActor { id } } } } }";
+var LINEAR_COMMENTS_PAGE_SIZE = 100;
+var LINEAR_COMMENTS_QUERY = `query DecisionComments($id: String!) { issue(id: $id) { comments(first: ${LINEAR_COMMENTS_PAGE_SIZE}) { nodes { id body createdAt parent { id } user { name } botActor { id } } } } }`;
 var LINEAR_REQUEST_SCRIPT = `
 const chunks = [];
 process.stdin.on("data", (chunk) => chunks.push(chunk));
@@ -327,7 +329,7 @@ function listLinearComments(issueId, runLinear) {
     body: node.body,
     createdAt: typeof node.createdAt === "string" ? node.createdAt : "",
     parentId: typeof node.parent?.id === "string" ? node.parent.id : null,
-    authorName: typeof node.user?.name === "string" ? node.user.name : LINEAR_UNKNOWN_AUTHOR_NAME,
+    authorName: typeof node.user?.name === "string" ? node.user.name : null,
     isBot: node.botActor !== null && node.botActor !== void 0
   }));
 }
@@ -385,6 +387,11 @@ var QUOTE_LINE = /^ *>/;
 function withoutQuotedLines(body) {
   return body.split(/\r?\n/).filter((line) => !QUOTE_LINE.test(line)).join("\n");
 }
+
+// src/pr-decision/decisionLines.ts
+function renderReceiptOpening(decisionId) {
+  return `Decision ${decisionId}: chose `;
+}
 function mcpToolNamePattern(hyphenatedSource) {
   return new RegExp(hyphenatedSource.replaceAll("-", "[-_]"), "i");
 }
@@ -427,9 +434,9 @@ function createdAtMs(comment) {
   const epochMs = Date.parse(comment.createdAt);
   return Number.isNaN(epochMs) ? 0 : epochMs;
 }
-function isEligibleTicketComment(comment, decisionComment) {
-  if (comment.isBot || isMuggleSignedBody(comment.body)) return false;
-  return decisionComment === void 0 || createdAtMs(comment) > createdAtMs(decisionComment);
+function isEligibleTicketComment(comment, decisionComment, ticketCommentId) {
+  if (comment.isBot || comment.authorName === null || isMuggleSignedBody(comment.body)) return false;
+  return decisionComment === void 0 ? comment.parentId === ticketCommentId : createdAtMs(comment) > createdAtMs(decisionComment);
 }
 function decisionsOpenAt(reply, issueDecisions, comments) {
   const replyMs = createdAtMs(reply);
@@ -438,41 +445,59 @@ function decisionsOpenAt(reply, issueDecisions, comments) {
     const isPostedBefore = decisionComment === void 0 || createdAtMs(decisionComment) < replyMs;
     const settledAt = issueDecision.settledAtEpochSeconds;
     return isPostedBefore && (settledAt === null || (settledAt + 1) * 1e3 > replyMs);
-  }).map((issueDecision) => issueDecision.decisionId);
+  });
+}
+function matchReplyToDecision(comment, replyDecisionId, decisionId, ticketCommentId, issueDecisions, comments) {
+  if (comment.parentId === ticketCommentId) {
+    return replyDecisionId === null || replyDecisionId === decisionId ? "answers" /* Answers */ : "unrelated" /* Unrelated */;
+  }
+  if (replyDecisionId === null && comment.parentId !== null) return "unrelated" /* Unrelated */;
+  if (replyDecisionId !== null && replyDecisionId !== decisionId) return "unrelated" /* Unrelated */;
+  const isOwnedByThread = issueDecisions.some(
+    (issueDecision) => issueDecision.ticketCommentId === comment.parentId && issueDecision.decisionId === replyDecisionId
+  );
+  if (isOwnedByThread) return "unrelated" /* Unrelated */;
+  const candidates = decisionsOpenAt(comment, issueDecisions, comments).filter(
+    (issueDecision) => replyDecisionId === null || issueDecision.decisionId === replyDecisionId
+  );
+  if (!candidates.some((issueDecision) => issueDecision.ticketCommentId === ticketCommentId)) return "unrelated" /* Unrelated */;
+  return candidates.length > 1 ? "ambiguous" /* Ambiguous */ : "answers" /* Answers */;
 }
 function resolveTicketDecisionRecord(record, decisionId, comments, issueDecisions) {
   const ticketCommentId = record.ticketCommentId;
-  if (record.state !== "open" /* Open */ || ticketCommentId === null) return { answer: null, isAmbiguous: false };
+  const unresolved = { answer: null, isAmbiguous: false, isDecisionCommentUnlisted: false };
+  if (record.state !== "open" /* Open */ || ticketCommentId === null) return unresolved;
   const decisionComment = comments.find((comment) => comment.commentId === ticketCommentId);
+  const isDecisionCommentUnlisted = decisionComment === void 0;
   let isAmbiguous = false;
   const byCreation = [...comments].sort((first, second) => createdAtMs(first) - createdAtMs(second));
   for (const comment of byCreation) {
-    if (comment.commentId === ticketCommentId || !isEligibleTicketComment(comment, decisionComment)) continue;
+    if (comment.commentId === ticketCommentId || !isEligibleTicketComment(comment, decisionComment, ticketCommentId)) continue;
     const reply = parseReplyAnswer(comment.body);
     if (reply === null || reply.choice !== null && !isOptionOf(record, reply.choice)) continue;
-    const isTopLevelBare = reply.decisionId === null && comment.parentId === null;
-    if (isTopLevelBare) {
-      const openAtReply = decisionsOpenAt(comment, issueDecisions, comments);
-      if (!openAtReply.includes(decisionId)) continue;
-      if (openAtReply.length > 1) {
-        isAmbiguous = true;
-        continue;
-      }
-    }
-    const isForDecision = reply.decisionId === null ? isTopLevelBare || comment.parentId === ticketCommentId : reply.decisionId === decisionId;
-    if (!isForDecision) continue;
+    const match = matchReplyToDecision(comment, reply.decisionId, decisionId, ticketCommentId, issueDecisions, comments);
+    if (match === "ambiguous" /* Ambiguous */) isAmbiguous = true;
+    if (match !== "answers" /* Answers */) continue;
     const answer = {
       choice: reply.choice,
       choiceText: reply.choice === null ? reply.otherText : record.options[reply.choice - 1],
       answeredBy: comment.authorName,
       answerCommentId: comment.commentId
     };
-    return { answer, isAmbiguous };
+    return { answer, isAmbiguous, isDecisionCommentUnlisted };
   }
-  return { answer: null, isAmbiguous };
+  return { answer: null, isAmbiguous, isDecisionCommentUnlisted };
 }
-function ticketDecisionsOnIssue(records, ticketIssueId) {
-  return Object.entries(records).flatMap(
+function parseTicketDecisionId(comment) {
+  if (comment.parentId !== null || !isMuggleSignedBody(comment.body) || !comment.body.startsWith(DECISION_HEADING)) return null;
+  return TICKET_DECISION_LINE.exec(comment.body)?.[1] ?? null;
+}
+function receiptSettledAtEpochSeconds(comments, ticketCommentId, decisionId) {
+  const receipt = comments.find((comment) => isTicketReceipt(comment, ticketCommentId, decisionId));
+  return receipt === void 0 ? null : Math.floor(createdAtMs(receipt) / 1e3);
+}
+function ticketDecisionsOnIssue(comments, records, ticketIssueId) {
+  const recorded = Object.entries(records).flatMap(
     ([decisionId, record]) => record.channel === "ticket" /* Ticket */ && record.ticketIssueId === ticketIssueId && record.ticketCommentId !== null ? [
       {
         decisionId,
@@ -481,6 +506,21 @@ function ticketDecisionsOnIssue(records, ticketIssueId) {
       }
     ] : []
   );
+  const listed = comments.flatMap((comment) => {
+    const decisionId = parseTicketDecisionId(comment);
+    if (decisionId === null || recorded.some((issueDecision) => issueDecision.ticketCommentId === comment.commentId)) return [];
+    return [
+      {
+        decisionId,
+        ticketCommentId: comment.commentId,
+        settledAtEpochSeconds: receiptSettledAtEpochSeconds(comments, comment.commentId, decisionId)
+      }
+    ];
+  });
+  return [...recorded, ...listed];
+}
+function isTicketReceipt(comment, ticketCommentId, decisionId) {
+  return comment.parentId === ticketCommentId && isMuggleSignedBody(comment.body) && comment.body.startsWith(renderReceiptOpening(decisionId));
 }
 
 // src/pr-watch/ticketAnswers.ts
@@ -513,7 +553,7 @@ function resolveTicketAnswerLines(lastSeenJson, prKey, resolveLinearRunner) {
       answerLines.push(`${TICKET_ERROR_LINE_PREFIX} ${comments.failure}`);
       continue;
     }
-    const { answer } = resolveTicketDecisionRecord(record, decisionId, comments, ticketDecisionsOnIssue(records, ticketIssueId));
+    const { answer } = resolveTicketDecisionRecord(record, decisionId, comments, ticketDecisionsOnIssue(comments, records, ticketIssueId));
     if (answer === null) continue;
     answerLines.push(`${TICKET_ANSWERED_LINE_PREFIX} id=${decisionId} choice=${answer.choice ?? OTHER_CHOICE_LABEL}`);
   }

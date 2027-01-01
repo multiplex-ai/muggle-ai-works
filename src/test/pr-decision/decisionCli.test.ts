@@ -6,7 +6,7 @@ import type { DecisionPostFlags } from "../../cli/decision-types.js";
 import { PreferenceKey } from "../../../packages/mcps/src/shared/preferences-types.js";
 import { readDecisionRecords } from "../../pr-decision/decisionStore.js";
 import { DecisionChannel, DecisionState, type DecisionDeps } from "../../pr-decision/types.js";
-import { LINEAR_KEY_MISSING_REASON } from "../../pr-decision/constants.js";
+import { LINEAR_COMMENTS_PAGE_SIZE, LINEAR_KEY_MISSING_REASON } from "../../pr-decision/constants.js";
 import {
   createFakeLinear,
   FAKE_LINEAR_ISSUE_ID,
@@ -537,6 +537,24 @@ describe("muggle decision", () => {
           decisionReadCommand(readFlags, deps);
           expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=ticket"]);
           expect(fakeLinear.requests[0].variables).toEqual({ id: FAKE_LINEAR_ISSUE_ID });
+        });
+
+        it("names its PR on the decision's id line", () => {
+          postOnTicket();
+          expect(fakeLinear.comments[0].body).toContain(`Decision \`e2e-repair\` on ${PR_KEY}`);
+        });
+
+        it("reads only the decision's thread, and warns, when its comment is past the listed page", () => {
+          postOnTicket();
+          const [postedDecision] = fakeLinear.comments.splice(0, 1);
+          linearReply("/muggle 1", { parent: null, createdAt: "2026-11-20T10:00:00.000Z" });
+          linearReply("/muggle e2e-repair 1", { parent: null, createdAt: "2026-11-21T10:00:00.000Z" });
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual([openLine]);
+          expect(stderrText()).toContain(
+            `decision e2e-repair's comment is not among the first ${LINEAR_COMMENTS_PAGE_SIZE} comments on ENG-123, so only replies in its thread are read`,
+          );
+          expect(postedDecision.id).toBe(decisionCommentId);
         });
 
         it("keeps the decision open, warning with Linear's error and exiting 0, when Linear fails", () => {

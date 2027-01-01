@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { LINEAR_KEY_MISSING_REASON } from "../../pr-decision/constants.js";
 import { LAST_SEEN_UNREADABLE_REASON } from "../../pr-watch/constants.js";
+import { renderTicketDecisionComment } from "../../pr-decision/decisionTicket.js";
 import { runPrWatchVerdictCommand } from "../../pr-watch/verdictCommand.js";
-import type { LinearRunner } from "../../pr-decision/types.js";
+import type { DecisionRecord, LinearRunner } from "../../pr-decision/types.js";
 import type { WatchPreferences } from "../../pr-watch/types.js";
 import { FAKE_LINEAR_ISSUE_ID, createFakeLinear, type FakeLinear, type FakeLinearCommentNode } from "../pr-decision/fakeLinear.js";
 
@@ -80,6 +81,41 @@ describe("ticket-answers", () => {
     ]);
     expect(runTicketAnswers(lastSeenJson, () => fake.runner).stdout).toBe("ANSWERED id=d2 choice=1\n");
     expect(fake.requests).toHaveLength(1);
+  });
+
+  it("answers nothing from a top-level reply or a shared id while another PR's decision is open on the same issue", () => {
+    const otherPrDecision = linearNode(
+      "comment-other-pr",
+      renderTicketDecisionComment(ticketRecord({ fallbackReason: null }) as DecisionRecord, "d1", "o/api#3"),
+      "2026-12-02T18:30:00.000Z",
+      null,
+    );
+    const bare = fakeLinearWith([decisionNode, otherPrDecision, linearNode("comment-r1", "/muggle 2", "2026-12-02T19:00:00.000Z", null)]);
+    expect(runTicketAnswers(lastSeenWith({ d1: ticketRecord() }), () => bare.runner).stdout).toBe("");
+    const named = fakeLinearWith([decisionNode, otherPrDecision, linearNode("comment-r1", "/muggle d1 2", "2026-12-02T19:00:00.000Z", null)]);
+    expect(runTicketAnswers(lastSeenWith({ d1: ticketRecord() }), () => named.runner).stdout).toBe("");
+    const inOtherThread = fakeLinearWith([
+      decisionNode,
+      otherPrDecision,
+      linearNode("comment-r1", "/muggle d1 2", "2026-12-02T19:00:00.000Z", "comment-other-pr"),
+    ]);
+    expect(runTicketAnswers(lastSeenWith({ d1: ticketRecord() }), () => inOtherThread.runner).stdout).toBe("");
+  });
+
+  it("takes only a reply in the decision's thread when its comment is past the listed page", () => {
+    const stale = linearNode("comment-r0", "/muggle 1", "2026-11-20T10:00:00.000Z", null);
+    const fake = fakeLinearWith([stale]);
+    expect(runTicketAnswers(lastSeenWith({ d1: ticketRecord() }), () => fake.runner).stdout).toBe("");
+    fake.comments.push(linearNode("comment-r1", "/muggle 2", "2026-12-02T19:00:00.000Z", DECISION_COMMENT_ID));
+    expect(runTicketAnswers(lastSeenWith({ d1: ticketRecord() }), () => fake.runner).stdout).toBe("ANSWERED id=d1 choice=2\n");
+  });
+
+  it("never takes a comment Linear names no user for", () => {
+    const fake = fakeLinearWith([
+      decisionNode,
+      { ...linearNode("comment-r1", "/muggle other: refund everyone", "2026-12-02T19:00:00.000Z", DECISION_COMMENT_ID), user: null },
+    ]);
+    expect(runTicketAnswers(lastSeenWith({ d1: ticketRecord() }), () => fake.runner).stdout).toBe("");
   });
 
   it("leaves settled, pull-request and spec records to their own readers", () => {

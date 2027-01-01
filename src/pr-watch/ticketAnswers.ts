@@ -50,7 +50,7 @@ export function resolveTicketAnswerLines(
       answerLines.push(`${TICKET_ERROR_LINE_PREFIX} ${comments.failure}`);
       continue;
     }
-    const { answer } = resolveTicketDecisionRecord(record, decisionId, comments, ticketDecisionsOnIssue(records, ticketIssueId));
+    const { answer } = resolveTicketDecisionRecord(record, decisionId, comments, ticketDecisionsOnIssue(comments, records, ticketIssueId));
     if (answer === null) continue;
     answerLines.push(`${TICKET_ANSWERED_LINE_PREFIX} id=${decisionId} choice=${answer.choice ?? OTHER_CHOICE_LABEL}`);
   }

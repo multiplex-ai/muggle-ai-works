@@ -70,14 +70,14 @@ describe("postLinearComment", () => {
 });
 
 describe("listLinearComments", () => {
-  it("maps each node, reading a bot from botActor and the parent from parent.id", () => {
+  it("maps each node, reading a bot from botActor, the parent from parent.id and a missing user as no author", () => {
     const fake = createFakeLinear();
     fake.comments.push(
       { id: "c1", body: "question", createdAt: "2026-12-02T18:00:00.000Z", parent: null, user: null, botActor: { id: "b1" } },
       { id: "c2", body: "/muggle 2", createdAt: "2026-12-02T18:05:00.000Z", parent: { id: "c1" }, user: { name: "Stan" }, botActor: null },
     );
     expect(listLinearComments(FAKE_LINEAR_ISSUE_ID, fake.runner)).toEqual([
-      { commentId: "c1", body: "question", createdAt: "2026-12-02T18:00:00.000Z", parentId: null, authorName: "unknown", isBot: true },
+      { commentId: "c1", body: "question", createdAt: "2026-12-02T18:00:00.000Z", parentId: null, authorName: null, isBot: true },
       { commentId: "c2", body: "/muggle 2", createdAt: "2026-12-02T18:05:00.000Z", parentId: "c1", authorName: "Stan", isBot: false },
     ]);
   });

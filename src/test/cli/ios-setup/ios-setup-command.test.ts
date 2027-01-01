@@ -27,20 +27,20 @@ async function statesOf(setup: IFakeSetup): Promise<IosSetupStepState[]> {
 }
 
 describe("plan", () => {
-  it("names Xcode as the user's step on a Mac with Command Line Tools only", async () => {
+  it("offers to install Xcode on a Mac with Command Line Tools only", async () => {
     const setup = createFakeSetup({ machine: { selectedDirectory: "/Library/Developer/CommandLineTools" } });
     const { plan } = await prepareIosSetup(setup.dependencies);
-    expect(plan.steps.map((step) => step.state)).toEqual([InPlace, WaitingOnYou, WaitingOnYou, ToRun, ToRun, ToRun, ToRun, ToRun]);
+    expect(plan.steps.map((step) => step.state)).toEqual([InPlace, ToRun, ToRun, ToRun, ToRun, ToRun, ToRun, ToRun]);
     const xcodeAction = plan.steps[1].action;
-    expect(xcodeAction).toContain("Xcode 26.0 to 26.3");
+    expect(xcodeAction).toContain("Download Xcode 26.3 (Apple silicon)");
     expect(xcodeAction).toContain("https://developer.apple.com/download/all/");
     expect(xcodeAction).toContain("Applications folder");
   });
 
   it.each([
     ["15.2", "Update macOS to 15.6 or later"],
-    ["26.1", "Xcode 26.0 to 26.3"],
-    ["26.2", "Xcode 26.0 or later"],
+    ["26.1", "Download Xcode 26.3"],
+    ["26.2", "newest Xcode release that runs on macOS 26.2"],
   ])("names an Xcode that macOS %s can run", async (macOsVersion, text) => {
     const setup = createFakeSetup({ machine: { macOsVersion: macOsVersion } });
     expect((await prepareIosSetup(setup.dependencies)).plan.steps[1].action).toContain(text);
@@ -51,21 +51,11 @@ describe("plan", () => {
     expect((await prepareIosSetup(setup.dependencies)).plan.steps[1].action).toContain("/Applications/Xcode.app (16.4) is too old");
   });
 
-  it("gives licence and first launch as one line that works with any Xcode path", async () => {
-    const setup = createFakeSetup({
-      machine: { xcodes: [{ appPath: "/Applications/Xcode Dev's.app", version: "26.3" }], isLicenceAccepted: false, isFirstLaunchDone: false },
-    });
-    const developer = `'/Applications/Xcode Dev'\\''s.app/Contents/Developer`;
-    expect((await prepareIosSetup(setup.dependencies)).plan.steps[2].action).toContain(
-      `sudo env DEVELOPER_DIR=${developer}' ${developer}/usr/bin/xcodebuild' -license accept && sudo env DEVELOPER_DIR=${developer}' ${developer}/usr/bin/xcodebuild' -runFirstLaunch`,
-    );
-  });
-
-  it("asks only for the part that is missing", async () => {
+  it("accepts only the part that is missing", async () => {
     const setup = createFakeSetup({ machine: { xcodes: [FAKE_XCODE], isFirstLaunchDone: false } });
     const action = (await prepareIosSetup(setup.dependencies)).plan.steps[2].action;
-    expect(action).toContain("-runFirstLaunch");
-    expect(action).not.toContain("-license");
+    expect(action).toContain("components");
+    expect(action).not.toContain("licence");
   });
 
   it("counts only what is left to install towards the disk it needs", async () => {
@@ -146,7 +136,7 @@ describe("muggle ios-setup", () => {
     });
   });
 
-  it.each([{ machine: {} }, { machine: { xcodes: [FAKE_XCODE], isLicenceAccepted: false } }])(
+  it.each([{ machine: { macOsVersion: "15.2" } }])(
     "stops cleanly at the user's step without asking or changing anything, then resumes: %j",
     async (overrides) => {
       const setup = createFakeSetup({
@@ -259,7 +249,7 @@ describe("muggle ios-setup", () => {
   });
 
   it("reports waiting on the user in JSON", async () => {
-    const io = createCapturedIo(createFakeSetup({ machine: {} }));
+    const io = createCapturedIo(createFakeSetup({ machine: { macOsVersion: "15.2" } }));
     expect(await executeIosSetupCommand({ json: true }, io)).toBe(0);
     expect(JSON.parse(io.lines[0]).status).toBe(IosSetupStatus.WaitingOnYou);
   });

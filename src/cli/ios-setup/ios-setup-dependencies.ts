@@ -6,7 +6,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 
 import { isElectronAppInstalled, resolveElectronAppPathOrNull } from "../../../packages/mcps/src/index.js";
-import { createIosToolchainSystem, IOS_TOOLCHAIN_PINS } from "../../../packages/mcps/src/shared/ios-toolchain/index.js";
+import { createIosToolchainSystem, getIosToolchainPaths, IOS_TOOLCHAIN_PINS } from "../../../packages/mcps/src/shared/ios-toolchain/index.js";
 import { executeIosLocalProof } from "../../../packages/mcps/src/mcp/local/services/ios-local-run/index.js";
 import { readStudioCapabilitiesAsync } from "../../../packages/mcps/src/mcp/local/services/studio-run-session.js";
 import { StudioCapabilityEnum } from "../../../packages/mcps/src/mcp/local/services/studio-run-session-types.js";
@@ -16,6 +16,7 @@ import { describeCommandExit } from "../local-setup/local-setup-steps.js";
 import { installDriver } from "./driver-install.js";
 import { DOWNLOAD_TIMEOUT_MS, STUDIO_INSTALL_TIMEOUT_MS } from "./ios-setup-constants.js";
 import type { IIosSetupDependencies, IIosSetupStudio } from "./ios-setup-types.js";
+import { createXcodeFiles } from "./xcode-files.js";
 
 async function downloadFile(url: string, filePath: string): Promise<void> {
   const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
@@ -63,6 +64,8 @@ export function createIosSetupDependencies(): IIosSetupDependencies {
     runCommand: runExternalCommand,
     readFreeDiskBytes: readFreeDiskBytes,
     studio: studio,
+    xcodeFiles: createXcodeFiles(getIosToolchainPaths(system.dataDirectory).rootDirectory),
+    notify: (line) => console.error(line),
     launchProof: executeIosLocalProof,
   };
 }

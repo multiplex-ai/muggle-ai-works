@@ -53,11 +53,11 @@ Before an iOS test starts, tell the user its `reason`. The same line goes in the
 
 ### Setting up
 
-1. Run `muggle ios-setup --dry-run` and show the user the plan as printed: it lists each step, its size and what only they can do.
-2. Ask once: run these steps, or not. Only on a yes, run `muggle ios-setup --yes --json`. It can download tens of gigabytes, so run it in the background where the host allows.
+1. Run `muggle ios-setup --dry-run` and show the user the plan as printed: it lists each step, its size and what it needs from them.
+2. Ask once: run these steps, or not. Only on a yes, run `muggle ios-setup --yes --json`. It can download tens of gigabytes, so run it in the background where the host allows. When the plan installs Xcode or accepts its licence, say first what will appear: Apple's download page, where they sign in and download the version named, and later macOS's password window. Setup waits for both and prints what it waits for.
 3. Act on the report's `status`:
    - `complete` → run preflight again.
-   - `waiting-on-you` → relay the `detail` of each step whose `outcome` is `waiting-on-you`, word for word, and stop there. Never run that step for them: it can need their password or accept Apple's licence. Once the user says it is done, run step 2's command again; it does only what is missing.
+   - `waiting-on-you` → relay the `detail` of each step whose `outcome` is `waiting-on-you`, word for word, and stop there. Once the user says it is done, run step 2's command again; it does only what is missing.
    - `failed` → report the failed step's `detail`. The iOS test does not run.
 
 ## Uploading the app

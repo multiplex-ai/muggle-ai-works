@@ -82,11 +82,12 @@ function isProcessRunning(processId: number): boolean {
   }
 }
 
-function removeAbandonedPartials(toolchainsDirectory: string): void {
-  for (const name of fs.readdirSync(toolchainsDirectory)) {
+/** Deletes what installs that were killed left behind. */
+export function removeAbandonedPartials(directory: string): void {
+  for (const name of fs.readdirSync(directory)) {
     const processId = PARTIAL_TOOLCHAIN_PATTERN.exec(name)?.[1];
     if (processId !== undefined && !isProcessRunning(Number(processId))) {
-      fs.rmSync(path.join(toolchainsDirectory, name), { recursive: true, force: true });
+      fs.rmSync(path.join(directory, name), { recursive: true, force: true });
     }
   }
 }

@@ -21,7 +21,37 @@ export const MINIMUM_MACOS_FOR_XCODE = "15.6";
 /** Xcode 26.4 and later need this macOS. */
 export const MINIMUM_MACOS_FOR_LATEST_XCODE = "26.2";
 export const LAST_XCODE_BEFORE_LATEST_MACOS = "26.3";
+export const FIRST_XCODE_FOR_LATEST_MACOS = "26.4";
 export const XCODE_DOWNLOAD_URL = "https://developer.apple.com/download/all/?q=Xcode";
+
+/** A release as Apple names it, betas left out, and as a browser renames a second copy. */
+export const XCODE_ARCHIVE_PATTERN = /^Xcode_(\d+(?:\.\d+)*)(?:_(?:Apple_silicon|Universal))?(?:[ -]?\(?\d+\)?)?\.xip$/;
+export const XCODE_APP_DOWNLOAD_PATTERN = /^Xcode[^/]*\.app$/;
+/** Apple's own signing chain, or its team's. */
+export const APPLE_SIGNATURE_REQUIREMENT = '=anchor apple or (anchor apple generic and certificate leaf[subject.OU] = "59GAB85EFG")';
+/** `xip` unpacks only into the current folder. */
+export const XCODE_EXPAND_SCRIPT = 'cd "$1" && exec /usr/bin/xip --expand "$2"';
+/** Shows macOS's own password window; Muggle never sees the password. */
+export const ADMINISTRATOR_SCRIPT: readonly string[] = [
+  "on run argv",
+  "do shell script (item 1 of argv) with administrator privileges with prompt (item 2 of argv)",
+  "end run",
+];
+export const ADMINISTRATOR_PROMPT = "Muggle needs your password to accept Apple's Xcode licence and finish installing Xcode.";
+
+export const OPEN_EXECUTABLE = "/usr/bin/open";
+export const SHELL_EXECUTABLE = "/bin/sh";
+export const MOVE_EXECUTABLE = "/bin/mv";
+export const CODESIGN_EXECUTABLE = "/usr/bin/codesign";
+export const OSASCRIPT_EXECUTABLE = "/usr/bin/osascript";
+
+export const XCODE_COMMAND_TIMEOUT_MS = 3_600_000;
+export const XCODE_WAIT_POLL_MS = 5_000;
+/** Three hours, for a slow connection. */
+export const XCODE_WAIT_POLLS = 2_160;
+export const DOWNLOAD_PAGE_OPENED = "Waiting for your download. Sign in with your Apple account on the page that opened:";
+export const DOWNLOADS_UNREADABLE =
+  "Muggle may not read your Downloads folder. When the download ends, open it, then move Xcode into Applications. Setup goes on by itself.";
 
 export const TAR_EXECUTABLE = "/usr/bin/tar";
 /** Files, folders and symbolic links; no hard links or devices. */

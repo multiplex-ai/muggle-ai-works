@@ -18,17 +18,22 @@ import { IosLocalRunJobKindEnum, IosLocalRunStatusEnum } from "../../../packages
 import { describeCommandExit } from "../local-setup/local-setup-steps.js";
 
 import {
+  ADMINISTRATOR_PROMPT,
+  ADMINISTRATOR_SCRIPT,
   DRIVER_DISK_BYTES,
+  OSASCRIPT_EXECUTABLE,
   SIMULATOR_RUNTIME_ARGS,
   SIMULATOR_RUNTIME_SIZE,
   SIMULATOR_RUNTIME_TIMEOUT_MS,
   STUDIO_SIZE,
   STUDIO_UPGRADE_ACTION,
   UNSUPPORTED_MACHINE_EXPLANATIONS,
+  XCODE_COMMAND_TIMEOUT_MS,
   XCODE_SIZE,
 } from "./ios-setup-constants.js";
-import { IosSetupStepId, IosSetupStepState, type IIosSetupContext, type IIosSetupStep } from "./ios-setup-types.js";
-import { buildXcodeAgreementsCommand, describeXcodeInstall } from "./user-instructions.js";
+import { IosSetupStepId, IosSetupStepState, type IIosSetupContext, type IIosSetupStep, type IXcodeAgreementNeeds } from "./ios-setup-types.js";
+import { buildXcodeAgreementsCommand, canMacOsRunXcode, describeXcodeInstall } from "./user-instructions.js";
+import { installXcode, verifyAppleSignature } from "./xcode-install.js";
 
 function isMissing(context: IIosSetupContext, requirement: IosSetupRequirement): boolean {
   return context.machine.state === IosMachineState.NeedsSetup && context.machine.missing.includes(requirement);
@@ -56,31 +61,61 @@ const xcodeStep: IIosSetupStep = {
       return { state: IosSetupStepState.InPlace, action: `Xcode ${xcode?.version} at ${xcode?.appPath}.` };
     }
     return {
-      state: IosSetupStepState.WaitingOnYou,
+      state: canMacOsRunXcode(machine.macOsVersion) ? IosSetupStepState.ToRun : IosSetupStepState.WaitingOnYou,
       action: describeXcodeInstall(machine.xcodeSearch, machine.macOsVersion),
       size: XCODE_SIZE,
     };
   },
+  run: async (context) => {
+    if (context.machine.state !== IosMachineState.NeedsSetup) {
+      throw new Error("This Mac needs no Xcode.");
+    }
+    return installXcode(context, context.machine.macOsVersion);
+  },
 };
+
+function readAgreementNeeds(context: IIosSetupContext): IXcodeAgreementNeeds {
+  return {
+    licence: isMissing(context, IosSetupRequirement.XcodeLicence),
+    firstLaunch: isMissing(context, IosSetupRequirement.XcodeFirstLaunch),
+  };
+}
+
+const AGREEMENTS_IN_PLACE = "Accepted and installed.";
 
 const xcodeAgreementsStep: IIosSetupStep = {
   stepId: IosSetupStepId.XcodeAgreements,
   inspect: async (context) => {
-    const needs = {
-      licence: isMissing(context, IosSetupRequirement.XcodeLicence),
-      firstLaunch: isMissing(context, IosSetupRequirement.XcodeFirstLaunch),
-    };
+    const needs = readAgreementNeeds(context);
     if (!needs.licence && !needs.firstLaunch) {
-      return { state: IosSetupStepState.InPlace, action: "Accepted and installed." };
+      return { state: IosSetupStepState.InPlace, action: AGREEMENTS_IN_PLACE };
     }
-    if (!context.xcode) {
-      return { state: IosSetupStepState.WaitingOnYou, action: "Once Xcode is installed, setup prints one command that needs your password." };
-    }
-    const licenceNote = needs.licence ? " It accepts Apple's Xcode licence for you." : "";
+    const parts = [...(needs.licence ? ["accept Apple's Xcode licence for you"] : []), ...(needs.firstLaunch ? ["install Xcode's components"] : [])];
     return {
-      state: IosSetupStepState.WaitingOnYou,
-      action: `Run this in a terminal; it asks for your password.${licenceNote}\n\n    ${buildXcodeAgreementsCommand(context.xcode, needs)}\n`,
+      state: IosSetupStepState.ToRun,
+      action: `Once you type your password in the window macOS shows, ${parts.join(" and ")}. Muggle never sees the password.`,
     };
+  },
+  run: async (context) => {
+    const { dependencies } = context;
+    const needs = readAgreementNeeds(context);
+    if (!needs.licence && !needs.firstLaunch) {
+      return AGREEMENTS_IN_PLACE;
+    }
+    const xcode = requireXcode(context);
+    await verifyAppleSignature(dependencies, `${xcode.developerDirectory}/usr/bin/xcodebuild`);
+    dependencies.notify("macOS is asking for your password in a window of its own.");
+    const outcome = await dependencies.runCommand({
+      command: OSASCRIPT_EXECUTABLE,
+      args: [...ADMINISTRATOR_SCRIPT.flatMap((line) => ["-e", line]), buildXcodeAgreementsCommand(xcode, needs), ADMINISTRATOR_PROMPT],
+      timeoutMs: XCODE_COMMAND_TIMEOUT_MS,
+    });
+    if (outcome.exitCode !== 0) {
+      throw new Error(
+        `It did not finish (${describeCommandExit(outcome)}). To do it yourself, run this in a terminal:\n\n    ${buildXcodeAgreementsCommand(xcode, needs, "sudo ")}\n`,
+      );
+    }
+    return AGREEMENTS_IN_PLACE;
   },
 };
 
@@ -92,6 +127,9 @@ const simulatorRuntimeStep: IIosSetupStep = {
       : { state: IosSetupStepState.InPlace, action: "Installed." },
   run: async (context) => {
     const xcode = requireXcode(context);
+    if (!isMissing(context, IosSetupRequirement.SimulatorRuntime)) {
+      return "Installed.";
+    }
     const download = await context.dependencies.runCommand({
       command: `${xcode.developerDirectory}/usr/bin/xcodebuild`,
       args: SIMULATOR_RUNTIME_ARGS,

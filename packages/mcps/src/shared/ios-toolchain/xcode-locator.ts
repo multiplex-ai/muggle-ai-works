@@ -51,7 +51,7 @@ async function readInfoValue(system: IIosToolchainSystem, appPath: string, key: 
 }
 
 /** Undefined when the app is not Xcode. */
-async function inspectXcodeApp(
+export async function inspectXcodeApp(
   system: IIosToolchainSystem,
   appPath: string,
   macOsVersion: string,

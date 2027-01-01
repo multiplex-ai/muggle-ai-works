@@ -111,6 +111,30 @@ export type IosProofLauncher = (job: IIosLocalRunProofJob) => Promise<IIosLocalR
 /** Saves a URL to a file; throws when the download does not finish. */
 export type FileDownloader = (url: string, filePath: string) => Promise<void>;
 
+/** What a found Xcode still lacks before it runs. */
+export interface IXcodeAgreementNeeds {
+  licence: boolean;
+  firstLaunch: boolean;
+}
+
+/** One item in a folder. */
+export interface IDownloadEntry {
+  name: string;
+  sizeBytes: number;
+}
+
+/** The folders the Xcode install works in. */
+export interface IXcodeFiles {
+  /** Undefined when macOS or the file system refuses. */
+  listFiles: (directory: string) => IDownloadEntry[] | undefined;
+  canWrite: (directory: string) => boolean;
+  /** An empty folder to unpack into. */
+  createStagingDirectory: () => string;
+  removeDirectory: (directory: string) => void;
+  /** Pauses between two looks at the Downloads folder. */
+  wait: () => Promise<void>;
+}
+
 /** What the driver install touches outside the file system. */
 export interface IDriverInstallTools {
   dataDirectory: string;
@@ -128,6 +152,9 @@ export interface IIosSetupDependencies {
   runCommand: CommandRunner;
   readFreeDiskBytes: (directory: string) => Promise<number | undefined>;
   studio: IIosSetupStudio;
+  xcodeFiles: IXcodeFiles;
+  /** Tells the user what a running step waits for; never on stdout, which `--json` owns. */
+  notify: PrintLine;
   launchProof: IosProofLauncher;
 }
 

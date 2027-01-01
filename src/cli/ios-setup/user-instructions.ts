@@ -1,4 +1,4 @@
-/** What setup asks of the user: the steps that need their Apple account or password. */
+/** Wording and commands for the parts that need the user's Apple account or password. */
 
 import {
   compareAppleVersions,
@@ -15,33 +15,49 @@ import {
   XCODE_DOWNLOAD_URL,
   XCODE_PROBLEM_LABELS,
 } from "./ios-setup-constants.js";
+import type { IXcodeAgreementNeeds } from "./ios-setup-types.js";
+
+function needsOlderXcode(macOsVersion: string): boolean {
+  return compareAppleVersions(macOsVersion, MINIMUM_MACOS_FOR_LATEST_XCODE) < 0;
+}
+
+/** Which Xcode to pick on Apple's page. */
+export function describeXcodeChoice(macOsVersion: string): string {
+  return needsOlderXcode(macOsVersion)
+    ? `Download Xcode ${LAST_XCODE_BEFORE_LATEST_MACOS} (Apple silicon), the newest this macOS can run.`
+    : `Download the newest Xcode release that runs on macOS ${macOsVersion}.`;
+}
+
+export function buildXcodeDownloadUrl(macOsVersion: string): string {
+  return needsOlderXcode(macOsVersion) ? `${XCODE_DOWNLOAD_URL}%20${LAST_XCODE_BEFORE_LATEST_MACOS}` : XCODE_DOWNLOAD_URL;
+}
+
+export function canMacOsRunXcode(macOsVersion: string): boolean {
+  return compareAppleVersions(macOsVersion, MINIMUM_MACOS_FOR_XCODE) >= 0;
+}
 
 export function describeXcodeInstall(search: IXcodeSearch, macOsVersion: string): string {
   const rejected = search.rejected.map(
     ({ appPath, version, problem }) => `${appPath}${version ? ` (${version})` : ""} ${XCODE_PROBLEM_LABELS[problem]}.`,
   );
-  const macOsUpdate =
-    compareAppleVersions(macOsVersion, MINIMUM_MACOS_FOR_XCODE) < 0 ? [`Update macOS to ${MINIMUM_MACOS_FOR_XCODE} or later first.`] : [];
-  const versions =
-    compareAppleVersions(macOsVersion, MINIMUM_MACOS_FOR_LATEST_XCODE) < 0
-      ? `Xcode ${MINIMUM_XCODE_VERSION} to ${LAST_XCODE_BEFORE_LATEST_MACOS}, which this macOS can run,`
-      : `Xcode ${MINIMUM_XCODE_VERSION} or later`;
-  return [
-    ...rejected,
-    ...macOsUpdate,
-    `Download ${versions} from ${XCODE_DOWNLOAD_URL} with your Apple account, and put it in your Applications folder.`,
-    "An Xcode kept elsewhere is found only when it is the one selected with xcode-select.",
-  ].join(" ");
+  const action = canMacOsRunXcode(macOsVersion)
+    ? [
+        `Setup opens ${buildXcodeDownloadUrl(macOsVersion)}, where you sign in with your Apple account; Muggle never sees the sign-in.`,
+        describeXcodeChoice(macOsVersion),
+        "Setup waits for it, checks that Apple signed it, and puts it in your Applications folder.",
+      ]
+    : [`Update macOS to ${MINIMUM_MACOS_FOR_XCODE} or later first; Xcode ${MINIMUM_XCODE_VERSION} needs it.`];
+  return [...rejected, ...action].join(" ");
 }
 
 function quoteForShell(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-/** One line to paste. `env` carries the Xcode pointer because sudo drops it. */
-export function buildXcodeAgreementsCommand(xcode: IXcodeInstall, needs: { licence: boolean; firstLaunch: boolean }): string {
+/** What needs an administrator. `env` carries the Xcode pointer, which a privileged shell drops. */
+export function buildXcodeAgreementsCommand(xcode: IXcodeInstall, needs: IXcodeAgreementNeeds, prefix = ""): string {
   const xcodebuild = [
-    "sudo env",
+    `${prefix}/usr/bin/env`,
     `${DEVELOPER_DIR_ENV_VAR}=${quoteForShell(xcode.developerDirectory)}`,
     quoteForShell(`${xcode.developerDirectory}/usr/bin/xcodebuild`),
   ].join(" ");

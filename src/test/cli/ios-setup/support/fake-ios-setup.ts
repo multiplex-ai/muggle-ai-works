@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import {
   getIosToolchainPaths,
   IOS_TOOLCHAIN_PINS,
@@ -13,12 +15,13 @@ import {
   type IIosLocalRunProofResult,
 } from "../../../../../packages/mcps/src/mcp/local/types/ios-local-run-types.js";
 import { createFakeSystem, type IFakeMachine, type IFakeSystem } from "../../../../../packages/mcps/src/test/ios-toolchain-fake-system.js";
-import type { IIosSetupCommandIo, IIosSetupDependencies } from "../../../../cli/ios-setup/ios-setup-types.js";
+import type { IDownloadEntry, IIosSetupCommandIo, IIosSetupDependencies } from "../../../../cli/ios-setup/ios-setup-types.js";
 import type { ICommandRequest } from "../../../../cli/local-setup/local-setup-types.js";
 
 const GB = 1024 ** 3;
 
 export const FAKE_XCODE = { appPath: "/Applications/Xcode.app", version: "26.3" };
+export const STAGING_DIRECTORY = "/staging";
 export const NO_DEVICES = '{"devices":{}}';
 export const NO_RUNTIMES = '{"runtimes":[]}';
 const CREATABLE_RUNTIMES = JSON.stringify({
@@ -40,6 +43,13 @@ export interface IFakeSetupState {
   doesInstalledStudioRunIos: boolean;
   proofResult: Partial<IIosLocalRunProofResult> | undefined;
   runtimeDownloadExitCode: number;
+  /** What the Downloads folder holds at each look, the last one from then on; undefined when it cannot be read. */
+  downloads: (IDownloadEntry[] | undefined)[];
+  /** The Xcode inside the download. */
+  downloadedXcode: { version: string; minimumMacOs?: string };
+  isSignedByApple: boolean;
+  canWriteApplications: boolean;
+  isPasswordGiven: boolean;
 }
 
 export interface IFakeSetup {
@@ -49,6 +59,7 @@ export interface IFakeSetup {
   /** Everything that changed the machine, in order. */
   changes: string[];
   installCommands: ICommandRequest[];
+  notices: string[];
   proofJobs: IIosLocalRunProofJob[];
   /** Whether the setup looked finished while the proof ran. */
   wasMarkedDuringProof: boolean | undefined;
@@ -67,16 +78,60 @@ export function createFakeSetup(overrides: Partial<IFakeSetupState> = {}): IFake
     doesInstalledStudioRunIos: true,
     proofResult: { status: IosLocalRunStatusEnum.Passed },
     runtimeDownloadExitCode: 0,
+    downloads: [[]],
+    downloadedXcode: { version: "26.3" },
+    isSignedByApple: true,
+    canWriteApplications: true,
+    isPasswordGiven: true,
     ...overrides,
   };
-  const system = createFakeSystem(state.machine);
   const changes: string[] = [];
+  const xcodes = (state.machine.xcodes ??= []);
+  const system = createFakeSystem(state.machine);
+  const addXcode = (appPath: string): void => {
+    xcodes.push({ appPath: appPath, ...state.downloadedXcode });
+    for (const program of ["simctl", "xcodebuild"]) {
+      system.files.set(`${appPath}/Contents/Developer/usr/bin/${program}`, "");
+    }
+  };
+  /** Acts as the programs the setup runs; returns the exit code. */
+  const runProgram = ({ command, args }: ICommandRequest): number => {
+    switch (path.posix.basename(command)) {
+      case "open":
+        changes.push("page");
+        return 0;
+      case "codesign":
+        return state.isSignedByApple ? 0 : 3;
+      case "sh":
+        addXcode(`${args[3]}/Xcode.app`);
+        return 0;
+      case "mv":
+        changes.push("xcode");
+        addXcode(args[2]);
+        return 0;
+      case "osascript":
+        if (!state.isPasswordGiven) {
+          return 1;
+        }
+        changes.push("licence");
+        state.machine.isLicenceAccepted = true;
+        state.machine.isFirstLaunchDone = true;
+        return 0;
+      default:
+        changes.push("runtime");
+        if (state.runtimeDownloadExitCode === 0) {
+          state.machine.simctlOutput = CREATABLE_RUNTIMES;
+        }
+        return state.runtimeDownloadExitCode;
+    }
+  };
   const runSystemCommand = system.runCommand;
   const setup: IFakeSetup = {
     state: state,
     system: system,
     changes: changes,
     installCommands: [],
+    notices: [],
     proofJobs: [],
     wasMarkedDuringProof: undefined,
     markDriverInstalled: () => {
@@ -114,11 +169,20 @@ export function createFakeSetup(overrides: Partial<IFakeSetupState> = {}): IFake
       },
       runCommand: async (request) => {
         setup.installCommands.push(request);
-        changes.push("runtime");
-        if (state.runtimeDownloadExitCode === 0) {
-          state.machine.simctlOutput = CREATABLE_RUNTIMES;
-        }
-        return { exitCode: state.runtimeDownloadExitCode, stdout: "", stderr: "no network" };
+        return { exitCode: runProgram(request), stdout: "", stderr: "no network" };
+      },
+      notify: (line) => void setup.notices.push(line),
+      xcodeFiles: {
+        listFiles: (directory) =>
+          directory === STAGING_DIRECTORY
+            ? [{ name: "Xcode.app", sizeBytes: 1 }]
+            : state.downloads.length > 1
+              ? state.downloads.shift()
+              : state.downloads[0],
+        canWrite: () => state.canWriteApplications,
+        createStagingDirectory: () => STAGING_DIRECTORY,
+        removeDirectory: (directory) => void changes.push(`removed ${directory}`),
+        wait: async () => undefined,
       },
       readFreeDiskBytes: async () => (state.freeDiskGb === undefined ? undefined : state.freeDiskGb * GB),
       studio: {

@@ -50,7 +50,8 @@ function toDecisionRecord(candidate: unknown): DecisionRecord | null {
   };
 }
 
-function decisionRecordsIn(prEntry: unknown): Record<string, DecisionRecord> {
+/** Every decision one PR's `last_seen.json` entry records, by decision id; malformed entries are left out. */
+export function decisionRecordsIn(prEntry: unknown): Record<string, DecisionRecord> {
   const records: Record<string, DecisionRecord> = {};
   for (const [decisionId, candidate] of Object.entries(asRecord(asRecord(prEntry).decisions))) {
     const record = toDecisionRecord(candidate);

@@ -70,6 +70,10 @@ export interface LastSeenDecision {
   documentPath?: unknown;
   /** The 1-based option chosen, null for a free-text answer or while open. */
   choice?: unknown;
+  /** Linear's id of the issue a ticket decision was asked on. */
+  ticketIssueId?: unknown;
+  /** Linear's id of the comment carrying a ticket decision. */
+  ticketCommentId?: unknown;
 }
 
 /** A decision comment awaiting its answer, as the loop watches it. */
@@ -83,6 +87,13 @@ export interface OpenDocumentDecision {
   decisionId: string;
   /** Repo-relative path of the spec document holding the decision's block. */
   documentPath: string;
+}
+
+/** A decision asked on a Linear issue and awaiting its answer, as the loop watches it. */
+export interface OpenTicketDecision {
+  decisionId: string;
+  /** Linear's id of the issue holding the decision's comment. */
+  ticketIssueId: string;
 }
 
 /**
@@ -166,6 +177,8 @@ export interface ArmFloorEvidence {
   openDecisions: OpenDecision[];
   /** Open spec-document decisions whose id and path can travel in a watermark line, in decision-id order. */
   openDocumentDecisions: OpenDocumentDecision[];
+  /** Open ticket decisions whose id and issue id can travel in a watermark line, in decision-id order. */
+  openTicketDecisions: OpenTicketDecision[];
 }
 
 /** The newest comment of one unresolved thread muggle has not answered, with the review that owns it. */
@@ -212,6 +225,8 @@ export enum PrWatchVerdictCommand {
   ForwardHold = "forward-hold",
   /** What a merged PR's watch does about its build decisions, for the arm, the loop and the tick. */
   PostMergeWatch = "post-merge-watch",
+  /** The answers Linear holds for the open ticket decisions, for `pr-watch-loop.sh`'s periodic read. Reads only. */
+  TicketAnswers = "ticket-answers",
 }
 
 /** The `--flag value` pairs a `pr-watch-verdict.mjs` invocation carries, by flag name without the dashes. */

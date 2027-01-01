@@ -1,4 +1,5 @@
 import { readFileSync } from "fs";
+import { PrWatchVerdictCommand } from "./types.js";
 import { runPrWatchVerdictCommand } from "./verdictCommand.js";
 import { resolveWatchPreferences } from "./watchPreferences.js";
 
@@ -12,7 +13,10 @@ function readLastSeenFromStdin(): string {
   }
 }
 
-const outcome = runPrWatchVerdictCommand(process.argv.slice(2), readLastSeenFromStdin(), () => resolveWatchPreferences());
+const commandLine = process.argv.slice(2);
+// `ticket-answers` reads its slot's file itself, so a run from a terminal must not wait on stdin.
+const lastSeenJson = commandLine[0] === PrWatchVerdictCommand.TicketAnswers ? "" : readLastSeenFromStdin();
+const outcome = runPrWatchVerdictCommand(commandLine, lastSeenJson, () => resolveWatchPreferences());
 process.stderr.write(outcome.stderr);
 process.stdout.write(outcome.stdout);
 process.exitCode = outcome.exitCode;

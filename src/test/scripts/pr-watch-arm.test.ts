@@ -69,7 +69,7 @@ describe.skipIf(!hasBash)("pr-watch-arm.sh contract", () => {
   // separately, because performing them separately is how the watermark got
   // dropped and the watch became a silent no-op.
   it("seeds every watermark key the loop reads", () => {
-    ["REV=", "COM=", "CONV=", "THREADS=", "CIRED=", "REBASED=", "BLOCKED_CIDIGEST=", "REBASE_HELD=", "CI_RETRY_AT=", "DECISIONS=", "DOC_DECISIONS="].forEach((key) => {
+    ["REV=", "COM=", "CONV=", "THREADS=", "CIRED=", "REBASED=", "BLOCKED_CIDIGEST=", "REBASE_HELD=", "CI_RETRY_AT=", "DECISIONS=", "DOC_DECISIONS=", "TICKET_DECISIONS="].forEach((key) => {
       expect(body).toContain(key);
     });
   });
@@ -1894,5 +1894,114 @@ describe.skipIf(!hasBash || !hasJq)("pr-watch /muggle replies are decision answe
     const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
     writeFileSync(join(slot, "watch-watermark.env"), `${ZERO_FLOOR_WATERMARK}CONV=0\n`);
     expect(eventLines(runLoopOverSlot(slot, stubGhWithDecisionReply("/muggle 2", slot)))).toEqual([]);
+  }, 60_000);
+});
+
+const TICKET_ISSUE_ID = "8d1f0c2e-3a4b-4c5d-9e6f-7a8b9c0d1e2f";
+const NODE_RUNS_FILE = "node-runs";
+const TICKET_WATERMARK = `${CONV_FLOORED_WATERMARK}TICKET_DECISIONS="t1:${TICKET_ISSUE_ID}"\n`;
+// No key, so the shipped bundle never reaches Linear from a test.
+const NO_LINEAR_KEY_ENV = { LINEAR_API_KEY: "" };
+
+const openTicketRecord = (overrides: object = {}): object => ({
+  state: "open",
+  commentId: 0,
+  options: ["Repair again", "Ship as is"],
+  channel: "ticket",
+  ticketIssueId: TICKET_ISSUE_ID,
+  ticketCommentId: "comment-1",
+  ...overrides,
+});
+
+// A `node` ahead of the real one in `stubDir` that logs each run's arguments and answers `ticket-answers` with
+// `ticketAnswerLines`; every other script runs on the real node.
+function stubTicketAnswersNode(stubDir: string, ticketAnswerLines: string): void {
+  const answersPath = join(stubDir, "ticket-answers.out");
+  writeFileSync(answersPath, ticketAnswerLines);
+  const node = join(stubDir, "node");
+  writeFileSync(
+    node,
+    [
+      "#!/usr/bin/env bash",
+      `echo "$*" >> "${toBash(join(stubDir, NODE_RUNS_FILE))}"`,
+      `if [ "$2" = "ticket-answers" ]; then cat "${toBash(answersPath)}"; exit 0; fi`,
+      `exec "${toBash(process.execPath)}" "$@"`,
+      "",
+    ].join("\n"),
+  );
+  chmodSync(node, 0o755);
+}
+
+const ticketAnswersRuns = (stubDir: string): string[] => {
+  const nodeRunsPath = join(stubDir, NODE_RUNS_FILE);
+  return existsSync(nodeRunsPath)
+    ? readFileSync(nodeRunsPath, "utf8").split("\n").filter((line) => line.includes(" ticket-answers "))
+    : [];
+};
+
+// Runs the loop over a slot seeded with `watermark` and `lastSeenEntry` while the PR stays quiet, `ticketAnswerLines`
+// standing in for the bundle's `ticket-answers` unless it is undefined.
+function loopOverTicketDecision(
+  watermark: string,
+  ticketAnswerLines?: string,
+  lastSeenEntry: object = { decisions: { t1: openTicketRecord() } },
+): { slot: string; stubDir: string; stdout: string } {
+  const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+  writeFileSync(join(slot, "watch-watermark.env"), watermark);
+  writeFileSync(join(slot, "last_seen.json"), JSON.stringify({ "o/n#1": lastSeenEntry }));
+  const stubDir = stubGhDir("OPEN", "", 0, slot);
+  writeFileSync(join(stubDir, "state.tsv"), decisionStateLine(""));
+  if (ticketAnswerLines !== undefined) stubTicketAnswersNode(stubDir, ticketAnswerLines);
+  return { slot: slot, stubDir: stubDir, stdout: runLoopOverSlot(slot, stubDir, NO_LINEAR_KEY_ENV) };
+}
+
+// A decision asked on the Linear issue is answered there, where no PR poll sees it, so the loop asks the bundle.
+describe.skipIf(!hasBash)("pr-watch ticket decisions", () => {
+  it("arm writes TICKET_DECISIONS for open ticket records only", () => {
+    const { slot } = armOverFeedback(
+      {
+        decisions: {
+          t1: openTicketRecord(),
+          "t-done": openTicketRecord({ state: "answered" }),
+          "e2e-repair": { state: "open", commentId: 500 },
+        },
+      },
+      decisionStateLine(""),
+      undefined,
+      {},
+      NO_LINEAR_KEY_ENV,
+    );
+    const watermark = readSlotFile(slot, "watch-watermark.env");
+    expect(watermark).toContain(`TICKET_DECISIONS="t1:${TICKET_ISSUE_ID}"\n`);
+    expect(watermark).toContain('DECISIONS="e2e-repair:500"\n');
+  }, 60_000);
+
+  it("wakes once on an answer on the ticket, however many loops follow", () => {
+    const { slot, stubDir, stdout } = loopOverTicketDecision(TICKET_WATERMARK, "ANSWERED id=t1 choice=2\n");
+    expect(eventLines(stdout)).toEqual(["EVENT pr=1 decision answered id=t1 choice=2"]);
+    expect(ticketAnswersRuns(stubDir)).toHaveLength(1);
+    expect(ticketAnswersRuns(stubDir)[0]).toContain(`ticket-answers --slot ${toBash(slot)} --pr-key o/n#1`);
+    expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="t1"\n');
+
+    const nextStubDir = stubGhDir("OPEN", "", 0, slot);
+    writeFileSync(join(nextStubDir, "state.tsv"), decisionStateLine(""));
+    stubTicketAnswersNode(nextStubDir, "ANSWERED id=t1 choice=2\n");
+    expect(eventLines(runLoopOverSlot(slot, nextStubDir, NO_LINEAR_KEY_ENV))).toEqual([]);
+  }, 60_000);
+
+  it("logs an error to watch-fetch.log and keeps polling, reading Linear once in its first polls", () => {
+    const { slot, stubDir, stdout } = loopOverTicketDecision(TICKET_WATERMARK);
+    expect(eventLines(stdout)).toEqual([]);
+    expect(stdout).not.toContain("WATCH-FAIL");
+    expect(stateReadsServed(stubDir)).toBe(STATE_READS_BEFORE_SUPERSEDE);
+    const errorLines = readSlotFile(slot, "watch-fetch.log").split("\n").filter((line) => line.includes("ERROR"));
+    expect(errorLines).toHaveLength(1);
+    expect(errorLines[0]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ ERROR LINEAR_API_KEY is not set where this agent runs$/);
+  }, 60_000);
+
+  it("asks nothing while no ticket decision is watched", () => {
+    const { stubDir, stdout } = loopOverTicketDecision(CONV_FLOORED_WATERMARK, "ANSWERED id=t1 choice=2\n");
+    expect(eventLines(stdout)).toEqual([]);
+    expect(ticketAnswersRuns(stubDir)).toEqual([]);
   }, 60_000);
 });

@@ -277,6 +277,7 @@ var NEEDS_INPUT_LINE = /^needs input:/i;
 var TRAILING_MARKDOWN = /[*_`\s]+$/;
 var DECISION_POSTED_LINE = /DECISION-POSTED id=(\S+)(?: channel=pr)? comment=(\d+)/g;
 var DECISION_SPEC_POSTED_LINE = /^DECISION-POSTED id=([A-Za-z0-9._-]+) channel=spec doc=(.+?) push=required(?: fallback-from=[a-z]+)?$/;
+var DECISION_TICKET_POSTED_LINE = /^DECISION-POSTED id=([A-Za-z0-9._-]+) channel=ticket issue=([A-Z][A-Z0-9]*-\d+) url=\S+(?: fallback-from=[a-z]+)?$/;
 var DECISION_CHAT_LINE = /^DECISION-CHAT id=[A-Za-z0-9._-]+$/;
 var MAX_QUESTION_GATE_BLOCKS = 3;
 var NUMBERED_OPTION_LINE = /^\s*(?:[-*]\s+)?\d+[.)]\s+\S/;
@@ -2671,6 +2672,7 @@ var DecisionChannel = /* @__PURE__ */ ((DecisionChannel2) => {
   DecisionChannel2["Chat"] = "chat";
   DecisionChannel2["PullRequest"] = "pr";
   DecisionChannel2["SpecDocument"] = "spec";
+  DecisionChannel2["Ticket"] = "ticket";
   return DecisionChannel2;
 })(DecisionChannel || {});
 
@@ -2704,7 +2706,11 @@ function toDecisionRecord(candidate) {
     channel: nullableChannel(fields.channel) ?? "pr" /* PullRequest */,
     documentPath: nullableString(fields.documentPath),
     fallbackFrom: nullableChannel(fields.fallbackFrom),
-    fallbackReason: nullableString(fields.fallbackReason)
+    fallbackReason: nullableString(fields.fallbackReason),
+    ticketIssueId: nullableString(fields.ticketIssueId),
+    ticketIdentifier: nullableString(fields.ticketIdentifier),
+    ticketCommentId: nullableString(fields.ticketCommentId),
+    ticketUrl: nullableString(fields.ticketUrl)
   };
 }
 function decisionRecordsIn(prEntry) {
@@ -2784,6 +2790,12 @@ function specDecisionsPostedThisTurn(transcriptTail) {
     return postedMatch ? [{ decisionId: postedMatch[1], documentPath: postedMatch[2] }] : [];
   });
 }
+function ticketDecisionsPostedThisTurn(transcriptTail) {
+  return toolResultLinesThisTurn(transcriptTail).flatMap((resultLine) => {
+    const postedMatch = DECISION_TICKET_POSTED_LINE.exec(resultLine);
+    return postedMatch ? [{ decisionId: postedMatch[1], issueIdentifier: postedMatch[2] }] : [];
+  });
+}
 function isChatDecisionThisTurn(transcriptTail) {
   return toolResultLinesThisTurn(transcriptTail).some((resultLine) => DECISION_CHAT_LINE.test(resultLine));
 }
@@ -2803,8 +2815,16 @@ function hasOpenSpecDecisionAmong(slotPaths, posts) {
     )
   );
 }
+function hasOpenTicketDecisionAmong(slotPaths, posts) {
+  if (posts.length === 0) return false;
+  return slotPaths.some(
+    (slotPath) => readAllDecisionReadouts(slotPath).some(
+      ({ decisionId, record }) => record.state === "open" /* Open */ && record.channel === "ticket" /* Ticket */ && posts.some((post) => post.decisionId === decisionId && post.issueIdentifier === record.ticketIdentifier)
+    )
+  );
+}
 function isDecisionCarriedThisTurn(slotPaths, transcriptTail, isChatChannelOpen2) {
-  return isChatChannelOpen2 && isChatDecisionThisTurn(transcriptTail) || hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) || hasOpenSpecDecisionAmong(slotPaths, specDecisionsPostedThisTurn(transcriptTail));
+  return isChatChannelOpen2 && isChatDecisionThisTurn(transcriptTail) || hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) || hasOpenSpecDecisionAmong(slotPaths, specDecisionsPostedThisTurn(transcriptTail)) || hasOpenTicketDecisionAmong(slotPaths, ticketDecisionsPostedThisTurn(transcriptTail));
 }
 function questionGateDecision(state, evidence, maxBlocks = MAX_QUESTION_GATE_BLOCKS) {
   const blockCount = state.questionGateBlockCount ?? 0;
@@ -3232,6 +3252,32 @@ var UNATTENDED_ENVIRONMENT_VARIABLE = "MUGGLE_UNATTENDED";
 var UNATTENDED_FLAG_VALUE = "1";
 var CI_ENVIRONMENT_VARIABLE = "CI";
 var CI_UNSET_VALUES = ["", "0", "false"];
+var LINEAR_API_URL = "https://api.linear.app/graphql";
+var LINEAR_API_KEY_ENV = "LINEAR_API_KEY";
+var LINEAR_REQUEST_TIMEOUT_MS = 15e3;
+`
+const chunks = [];
+process.stdin.on("data", (chunk) => chunks.push(chunk));
+process.stdin.on("end", async () => {
+  const print = (response) => process.stdout.write(JSON.stringify(response));
+  try {
+    const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const response = await fetch(${JSON.stringify(LINEAR_API_URL)}, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: process.env[${JSON.stringify(LINEAR_API_KEY_ENV)}] },
+      body: JSON.stringify({ query: payload.query, variables: payload.variables }),
+      signal: AbortSignal.timeout(${LINEAR_REQUEST_TIMEOUT_MS}),
+    });
+    if (!response.ok) return print({ data: null, errorMessage: "HTTP " + response.status });
+    const body = await response.json();
+    const firstError = Array.isArray(body.errors) && body.errors.length > 0 ? body.errors[0] : null;
+    if (firstError) return print({ data: null, errorMessage: String(firstError.message || "GraphQL error") });
+    return print({ data: body.data === undefined ? null : body.data, errorMessage: null });
+  } catch (error) {
+    return print({ data: null, errorMessage: String(error && error.message ? error.message : error) });
+  }
+});
+`;
 
 // src/pr-decision/chatReachability.ts
 function isChatReachable(environment, chatQuestions) {
@@ -3300,7 +3346,8 @@ var DECISION_CHANNELS = [
 var DECISION_DOCUMENTS = [
   "auto" /* Auto */,
   "spec" /* Spec */,
-  "pr" /* Pr */
+  "pr" /* Pr */,
+  "ticket" /* Ticket */
 ];
 var ALWAYS_ASK = [
   "always" /* Always */,

@@ -131,6 +131,12 @@ read_watermark() {
 verdict_script="${script_dir}/pr-watch-verdict.mjs"
 last_seen_file="${slot}/last_seen.json"
 
+# Linear caps each API key's requests per hour, so its threads are read every
+# fifth poll: about every five minutes at the default interval, the first poll
+# included.
+TICKET_POLL_EVERY_ITERATIONS=5
+ticket_poll_iteration=0
+
 # Whether the forward stages still own the PR, read from last_seen.json on every
 # poll. The handoff lifts the hold by rewriting that file while this loop runs,
 # so a hold copied in at arm time kept a released PR silent through conflicts
@@ -207,6 +213,7 @@ while :; do
     watermark_ci_retry_at=$(read_watermark CI_RETRY_AT)
     watermark_decisions=$(read_watermark DECISIONS)
     watermark_doc_decisions=$(read_watermark DOC_DECISIONS)
+    watermark_ticket_decisions=$(read_watermark TICKET_DECISIONS)
     is_forward_held=""
     forward_stages_in_flight && is_forward_held=1
 
@@ -440,6 +447,31 @@ while :; do
             fi
         done
         [ -n "$is_doc_read_due" ] && [ -z "$is_doc_read_failed" ] && watch_record_doc_read_head "$slot" "$head_sha"
+    fi
+
+    # A decision asked on the Linear issue is answered in its thread there, which
+    # no PR poll sees, so the bundle reads the issue; it records nothing, leaving
+    # that to the tick. A failed read is logged and polled again later: a key
+    # missing where this loop runs must neither end the watch nor wake it.
+    if [ -n "$watermark_ticket_decisions" ]; then
+        if [ $((ticket_poll_iteration % TICKET_POLL_EVERY_ITERATIONS)) -eq 0 ]; then
+            while IFS= read -r ticket_line; do
+                ticket_line="${ticket_line%$'\r'}"
+                case "$ticket_line" in
+                    "ANSWERED id="*)
+                        ticket_answer="${ticket_line#ANSWERED id=}"
+                        decision_id="${ticket_answer%% choice=*}"
+                        decision_choice="${ticket_answer#* choice=}"
+                        if watch_wake_decision_answered "$pr_number" "$decision_id" "$decision_choice" "$reported_decisions"; then
+                            reported_decisions="${reported_decisions:+${reported_decisions},}${decision_id}"
+                            has_reported=1
+                        fi
+                        ;;
+                    "ERROR "*) echo "$(date -u +%FT%TZ) ${ticket_line}" >> "${slot}/watch-fetch.log" ;;
+                esac
+            done < <(node "$verdict_script" ticket-answers --slot "$slot" --pr-key "${repo}#${pr_number}" 2>/dev/null)
+        fi
+        ticket_poll_iteration=$((ticket_poll_iteration + 1))
     fi
 
     if [ -n "$has_reported" ]; then

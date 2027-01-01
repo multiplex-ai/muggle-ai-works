@@ -29,7 +29,13 @@ import { resolveChannelPreference } from "./decisionPreferences.js";
 import { readDecisionSlotState } from "./decisionSlotState.js";
 import { selectPrWorkingTree } from "./decisionWorkingTree.js";
 import { lastSeenPrKey, readDecisionRecords, writeDecisionRecord } from "./decisionStore.js";
-import { hasTicketReceipt, renderTicketDecisionComment, resolveTicketDecisionRecord, ticketDecisionAnswer } from "./decisionTicket.js";
+import {
+  hasTicketReceipt,
+  renderTicketDecisionComment,
+  resolveTicketDecisionRecord,
+  ticketDecisionAnswer,
+  ticketDecisionsOnIssue,
+} from "./decisionTicket.js";
 import { isMuggleSignedBody, signLoopBody, signTicketBody } from "./postSignature.js";
 import {
   DecisionChannel,
@@ -51,7 +57,6 @@ import {
   type PrHead,
   type RepoFileRead,
   type ResolvedDecisionChannel,
-  type TicketIssueDecision,
 } from "./types.js";
 
 /** A request the decision commands refuse before touching the PR or the slot. */
@@ -607,20 +612,6 @@ interface TicketReadContext {
   prComments: GithubIssueComment[];
   eligibility: AnswerEligibility;
   warnings: string[];
-}
-
-function ticketDecisionsOnIssue(records: Record<string, DecisionRecord>, ticketIssueId: string): TicketIssueDecision[] {
-  return Object.entries(records).flatMap(([decisionId, record]) =>
-    record.channel === DecisionChannel.Ticket && record.ticketIssueId === ticketIssueId && record.ticketCommentId !== null
-      ? [
-          {
-            decisionId: decisionId,
-            ticketCommentId: record.ticketCommentId,
-            settledAtEpochSeconds: record.state === DecisionState.Open ? null : record.answeredAtEpochSeconds,
-          },
-        ]
-      : [],
-  );
 }
 
 // The issue is read by Linear's id, so a move to another team, which changes the identifier, loses no answer. The

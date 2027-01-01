@@ -28,6 +28,9 @@ export const DECISION_ANSWER_HINT = "Answer by ticking one box, or reply `/muggl
 /** How to answer, under a decision posted on a Linear issue, where nobody can tick another person's comment. */
 export const TICKET_ANSWER_HINT = "Reply in this thread with `/muggle <n>` (or `/muggle other: <text>`).";
 
+/** The last line of a decision posted on a Linear issue, naming the decision and its PR: ``Decision `fix-ci` on o/r#7``. */
+export const TICKET_DECISION_LINE = /^Decision `([A-Za-z0-9._-]+)`(?: on \S+)?$/m;
+
 /** A reply answering with an option number: `/muggle 2`. */
 export const REPLY_OPTION_ANSWER = /^\/muggle\s+(\d+)(?:\s|$)/;
 
@@ -185,9 +188,6 @@ export const LINEAR_REQUEST_TIMEOUT_MS = 15000;
 /** How long the child process running a Linear request may live: the request's limit plus time to start and exit. */
 export const LINEAR_CHILD_TIMEOUT_MS = LINEAR_REQUEST_TIMEOUT_MS + 5000;
 
-/** The author name of a Linear comment that names no user. */
-export const LINEAR_UNKNOWN_AUTHOR_NAME = "unknown";
-
 /** Looks an issue up by identifier or id. */
 export const LINEAR_ISSUE_QUERY = "query DecisionIssue($id: String!) { issue(id: $id) { id identifier url } }";
 
@@ -195,9 +195,12 @@ export const LINEAR_ISSUE_QUERY = "query DecisionIssue($id: String!) { issue(id:
 export const LINEAR_COMMENT_CREATE_MUTATION =
   "mutation DecisionComment($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id url } } }";
 
-/** Lists an issue's first hundred comments with their authors and parents. */
+/** How many of an issue's comments one read lists. */
+export const LINEAR_COMMENTS_PAGE_SIZE = 100;
+
+/** Lists an issue's first `LINEAR_COMMENTS_PAGE_SIZE` comments with their authors and parents. */
 export const LINEAR_COMMENTS_QUERY =
-  "query DecisionComments($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body createdAt parent { id } user { name } botActor { id } } } } }";
+  `query DecisionComments($id: String!) { issue(id: $id) { comments(first: ${LINEAR_COMMENTS_PAGE_SIZE}) { nodes { id body createdAt parent { id } user { name } botActor { id } } } } }`;
 
 /**
  * The script a child `node` process runs for one Linear request: it reads `{ query, variables }` from stdin, posts

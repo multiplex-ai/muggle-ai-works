@@ -3,7 +3,6 @@ import {
   LINEAR_COMMENT_CREATE_MUTATION,
   LINEAR_IDENTIFIER_PATTERN,
   LINEAR_ISSUE_QUERY,
-  LINEAR_UNKNOWN_AUTHOR_NAME,
 } from "./constants.js";
 import type { LinearComment, LinearFailure, LinearIssue, LinearRunner } from "./types.js";
 
@@ -79,7 +78,7 @@ export function listLinearComments(issueId: string, runLinear: LinearRunner): Li
       body: node.body as string,
       createdAt: typeof node.createdAt === "string" ? node.createdAt : "",
       parentId: typeof node.parent?.id === "string" ? node.parent.id : null,
-      authorName: typeof node.user?.name === "string" ? node.user.name : LINEAR_UNKNOWN_AUTHOR_NAME,
+      authorName: typeof node.user?.name === "string" ? node.user.name : null,
       isBot: node.botActor !== null && node.botActor !== undefined,
     }));
 }

@@ -224,7 +224,8 @@ export interface LinearComment {
   body: string;
   createdAt: string;
   parentId: string | null;
-  authorName: string;
+  /** The Linear user's name, or null when Linear names no user, as for a comment synced in from another tool. */
+  authorName: string | null;
   isBot: boolean;
 }
 
@@ -297,8 +298,8 @@ export interface TicketAnswer {
 }
 
 /**
- * One of a PR's ticket decisions on an issue, as a top-level reply is weighed against it: which decisions were open
- * when the reply was written.
+ * One decision on a Linear issue, this PR's or another's, as a reply outside a decision's thread is weighed against
+ * it: which decisions were open when the reply was written, and which of them share the id it names.
  *
  * Output shape: `{ decisionId: "fix-ci", ticketCommentId: "c7", settledAtEpochSeconds: 1764700000 }`
  */
@@ -314,8 +315,21 @@ export interface TicketIssueDecision {
 export interface TicketResolution {
   /** The first eligible answer, or null when none has come. */
   answer: TicketAnswer | null;
-  /** A bare top-level `/muggle` reply came while several ticket decisions were open on the issue, so it answers none. */
+  /**
+   * A reply outside the decision's thread could be for it or another open decision on the issue, so it answers none:
+   * a bare top-level one while several were open, or one naming an id two open decisions share.
+   */
   isAmbiguous: boolean;
+  /** The decision comment is not among the listed comments, so only replies in its thread were read. */
+  isDecisionCommentUnlisted: boolean;
+}
+
+/** Whether a reply on a Linear issue answers one decision there. */
+export enum TicketReplyMatch {
+  Answers = "answers",
+  /** It could be for this decision or another open one, so it answers none. */
+  Ambiguous = "ambiguous",
+  Unrelated = "unrelated",
 }
 
 /** One decision as `muggle decision read` reports it. */

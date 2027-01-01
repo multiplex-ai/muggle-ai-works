@@ -3,6 +3,7 @@ import { PreferenceKey, PreferenceValue } from "../../packages/mcps/src/shared/p
 import { readPrAuthorLogin } from "../pr-walkthrough/gh.js";
 import type { PrCoordinates } from "../pr-walkthrough/types.js";
 import {
+  LINEAR_COMMENTS_PAGE_SIZE,
   LINEAR_KEY_MISSING_REASON,
   NO_CHOICE_LABEL,
   NO_DECISION_COMMENT_ID,
@@ -386,7 +387,12 @@ function postToTicket(
   const posted =
     deps.runLinear === null
       ? { failure: LINEAR_KEY_MISSING_REASON }
-      : postLinearComment(issue.issueId, renderTicketDecisionComment(record, request.decisionId), null, deps.runLinear);
+      : postLinearComment(
+          issue.issueId,
+          renderTicketDecisionComment(record, request.decisionId, lastSeenPrKey(pr.repo, pr.prNumber)),
+          null,
+          deps.runLinear,
+        );
   if ("failure" in posted) {
     if (request.channelOverride === DecisionChannel.Ticket) {
       throw new DecisionRequestError(`--channel ticket cannot be used: ${posted.failure}`);
@@ -642,7 +648,18 @@ function settleTicketDecision(
     context.warnings.push(`${listed.failure}; decision ${decisionId} on ${issueName} stays open`);
     return unchanged;
   }
-  const resolution = resolveTicketDecisionRecord(record, decisionId, listed, ticketDecisionsOnIssue(context.records, ticketIssueId));
+  const resolution = resolveTicketDecisionRecord(
+    record,
+    decisionId,
+    listed,
+    ticketDecisionsOnIssue(listed, context.records, ticketIssueId),
+  );
+  if (resolution.isDecisionCommentUnlisted) {
+    context.warnings.push(
+      `decision ${decisionId}'s comment is not among the first ${LINEAR_COMMENTS_PAGE_SIZE} comments on ${issueName}, so only ` +
+        `replies in its thread are read`,
+    );
+  }
   const nowEpochSeconds = deps.nowEpochSeconds();
   const answer =
     resolution.answer === null
@@ -652,8 +669,8 @@ function settleTicketDecision(
   if (resolved.state === DecisionState.Open) {
     if (resolution.isAmbiguous) {
       context.warnings.push(
-        `a top-level \`/muggle\` reply on ${issueName} could answer decision ${decisionId} or another open one, so it answers ` +
-          `none: reply in the decision's thread, or name it with \`/muggle ${decisionId} <n>\``,
+        `a \`/muggle\` reply on ${issueName} outside decision ${decisionId}'s thread could answer it or another open one, ` +
+          `so it answers none: reply in the decision's thread`,
       );
     }
     return { decisionId: decisionId, record: resolved };

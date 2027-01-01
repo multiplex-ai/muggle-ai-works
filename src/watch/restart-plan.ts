@@ -1,4 +1,5 @@
-import type { ReloadAction, ReloadDecision, ReloadReport, WorkSession } from "./types.js";
+import { shortSessionId } from "./format.js";
+import { WatchEventKind, type ReloadAction, type ReloadDecision, type ReloadReport, type WatchEvent, type WorkSession } from "./types.js";
 
 /** A pass's decision for one session, carrying what the restart and the status rows need. */
 export function restartDecisionOf(session: WorkSession, action: ReloadAction, reason: string): ReloadDecision {
@@ -47,4 +48,26 @@ export function recordRestartAttempts(
     nextRestartsBySession[sessionId] = [...(nextRestartsBySession[sessionId] ?? []), nowIso];
   }
   return nextRestartsBySession;
+}
+
+/**
+ * The ledger events of one restart pass: each restart, failed restart and refused workspace.
+ *
+ * @param restartPurpose - Why the pass restarts sessions, logged with each restart; a plugin reload logs none.
+ */
+export function restartEventsOf(report: ReloadReport, at: string, restartPurpose?: string): WatchEvent[] {
+  const decisionById = new Map(report.decisions.map((decision) => [decision.sessionId, decision]));
+  const describe = (sessionId: string): string => `session ${decisionById.get(sessionId)?.name ?? shortSessionId(sessionId)}`;
+  const purposeOf = (sessionId: string): { message?: string } =>
+    restartPurpose === undefined ? {} : { message: `${restartPurpose}: ${decisionById.get(sessionId)?.reason ?? ""}` };
+  return [
+    ...report.respawnedSessionIds.map((sessionId) => ({ at: at, kind: WatchEventKind.Respawned, subject: describe(sessionId), ...purposeOf(sessionId) })),
+    ...report.failedSessionIds.map((sessionId) => ({ at: at, kind: WatchEventKind.RespawnFailed, subject: describe(sessionId), ...purposeOf(sessionId) })),
+    ...report.untrustedSessionIds.map((sessionId) => ({
+      at: at,
+      kind: WatchEventKind.RestartRefused,
+      subject: describe(sessionId),
+      message: `workspace ${decisionById.get(sessionId)?.cwd ?? "?"} refuses a background restart`,
+    })),
+  ];
 }

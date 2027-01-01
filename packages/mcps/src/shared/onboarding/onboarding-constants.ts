@@ -89,6 +89,19 @@ export const ONBOARDING_TOGGLE_GROUPS: readonly IOnboardingGroupLayout[] = [
       PreferenceKey.AutoResolveConflicts,
     ],
   },
+  {
+    header: "Watch sessions",
+    keys: [PreferenceKey.WatchRestoreSessions, PreferenceKey.WatchRelinkRemoteControl, PreferenceKey.WatchAlignTitles],
+  },
+  {
+    header: "Watch work",
+    keys: [
+      PreferenceKey.WatchArmPullRequests,
+      PreferenceKey.WatchRestartReapedWork,
+      PreferenceKey.WatchNudgeSessions,
+      PreferenceKey.WatchMonitorLocalE2e,
+    ],
+  },
 ];
 
 /**

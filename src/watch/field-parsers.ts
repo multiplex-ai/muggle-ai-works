@@ -1,5 +1,5 @@
-import { closeSync, fstatSync, openSync, readSync } from "fs";
-import { SESSION_FILE_HEAD_BYTES } from "./constants.js";
+import { closeSync, fstatSync, openSync, readSync } from "../service-isolation/guarded-fs.js";
+import { LINE_FEED_BYTE, SESSION_FILE_HEAD_BYTES } from "./constants.js";
 
 /** The enum member equal to `candidate`, or undefined for anything else — external JSON is never trusted to match. */
 export function enumValueOf<T extends string>(values: Record<string, T>, candidate: unknown): T | undefined {
@@ -45,6 +45,23 @@ export function readFileTailLines(filePath: string, byteCount: number): string[]
     return (start > 0 ? lines.slice(1) : lines).filter((line) => line.length > 0);
   } catch {
     return undefined;
+  } finally {
+    if (fileDescriptor !== undefined) closeSync(fileDescriptor);
+  }
+}
+
+/** Whether a non-empty file's last byte is anything but a line feed; false for an empty or unreadable file. */
+export function isLastLineUnterminated(filePath: string): boolean {
+  let fileDescriptor: number | undefined;
+  try {
+    fileDescriptor = openSync(filePath, "r");
+    const fileSize = fstatSync(fileDescriptor).size;
+    if (fileSize === 0) return false;
+    const lastByte = Buffer.alloc(1);
+    readSync(fileDescriptor, lastByte, 0, 1, fileSize - 1);
+    return lastByte[0] !== LINE_FEED_BYTE;
+  } catch {
+    return false;
   } finally {
     if (fileDescriptor !== undefined) closeSync(fileDescriptor);
   }

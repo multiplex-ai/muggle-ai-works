@@ -1,4 +1,4 @@
-import { existsSync } from "fs";
+import { existsSync } from "../service-isolation/guarded-fs.js";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import {

@@ -7,7 +7,7 @@ const NOW_MS = 1_800_000_000_000;
 describe("readProcessTable on Windows", () => {
   it("reads CIM rows through an encoded Windows PowerShell script", () => {
     const rows = [
-      { p: 10, pp: 4, n: "claude", c: "claude.exe --resume x", s: NOW_MS - 60_000 },
+      { p: 10, pp: 4, n: "claude", c: "claude.exe --resume x", s: NOW_MS - 60_000, m: 5_000 },
       { p: 11, pp: 10, n: "explorer", c: "", s: null },
     ];
     const runner = scriptedRunner(() => succeeded(JSON.stringify(rows)));
@@ -17,7 +17,7 @@ describe("readProcessTable on Windows", () => {
     const script = Buffer.from(runner.calls[0].args[runner.calls[0].args.length - 1], "base64").toString("utf16le");
     expect(script).toContain("Get-CimInstance Win32_Process");
     expect(table).toEqual([
-      { pid: 10, parentPid: 4, executableName: "claude", commandLine: "claude.exe --resume x", ageMs: 60_000 },
+      { pid: 10, parentPid: 4, executableName: "claude", commandLine: "claude.exe --resume x", ageMs: 60_000, memoryBytes: 5_000 },
       { pid: 11, parentPid: 10, executableName: "explorer", commandLine: "", ageMs: undefined },
     ]);
   });
@@ -44,18 +44,18 @@ describe("readProcessTable on Windows", () => {
 describe("readProcessTable on POSIX", () => {
   it("parses ps rows, keeping command lines only for tracked executables", () => {
     const psOutput = [
-      "    1     0 3-04:05:06 /sbin/launchd",
-      "  200     1      01:05 /usr/local/bin/node /opt/muggle.js serve",
-      "  201   200   02:03:04 /bin/bash /x/pr-watch-loop.sh --slot /h/s/csv",
+      "    1     0 3-04:05:06 2048 /sbin/launchd",
+      "  200     1      01:05 2048 /usr/local/bin/node /opt/muggle.js serve",
+      "  201   200   02:03:04 2048 /bin/bash /x/pr-watch-loop.sh --slot /h/s/csv",
       "garbage line",
     ].join("\n");
     const runner = scriptedRunner(() => succeeded(psOutput));
     const table = readProcessTable("darwin", runner.runCommand, NOW_MS);
-    expect(runner.calls[0]).toMatchObject({ executable: "ps", args: ["-axo", "pid=,ppid=,etime=,command="] });
+    expect(runner.calls[0]).toMatchObject({ executable: "ps", args: ["-axo", "pid=,ppid=,etime=,rss=,command="] });
     expect(table).toEqual([
-      { pid: 1, parentPid: 0, executableName: "launchd", commandLine: "", ageMs: 273_906_000 },
-      { pid: 200, parentPid: 1, executableName: "node", commandLine: "/usr/local/bin/node /opt/muggle.js serve", ageMs: 65_000 },
-      { pid: 201, parentPid: 200, executableName: "bash", commandLine: "/bin/bash /x/pr-watch-loop.sh --slot /h/s/csv", ageMs: 7_384_000 },
+      { pid: 1, parentPid: 0, executableName: "launchd", commandLine: "", ageMs: 273_906_000, memoryBytes: 2_097_152 },
+      { pid: 200, parentPid: 1, executableName: "node", commandLine: "/usr/local/bin/node /opt/muggle.js serve", ageMs: 65_000, memoryBytes: 2_097_152 },
+      { pid: 201, parentPid: 200, executableName: "bash", commandLine: "/bin/bash /x/pr-watch-loop.sh --slot /h/s/csv", ageMs: 7_384_000, memoryBytes: 2_097_152 },
     ]);
   });
 

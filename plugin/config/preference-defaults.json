@@ -33,6 +33,13 @@
   "tasteReviewCollection": "ask",
   "autoRunInBackground": "ask",
   "autoBuildAfterDesign": "always",
+  "watchRestoreSessions": "ask",
+  "watchRelinkRemoteControl": "always",
+  "watchAlignTitles": "ask",
+  "watchArmPullRequests": "ask",
+  "watchRestartReapedWork": "ask",
+  "watchNudgeSessions": "ask",
+  "watchMonitorLocalE2e": "ask",
   "watcherLifetime": "7d",
   "maxCatchUpRebases": "20"
 }

@@ -23,6 +23,7 @@ function launcherArgs(job: PosixTickJob): string[] {
 /**
  * The per-user launchd agent. launchd never starts a job while its previous run
  * is still going, which is the overlap guard the Windows task sets explicitly.
+ * It carries no sandbox profile: on macOS the code guard is the only confinement.
  */
 export function renderLaunchdPlist(job: PosixTickJob): string {
   const programArguments = launcherArgs(job).map((arg) => `    <string>${xmlEscape(arg)}</string>`).join("\n");
@@ -49,7 +50,25 @@ export function renderLaunchdPlist(job: PosixTickJob): string {
   ].join("\n");
 }
 
-/** The oneshot systemd user service one tick runs as; a oneshot never overlaps itself. */
+// The hardening a user unit can apply without privileges: the whole home read-only but for the
+// service's own roots, the rest of the file system read-only, a private /tmp, and no privilege gain.
+// A `-` prefix lets the unit start when a root does not exist yet.
+function systemdHardeningLines(readWritePaths: string[] | undefined): string[] {
+  if (readWritePaths === undefined || readWritePaths.length === 0) return [];
+  return [
+    "NoNewPrivileges=yes",
+    "PrivateTmp=yes",
+    "ProtectSystem=strict",
+    "ProtectHome=read-only",
+    `ReadWritePaths=${readWritePaths.map((path) => systemdQuote(`-${path}`)).join(" ")}`,
+  ];
+}
+
+/**
+ * The oneshot systemd user service one tick runs as; a oneshot never overlaps
+ * itself. Its hardening confines every process the tick starts, the Claude
+ * sessions it restarts among them.
+ */
 export function renderSystemdService(job: PosixTickJob): string {
   return [
     "[Unit]",
@@ -59,6 +78,7 @@ export function renderSystemdService(job: PosixTickJob): string {
     "Type=oneshot",
     `ExecStart=${launcherArgs(job).map(systemdQuote).join(" ")}`,
     "TimeoutStartSec=600",
+    ...systemdHardeningLines(job.readWritePaths),
     "",
   ].join("\n");
 }

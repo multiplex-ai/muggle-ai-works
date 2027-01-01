@@ -1,4 +1,4 @@
-import { readFileSync } from "fs";
+import { readFileSync } from "../service-isolation/guarded-fs.js";
 import { INSTALL_LOADED_VERSION_PATTERN, INSTALL_STARTED_PATTERN } from "./constants.js";
 import type { InstallRecord } from "./types.js";
 

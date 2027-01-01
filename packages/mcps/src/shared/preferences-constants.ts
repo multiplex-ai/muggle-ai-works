@@ -43,6 +43,10 @@ export const PREFERENCES_VERSION = 1;
  * `decisionChannel` defaults to `document` and `decisionDocument` to `auto`: a
  * decision written into the change's own document survives the session that
  * posted it, while a chat question needs someone present to answer.
+ * The Muggle Watch capabilities ask, and the watch reads `ask` as off: each one
+ * restarts or wakes sessions, or arms watches, on its own, which needs the
+ * user's opt-in. `watchRelinkRemoteControl` is the exception: the watch kept
+ * sessions on Remote Control before it had a switch, so it stays on.
  */
 export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.AutoLogin]: PreferenceValue.Always,
@@ -79,6 +83,13 @@ export const DEFAULT_PREFERENCES: IPreferences = {
   [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
   [PreferenceKey.AutoRunInBackground]: PreferenceValue.Ask,
   [PreferenceKey.AutoBuildAfterDesign]: PreferenceValue.Always,
+  [PreferenceKey.WatchRestoreSessions]: PreferenceValue.Ask,
+  [PreferenceKey.WatchRelinkRemoteControl]: PreferenceValue.Always,
+  [PreferenceKey.WatchAlignTitles]: PreferenceValue.Ask,
+  [PreferenceKey.WatchArmPullRequests]: PreferenceValue.Ask,
+  [PreferenceKey.WatchRestartReapedWork]: PreferenceValue.Ask,
+  [PreferenceKey.WatchNudgeSessions]: PreferenceValue.Ask,
+  [PreferenceKey.WatchMonitorLocalE2e]: PreferenceValue.Ask,
   [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
   [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
 };
@@ -177,6 +188,13 @@ export const PREFERENCE_ALLOWED_VALUES: Record<PreferenceKey, readonly Preferenc
   [PreferenceKey.TasteReviewCollection]: ALWAYS_ASK_NEVER,
   [PreferenceKey.AutoRunInBackground]: ALWAYS_ASK_NEVER,
   [PreferenceKey.AutoBuildAfterDesign]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.WatchRestoreSessions]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.WatchRelinkRemoteControl]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.WatchAlignTitles]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.WatchArmPullRequests]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.WatchRestartReapedWork]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.WatchNudgeSessions]: ALWAYS_ASK_NEVER,
+  [PreferenceKey.WatchMonitorLocalE2e]: ALWAYS_ASK_NEVER,
   [PreferenceKey.WatcherLifetime]: WATCHER_LIFETIMES,
   [PreferenceKey.MaxCatchUpRebases]: CATCH_UP_REBASE_BUDGETS,
 };
@@ -284,6 +302,27 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
   },
   [PreferenceKey.AutoBuildAfterDesign]: {
     description: "When a PR carrying a design spec merges, start the muggle-do build of that design without asking",
+  },
+  [PreferenceKey.WatchRestoreSessions]: {
+    description: "Let Muggle Watch restart background sessions that are offline (done, stopped or failed) — idle only, never one on the keep-down list (`muggle watch hold`) or one you stopped yourself, capped per tick and per session per day, and only with 2 GB of memory free. Only always turns it on",
+  },
+  [PreferenceKey.WatchRelinkRemoteControl]: {
+    description: "Let Muggle Watch restart an idle background session that has no Remote Control link, or one linked under an earlier claude.ai login, so it links again under the account signed in now. Only always turns it on",
+  },
+  [PreferenceKey.WatchAlignTitles]: {
+    description: "Let Muggle Watch set a session's claude.ai title to its local name: when the transcript's last title differs, it records the local name as a custom title and restarts the idle session, at most twice per session. Only always turns it on",
+  },
+  [PreferenceKey.WatchArmPullRequests]: {
+    description: "Let Muggle Watch start a PR watcher, under the session that opened it, for every open pull request you authored that has no watch — never one whose slot you stopped, one idle for 14 days, or one with no session to own it. Only always turns it on",
+  },
+  [PreferenceKey.WatchRestartReapedWork]: {
+    description: "Let Muggle Watch wake a session whose background work Claude Code's low-memory reaper killed, once 2 GB of memory is free again, so it restarts that work — between turns only. Only always turns it on",
+  },
+  [PreferenceKey.WatchNudgeSessions]: {
+    description: "Let Muggle Watch wake a Claude background session that stopped with work left and has run nothing for 10 minutes, with one prompt to continue its recorded next step — at most twice a day, only for the account signed in now, and only with 2 GB of memory free. After two nudges with no progress it alerts you once instead. Only always turns it on",
+  },
+  [PreferenceKey.WatchMonitorLocalE2e]: {
+    description: "Let Muggle Watch record who holds the local E2E slot, since when, whether a run is in flight and who waits, and alert once when a holder runs nothing past the product's idle window. It only reads: it never releases, takes or reorders the slot. Only always turns it on",
   },
   [PreferenceKey.WatcherLifetime]: {
     description: "How long a muggle-pr-followup watch loop polls before retiring itself — 1d, 7d, or never (unbounded, which leaves no time-based reaper for an orphaned loop)",

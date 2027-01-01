@@ -31,6 +31,8 @@ For each option: label = key name, description = first paragraph of `preference-
 - `multiSelect: true`, `header: "Suggestions"` — `suggestRelatedUseCases`, `suggestRelatedTestCases`
 - `multiSelect: true`, `header: "PR"` — `postPRVisualWalkthrough`, `autoCreatePR`, `autoWatchPR`, `autoRouteBuildToMuggleDo`
 - `multiSelect: true`, `header: "Branch hygiene"` — `autoUseWorktree`, `autoRebase`, `autoCleanup`, `autoResolveConflicts`
+- `multiSelect: true`, `header: "Watch sessions"` — `watchRestoreSessions`, `watchRelinkRemoteControl`, `watchAlignTitles`
+- `multiSelect: true`, `header: "Watch work"` — `watchArmPullRequests`, `watchRestartReapedWork`, `watchNudgeSessions`, `watchMonitorLocalE2e`. Each Muggle Watch capability is one thing the service does on its own; only `always` turns it on.
 - `multiSelect: false`, `header: "CI check"` — `autoInstallCiWorkflow`. Options: `Always — add it to every repo Muggle works in` (`always`), `Ask in each repo` (`ask` — default), `Never` (`never`).
 - `multiSelect: false`, `header: "Muggle Watch"` — `autoInstallWatchService`. Options: `Always — install it now and refresh it on every upgrade` (`always`), `Ask me later` (`ask` — default), `Never` (`never`).
 - `multiSelect: false`, `header: "Taste profile"` — `tasteProfileUpload`. Options: `Always — upload it whenever it is rebuilt` (`always`), `Ask me each time` (`ask` — default), `Never — keep it on this machine` (`never`).

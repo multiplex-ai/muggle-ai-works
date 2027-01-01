@@ -19,6 +19,8 @@ var UNBOUNDED_PREFERENCE_VALUE = "never";
 var POSITIVE_INTEGER = /^[1-9]\d*$/;
 var LINE_BREAK = /[\r\n]/;
 var OPEN_DECISION_STATE = "open";
+var SETTLED_DECISION_STATES = ["answered", "defaulted"];
+var OTHER_DECISION_CHOICE = "other";
 var WATERMARK_SAFE_DECISION_ID = /^[A-Za-z0-9._-]+$/;
 var DECISION_COMMENT_SEPARATOR = ":";
 var WATERMARK_SAFE_DOCUMENT_PATH = /^[^,"\r\n]+$/;
@@ -34,7 +36,7 @@ var STATE_LIST_SEPARATOR = ",";
 var THREAD_COMMENT_REVIEW_SEPARATOR = ":";
 var REBASE_DUE_YES = "yes";
 var USAGE_EXIT_CODE = 2;
-var PR_WATCH_VERDICT_USAGE = "usage: pr-watch-verdict.mjs arm-floors --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> [--body-reviews <ids>] [--conversation-comments <ids>] [--unanswered-threads <comment:review,...>] < last_seen.json\n       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> --rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json";
+var PR_WATCH_VERDICT_USAGE = "usage: pr-watch-verdict.mjs arm-floors --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> [--body-reviews <ids>] [--conversation-comments <ids>] [--unanswered-threads <comment:review,...>] < last_seen.json\n       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> --rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json\n       pr-watch-verdict.mjs post-merge-watch --pr-key <owner/repo#n> < last_seen.json";
 
 // src/pr-watch/attempts.ts
 function recordedCount(counts, key) {
@@ -217,6 +219,30 @@ var CiRollupBucket = /* @__PURE__ */ ((CiRollupBucket2) => {
   return CiRollupBucket2;
 })(CiRollupBucket || {});
 
+// src/pr-watch/buildDecisionWatch.ts
+function isWatchExpired(expiresAt, nowEpochSeconds) {
+  if (expiresAt === null) return false;
+  const expiresAtMs = typeof expiresAt === "string" ? Date.parse(expiresAt) : Number.NaN;
+  return Number.isNaN(expiresAtMs) || nowEpochSeconds * 1e3 >= expiresAtMs;
+}
+function resolvePostMergeWatch(lastSeenEntry, nowEpochSeconds) {
+  const watch = asRecord(lastSeenEntry.build_decision_watch);
+  const listedDecisionIds = Array.isArray(watch.decisions) ? watch.decisions : [];
+  const decisionIds = listedDecisionIds.filter(
+    (decisionId) => typeof decisionId === "string" && WATERMARK_SAFE_DECISION_ID.test(decisionId)
+  );
+  if (decisionIds.length === 0) return { state: "none" /* None */ };
+  const decisions = asRecord(lastSeenEntry.decisions);
+  for (const decisionId of decisionIds) {
+    const decision = asRecord(decisions[decisionId]);
+    if (typeof decision.state !== "string" || !SETTLED_DECISION_STATES.includes(decision.state)) continue;
+    const choice = typeof decision.choice === "number" ? String(decision.choice) : OTHER_DECISION_CHOICE;
+    return { state: "settle" /* Settle */, decisionId, choice };
+  }
+  if (isWatchExpired(watch.expires_at, nowEpochSeconds)) return { state: "expired" /* Expired */ };
+  return { state: "polling" /* Polling */ };
+}
+
 // src/pr-watch/tickVerdict.ts
 function resolveWatchTickVerdict(lastSeenEntry, observation, preferences) {
   const { headSha, rebaseKey } = observation;
@@ -309,6 +335,17 @@ OPEN_DOC_DECISIONS=${formatOpenDocumentDecisions(evidence.openDocumentDecisions)
   if (subcommand === "forward-hold" /* ForwardHold */) {
     return { stdout: `FORWARD_HOLD=${isForwardStagesInFlight(lastSeenEntry) ? 1 : 0}
 `, stderr: "", exitCode: 0 };
+  }
+  if (subcommand === "post-merge-watch" /* PostMergeWatch */) {
+    const postMergeWatch = resolvePostMergeWatch(lastSeenEntry, nowEpochSeconds);
+    return {
+      stdout: `POST_MERGE_WATCH=${postMergeWatch.state}
+BUILD_DECISION=${postMergeWatch.decisionId ?? ""}
+BUILD_DECISION_CHOICE=${postMergeWatch.choice ?? ""}
+`,
+      stderr: "",
+      exitCode: 0
+    };
   }
   return usageFailure(`unknown subcommand ${subcommand ?? "(none)"}`);
 }

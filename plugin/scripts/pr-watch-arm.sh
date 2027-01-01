@@ -66,6 +66,38 @@ for companion in pr-watch-state.jq pr-watch-verdict.mjs; do
 done
 state_projection="$(cat "${script_dir}/pr-watch-state.jq")"
 
+# Claim the slot for its owner: the session --owner names, else this session.
+# The muggle watch service arms outside every session, so it passes the owner
+# the slot already records; without it every loop the service restarted left
+# its slot unowned. watcher_lease_is_foreign reads an absent
+# owner.json as "not foreign", so a slot armed without one leases itself to a
+# live PID nothing can classify: once the arming session dies its watcher polls
+# into a closed pipe, and every later arm skips the slot as already owned until
+# the loop's monitor window ends it. An unset id writes nothing rather than a placeholder
+# — reconcile reads any id it does not recognise as another session's claim, and
+# a bogus one would strand the slot exactly as an absent file does.
+#
+# With is_service_kept other than 1 the slot is claimed but not registered.
+claim_slot_owner() {
+    local is_service_kept="$1"
+    local claimed_at
+    [ -n "$owner_session" ] || owner_session="${CLAUDE_CODE_SESSION_ID:-}"
+    if [ -n "$owner_session" ]; then
+        claimed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        printf '{\n  "session_id": "%s",\n  "claimed_at": "%s"\n}\n' \
+            "$owner_session" "$claimed_at" > "${slot}/owner.json"
+        # Register the slot with the muggle watch service, which restarts the loop
+        # outside every session if it dies and wakes this owner only when that loop
+        # reports on this PR. It lives in the slot, so a stop rename or a finalize
+        # retires it with no extra call; an unowned slot has nobody to wake.
+        [ "$is_service_kept" = "1" ] && printf '{\n  "registered_at": "%s",\n  "registered_by": "pr-watch-arm"\n}\n' \
+            "$claimed_at" > "${slot}/watch-registration.json"
+    else
+        echo "pr-watch-arm: no --owner and CLAUDE_CODE_SESSION_ID unset — slot left unowned, reconcile cannot re-arm it" >&2
+    fi
+    return 0
+}
+
 mkdir -p "$slot"
 
 pinned_token="$(gh auth token 2>/dev/null)"
@@ -93,9 +125,45 @@ body_only_review_ids="${STATE_FIELDS[12]-}"
 conversation_comment_ids="${STATE_FIELDS[13]-}"
 unanswered_thread_comments="${STATE_FIELDS[14]-}"
 
+# A merged PR is armed only while its slot still watches a build decision, and
+# then for that decision alone: no review, CI or branch drain, nothing recorded
+# due, since none of it is work on a merged PR. Its watermark carries the open
+# decisions and its read's floors. It is claimed but not registered: the watch
+# service keeps open PRs only, and a registration left from the PR's open life
+# would also hide the slot from the session-start reconcile nudge, the path
+# that re-arms this watch after a restart.
 if [ "$pr_state" = "MERGED" ] || [ "$pr_state" = "CLOSED" ]; then
-    echo "TERMINAL pr=$pr_number state=$pr_state — nothing to arm"
-    exit 0
+    post_merge_watch="none"
+    [ "$pr_state" = "MERGED" ] \
+        && post_merge_watch="$(watcher_post_merge_watch_state "$slot" "${repo}#${pr_number}" "${script_dir}/pr-watch-verdict.mjs")"
+    if [ "$post_merge_watch" != "polling" ]; then
+        echo "TERMINAL pr=$pr_number state=$pr_state$(watcher_post_merge_watch_suffix "$post_merge_watch") — nothing to arm"
+        exit 0
+    fi
+    open_decisions=""
+    while IFS= read -r evidence_line; do
+        evidence_line="${evidence_line%$'\r'}"
+        case "$evidence_line" in
+            OPEN_DECISIONS=*) open_decisions="${evidence_line#OPEN_DECISIONS=}" ;;
+        esac
+    done < <(node "${script_dir}/pr-watch-verdict.mjs" arm-floors --pr-key "${repo}#${pr_number}" \
+        --head "$head_sha" --rebase-key "${head_sha}..${base_tip_sha}" < "${slot}/last_seen.json" 2>/dev/null)
+    {
+        printf 'REV=%s\n' "${latest_review:-0}"
+        printf 'COM=%s\n' "${latest_comment:-0}"
+        printf 'CONV=%s\n' "${latest_conversation:-0}"
+        printf 'THREADS="%s"\n' "$unresolved_threads"
+        printf 'CIRED=""\nREBASED=""\nBLOCKED_CIDIGEST=""\nREBASE_HELD=""\nCI_RETRY_AT=""\n'
+        printf 'DECISIONS="%s"\n' "$open_decisions"
+        printf 'DOC_DECISIONS=""\n'
+    } > "${slot}/watch-watermark.env"
+    watch_record_due_work "$slot" "$head_sha" "" ""
+    rm -f "${slot}/watch-registration.json"
+    claim_slot_owner 0
+    echo "DRAIN pr=$pr_number state=MERGED build decision watch — polling decisions [${open_decisions}] for their answer only"
+    echo "ARMED pr=$pr_number watermark seeded at ${slot}/watch-watermark.env"
+    [ "$exec_loop" -eq 1 ] || exit 0
+    exec bash "${script_dir}/pr-watch-loop.sh" --slot "$slot" --repo "$repo" --pr "$pr_number" --base "$base_branch"
 fi
 
 ci_red_head=""
@@ -294,30 +362,7 @@ watch_record_due_work "$slot" "$head_sha" "$recorded_rebase_due_key" "$ci_red_he
     "$due_feedback_reviews" "$due_feedback_conversation" "$due_feedback_threads"
 [ -n "$ci_red_head" ] && watch_qos_record ci-red-observed "$repo" "$pr_number" "$ci_red_head"
 
-# Claim the slot for its owner: the session --owner names, else this session.
-# The muggle watch service arms outside every session, so it passes the owner
-# the slot already records; without it every loop the service restarted left
-# its slot unowned. watcher_lease_is_foreign reads an absent
-# owner.json as "not foreign", so a slot armed without one leases itself to a
-# live PID nothing can classify: once the arming session dies its watcher polls
-# into a closed pipe, and every later arm skips the slot as already owned until
-# the loop's monitor window ends it. An unset id writes nothing rather than a placeholder
-# — reconcile reads any id it does not recognise as another session's claim, and
-# a bogus one would strand the slot exactly as an absent file does.
-[ -n "$owner_session" ] || owner_session="${CLAUDE_CODE_SESSION_ID:-}"
-if [ -n "$owner_session" ]; then
-    claimed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    printf '{\n  "session_id": "%s",\n  "claimed_at": "%s"\n}\n' \
-        "$owner_session" "$claimed_at" > "${slot}/owner.json"
-    # Register the slot with the muggle watch service, which restarts the loop
-    # outside every session if it dies and wakes this owner only when that loop
-    # reports on this PR. It lives in the slot, so a stop rename or a finalize
-    # retires it with no extra call; an unowned slot has nobody to wake.
-    printf '{\n  "registered_at": "%s",\n  "registered_by": "pr-watch-arm"\n}\n' \
-        "$claimed_at" > "${slot}/watch-registration.json"
-else
-    echo "pr-watch-arm: no --owner and CLAUDE_CODE_SESSION_ID unset — slot left unowned, reconcile cannot re-arm it" >&2
-fi
+claim_slot_owner 1
 
 watch_qos_record watch-armed "$repo" "$pr_number"
 echo "ARMED pr=$pr_number watermark seeded at ${slot}/watch-watermark.env"

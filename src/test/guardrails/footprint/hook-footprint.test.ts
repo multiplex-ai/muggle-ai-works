@@ -7,12 +7,14 @@ import {
   NOOP_FORBIDDEN_PROGRAMS,
   NOOP_INJECTED_DELAY_SECONDS,
   NOOP_MEASUREMENT_TIMEOUT_MS,
+  STOP_NOOP_GATE_READ_CEILING,
 } from "./constants.js";
 import {
   commandsForSlot,
   createSpawnShimDirectory,
   describeFiringBatches,
   distinctGroupCommands,
+  gateScriptsReadOnNoop,
   loadHooksManifest,
   manifestWithCommandDelay,
   measureSlotFootprint,
@@ -68,6 +70,17 @@ describe("hook no-op path caps", () => {
     },
     // The counts are load-independent but the run is not: 46 serial spawns took 40s on a
     // contended Windows box, past the suite's default ceiling.
+    NOOP_MEASUREMENT_TIMEOUT_MS,
+  );
+
+  it(
+    "Stop reads only the gates that could fire on a turn end with nothing owed, at its ceiling",
+    () => {
+      const stopCap = HOT_PATH_SLOT_CAPS.find((cap) => cap.slot.event === HookEvent.Stop);
+      if (!stopCap) throw new Error("HOT_PATH_SLOT_CAPS has no Stop slot");
+      const gatesRead = gateScriptsReadOnNoop(manifest, stopCap);
+      expectAtRatchet(gatesRead.length, STOP_NOOP_GATE_READ_CEILING, `Stop no-op gate reads (${gatesRead.join(" ")})`);
+    },
     NOOP_MEASUREMENT_TIMEOUT_MS,
   );
 });

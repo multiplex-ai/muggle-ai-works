@@ -21,6 +21,10 @@
 #                           regardless, so an orphan nothing supersedes still dies
 #                           on its own; reconcile re-arms an open PR inside a live
 #                           session.
+#
+# A merged PR ends its watch too, unless watcher_post_merge_watch_state reads
+# `polling`: its build decision is still open and the watch outlives the merge
+# for that decision alone.
 
 # Seconds a watch loop may live. 0 means unbounded — the `never` setting of the
 # watcherLifetime preference.
@@ -90,6 +94,31 @@ watcher_superseded() {
     [ -f "${slot}/watch.pid" ] || return 1
     owner=$(cat "${slot}/watch.pid" 2>/dev/null)
     [ -n "$owner" ] && [ "$owner" != "$mypid" ]
+}
+
+# Prints what a merged PR's watch does about its build decisions — none,
+# polling, settle or expired — read from <slot>/last_seen.json by the verdict
+# script, the one place it is decided. A slot that never recorded a
+# build_decision_watch prints none without starting node, so every other merged
+# PR ends exactly as before; a failed read prints none too, ending the watch
+# rather than holding a merged slot open on a guess.
+watcher_post_merge_watch_state() {
+    local slot="$1" pr_key="$2" verdict_script="$3" last_seen_file="${1}/last_seen.json" verdict_line state="none"
+    if [ -f "$last_seen_file" ] && grep -q '"build_decision_watch"' "$last_seen_file" 2>/dev/null; then
+        while IFS= read -r verdict_line; do
+            verdict_line="${verdict_line%$'\r'}"
+            case "$verdict_line" in
+                POST_MERGE_WATCH=*) state="${verdict_line#POST_MERGE_WATCH=}" ;;
+            esac
+        done < <(node "$verdict_script" post-merge-watch --pr-key "$pr_key" < "$last_seen_file" 2>/dev/null)
+    fi
+    printf '%s' "${state:-none}"
+}
+
+# The suffix a TERMINAL line carries for a merged PR's build-decision watch
+# state: nothing when none was watched, so that line reads as it always has.
+watcher_post_merge_watch_suffix() {
+    [ "$1" = "none" ] || printf ' build-decision-watch=%s' "$1"
 }
 
 watcher_lifetime_exceeded() {

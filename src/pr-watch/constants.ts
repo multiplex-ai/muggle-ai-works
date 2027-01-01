@@ -85,6 +85,12 @@ export const LINE_BREAK = /[\r\n]/;
 /** The `last_seen.json` decision state of a decision comment still awaiting its answer. */
 export const OPEN_DECISION_STATE = "open";
 
+/** The `last_seen.json` decision states of a decision whose answer is in: answered, or its default taken. */
+export const SETTLED_DECISION_STATES: readonly string[] = ["answered", "defaulted"];
+
+/** How the post-merge watch spells the choice of a free-text `other` answer. */
+export const OTHER_DECISION_CHOICE = "other";
+
 /** A decision id the watermark's `<id>:<commentId>` list can carry without a separator inside it. */
 export const WATERMARK_SAFE_DECISION_ID = /^[A-Za-z0-9._-]+$/;
 
@@ -121,4 +127,5 @@ export const PR_WATCH_VERDICT_USAGE =
   "[--body-reviews <ids>] [--conversation-comments <ids>] [--unanswered-threads <comment:review,...>] < last_seen.json\n" +
   "       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> " +
   "--rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n" +
-  "       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json";
+  "       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json\n" +
+  "       pr-watch-verdict.mjs post-merge-watch --pr-key <owner/repo#n> < last_seen.json";

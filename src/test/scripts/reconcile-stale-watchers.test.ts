@@ -28,6 +28,7 @@ interface SlotFixture {
   isFinalized?: boolean;
   seededResultMarkdown?: string;
   isRegistered?: boolean;
+  lastSeenJson?: string;
 }
 
 function seedSessionsDir(slots: SlotFixture[]): string {
@@ -53,6 +54,9 @@ function seedSessionsDir(slots: SlotFixture[]): string {
     }
     if (slot.isRegistered === true) {
       writeFileSync(join(slotDir, "watch-registration.json"), "{}");
+    }
+    if (slot.lastSeenJson !== undefined) {
+      writeFileSync(join(slotDir, "last_seen.json"), slot.lastSeenJson);
     }
   }
   return home;
@@ -159,5 +163,19 @@ describe.skipIf(!hasBash)("reconcile-stale-watchers.sh", () => {
     const nudge = runHook(home, OWNING_SESSION_ID);
 
     expect(nudge).toBe("");
+  }, 30_000);
+
+  // A merged design PR under autoBuildAfterDesign=ask stays watched for its build decision, and after a restart
+  // nothing but this session's reconcile re-arms that watch.
+  it("counts an owned finalized slot still watching a build decision, in bash builtins alone", () => {
+    const watching = JSON.stringify({ "o/r#1": { build_decision_watch: { decisions: ["build-after-design"], expires_at: null } } });
+    const home = seedSessionsDir([
+      { slug: "design-pr1", ownerSessionId: OWNING_SESSION_ID, isFinalized: true, lastSeenJson: watching },
+      { slug: "theirs-design-pr2", ownerSessionId: FOREIGN_SESSION_ID, isFinalized: true, lastSeenJson: watching },
+      { slug: "done-pr3", ownerSessionId: OWNING_SESSION_ID, isFinalized: true, lastSeenJson: JSON.stringify({ "o/r#3": {} }) },
+    ]);
+
+    expect(runHook(home, OWNING_SESSION_ID)).toContain("1 open watcher owned by this session");
+    expect(runHook(home, OWNING_SESSION_ID, BUILTINS_ONLY_BASH_ARGS)).toBe(runHook(home, OWNING_SESSION_ID));
   }, 30_000);
 });

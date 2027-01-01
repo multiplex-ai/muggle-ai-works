@@ -18,7 +18,7 @@ guardrail_script_dir="${BASH_SOURCE[0]%/*}"
 GUARDRAIL_SUBCOMMAND="comment-reply-gate"
 
 guardrail_wants() {
-  guardrail_resolve_home
+  guardrail_has_muggle_do_dir || return 1
   local ledgers=("$GUARDRAIL_HOME"/.muggle-ai/muggle-do/sessions/*/comment-ledger.json)
   [[ -e ${ledgers[0]} ]] || return 1
   if guardrail_load_state; then

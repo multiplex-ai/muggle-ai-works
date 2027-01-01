@@ -83,3 +83,18 @@ export const DEFAULT_RESOURCE_DETECTORS = "env,host,os";
 
 /** The repository every watch slot fixture's PR lives in: one that does not exist, so nothing can reach it. */
 export const WATCH_FIXTURE_REPO = "footprint-fixture/no-such-repo";
+
+/** guardrail-lib.sh's gate-to-check pairing the dispatchers consult before reading a gate: the body of its case. */
+export const GATE_PREREQUISITE_CASE = /^guardrail_gate_may_fire\(\) \{\n {2}case \$1 in\n([\s\S]*?)\n {2}esac\n\}$/m;
+
+/** A gate script name inside that case. */
+export const GATE_SCRIPT_NAME = /guardrail-[a-z-]+\.sh/g;
+
+/** The check one case arm runs: the lone command between its `)` and `;;`. */
+export const GATE_PREREQUISITE_CHECK = /\)\s+(guardrail_[a-z_]+)\s*$/;
+
+/** A gate's pre-filter opening: the first command of its guardrail_wants, the rest of that line, and the next line. */
+export const GATE_WANTS_OPENING = /^guardrail_wants\(\) \{\n\s+(guardrail_[a-z_]+)(.*)\n(.*)$/m;
+
+/** Pre-filter openings whose check failing alone answers no: `<check> || return 1`, or `<check> \\` continued by `&&`. */
+export const GATE_OPENING_SHORT_CIRCUITS = [/^ \|\| return 1\n/, /^ \\\n\s+&& /];

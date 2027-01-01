@@ -2,6 +2,7 @@
 name: muggle-test
 description: "Change-driven E2E acceptance testing: detects the user's recent changes, maps them to the user flows they affect, and runs real-browser tests on localhost, a preview/staging URL, or an iOS simulator build. Use whenever the user wants their own work validated before it ships — \"make sure I didn't break anything\", \"did my recent commits break any user flows?\", \"test before I push\" — the pre-merge acceptance gate. The signal is validation tied to a commit, push, PR, merge, or release; it holds even when the request never says E2E or browser. Invoke it first, before reading the diff or running anything: finding what changed and what it affects is this skill's own first step, and unit tests, a build, or eyeballing the diff do not substitute for the acceptance run the user asked for. Unstated scope (a chunk of work, a refactor, a sprint, a deploy preview) is its input, not a reason to investigate first. One named flow: muggle-test-feature-local; importing spec files: muggle-test-import."
 mandatoryStages:
+  - ../_shared/test-preflight.md
   - ../_shared/failure-mode-handling.md
   - ../_shared/debug-failed-run.md
   - ../_shared/identity-and-inbox.md
@@ -64,9 +65,17 @@ Gates run per `preference-gates/README.md`.
 | `autoWatchPR` | 9.5 (if a PR exists) | Start a `muggle-pr-followup` watcher on the PR after the run |
 | `autoRunInBackground` | 7 (Modes A and B) | Run Step 7's execution in a background `muggle:acceptance-tester` and continue from Step 7C when its report lands |
 
-## Step 1: Confirm Scope of Work (Always First)
+## Step 0: Preflight (Always First)
 
-Parse the user's query and explicitly confirm their expectation. There are two web modes, plus Mode C for an iOS build:
+Run [`../_shared/test-preflight.md`](../_shared/test-preflight.md) and act on its answer. It decides whether the change is a web app, an iOS app or both, and where an iOS test runs; this skill never judges either. Leave the changed files out when `autoDetectChanges` is `never`. For a PR URL, create the PR's worktree first (Step 2) and run preflight there.
+
+- Web target → Step 1 and Mode A or B, as below.
+- iOS target → Mode C.
+- Both → Mode C for the iOS app and Mode A or B for the web app, each reported apart.
+
+## Step 1: Confirm Scope of Work
+
+Parse the user's query and explicitly confirm their expectation. A web target has two modes; an iOS target has Mode C:
 
 ### Mode A: Local Test Generation (default for PRs)
 > Test impacted use cases/test cases against **localhost** using the Electron browser.
@@ -84,12 +93,12 @@ Signs the user wants this: mentions "localhost", "local", "my machine", "dev ser
 
 Signs the user wants this: mentions "preview", "staging", "deployed", "preview URL", "test on preview", "test the deployment", or provides an actual **deployed** preview/staging URL (e.g. `*.vercel.app`, `staging.foo.com`, custom preview domains). GitHub PR URLs do **not** count — see Mode A.
 
-### Mode C: iOS Build
-> Upload a zipped `.app` simulator build and run it on the Muggle iOS pool.
+### Mode C: iOS App
+> Run a simulator build on this Mac, or upload it and run it on Muggle AI's infrastructure, as preflight decided.
 >
 > Procedure: [`ios.md`](ios.md)
 
-Signs the user wants this: mentions an iOS app, iPhone app, Xcode, a simulator build, or a `.app` bundle or its zip, or the repo is an Xcode project with no web front end. Mode C is never the default and skips the picker below.
+Only preflight picks Mode C. It skips the picker below.
 
 ### Confirming (gated by `defaultExecutionMode`)
 
@@ -281,7 +290,9 @@ Before dispatching Mode A or B, fire [`autoRunInBackground`](../muggle-preferenc
 
 A run that stopped for balance is not debugged: an `**Out of balance:**` line on a local run, or `code: "INSUFFICIENT_BALANCE"` on a remote call, gets the owner wallet request from [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) §F instead, and its walkthrough says the run judged nothing.
 
-For every run with `status: "failed"` (or any non-passing terminal state; a local record `skipped` because its primary failed is not a run) returned by Step 7 (either path), route through [`_shared/debug-failed-run.md`](../_shared/debug-failed-run.md). This is **mandatory** — a failure is never reported without it. The debug path gathers evidence (attempted steps + reasoning + screenshot), diagnoses via [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) (§B replay / §C regen), shows the debug card, and presents the guaranteed selection in which **"give feedback & rerun"** is always an option and "skip" is never the default.
+An **inconclusive** run is neither a pass nor an app failure, so it is not debugged either: report its reason and what to do next, count it as inconclusive, and continue with Step 8. A build that failed is not a run at all.
+
+For every run with `status: "failed"` (or any other non-passing terminal state; a local record `skipped` because its primary failed is not a run) returned by Step 7 (either path), route through [`_shared/debug-failed-run.md`](../_shared/debug-failed-run.md). This is **mandatory** — a failure is never reported without it. The debug path gathers evidence (attempted steps + reasoning + screenshot), diagnoses via [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) (§B replay / §C regen), shows the debug card, and presents the guaranteed selection in which **"give feedback & rerun"** is always an option and "skip" is never the default.
 
 Pass it per failed run: the `runId` (local) or workflow runtime id (remote), the `mode` that failed, `testCaseId`, `projectId`, and the execution handle (local: [`execute-local.md`](execute-local.md); remote: [`execute-remote.md`](execute-remote.md)) so a rerun re-enters the same path. Process failures one at a time so the user isn't drowning in pickers.
 
@@ -305,7 +316,7 @@ Tell the user:
 
 ## Step 9: Offer to Post Visual Walkthrough to PR
 
-Posts **every** run from Step 7 — failed and inconclusive as readily as passed. After reporting results:
+Posts **every** run from Step 7 — failed and inconclusive as readily as passed. Mode C runs are never in it ([`ios-run.md`](../_shared/ios-run.md#pr-walkthrough)). After reporting results:
 
 1. Fire [`postPRVisualWalkthrough`](../muggle-preferences/preference-gates/postPRVisualWalkthrough.md). On skip → Step 9.5.
 2. `gh pr view --json number,title,url 2>/dev/null` — find the PR.

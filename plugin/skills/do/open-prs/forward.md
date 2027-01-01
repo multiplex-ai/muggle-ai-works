@@ -82,6 +82,18 @@ Runs once Stage 6 has recorded this change's verdict; a Stage 6 readiness halt n
 
 3. **Body:** a report with a **Deliverables** block → add its tables below `## Validation` per [`../../_shared/deliverable-categories.md`](../../_shared/deliverable-categories.md#evidence-on-the-pr), with the `--body-file` form of the same edit recipe. Delete the old signature block from the `<!-- muggle-works:signature -->` marker to the end and re-sign the body as Stage 5.5 Step 4 did, so it keeps exactly one signature.
 
+   A report with an **iOS** block → add its table below `## Validation` in the same edit, one row per entry, passed or not:
+
+   ```
+   **iOS app** — <n> passed, <n> failed, <n> inconclusive, <n> cancelled, <n> not run
+   | Behavior | Result | Where it ran | Reason |
+   | :-- | :-- | :-- | :-- |
+   | Add a note and see it in the list | Passed | This Mac | |
+   | Delete a note | Not run | — | This Mac is not set up for iOS tests. Run `muggle ios-setup`. |
+   ```
+
+   Follow it with one line: `iOS tests ran at <short sha>. They have no dashboard link.`, or `No iOS test ran. There is no dashboard link.` when every entry is `not run`. These entries never go in the walkthrough; never invent an id or a link for one.
+
 4. **Settle the designated walkthrough comment.** Creating the PR reserved one comment for the walkthrough, marked `muggle-pr-walkthrough`; the run's PR progress fills it with per-case rows, and the PR's walkthrough check fails until it is settled.
    - E2E report exists → fire [`postPRVisualWalkthrough`](../../muggle-preferences/preference-gates/postPRVisualWalkthrough.md); on skip, leave the comment to the gate's own skip record. Otherwise invoke [`../../muggle-pr-visual-walkthrough/SKILL.md`](../../muggle-pr-visual-walkthrough/SKILL.md) Mode A with the PR number and repo passed explicitly — it replaces the progress rows with the walkthrough in place. Explicit because a session carrying several changes may sit in another change's worktree, where the current branch's PR is the wrong one.
    - No E2E report (validation was `unit-only` or `skip`), a `SKIPPED` report, or a report whose browser part was skipped (a `**Browser skip:**` line, or deliverable entries and no test cases) → the skip Stage 6 declared from this PR's worktree settles it. A background run returns its skip code instead of declaring it: declare it now, from this PR's worktree, with the same code — `echo "MUGGLE_E2E_SKIP: <CODE>: <detail>"`, codes per [`../e2e-acceptance.md`](../e2e-acceptance.md). An accepted code settles only the PRs of that worktree's change — the PRs opened from it and its checked-out branch's PR; a free-text reason is rejected and leaves it unsettled. A PR whose title says `[UNIT-ONLY]` still owes reviewers the why. The write runs detached, so confirm it landed: the walkthrough Stop gate holds the turn while the PR still shows the placeholder, and its block names a foreground command that prints `{"settled":true}` once the PR reads back the skip — run it, never a hand-written PATCH.

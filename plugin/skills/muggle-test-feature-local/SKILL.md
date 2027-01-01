@@ -2,6 +2,7 @@
 name: muggle-test-feature-local
 description: Run a real-browser end-to-end (E2E) acceptance test against localhost to verify a feature works correctly — signup flows, checkout, form validation, UI interactions, or any user-facing behavior. Launches a browser that executes test steps and captures screenshots. The browser runs under a real identity: each managed login profile owns a live inbox, so magic-link and sign-in-link logins, emailed OTPs, email-based 2FA, verification mail, and password resets are all testable without a mail stub or a test-only backdoor — an email-gated flow is never a reason to call something untestable. Use this skill whenever the user asks to test, validate, or verify their web app, UI changes, user flows, or frontend behavior on localhost or a dev server — even if they don't mention 'muggle' or 'E2E' explicitly.
 mandatoryStages:
+  - ../_shared/test-preflight.md
   - ../_shared/identity-and-inbox.md
 ---
 
@@ -20,6 +21,14 @@ mandatoryStages:
 | Create new entities (preview / create) | `muggle-remote-project-create`, `muggle-remote-use-case-prompt-preview`, `muggle-remote-use-case-create-from-prompts`, `muggle-remote-test-case-generate-from-prompt`, `muggle-remote-test-case-create` |
 
 The local URL only changes where the browser opens; it does not change the remote project or test definitions.
+
+## Preflight (always first)
+
+Run [`../_shared/test-preflight.md`](../_shared/test-preflight.md) before anything else and act on its answer. It decides whether the feature is in a web app, an iOS app or both, and where an iOS test runs; this skill never judges either. A localhost URL the user gave is their named target.
+
+- Web target → continue below, unchanged.
+- iOS target → run the feature per [`../_shared/ios-run.md`](../_shared/ios-run.md) instead; the sections below do not apply.
+- Both → both, each reported apart.
 
 ## Branch hygiene
 
@@ -189,11 +198,13 @@ Read the run record per [`../_shared/dev-loop/failures.md`](../_shared/dev-loop/
 
 ### 9a. Route a failed run through the debug path
 
-If the run's status is `failed` or any non-passing terminal state, route through [`_shared/debug-failed-run.md`](../_shared/debug-failed-run.md) — **mandatory**; a failure is never reported without it. It gathers evidence (attempted steps + reasoning + screenshot), diagnoses via [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) (§B replay / §C regen), shows the debug card, and presents the guaranteed selection in which **"give feedback & rerun"** is always offered and "skip" is never the default.
+An **inconclusive** run is neither a pass nor an app failure, so it is not debugged: report its reason and what to do next, then continue with 9b.
+
+If the run's status is `failed` or any other non-passing terminal state, route through [`_shared/debug-failed-run.md`](../_shared/debug-failed-run.md) — **mandatory**; a failure is never reported without it. It gathers evidence (attempted steps + reasoning + screenshot), diagnoses via [`_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) (§B replay / §C regen), shows the debug card, and presents the guaranteed selection in which **"give feedback & rerun"** is always offered and "skip" is never the default.
 
 Pass it: the `runId`, the `mode` that failed (replay if the user picked an existing script in Step 5, else regen), `testCaseId`, `projectId`, and the local execution handle so a rerun re-enters the same path.
 
-Skip only when the run passed cleanly — the debug path is by definition about failures.
+Skip only when the run passed cleanly or was inconclusive — the debug path is by definition about failures.
 
 **This step is not an exit.** Whatever the user picks — feedback, rerun, or skip — control returns to the reporting and walkthrough steps. A failed run is the *highest-value* walkthrough: a reviewer needs the screenshots of what broke far more than confirmation that a passing flow passed. Ending the turn inside this step with results unposted is what the walkthrough Stop gate blocks.
 

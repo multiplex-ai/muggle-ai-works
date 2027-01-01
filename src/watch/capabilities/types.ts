@@ -156,6 +156,9 @@ export interface ParkDeps {
   waitForExit: (sessionId: string) => boolean;
   /** Judge and measure only; stop nothing. */
   isDryRun: boolean;
+  /** Set when a rule picked the sessions: each must still be finished, with no turn since the last pass. */
+  isFinishedRequired: boolean;
+  readLastTurnAtMs: (transcriptPath: string | undefined) => number | undefined;
 }
 
 /** What became of one session named for parking. */
@@ -214,6 +217,8 @@ export interface NudgePlanContext {
   headShaBySessionId: ReadonlyMap<string, string>;
   /** Nudges this pass may still make, after the tick's other resumes. */
   maxNudges: number;
+  /** Whether the folder the session works in, where it has to be resumed, still exists. */
+  isFolderPresent: (sessionId: string) => boolean;
 }
 
 /** The nudge pass's report. */

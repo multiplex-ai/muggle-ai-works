@@ -46,6 +46,13 @@ describe("installUsageTap", () => {
     expect(JSON.parse(readFileSync(settingsFile, "utf-8"))).toEqual({ theme: "dark" });
   });
 
+  it("changes nothing when another statusLine comes before the real one", () => {
+    const nested = '{ "plugin": { "statusLine": { "command": "theirs" } }, "statusLine": { "type": "command", "command": "mine" } }';
+    const { settingsFile, watchDir } = makeHome(nested);
+    expect(installUsageTap(settingsFile, watchDir, TAP_SCRIPT)).toBe(UsageTapOutcome.SettingsUnreadable);
+    expect(readFileSync(settingsFile, "utf-8")).toBe(nested);
+  });
+
   it("leaves settings it cannot read alone", () => {
     const { settingsFile, watchDir } = makeHome("{ broken");
     expect(installUsageTap(settingsFile, watchDir, TAP_SCRIPT)).toBe(UsageTapOutcome.SettingsUnreadable);

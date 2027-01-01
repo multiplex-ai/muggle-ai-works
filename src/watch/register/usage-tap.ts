@@ -1,11 +1,9 @@
 import { join } from "path";
+import { isDeepStrictEqual } from "util";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "../../service-isolation/guarded-fs.js";
 import { WATCH_BIN_DIR_NAME } from "../constants.js";
-import { CLAUDE_USAGE_FILE, USAGE_TAP_COMMAND_PATTERN, USAGE_TAP_FILE } from "./constants.js";
+import { CLAUDE_USAGE_FILE, STATUS_LINE_COMMAND_LITERAL, USAGE_TAP_COMMAND_PATTERN, USAGE_TAP_FILE } from "./constants.js";
 import { UsageTapOutcome } from "./types.js";
-
-// The command's JSON string is replaced in place, so the file keeps the user's own formatting.
-const STATUS_LINE_COMMAND_LITERAL = /("statusLine"\s*:\s*\{[^{}]*?"command"\s*:\s*)("(?:[^"\\]|\\.)*")/;
 
 interface ClaudeSettings {
   statusLine?: { type?: string; command?: unknown };
@@ -29,8 +27,11 @@ function shellUnquoted(quoted: string): string {
 }
 
 function replaceCommand(settingsText: string, command: string): string | undefined {
-  if (!STATUS_LINE_COMMAND_LITERAL.test(settingsText)) return undefined;
-  return settingsText.replace(STATUS_LINE_COMMAND_LITERAL, (_, before: string) => `${before}${JSON.stringify(command)}`);
+  const replaced = settingsText.replace(STATUS_LINE_COMMAND_LITERAL, (_, before: string) => `${before}${JSON.stringify(command)}`);
+  const settings = parseSettings(settingsText);
+  const expected = { ...settings, statusLine: { ...settings?.statusLine, command: command } };
+  // Another `statusLine` nested earlier in the file would have been edited in its place.
+  return isDeepStrictEqual(parseSettings(replaced), expected) ? replaced : undefined;
 }
 
 /**

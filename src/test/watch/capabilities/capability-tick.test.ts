@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PreferenceKey, PreferenceValue } from "../../../../packages/mcps/src/shared/preferences-types.js";
@@ -240,6 +240,23 @@ describe("runWatchTick with capability switches", () => {
     expect(notices[0]).toContain("csv export");
     expect(notices[0]).not.toContain("Key Vault");
     expect(readEvents(machine.paths.watchDir).filter((event) => event.kind === WatchEventKind.Nudged)).toHaveLength(2);
+  });
+
+  it.each<[string, (machine: Machine) => void]>([
+    ["took a turn", (machine) => appendFileSync(join(machine.paths.claudeProjectsDir, "repo", "slacking-session.jsonl"), `${JSON.stringify({ type: "user", timestamp: new Date(NOW_MS).toISOString(), message: { role: "user", content: "go on" } })}\n`)],
+    ["declared itself done", (machine) => void (machine.fullListing = [offlineListing(machine, "slacking-session", "done")])],
+  ])("leaves a session alone that %s after the pass judged it", (_, change) => {
+    const machine = buildMachine();
+    addSlackingSession(machine, "slacking-session", "start the build");
+    const { deps, runner } = tickDeps(machine, [PreferenceKey.WatchNudgeSessions]);
+    const runCommand: WatchTickDeps["runCommand"] = (executable, args, options) => {
+      // The trust probe is the last thing a nudge does before it looks again.
+      if (args[0] === "--bg") change(machine);
+      return deps.runCommand(executable, args, options);
+    };
+    const snapshot = runWatchTick({ ...deps, runCommand: runCommand });
+    expect(snapshot.nudges?.decisions.map((decision) => decision.action)).toEqual(["wait"]);
+    expect(runner.calls.some((call) => call.args[0] === "--resume")).toBe(false);
   });
 
   it("nudges nobody while the switch is off, and still lists the session as slacking", () => {

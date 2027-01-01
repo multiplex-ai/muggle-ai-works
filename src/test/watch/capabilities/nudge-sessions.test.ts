@@ -48,6 +48,7 @@ function contextOf(overrides: Partial<NudgePlanContext> = {}): NudgePlanContext 
     isUsageLimitInForce: false,
     headShaBySessionId: new Map(),
     maxNudges: 2,
+    isFolderPresent: () => true,
     ...overrides,
   };
 }
@@ -74,6 +75,7 @@ describe("planNudges", () => {
 
   it.each<[string, Partial<SessionRegisterEntry>, Partial<NudgePlanContext>]>([
     ["a terminal session", {}, { sessions: [listedSession({ kind: ClaudeSessionKind.Interactive })] }],
+    ["a session whose working folder is gone", {}, { isFolderPresent: () => false }],
     ["a session Claude no longer lists", {}, { sessions: [] }],
     ["a kept-down session", {}, { keptDownSessions: [{ sessionRef: "aaaaaaaa", heldAt: "", heldBy: WatchEventSource.Cli }] }],
     ["a parked session", { isParked: true }, {}],
@@ -106,6 +108,23 @@ describe("planNudges", () => {
     expect(actionsOf(slackingEntry(), {}, [attemptAt(30, { nextStep: "read the file" }), attemptAt(2, { nextStep: "parse it" })])).toEqual([NudgeAction.Nudge]);
   });
 
+  it("spends no nudge of the pass on a session it cannot resume", () => {
+    const reachable = "bbbbbbbb-0000-4000-8000-000000000002";
+    const entries = [slackingEntry(), slackingEntry({ sessionId: reachable, shortId: "bbbbbbbb" })];
+    const sessions = [listedSession(), listedSession({ sessionId: reachable, shortId: "bbbbbbbb" })];
+    const decisions = planNudges(entries, {}, contextOf({ sessions: sessions, maxNudges: 1, isFolderPresent: (sessionId) => sessionId === reachable }));
+    expect(decisions.map((decision) => decision.action)).toEqual([NudgeAction.Skip, NudgeAction.Nudge]);
+  });
+
+  it("gives up after four nudges in a week with no new commit, however the next step is worded", () => {
+    const reworded = [100, 76, 52, 28].map((hoursAgo) => attemptAt(hoursAgo, { nextStep: `step as told ${hoursAgo}h ago`, headSha: "c1", isSent: hoursAgo !== 52 }));
+    const atCommit = (headSha: string) => ({ headShaBySessionId: new Map([[SESSION_ID, headSha]]) });
+    expect(actionsOf(slackingEntry(), atCommit("c1"), reworded)).toEqual([NudgeAction.Skip]);
+    expect(actionsOf(slackingEntry(), atCommit("c2"), reworded)).toEqual([NudgeAction.Nudge]);
+    expect(actionsOf(slackingEntry(), atCommit("c1"), reworded.slice(1))).toEqual([NudgeAction.Nudge]);
+    expect(stalledSessionFindings([slackingEntry()], { [SESSION_ID]: reworded }, new Map([[SESSION_ID, "c1"]]), NOW_MS)).toHaveLength(1);
+  });
+
   it("stops nudging a session two nudges did not move, until its next step or commit changes", () => {
     const stuck = [attemptAt(50, { headSha: "c1" }), attemptAt(49, { headSha: "c1" })];
     const atCommit = (headSha: string) => ({ headShaBySessionId: new Map([[SESSION_ID, headSha]]) });
@@ -119,17 +138,17 @@ describe("stalledSessionFindings", () => {
   const twice = { [SESSION_ID]: [attemptAt(3), attemptAt(2)] };
 
   it("names a session two nudges did not move, without its next step", () => {
-    const findings = stalledSessionFindings([slackingEntry()], twice, new Map());
+    const findings = stalledSessionFindings([slackingEntry()], twice, new Map(), NOW_MS);
     expect(findings).toHaveLength(1);
     expect(`${findings[0].subject} ${findings[0].message}`).toContain("csv export");
     expect(`${findings[0].subject} ${findings[0].message}`).not.toContain("totals row");
   });
 
   it("is quiet after one nudge, after progress, and once the session is no longer slacking", () => {
-    expect(stalledSessionFindings([slackingEntry()], { [SESSION_ID]: [attemptAt(2)] }, new Map())).toEqual([]);
-    expect(stalledSessionFindings([slackingEntry()], { [SESSION_ID]: [attemptAt(3, { isSent: false }), attemptAt(2)] }, new Map())).toEqual([]);
-    expect(stalledSessionFindings([slackingEntry({ nextStep: "add the header" })], twice, new Map())).toEqual([]);
-    expect(stalledSessionFindings([slackingEntry({ health: SessionHealth.NeedsYou })], twice, new Map())).toEqual([]);
+    expect(stalledSessionFindings([slackingEntry()], { [SESSION_ID]: [attemptAt(2)] }, new Map(), NOW_MS)).toEqual([]);
+    expect(stalledSessionFindings([slackingEntry()], { [SESSION_ID]: [attemptAt(3, { isSent: false }), attemptAt(2)] }, new Map(), NOW_MS)).toEqual([]);
+    expect(stalledSessionFindings([slackingEntry({ nextStep: "add the header" })], twice, new Map(), NOW_MS)).toEqual([]);
+    expect(stalledSessionFindings([slackingEntry({ health: SessionHealth.NeedsYou })], twice, new Map(), NOW_MS)).toEqual([]);
   });
 });
 
@@ -198,11 +217,12 @@ describe("executeNudges", () => {
     expect(runner.calls).toEqual([]);
   });
 
-  it("forgets old nudges once a session is no longer slacking or is gone", () => {
+  it("remembers nudges for a week of unfinished work, and forgets them once it settles or is gone", () => {
     const { deps } = setUp();
     const old = { [SESSION_ID]: [attemptAt(50), attemptAt(49)] };
     expect(executeNudges([], old, [slackingEntry()], deps, () => true).attemptsBySession).toEqual(old);
-    expect(executeNudges([], old, [slackingEntry({ health: SessionHealth.Working })], deps, () => true).attemptsBySession).toEqual({});
+    expect(executeNudges([], old, [slackingEntry({ health: SessionHealth.Working })], deps, () => true).attemptsBySession).toEqual(old);
+    expect(executeNudges([], old, [slackingEntry({ health: SessionHealth.Finished })], deps, () => true).attemptsBySession).toEqual({});
     expect(executeNudges([], old, [], deps, () => true).attemptsBySession).toEqual({});
   });
 });

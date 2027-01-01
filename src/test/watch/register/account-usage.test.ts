@@ -3,7 +3,7 @@ import { dirname } from "path";
 import { describe, expect, it } from "vitest";
 import { isAtLimit, isNearLimit, limitResetsAtMs, readAccountUsage } from "../../../watch/register/account-usage.js";
 import type { AccountUsage } from "../../../watch/register/types.js";
-import { WorkSessionAgent, type CodexSessionRecord } from "../../../watch/types.js";
+import { WorkSessionAgent, type CodexSessionRecord, type WorkSession } from "../../../watch/types.js";
 import { makeTempDir } from "../fixtures.js";
 
 const NOW_MS = Date.parse("2026-12-31T12:00:00Z");
@@ -21,8 +21,8 @@ function usageFileWith(contents: string, writtenAtMs: number = NOW_MS): string {
 const statusLineInput = (usedPercent: number, resetsAtSeconds: number = RESETS_AT_S): string =>
   JSON.stringify({ session_id: "s", rate_limits: { seven_day: { used_percentage: usedPercent, resets_at: resetsAtSeconds } } });
 
-function readClaude(usageFile: string, previous: AccountUsage[] = [], login: { accountUuid: string; effectiveAtMs?: number; observedAtMs: number } = { accountUuid: "a1", observedAtMs: NOW_MS }): AccountUsage | undefined {
-  return readAccountUsage({ claudeUsageFile: usageFile, claudeLogin: login, codexRecords: [], previous: previous, nowMs: NOW_MS })[0];
+function readClaude(usageFile: string, previous: AccountUsage[] = [], login: { accountUuid: string; effectiveAtMs?: number; observedAtMs: number } = { accountUuid: "a1", observedAtMs: NOW_MS }, claudeSessions: WorkSession[] = []): AccountUsage | undefined {
+  return readAccountUsage({ claudeUsageFile: usageFile, claudeLogin: login, claudeSessions: claudeSessions, codexRecords: [], previous: previous, nowMs: NOW_MS })[0];
 }
 
 describe("readAccountUsage for Claude", () => {
@@ -52,6 +52,15 @@ describe("readAccountUsage for Claude", () => {
     expect(readClaude(usageFileWith(statusLineInput(86, NOW_MS / 1000 - 1)))).toBeUndefined();
     expect(readClaude(usageFileWith(statusLineInput(86), NOW_MS - HOUR_MS), [], { accountUuid: "a2", effectiveAtMs: NOW_MS - 60_000, observedAtMs: NOW_MS })).toBeUndefined();
   });
+
+  it("after a login, trusts only a session started under it, since an older one can repeat the last account's numbers", () => {
+    const login = { accountUuid: "a2", effectiveAtMs: NOW_MS - 2 * HOUR_MS, observedAtMs: NOW_MS };
+    const startedAgo = (hours: number): WorkSession[] => [{ agent: WorkSessionAgent.Claude, sessionId: "s", startedAtMs: NOW_MS - hours * HOUR_MS }];
+    const usageFile = usageFileWith(statusLineInput(100));
+    expect(readClaude(usageFile, [], login, startedAgo(3))).toBeUndefined();
+    expect(readClaude(usageFile, [], login, [])).toBeUndefined();
+    expect(readClaude(usageFile, [], login, startedAgo(1))?.windows[0].usedPercent).toBe(100);
+  });
 });
 
 describe("readAccountUsage for Codex", () => {
@@ -68,6 +77,7 @@ describe("readAccountUsage for Codex", () => {
     const usage = readAccountUsage({
       claudeUsageFile: "/absent",
       claudeLogin: undefined,
+      claudeSessions: [],
       codexRecords: [record("c1", 10, NOW_MS - HOUR_MS), record("c1", 49, NOW_MS), record("c2", 100, NOW_MS)],
       previous: [],
       nowMs: NOW_MS,

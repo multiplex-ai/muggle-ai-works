@@ -447,6 +447,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   const accountUsage = readAccountUsage({
     claudeUsageFile: join(deps.paths.watchDir, CLAUDE_USAGE_FILE),
     claudeLogin: claudeLogin,
+    claudeSessions: claudeSessions ?? [],
     codexRecords: codexRecords,
     previous: previousRegister.accountUsage,
     nowMs: deps.nowMs,
@@ -465,7 +466,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   const capabilityEvents: WatchEvent[] = releaseReturnedSessions(deps.paths.watchDir, register.entries, at);
   const headShaBySessionId = openPullRequestHeadsBySession(assessments);
   let nudgesBySession = state.nudgesBySession ?? {};
-  if (switches[WatchCapability.NudgeSessions]) findings.push(...stalledSessionFindings(register.entries, nudgesBySession, headShaBySessionId));
+  if (switches[WatchCapability.NudgeSessions]) findings.push(...stalledSessionFindings(register.entries, nudgesBySession, headShaBySessionId, deps.nowMs));
 
   let localE2e: LocalE2eSnapshot | undefined;
   let localE2eState = state.localE2e;

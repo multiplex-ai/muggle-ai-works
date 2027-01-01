@@ -1,5 +1,5 @@
 import { hasLiveProcess } from "../session-liveness.js";
-import { ClaudeProcessStatus, ClaudeTurnStatus, WorkSessionAgent, type ClaudeJobActivity, type ProcessTableEntry, type WorkSession } from "../types.js";
+import { ClaudeJobState, ClaudeProcessStatus, ClaudeTurnStatus, WorkSessionAgent, type ClaudeJobActivity, type ProcessTableEntry, type WorkSession } from "../types.js";
 import type { SessionFactsEntry, SessionWatcher, TranscriptFacts } from "./types.js";
 
 /**
@@ -39,6 +39,8 @@ export function buildSessionEntry(
   const isClaude = session.agent === WorkSessionAgent.Claude;
   // The listing calls a finished turn with a background command still running busy; only the registry tells them apart.
   const isTurnOverWithWorkRunning = session.processStatus === ClaudeProcessStatus.Shell;
+  // The listing calls a job working until Claude has judged what it is doing; only its record shows that it has not.
+  const isUnclassified = session.jobState === ClaudeJobState.Working && activity !== undefined && activity.declaredState === undefined;
   const isInMemory = isClaude ? hasLiveProcess(session) : undefined;
   return {
     agent: session.agent,
@@ -58,7 +60,7 @@ export function buildSessionEntry(
     watchers: facts.watchers,
     transcriptPath: transcript?.path,
     transcriptBytes: transcript?.sizeBytes,
-    declaredState: session.jobState ?? activity?.declaredState,
+    declaredState: isUnclassified ? undefined : (session.jobState ?? activity?.declaredState),
     nextStep: activity?.nextStep,
     loadedVersion: session.loadedVersion,
     isParked: facts.isHeldAsParked && isInMemory === false,

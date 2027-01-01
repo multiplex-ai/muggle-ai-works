@@ -2,7 +2,7 @@ import { finishedSessionsInMemory, heldMemoryBytes } from "../register/finished-
 import { readRegister, writeRegister } from "../register/register-store.js";
 import { SessionHealth, type SessionRegisterEntry } from "../register/types.js";
 import { hasLiveProcess, isTurnOver } from "../session-liveness.js";
-import { ClaudeProcessStatus, ClaudeSessionKind, WatchEventKind, WatchEventSource, type WatchEvent } from "../types.js";
+import { ClaudeJobState, ClaudeProcessStatus, ClaudeSessionKind, WatchEventKind, WatchEventSource, type WatchEvent } from "../types.js";
 import { holdSession, isSessionReferenced, readKeepDownList, releaseSession } from "./keep-down-list.js";
 import type { ParkDeps, ParkReport, ParkResult } from "./types.js";
 
@@ -12,18 +12,20 @@ function parkRefusalOf(entry: SessionRegisterEntry, deps: ParkDeps): string | un
   if (session === undefined || !hasLiveProcess(session)) return "it is not in memory";
   if (session.kind !== ClaudeSessionKind.Background || session.shortId === undefined) return "it runs in a terminal; close it there";
   if (!isTurnOver(session)) return "a turn is in flight";
+  if (deps.isFinishedRequired && session.jobState !== ClaudeJobState.Done) return "it is no longer finished";
+  if (deps.isFinishedRequired && deps.readLastTurnAtMs(entry.transcriptPath) !== entry.lastTurnAtMs) return "it was used since the last pass";
   const activity = deps.readActivity(session.shortId);
   if (session.processStatus === ClaudeProcessStatus.Shell || (activity?.backgroundTaskCount ?? 0) > 0) return "a background command is running";
   if (activity?.isSelfWaking === true) return "it set itself a wake-up";
-  if (entry.health === SessionHealth.NeedsYou) return "it is waiting for you";
+  if (entry.health === SessionHealth.NeedsYou || session.jobState === ClaudeJobState.Blocked) return "it is waiting for you";
   if (entry.watchers.length > 0) return `it owns ${entry.watchers.map((watcher) => watcher.prUrl).join(", ")}`;
   return undefined;
 }
 
-function parkOne(sessionRef: string, entries: SessionRegisterEntry[], deps: ParkDeps): { result: ParkResult; parked?: SessionRegisterEntry } {
+function parkOne(sessionRef: string, entries: SessionRegisterEntry[], deps: ParkDeps): { verdict: ParkResult; parked?: SessionRegisterEntry } {
   const entry = entries.find((candidate) => isSessionReferenced(sessionRef, candidate));
-  if (entry === undefined) return { result: { sessionRef: sessionRef, isParked: false, reason: "no session by that id in the list" } };
-  const refuse = (reason: string) => ({ result: { sessionRef: sessionRef, name: entry.name, isParked: false, reason: reason } });
+  if (entry === undefined) return { verdict: { sessionRef: sessionRef, isParked: false, reason: "no session by that id in the list" } };
+  const refuse = (reason: string) => ({ verdict: { sessionRef: sessionRef, name: entry.name, isParked: false, reason: reason } });
   const refusal = parkRefusalOf(entry, deps);
   if (refusal !== undefined) return refuse(refusal);
   const shortId = entry.shortId ?? sessionRef;
@@ -32,7 +34,7 @@ function parkOne(sessionRef: string, entries: SessionRegisterEntry[], deps: Park
     if (!deps.waitForExit(entry.sessionId)) return refuse("its process did not stop");
     holdSession(deps.watchDir, shortId, WatchEventSource.Cli, new Date(deps.nowMs), true);
   }
-  return { result: { sessionRef: sessionRef, name: entry.name, isParked: !deps.isDryRun, reason: deps.isDryRun ? "can be parked" : "parked" }, parked: entry };
+  return { verdict: { sessionRef: sessionRef, name: entry.name, isParked: !deps.isDryRun, reason: deps.isDryRun ? "can be parked" : "parked" }, parked: entry };
 }
 
 /**
@@ -55,7 +57,7 @@ export function parkSessions(sessionRefs: string[], deps: ParkDeps): ParkReport 
       ),
     });
   }
-  return { results: outcomes.map((outcome) => outcome.result), freedMemoryBytes: heldMemoryBytes(parked) };
+  return { results: outcomes.map((outcome) => outcome.verdict), freedMemoryBytes: heldMemoryBytes(parked) };
 }
 
 /** Short ids of the sessions `--finished` parks. */

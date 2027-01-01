@@ -5,7 +5,9 @@ import { readClaudeJobSummaries } from "../claude-jobs.js";
 import { readClaudeSessions } from "../claude-sessions.js";
 import {
   appendCustomTitleEntry,
+  findClaudeSessionCwd,
   findFirstTranscriptMentionAtMs,
+  readLastTurnAtMs,
   readLatestTranscriptTitle,
   readTranscriptTail,
 } from "../claude-transcripts.js";
@@ -20,6 +22,7 @@ import { recordRestartAttempts, restartEventsOf } from "../restart-plan.js";
 import { hasLiveProcess, isTurnOver } from "../session-liveness.js";
 import { readStoppedSlotPullRequestUrls, seedPullRequestSlot, writeSlotRegistration } from "../watch-slots.js";
 import {
+  ClaudeJobState,
   ReloadAction,
   WatchEventKind,
   WatchEventSource,
@@ -240,12 +243,13 @@ export function runRestartReapedWorkPass(
   };
 }
 
-// A session with no process left has no turn to cut off; an unreadable listing counts as busy.
-function betweenTurnsLookupOf(deps: WatchTickDeps): (sessionId: string) => boolean {
+// Whether the session still stands exactly as the pass judged it; an unreadable listing counts as not.
+function stillSlackingLookupOf(deps: WatchTickDeps, entries: SessionRegisterEntry[]): (sessionId: string) => boolean {
   return (sessionId) => {
-    const sessions = readClaudeSessions(deps.runCommand, deps.paths.claudeSessionRegistryDir);
-    const session = sessions?.find((candidate) => candidate.sessionId === sessionId);
-    return sessions !== null && (session === undefined || !hasLiveProcess(session) || isTurnOver(session));
+    const entry = entries.find((candidate) => candidate.sessionId === sessionId);
+    const session = readClaudeSessions(deps.runCommand, deps.paths.claudeSessionRegistryDir, true)?.find((candidate) => candidate.sessionId === sessionId);
+    if (entry?.transcriptPath === undefined || session?.jobState !== ClaudeJobState.Working) return false;
+    return (!hasLiveProcess(session) || isTurnOver(session)) && readLastTurnAtMs(entry.transcriptPath) === entry.lastTurnAtMs;
   };
 }
 
@@ -259,14 +263,18 @@ export function runNudgeSessionsPass(
   entries: SessionRegisterEntry[],
   restartedSessionIds: ReadonlySet<string>,
   attemptsBySession: Record<string, NudgeAttempt[]>,
-  context: NudgePlanContext,
+  context: Omit<NudgePlanContext, "isFolderPresent">,
 ): CapabilityPassOutcome<NudgeReport, Record<string, NudgeAttempt[]>> {
+  const isFolderPresent = (sessionId: string): boolean => {
+    const cwd = findClaudeSessionCwd(edges.deps.paths.claudeProjectsDir, sessionId);
+    return cwd !== undefined && cwd !== null && isSessionWorkingFolderPresent(cwd);
+  };
   const planned = planNudges(
     entries.filter((entry) => !restartedSessionIds.has(entry.sessionId)),
     attemptsBySession,
-    context,
+    { ...context, isFolderPresent: isFolderPresent },
   );
-  const executed = executeNudges(planned, attemptsBySession, entries, edges.resumeDeps, betweenTurnsLookupOf(edges.deps));
+  const executed = executeNudges(planned, attemptsBySession, entries, edges.resumeDeps, stillSlackingLookupOf(edges.deps, entries));
   return { report: { decisions: executed.decisions }, record: executed.attemptsBySession, events: executed.events, findings: [] };
 }
 

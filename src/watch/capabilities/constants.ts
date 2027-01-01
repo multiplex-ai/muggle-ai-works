@@ -1,5 +1,6 @@
 import { PreferenceKey } from "../../../packages/mcps/src/shared/preferences-types.js";
 import { BYTES_PER_GB, DEFAULT_MIN_FREE_MEMORY_GB } from "../../memory-wait/constants.js";
+import { SessionHealth } from "../register/types.js";
 import { WatchCapability } from "./types.js";
 
 /** The preference each capability is switched by. */
@@ -69,6 +70,15 @@ export const MAX_NUDGES = 2;
 
 /** The window `MAX_NUDGES` counts over. */
 export const NUDGE_WINDOW_MS = 24 * 60 * 60_000;
+
+/** Health states that end a run of nudges: the session finished, asked for the user, or waits on a pull request. */
+export const SETTLED_HEALTH_STATES: readonly SessionHealth[] = [SessionHealth.Finished, SessionHealth.NeedsYou, SessionHealth.Watching];
+
+/** Nudges without a new commit, inside `NUDGE_STALL_WINDOW_MS`, after which a session is left to the user however its next step is worded. */
+export const MAX_NUDGES_WITHOUT_COMMIT = 4;
+
+/** The window `MAX_NUDGES_WITHOUT_COMMIT` counts over. */
+export const NUDGE_STALL_WINDOW_MS = 7 * 24 * 60 * 60_000;
 
 /** Characters of a recorded next step a nudge quotes. */
 export const NUDGE_NEXT_STEP_MAX_LENGTH = 500;

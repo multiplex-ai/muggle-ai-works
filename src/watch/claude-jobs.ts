@@ -50,13 +50,15 @@ export function readClaudeJobActivity(jobsDir: string, shortId: string): ClaudeJ
   const state = readJobState(jobStatePath(jobsDir, shortId));
   if (state === undefined) return undefined;
   const runningTaskCount = (state.inFlight as { tasks?: unknown } | null | undefined)?.tasks;
+  const declaredState = enumValueOf(ClaudeJobState, state.state);
   const activity: ClaudeJobActivity = {
     sessionId: optionalString(state.sessionId),
     name: optionalString(state.name),
     cwd: optionalString(state.cwd),
     branch: optionalString(state.worktreeBranch),
     accountId: optionalString(state.bridgeOwnerAccountUuid),
-    declaredState: enumValueOf(ClaudeJobState, state.state),
+    // Claude's listing calls a working job blocked while its tempo says so.
+    declaredState: declaredState === ClaudeJobState.Working && state.tempo === ClaudeJobState.Blocked ? ClaudeJobState.Blocked : declaredState,
     nextStep: optionalString(state.detail),
     backgroundTaskCount: typeof runningTaskCount === "number" ? runningTaskCount : undefined,
     isSelfWaking: typeof state.selfWake === "boolean" ? state.selfWake : undefined,

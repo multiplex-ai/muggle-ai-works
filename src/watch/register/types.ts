@@ -129,6 +129,8 @@ export interface AccountUsage {
 export interface AccountUsageSources {
   claudeUsageFile: string;
   claudeLogin: ClaudeLoginRecord | undefined;
+  /** The running sessions, whose start times tell a reading of this login from an older one. */
+  claudeSessions: WorkSession[];
   codexRecords: CodexSessionRecord[];
   previous: AccountUsage[];
   nowMs: number;

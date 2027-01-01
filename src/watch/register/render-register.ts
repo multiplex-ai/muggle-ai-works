@@ -2,11 +2,9 @@ import { formatGb } from "../../memory-wait/waitForFreeMemory.js";
 import { formatDuration, shortSessionId } from "../format.js";
 import { WatcherLiveness } from "../types.js";
 import { isAtLimit, isNearLimit } from "./account-usage.js";
-import { HEALTH_DISPLAY_ORDER, LIST_NAME_COLUMN_WIDTH } from "./constants.js";
+import { HEALTH_DISPLAY_ORDER, LIST_NAME_COLUMN_WIDTH, UNKNOWN_FACT } from "./constants.js";
 import { finishedSessionsInMemory, heldMemoryBytes } from "./finished-sessions.js";
 import { SessionHealth, type AccountUsage, type SessionRegister, type SessionRegisterEntry } from "./types.js";
-
-const UNKNOWN_FACT = "unknown";
 
 function memoryCell(entry: SessionRegisterEntry): string {
   if (entry.isParked) return "parked";

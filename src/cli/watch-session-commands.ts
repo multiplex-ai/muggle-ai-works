@@ -3,6 +3,7 @@ import { finishedSessionRefs, parkSessions } from "../watch/capabilities/park-se
 import type { ParkReport } from "../watch/capabilities/types.js";
 import { readClaudeJobActivity } from "../watch/claude-jobs.js";
 import { readClaudeSessions, waitForSessionExit } from "../watch/claude-sessions.js";
+import { readLastTurnAtMs } from "../watch/claude-transcripts.js";
 import { defaultCommandRunner } from "../watch/command-runner.js";
 import { createServiceCommandRunner, runWithServiceGuard } from "../watch/isolation/isolation-runtime.js";
 import { formatDuration } from "../watch/format.js";
@@ -106,6 +107,8 @@ export function watchParkCommand(sessionRefs: string[], options: WatchParkOption
       runCommand: runCommand,
       waitForExit: (sessionId) => waitForSessionExit(runCommand, paths.claudeSessionRegistryDir, sessionId),
       isDryRun: isDryRun,
+      isFinishedRequired: isFinishedNamed,
+      readLastTurnAtMs: (transcriptPath) => (transcriptPath === undefined ? undefined : readLastTurnAtMs(transcriptPath)),
     });
     const parkedRefs = report.results.filter((outcome) => outcome.isParked).map((outcome) => outcome.sessionRef);
     appendWatchEvents(

@@ -33,13 +33,20 @@ function mergeWindows(previous: UsageWindow[], read: UsageWindow[], nowMs: numbe
   return [...windowByName.values()].filter((window) => window.resetsAtMs > nowMs);
 }
 
-// The status line input names no account, so a file last written before the
-// current login took effect belongs to another one.
+// The status line input names no account, and a session running since before
+// the current login can still repeat the last account's numbers.
+function isFromCurrentLogin(sessionId: unknown, writtenAtMs: number, sources: AccountUsageSources): boolean {
+  const effectiveAtMs = sources.claudeLogin?.effectiveAtMs;
+  if (effectiveAtMs === undefined) return true;
+  const startedAtMs = sources.claudeSessions.find((session) => session.sessionId === sessionId)?.startedAtMs;
+  return writtenAtMs >= effectiveAtMs && startedAtMs !== undefined && startedAtMs >= effectiveAtMs;
+}
+
 function readClaudeWindows(sources: AccountUsageSources): { windows: UsageWindow[]; readAtMs: number } | undefined {
   try {
     const writtenAtMs = statSync(sources.claudeUsageFile).mtimeMs;
-    if (writtenAtMs < (sources.claudeLogin?.effectiveAtMs ?? 0)) return undefined;
-    const statusLineInput = JSON.parse(readFileSync(sources.claudeUsageFile, "utf-8")) as { rate_limits?: unknown };
+    const statusLineInput = JSON.parse(readFileSync(sources.claudeUsageFile, "utf-8")) as { rate_limits?: unknown; session_id?: unknown };
+    if (!isFromCurrentLogin(statusLineInput.session_id, writtenAtMs, sources)) return undefined;
     return { windows: parseUsageWindows(statusLineInput.rate_limits, "used_percentage"), readAtMs: writtenAtMs };
   } catch {
     return undefined;

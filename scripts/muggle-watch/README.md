@@ -67,7 +67,7 @@ Each capability has its own preference and runs only on `always`; `ask` and `nev
 | Align claude.ai titles | `watchAlignTitles` | `ask` | When the title claude.ai shows differs from the session's local name, writes the local name as its title and respawns it; 2 attempts a week. Terminal sessions are listed for `/rename`. |
 | Arm open pull requests | `watchArmPullRequests` | `ask` | Arms each open pull request you authored that no slot watches, under the session that opened it (its background job) or first mentions it. Skips `*.stopped` slots and pull requests idle 14 days. One with no owner is a notice, never a guess. |
 | Restart reaped work | `watchRestartReapedWork` | `ask` | When the low-memory reaper killed a session's background work and nothing restarted it, waits for 2 GB free and resumes the session once with a prompt to restart that work. |
-| Nudge idle sessions | `watchNudgeSessions` | `ask` | Resumes a slacking Claude background session in place with one prompt quoting its recorded next step: twice a day, only for the account signed in now, and not while that account is at a usage limit. After two nudges that changed neither the next step nor a watched pull request's commit, it stops and raises one alert. Terminal and Codex sessions are never nudged. |
+| Nudge idle sessions | `watchNudgeSessions` | `ask` | Resumes a slacking Claude background session in place with one prompt quoting its recorded next step: twice a day, only for the account signed in now, and not while that account is at a usage limit. After two nudges that changed neither the next step nor a watched pull request's commit, or four in a week without a new commit, it stops and raises one alert. Terminal and Codex sessions are never nudged. |
 | Monitor local E2E | `watchMonitorLocalE2e` | `ask` | Reads the run lock and stack ledger: who holds the local E2E slot, since when, running or idle, and who waits. Flags a holder idle past the product's window (2 minutes after a run, 12 for a lease that never ran). Read only: it never releases, steals or signals anything. |
 
 `muggle watch hold <session>` puts a session on the keep-down list; `muggle watch release <session>` takes it off.
@@ -90,7 +90,7 @@ A finished session keeps its process and its memory. `muggle watch park --finish
 
 ## Account usage
 
-Codex records its usage in each session's history. Claude Code gives its own only to the status line, so `muggle watch usage-tap on` puts a small script in front of your status line command: it saves the usage percentages and reset times to `~/.muggle-ai/watch/claude-usage.json`, then runs your command unchanged. `muggle watch usage-tap off` puts your command back. An account is marked near its limit from 85% of any window.
+Codex records its usage in each session's history. Claude Code gives its own only to the status line, so `muggle watch usage-tap on` puts a small script in front of your status line command: it saves what Claude hands the status line, usage included, to `~/.muggle-ai/watch/claude-usage.json`, then runs your command unchanged. That file also names the session, its folder and its history file, and it stays on this machine. `muggle watch usage-tap off` puts your command back; run it before you delete `~/.muggle-ai`. An account is marked near its limit from 85% of any window.
 
 ## Isolation
 

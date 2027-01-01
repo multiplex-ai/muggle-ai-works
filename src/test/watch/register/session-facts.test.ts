@@ -49,6 +49,10 @@ describe("readClaudeJobActivity", () => {
     });
   });
 
+  it("reads a job waiting on the user as blocked, though its state still says working", () => {
+    expect(readClaudeJobActivity(writeJob({ state: "working", tempo: "blocked" }), "18d3b618")?.declaredState).toBe(ClaudeJobState.Blocked);
+  });
+
   it("leaves every fact a record lacks undefined", () => {
     expect(readClaudeJobActivity(writeJob({}), "18d3b618")).toEqual({});
     expect(readClaudeJobActivity(writeJob({}), "absent00")).toBeUndefined();
@@ -124,6 +128,12 @@ describe("buildSessionEntry", () => {
     const codexEntry = buildSessionEntry({ agent: WorkSessionAgent.Codex, sessionId: "c1" }, { watchers: [], isHeldAsParked: false });
     expect(codexEntry.isInMemory).toBeUndefined();
     expect(codexEntry.isRemoteControlLinked).toBeUndefined();
+  });
+
+  it("takes no state from a job Claude has not classified, whatever its listing says", () => {
+    const listed = { ...session, pid: 10, jobState: ClaudeJobState.Working };
+    expect(buildSessionEntry(listed, { activity: { nextStep: undefined }, watchers: [], isHeldAsParked: false }).declaredState).toBeUndefined();
+    expect(buildSessionEntry(listed, { watchers: [], isHeldAsParked: false }).declaredState).toBe(ClaudeJobState.Working);
   });
 
   it("reads a finished turn with a background command still running as between turns", () => {

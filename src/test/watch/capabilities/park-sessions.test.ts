@@ -6,6 +6,7 @@ import type { ParkDeps } from "../../../watch/capabilities/types.js";
 import { readRegister, writeRegister } from "../../../watch/register/register-store.js";
 import { SessionHealth, type SessionRegisterEntry } from "../../../watch/register/types.js";
 import {
+  ClaudeJobState,
   ClaudeProcessStatus,
   ClaudeSessionKind,
   ClaudeTurnStatus,
@@ -71,6 +72,8 @@ function setUp(entries: SessionRegisterEntry[], overrides: Partial<WorkSession> 
     runCommand: runner.runCommand,
     waitForExit: () => true,
     isDryRun: false,
+    isFinishedRequired: false,
+    readLastTurnAtMs: () => entries[0]?.lastTurnAtMs,
   };
   return { deps: deps, runner: runner };
 }
@@ -102,6 +105,16 @@ describe("parkSessions", () => {
     expect(result.reason).toMatch(reason);
     expect(runner.calls).toEqual([]);
     expect(readKeepDownList(watchDir)).toEqual([]);
+  });
+
+  it("parks a finished session by rule only if it is still finished and has taken no turn since the last pass", () => {
+    const { deps, runner } = setUp([entryOf("aaaaaaaa")], { jobState: ClaudeJobState.Done });
+    const byRule = { ...deps, isFinishedRequired: true };
+    expect(parkSessions(["aaaaaaaa"], { ...byRule, readLastTurnAtMs: () => NOW_MS }).results[0].reason).toMatch(/used since/);
+    const resumed = { ...byRule, sessions: deps.sessions.map((session) => ({ ...session, jobState: ClaudeJobState.Working })) };
+    expect(parkSessions(["aaaaaaaa"], resumed).results[0].reason).toMatch(/no longer finished/);
+    expect(runner.calls).toEqual([]);
+    expect(parkSessions(["aaaaaaaa"], byRule).results[0].isParked).toBe(true);
   });
 
   it("refuses an unknown session, and holds nothing down whose process stays up", () => {

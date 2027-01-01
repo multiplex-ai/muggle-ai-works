@@ -16,21 +16,24 @@ import {
   type WatchEvent,
   type WatchFinding,
 } from "../types.js";
-import { MAX_NUDGES, NUDGE_NEXT_STEP_MAX_LENGTH, NUDGE_WINDOW_MS } from "./constants.js";
+import { MAX_NUDGES, MAX_NUDGES_WITHOUT_COMMIT, NUDGE_NEXT_STEP_MAX_LENGTH, NUDGE_STALL_WINDOW_MS, NUDGE_WINDOW_MS, SETTLED_HEALTH_STATES } from "./constants.js";
 import { isKeptDown } from "./keep-down-list.js";
 import { memoryShortfallOf } from "./memory-gate.js";
 import { NudgeAction, type NudgeAttempt, type NudgeDecision, type NudgePlanContext } from "./types.js";
 
-function isRecent(attempt: NudgeAttempt, nowMs: number): boolean {
-  return nowMs - Date.parse(attempt.at) < NUDGE_WINDOW_MS;
+function isWithin(attempt: NudgeAttempt, windowMs: number, nowMs: number): boolean {
+  return nowMs - Date.parse(attempt.at) < windowMs;
 }
 
 function isNudgeable(entry: SessionRegisterEntry): boolean {
   return entry.agent === WorkSessionAgent.Claude && entry.health === SessionHealth.Slacking;
 }
 
-// Every nudge went through and the work stands where the first of them found it.
-function isStalled(entry: SessionRegisterEntry, headSha: string | undefined, attempts: NudgeAttempt[]): boolean {
+// Either the last nudges left the work where they found it, or a week of them
+// brought no commit: a next step is the model's own wording and can change alone.
+function isStalled(entry: SessionRegisterEntry, headSha: string | undefined, attempts: NudgeAttempt[], nowMs: number): boolean {
+  const atThisCommit = attempts.filter((attempt) => attempt.headSha === headSha && isWithin(attempt, NUDGE_STALL_WINDOW_MS, nowMs));
+  if (atThisCommit.length >= MAX_NUDGES_WITHOUT_COMMIT) return true;
   const latest = attempts.slice(-MAX_NUDGES);
   return latest.length === MAX_NUDGES && latest.every((attempt) => attempt.isSent && attempt.nextStep === entry.nextStep && attempt.headSha === headSha);
 }
@@ -42,8 +45,9 @@ function skipReasonOf(entry: SessionRegisterEntry, attempts: NudgeAttempt[], con
   if (session.kind !== ClaudeSessionKind.Background || session.shortId === undefined) return "terminal session, continue it there";
   if (entry.isParked || isKeptDown(context.keptDownSessions, session)) return "kept down";
   if (entry.accountId !== undefined && entry.accountId !== context.signedInAccountId) return "it belongs to another account";
-  if (isStalled(entry, context.headShaBySessionId.get(entry.sessionId), attempts)) return `${MAX_NUDGES} nudges brought no progress`;
-  if (attempts.filter((attempt) => isRecent(attempt, context.nowMs)).length >= MAX_NUDGES) return `after ${MAX_NUDGES} nudges today`;
+  if (!context.isFolderPresent(entry.sessionId)) return "its working folder is gone";
+  if (isStalled(entry, context.headShaBySessionId.get(entry.sessionId), attempts, context.nowMs)) return "its nudges brought no progress";
+  if (attempts.filter((attempt) => isWithin(attempt, NUDGE_WINDOW_MS, context.nowMs)).length >= MAX_NUDGES) return `after ${MAX_NUDGES} nudges today`;
   return undefined;
 }
 
@@ -93,14 +97,18 @@ export function nudgePromptOf(nextStep: string | undefined): string {
   ].join(" ");
 }
 
-// Nudges past the daily window still count while the session sits where they left it.
+// Nudges past the daily window still count until the session's work settles.
 function keptAttempts(attemptsBySession: Record<string, NudgeAttempt[]>, entries: SessionRegisterEntry[], nowMs: number): Record<string, NudgeAttempt[]> {
-  const slackingIds = new Set(entries.filter(isNudgeable).map((entry) => entry.sessionId));
+  const unsettledIds = new Set(entries.filter((entry) => !SETTLED_HEALTH_STATES.includes(entry.health)).map((entry) => entry.sessionId));
   return Object.fromEntries(
     Object.entries(attemptsBySession)
       .map(([sessionId, attempts]): [string, NudgeAttempt[]] => [
         sessionId,
-        slackingIds.has(sessionId) ? attempts.slice(-MAX_NUDGES) : attempts.filter((attempt) => isRecent(attempt, nowMs)),
+        attempts.filter(
+          (attempt, index) =>
+            isWithin(attempt, NUDGE_WINDOW_MS, nowMs) ||
+            (unsettledIds.has(sessionId) && (index >= attempts.length - MAX_NUDGES || isWithin(attempt, NUDGE_STALL_WINDOW_MS, nowMs))),
+        ),
       ])
       .filter(([, attempts]) => attempts.length > 0),
   );
@@ -112,14 +120,14 @@ function keptAttempts(attemptsBySession: Record<string, NudgeAttempt[]>, entries
  * it back in its workspace. Every try is recorded, sent or not, so a session
  * that cannot be resumed is not retried past the daily cap.
  *
- * @param isStillBetweenTurns - Looked up right before the resume, since stopping a session cuts off a turn the user has just started.
+ * @param isStillSlacking - Looked up right before the resume: the user may have answered the session since the pass judged it.
  */
 export function executeNudges(
   planned: NudgeDecision[],
   attemptsBySession: Record<string, NudgeAttempt[]>,
   entries: SessionRegisterEntry[],
   deps: RecoveryExecutionDeps,
-  isStillBetweenTurns: (sessionId: string) => boolean,
+  isStillSlacking: (sessionId: string) => boolean,
 ): { decisions: NudgeDecision[]; attemptsBySession: Record<string, NudgeAttempt[]>; events: WatchEvent[] } {
   const at = new Date(deps.nowMs).toISOString();
   const nextAttemptsBySession = keptAttempts(attemptsBySession, entries, deps.nowMs);
@@ -130,7 +138,7 @@ export function executeNudges(
     if (!cwd || !isSessionWorkingFolderPresent(cwd)) return { ...decision, outcome: WatcherRecoveryOutcome.TranscriptMissing };
     let outcome = WatcherRecoveryOutcome.RestartRefused;
     if (deps.canRestartIn(cwd)) {
-      if (!isStillBetweenTurns(decision.sessionId)) return { ...decision, action: NudgeAction.Wait, reason: "a turn started since this pass began" };
+      if (!isStillSlacking(decision.sessionId)) return { ...decision, action: NudgeAction.Wait, reason: "it moved on since this pass began" };
       const resumed = resumeSession(
         { sessionId: decision.sessionId, cwd: cwd, prompt: nudgePromptOf(decision.nextStep), runningShortId: decision.runningShortId },
         deps.runCommand,
@@ -167,14 +175,15 @@ export function stalledSessionFindings(
   entries: SessionRegisterEntry[],
   attemptsBySession: Record<string, NudgeAttempt[]>,
   headShaBySessionId: ReadonlyMap<string, string>,
+  nowMs: number,
 ): WatchFinding[] {
   return entries
-    .filter((entry) => isNudgeable(entry) && isStalled(entry, headShaBySessionId.get(entry.sessionId), attemptsBySession[entry.sessionId] ?? []))
+    .filter((entry) => isNudgeable(entry) && isStalled(entry, headShaBySessionId.get(entry.sessionId), attemptsBySession[entry.sessionId] ?? [], nowMs))
     .map((entry) => ({
       key: `${WatchFindingCode.SessionStalled}:${entry.sessionId}`,
       code: WatchFindingCode.SessionStalled,
       severity: WATCH_FINDING_SEVERITY[WatchFindingCode.SessionStalled],
       subject: entry.name ?? `session ${shortSessionId(entry.sessionId)}`,
-      message: `still has work left after ${MAX_NUDGES} nudges; open it to see what it needs`,
+      message: "still has work left and its nudges brought no progress; open it to see what it needs",
     }));
 }

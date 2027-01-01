@@ -40,3 +40,9 @@ export const LIST_NAME_COLUMN_WIDTH = 32;
 
 /** How long after its last turn a finished session still in memory is offered for parking. */
 export const PARK_AFTER_IDLE_MS = 24 * 60 * 60_000;
+
+/** What the list prints for a fact the session's harness does not record. */
+export const UNKNOWN_FACT = "unknown";
+
+/** The status line command's JSON string in Claude's settings, replaced in place so the file keeps the user's own formatting. */
+export const STATUS_LINE_COMMAND_LITERAL = /("statusLine"\s*:\s*\{[^{}]*?"command"\s*:\s*)("(?:[^"\\]|\\.)*")/;

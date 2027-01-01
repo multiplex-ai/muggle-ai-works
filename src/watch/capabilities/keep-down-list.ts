@@ -41,15 +41,16 @@ export function isKeptDown(keepDownList: KeptDownSession[], session: { sessionId
 /**
  * Put a session on the keep-down list, so no capability restarts it.
  *
+ * @param isParked - Parking holds it, so its next turn releases it.
  * @returns Whether it was added; false when it was on the list already.
  * @throws Error when the reference is shorter than a short id.
  */
-export function holdSession(watchDir: string, sessionRef: string, heldBy: WatchEventSource, now: Date): boolean {
+export function holdSession(watchDir: string, sessionRef: string, heldBy: WatchEventSource, now: Date, isParked = false): boolean {
   const ref = sessionRef.trim();
   if (ref.length < MIN_SESSION_REF_LENGTH) throw new Error(`name the session by its id or its ${MIN_SESSION_REF_LENGTH}-character short id`);
   const sessions = readKeepDownList(watchDir);
   if (sessions.some((entry) => entry.sessionRef.toLowerCase() === ref.toLowerCase())) return false;
-  writeKeepDownList(watchDir, [...sessions, { sessionRef: ref, heldAt: now.toISOString(), heldBy: heldBy }]);
+  writeKeepDownList(watchDir, [...sessions, { sessionRef: ref, heldAt: now.toISOString(), heldBy: heldBy, ...(isParked ? { isParked: true } : {}) }]);
   return true;
 }
 

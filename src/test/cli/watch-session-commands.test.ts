@@ -1,7 +1,7 @@
 import { rmSync } from "fs";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { watchSessionsCommand } from "../../cli/watch-session-commands.js";
+import { watchParkCommand, watchSessionsCommand } from "../../cli/watch-session-commands.js";
 import { readRegister, writeRegister } from "../../watch/register/register-store.js";
 import { SessionHealth, type SessionRegisterEntry } from "../../watch/register/types.js";
 import { WorkSessionAgent } from "../../watch/types.js";
@@ -49,6 +49,23 @@ afterEach(() => {
   vi.unstubAllEnvs();
   process.exitCode = undefined;
   rmSync(homeDir, { recursive: true, force: true });
+});
+
+describe("muggle watch park", () => {
+  it("asks for a session or --finished, never both", () => {
+    watchParkCommand([], {});
+    expect(stderr).toContain("name a session or pass --finished");
+    stderr = "";
+    watchParkCommand(["6f573971"], { finished: true });
+    expect(stderr).toContain("name a session or pass --finished");
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("says so when no finished session has sat idle for a day", () => {
+    writeRegister(watchDir, { entries: [entry], dismissedAtTurnMs: {}, accountUsage: [] });
+    watchParkCommand([], { finished: true });
+    expect(stdout).toContain("no finished session has been idle for a day");
+  });
 });
 
 describe("muggle watch sessions", () => {

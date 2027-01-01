@@ -67,6 +67,7 @@ import {
 import { capabilitySwitchesOf } from "./capabilities/capability-switches.js";
 import { isKeptDown, readKeepDownList } from "./capabilities/keep-down-list.js";
 import { memoryShortfallOf } from "./capabilities/memory-gate.js";
+import { releaseReturnedSessions } from "./capabilities/park-sessions.js";
 import { stalledSessionFindings } from "./capabilities/nudge-sessions.js";
 import {
   WatchCapability,
@@ -461,7 +462,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
     previous: { ...previousRegister, accountUsage: accountUsage },
     nowMs: deps.nowMs,
   });
-  const capabilityEvents: WatchEvent[] = [];
+  const capabilityEvents: WatchEvent[] = releaseReturnedSessions(deps.paths.watchDir, register.entries, at);
   const headShaBySessionId = openPullRequestHeadsBySession(assessments);
   let nudgesBySession = state.nudgesBySession ?? {};
   if (switches[WatchCapability.NudgeSessions]) findings.push(...stalledSessionFindings(register.entries, nudgesBySession, headShaBySessionId));

@@ -40,6 +40,7 @@ export function deriveSessionHealth(
 ): SessionHealthJudgment {
   const idleMs = entry.lastTurnAtMs === undefined ? undefined : Math.max(0, nowMs - entry.lastTurnAtMs);
   if (entry.agent === WorkSessionAgent.Codex) return codexHealthOf(entry, idleMs);
+  if (entry.isParked) return judged(SessionHealth.Finished, "parked");
   if (entry.turnStatus === ClaudeTurnStatus.Waiting) return judged(SessionHealth.NeedsYou, "waiting for your answer or permission");
   if (entry.turnStatus === ClaudeTurnStatus.Busy) return judged(SessionHealth.Working, "turn in flight");
   if (entry.declaredState === ClaudeJobState.Blocked) return judged(SessionHealth.NeedsYou, "it says it is blocked on you");

@@ -67,4 +67,11 @@ describe("renderRegister", () => {
     expect(text).toContain("1 not started");
     expect(text).not.toContain("why empty");
   });
+
+  it("offers parking only when a finished session has sat in memory for a day", () => {
+    const idleSinceMs = NOW_MS - 25 * 3_600_000;
+    const parkable = [1, 2].map((n) => entryOf(`f${n}`, SessionHealth.Finished, { shortId: `f${n}`, lastTurnAtMs: idleSinceMs, memoryBytes: 1024 ** 3 }));
+    expect(renderRegister(registerOf([...entries, ...parkable]), NOW_MS, false)).toContain("2 finished sessions idle for a day hold 2.0 GB; `muggle watch park --finished` frees it");
+    expect(renderRegister(registerOf(entries), NOW_MS, false)).not.toContain("muggle watch park");
+  });
 });

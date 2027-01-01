@@ -37,3 +37,6 @@ export const HEALTH_DISPLAY_ORDER: readonly SessionHealth[] = [
 
 /** Characters of a session's name the list shows. */
 export const LIST_NAME_COLUMN_WIDTH = 32;
+
+/** How long after its last turn a finished session still in memory is offered for parking. */
+export const PARK_AFTER_IDLE_MS = 24 * 60 * 60_000;

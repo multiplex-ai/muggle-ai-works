@@ -31,7 +31,8 @@ export function buildSessionEntry(
     accountId?: string;
     watchers: SessionWatcher[];
     memoryBytes?: number;
-    isKeptDown: boolean;
+    /** Whether parking, rather than the user, keeps it down. */
+    isHeldAsParked: boolean;
   },
 ): SessionFactsEntry {
   const { activity, transcript } = facts;
@@ -60,6 +61,6 @@ export function buildSessionEntry(
     declaredState: session.jobState ?? activity?.declaredState,
     nextStep: activity?.nextStep,
     loadedVersion: session.loadedVersion,
-    isParked: facts.isKeptDown && isInMemory === false,
+    isParked: facts.isHeldAsParked && isInMemory === false,
   };
 }

@@ -1,7 +1,9 @@
+import { formatGb } from "../../memory-wait/waitForFreeMemory.js";
 import { formatDuration, shortSessionId } from "../format.js";
 import { WatcherLiveness } from "../types.js";
 import { isAtLimit, isNearLimit } from "./account-usage.js";
 import { HEALTH_DISPLAY_ORDER, LIST_NAME_COLUMN_WIDTH } from "./constants.js";
+import { finishedSessionsInMemory, heldMemoryBytes } from "./finished-sessions.js";
 import { SessionHealth, type AccountUsage, type SessionRegister, type SessionRegisterEntry } from "./types.js";
 
 const UNKNOWN_FACT = "unknown";
@@ -9,7 +11,7 @@ const UNKNOWN_FACT = "unknown";
 function memoryCell(entry: SessionRegisterEntry): string {
   if (entry.isParked) return "parked";
   if (entry.isInMemory === false) return "offline";
-  return entry.memoryBytes === undefined ? UNKNOWN_FACT : `${(entry.memoryBytes / 1024 ** 3).toFixed(1)} GB`;
+  return entry.memoryBytes === undefined ? UNKNOWN_FACT : formatGb(entry.memoryBytes);
 }
 
 function watcherCell(entry: SessionRegisterEntry): string {
@@ -56,6 +58,13 @@ function isNotStarted(entry: SessionRegisterEntry): boolean {
   return entry.health === SessionHealth.Unknown && entry.lastTurnAtMs === undefined && entry.declaredState === undefined && entry.isInMemory === true;
 }
 
+function parkingOffer(entries: SessionRegisterEntry[], nowMs: number): string[] {
+  const parkable = finishedSessionsInMemory(entries, nowMs);
+  if (parkable.length === 0) return [];
+  const subject = parkable.length === 1 ? "1 finished session idle for a day holds" : `${parkable.length} finished sessions idle for a day hold`;
+  return [`${subject} ${formatGb(heldMemoryBytes(parkable))}; \`muggle watch park --finished\` frees it`];
+}
+
 /**
  * The session list as text: what needs action first, finished sessions folded
  * into the counts, then each account's usage.
@@ -73,6 +82,7 @@ export function renderRegister(register: SessionRegister, nowMs: number, isEvery
   return [
     `Sessions: ${counts.join(" · ")}`,
     ...listed.flatMap((entry) => sessionRows(entry, nowMs)),
+    ...parkingOffer(register.entries, nowMs),
     "Accounts:",
     ...(register.accountUsage.length === 0 ? ["  no usage recorded yet; `muggle watch usage-tap on` reads Claude's"] : register.accountUsage.map((usage) => accountRow(usage, nowMs))),
     "",

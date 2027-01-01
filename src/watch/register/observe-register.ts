@@ -64,7 +64,10 @@ export function observeRegister(observation: RegisterObservation): SessionRegist
       transcript: readTranscriptFacts(paths.claudeProjectsDir, session.sessionId, knownPathById.get(session.sessionId)),
       watchers: watchersOf(session, assessments),
       memoryBytes: session.pid === undefined || processTable === null ? undefined : processTreeMemoryBytes(processTable, session.pid),
-      isKeptDown: isKeptDown(keptDownSessions, session),
+      isHeldAsParked: isKeptDown(
+        keptDownSessions.filter((held) => held.isParked === true),
+        session,
+      ),
     }),
   );
   const codexFacts = codexRecords.map((record) =>
@@ -72,7 +75,7 @@ export function observeRegister(observation: RegisterObservation): SessionRegist
       transcript: { path: record.rolloutPath, sizeBytes: record.rolloutBytes, lastTurnAtMs: record.lastActivityAtMs },
       accountId: record.accountId,
       watchers: watchersOf(record, assessments),
-      isKeptDown: false,
+      isHeldAsParked: false,
     }),
   );
   const judge = (entry: SessionFactsEntry): SessionRegisterEntry => {

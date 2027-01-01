@@ -48,6 +48,7 @@ import {
   watchAuditCommand,
   watchHoldCommand,
   watchInstallCommand,
+  watchParkCommand,
   watchRegisterCommand,
   watchReleaseCommand,
   watchReloadPluginsCommand,
@@ -430,6 +431,13 @@ function createProgram (): Command {
     .option("--json", "Print the whole register as JSON")
     .option("--dismiss <session>", "Hide one session until its next turn")
     .action(watchSessionsCommand);
+
+  watch
+    .command("park [sessions...]")
+    .description("Stop sessions you are done with to free memory; each keeps its history and returns on its next turn")
+    .option("--finished", "Park every finished session idle for a day")
+    .option("--dry-run", "Show what would be parked and the memory it would free")
+    .action(watchParkCommand);
 
   const usageTap = watch
     .command("usage-tap")

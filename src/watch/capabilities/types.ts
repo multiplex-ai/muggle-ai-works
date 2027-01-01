@@ -1,5 +1,7 @@
 import type { PreferenceKey, PreferenceValue } from "../../../packages/mcps/src/shared/preferences-types.js";
 import type {
+  ClaudeJobActivity,
+  CommandRunner,
   RecoveryExecutionDeps,
   ReloadReport,
   SessionNamePinner,
@@ -41,6 +43,8 @@ export interface KeptDownSession {
   sessionRef: string;
   heldAt: string;
   heldBy: WatchEventSource;
+  /** Set when parking put it here, so its next turn takes it off again. */
+  isParked?: boolean;
 }
 
 /** The keep-down list file's shape. */
@@ -138,6 +142,34 @@ export interface ReapedWorkWakeAttempt {
 export interface ReapedWorkReport {
   freeMemoryBytes: number;
   decisions: ReapedWorkWakeDecision[];
+}
+
+/** The edges parking acts through. */
+export interface ParkDeps {
+  watchDir: string;
+  nowMs: number;
+  /** Claude's listing, read just before parking. */
+  sessions: WorkSession[];
+  readActivity: (shortId: string) => ClaudeJobActivity | undefined;
+  runCommand: CommandRunner;
+  /** Whether a stopped session's process has exited. */
+  waitForExit: (sessionId: string) => boolean;
+  /** Judge and measure only; stop nothing. */
+  isDryRun: boolean;
+}
+
+/** What became of one session named for parking. */
+export interface ParkResult {
+  sessionRef: string;
+  name?: string;
+  isParked: boolean;
+  reason: string;
+}
+
+/** What one park command did, or on a dry run would do. */
+export interface ParkReport {
+  results: ParkResult[];
+  freedMemoryBytes: number;
 }
 
 /** What the nudge pass does with one slacking session. */

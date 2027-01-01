@@ -102,7 +102,7 @@ describe("buildSessionEntry", () => {
         transcript: { path: "/t.jsonl", sizeBytes: 9, lastTurnAtMs: 5 },
         watchers: [{ prUrl: "https://github.com/o/r/pull/1", liveness: WatcherLiveness.Polling, isHeardByService: true }],
         memoryBytes: 123,
-        isKeptDown: false,
+        isHeldAsParked: false,
       },
     );
     expect(entry).toMatchObject({
@@ -120,14 +120,14 @@ describe("buildSessionEntry", () => {
   });
 
   it("reads an offline kept-down session as parked and a Codex session's memory as unknown", () => {
-    expect(buildSessionEntry(session, { watchers: [], isKeptDown: true })).toMatchObject({ isInMemory: false, isParked: true });
-    const codexEntry = buildSessionEntry({ agent: WorkSessionAgent.Codex, sessionId: "c1" }, { watchers: [], isKeptDown: false });
+    expect(buildSessionEntry(session, { watchers: [], isHeldAsParked: true })).toMatchObject({ isInMemory: false, isParked: true });
+    const codexEntry = buildSessionEntry({ agent: WorkSessionAgent.Codex, sessionId: "c1" }, { watchers: [], isHeldAsParked: false });
     expect(codexEntry.isInMemory).toBeUndefined();
     expect(codexEntry.isRemoteControlLinked).toBeUndefined();
   });
 
   it("reads a finished turn with a background command still running as between turns", () => {
-    const entry = buildSessionEntry({ ...session, pid: 10, turnStatus: ClaudeTurnStatus.Busy, processStatus: ClaudeProcessStatus.Shell }, { watchers: [], isKeptDown: false });
+    const entry = buildSessionEntry({ ...session, pid: 10, turnStatus: ClaudeTurnStatus.Busy, processStatus: ClaudeProcessStatus.Shell }, { watchers: [], isHeldAsParked: false });
     expect([entry.turnStatus, entry.backgroundTaskCount]).toEqual([ClaudeTurnStatus.Idle, 1]);
   });
 });

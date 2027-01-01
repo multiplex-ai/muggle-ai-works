@@ -61,4 +61,4 @@ export {
   watchReleaseCommand,
   watchUiCommand,
 } from "../../../../src/cli/watch-service-commands.js";
-export { watchSessionsCommand, watchUsageTapOffCommand, watchUsageTapOnCommand } from "../../../../src/cli/watch-session-commands.js";
+export { watchParkCommand, watchSessionsCommand, watchUsageTapOffCommand, watchUsageTapOnCommand } from "../../../../src/cli/watch-session-commands.js";

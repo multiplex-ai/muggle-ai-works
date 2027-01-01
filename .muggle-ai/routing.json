@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "areas": [
+    {
+      "name": "watch-control-plane",
+      "paths": ["scripts/muggle-watch/control-plane/**", "src/watch/control-plane/**"],
+      "rings": {
+        "local": { "url": "http://127.0.0.1:47817/", "projectId": "f911aaa3-2056-462a-9bb3-e3467f4089b2" }
+      }
+    }
+  ]
+}

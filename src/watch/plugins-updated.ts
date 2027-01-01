@@ -1,4 +1,4 @@
-import { readFileSync } from "fs";
+import { readFileSync } from "../service-isolation/guarded-fs.js";
 import { MUGGLE_PLUGIN_ID, RELOAD_PLUGIN_SCOPE } from "./constants.js";
 
 interface InstalledPluginEntry {

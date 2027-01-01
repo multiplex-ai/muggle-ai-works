@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "../service-isolation/guarded-fs.js";
 import { basename, dirname, join } from "path";
 import { STOPPED_SLOT_SUFFIX, TERMINAL_SLOT_PR_STATES } from "../guardrails/constants.js";
 import { isSlotFinalized } from "../guardrails/slotFinalized.js";
@@ -110,6 +110,40 @@ export function readOpenWatchSlots(slotsDir: string): WatchSlotRecord[] {
 /** Whether the owner switched every PR watch off with `polling.disabled`. */
 export function isPrPollingDisabled(slotsDir: string): boolean {
   return existsSync(join(dirname(slotsDir), PR_POLLING_DISABLED_FILE));
+}
+
+/** Every pull request url a slot its owner stopped on purpose (`<slug>.stopped`) lists. */
+export function readStoppedSlotPullRequestUrls(slotsDir: string): Set<string> {
+  let slugs: string[];
+  try {
+    slugs = readdirSync(slotsDir);
+  } catch {
+    return new Set();
+  }
+  const urls = new Set<string>();
+  for (const slug of slugs.filter((candidate) => candidate.endsWith(STOPPED_SLOT_SUFFIX))) {
+    const prsJson = readJsonFile(join(slotsDir, slug, "prs.json"));
+    const entries = (Array.isArray(prsJson) ? prsJson : prsJson ? [prsJson] : []) as PrsJsonEntry[];
+    for (const entry of entries) {
+      const url = optionalString(entry.url);
+      if (url) urls.add(url);
+    }
+  }
+  return urls;
+}
+
+/**
+ * Create a slot for one open pull request that has none, with the `prs.json`
+ * the watch and its loop read, so the arm that follows has a PR to watch.
+ *
+ * @returns The new slot dir, or undefined when a dir by that name exists already.
+ */
+export function seedPullRequestSlot(slotsDir: string, pr: SlotPr): string | undefined {
+  const slotDir = join(slotsDir, `${pr.repo.split("/").pop() ?? pr.repo}-pr${pr.number}`);
+  if (existsSync(slotDir)) return undefined;
+  mkdirSync(slotDir, { recursive: true });
+  writeFileSync(join(slotDir, "prs.json"), `${JSON.stringify([{ repo: pr.repo, number: pr.number, url: pr.url, state: "open" }], null, 2)}\n`);
+  return slotDir;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { existsSync } from "fs";
+import { isSessionWorkingFolderPresent } from "../service-isolation/child-process-policy.js";
 import { ProviderPrState } from "../guardrails/types.js";
 import { findClaudeSessionCwd } from "./claude-transcripts.js";
 import {
@@ -190,7 +190,7 @@ export function executeWatcherRecoveries(
   const recoveries = planned.map((recovery): WatcherRecovery => {
     if (recovery.outcome !== WatcherRecoveryOutcome.ResumeDue) return recovery;
     const cwd = findClaudeSessionCwd(deps.claudeProjectsDir, recovery.ownerSessionId);
-    if (!cwd || !existsSync(cwd)) return { ...recovery, outcome: WatcherRecoveryOutcome.TranscriptMissing };
+    if (!cwd || !isSessionWorkingFolderPresent(cwd)) return { ...recovery, outcome: WatcherRecoveryOutcome.TranscriptMissing };
     const subject = `session ${shortSessionId(recovery.ownerSessionId)}`;
     const prompt = composeOwnerWakePrompt(recovery.slotSlug, recovery.prNumber, recovery.reportKind, recovery.otherPendingWakes);
     if (recovery.ownerShortId !== undefined && !deps.canRestartIn(cwd)) {

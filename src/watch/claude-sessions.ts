@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "fs";
+import { readdirSync, readFileSync } from "../service-isolation/guarded-fs.js";
 import { join } from "path";
 import { blockFor } from "./command-runner.js";
 import { SESSION_EXIT_POLL_MS, SESSION_EXIT_WAIT_MS } from "./constants.js";
@@ -68,9 +68,8 @@ function readRegistryBySessionId(registryDir: string): Map<string, ClaudeRegistr
   return entriesBySessionId;
 }
 
-// Signal 0 probes for the process without touching it; EPERM means it exists
-// under another user.
-function isPidAlive(pid: number): boolean {
+/** Whether a process runs under pid: signal 0 probes without touching it, and EPERM means it exists under another user. */
+export function isPidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -117,9 +116,11 @@ export function waitForSessionExit(
  * Every Claude session `claude agents --json` reports as active, interactive and
  * background alike; null when the listing could not be read, so a caller can
  * tell "no sessions" from "unknown".
+ *
+ * @param isAllListed - Also list the background sessions that have ended, as `--all` does.
  */
-export function readClaudeSessions(runCommand: CommandRunner, registryDir: string): WorkSession[] | null {
-  const outcome = runCommand("claude", ["agents", "--json"]);
+export function readClaudeSessions(runCommand: CommandRunner, registryDir: string, isAllListed: boolean = false): WorkSession[] | null {
+  const outcome = runCommand("claude", isAllListed ? ["agents", "--json", "--all"] : ["agents", "--json"]);
   if (!outcome || outcome.exitCode !== 0) return null;
   let listings: ClaudeAgentListing[];
   try {

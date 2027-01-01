@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "fs";
+import { readFileSync, statSync } from "../service-isolation/guarded-fs.js";
 import { optionalString } from "./field-parsers.js";
 import type { ObservedClaudeLogin } from "./types.js";
 

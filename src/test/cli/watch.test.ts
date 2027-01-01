@@ -18,7 +18,12 @@ const serviceMock = vi.hoisted(() => ({
   installWatchService: vi.fn(),
   uninstallWatchService: vi.fn(),
   applyWatchServicePreference: vi.fn(),
+  applyWatchServiceChoice: vi.fn(),
   createDefaultWatchServiceInstallDeps: vi.fn(() => ({ platform: "win32" })),
+}));
+
+const isolationMock = vi.hoisted(() => ({
+  runWithServiceGuard: vi.fn((_paths: unknown, _platform: unknown, run: () => unknown) => run()),
 }));
 
 const uploadMock = vi.hoisted(() => ({
@@ -47,6 +52,8 @@ vi.mock("../../taste-capture/capture-deps.js", () => captureMock);
 vi.mock("../../watch/watch-service.js", () => serviceMock);
 vi.mock("../../watch-qos/uploader.js", () => uploadMock);
 vi.mock("../../watch/install-service.js", () => serviceMock);
+vi.mock("../../watch/isolation/isolation-runtime.js", () => isolationMock);
+vi.mock("../../watch/capabilities/capability-switches.js", () => ({ resolveCapabilityStates: () => [] }));
 vi.mock("../../../packages/mcps/src/index.js", async () => ({
   PreferenceKey: (await import("../../../packages/mcps/src/shared/preferences-types.js")).PreferenceKey,
   resolvePreferences: () => ({ autoInstallWatchService: "ask" }),
@@ -110,7 +117,10 @@ describe("watchTickCommand", () => {
       isRemoteControlKeptOn: false,
       isLimitResumeEnabled: true,
       isMcpRecoverEnabled: false,
+      capabilities: [],
+      isIsolated: true,
     });
+    expect(isolationMock.runWithServiceGuard).toHaveBeenCalled();
     expect(stdout).toBe("muggle watch: 0 sessions, 0 PR watches, 2 findings (1 alerts), 1 owner sessions resumed\n");
   });
 
@@ -285,6 +295,14 @@ describe("watchInstallCommand", () => {
     serviceMock.installWatchService.mockReturnValue({ outcome: WatchServiceInstallOutcome.Failed, detail: "access denied" });
     watchInstallCommand({ wait: true });
     expect(stderr).toContain("failed: access denied");
+  });
+
+  it("acts on the value muggle init just saved, where never removes the service", () => {
+    serviceMock.applyWatchServiceChoice.mockReturnValue({ outcome: WatchServiceInstallOutcome.Removed, detail: "task MuggleWatch removed" });
+    watchInstallCommand({ wait: false, fromInitChoice: true });
+    expect(serviceMock.applyWatchServiceChoice).toHaveBeenCalledWith("ask", expect.anything(), true);
+    expect(stdout).toBe("muggle watch install: removed — task MuggleWatch removed\n");
+    expect(process.exitCode).toBeUndefined();
   });
 });
 

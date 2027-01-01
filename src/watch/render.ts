@@ -1,3 +1,4 @@
+import { renderCapabilitySections } from "./capabilities/render-capabilities.js";
 import { REMOTE_CONTROL_NAME_COLUMN_WIDTH } from "./constants.js";
 import { formatDuration, shortSessionId } from "./format.js";
 import {
@@ -178,5 +179,6 @@ export function renderWatchStatus(snapshot: WatchSnapshot, nowMs: number): strin
       lines.push(`  ${decision.action.padEnd(14)} ${shortSessionId(decision.sessionId)} ${label} ${decision.reason}${outcome}`);
     }
   }
+  lines.push(...renderCapabilitySections(snapshot, nowMs));
   return `${lines.join("\n")}\n`;
 }

@@ -172,6 +172,44 @@ export interface DecisionSlotState {
   specDocumentPath: string | null;
   /** Every working tree the slot names, as absolute paths; a multi-repo slot names one per repo. */
   workingTreePaths: string[];
+  /** The Linear identifier of the `Ticket:` line under `## Pre-flight answers`, or null for `none` or no line. */
+  ticketRef: string | null;
+}
+
+/** What a Linear request came back with: the GraphQL `data`, or null with the reason it could not be had. */
+export interface LinearResponse {
+  data: unknown | null;
+  errorMessage: string | null;
+}
+
+/** Sends one GraphQL document to Linear and waits for the answer; it never throws. */
+export type LinearRunner = (query: string, variables: Record<string, unknown>) => LinearResponse;
+
+/** A Linear issue, with the id the API addresses it by. */
+export interface LinearIssue {
+  issueId: string;
+  identifier: string;
+  url: string;
+}
+
+/** Why a Linear call did not complete: one line, never carrying the API key. */
+export interface LinearFailure {
+  failure: string;
+}
+
+/**
+ * One comment on a Linear issue, narrowed to the fields answers are read from.
+ *
+ * Output shape: `{ commentId: "c1", body: "/muggle 2", createdAt: "2026-12-02T18:00:00.000Z", parentId: null,
+ * authorName: "Stan", isBot: false }`
+ */
+export interface LinearComment {
+  commentId: string;
+  body: string;
+  createdAt: string;
+  parentId: string | null;
+  authorName: string;
+  isBot: boolean;
 }
 
 /** How reading one repo file at a commit went. */

@@ -18,6 +18,7 @@ describe("parseDecisionSlotState", () => {
     expect(parseDecisionSlotState(stateText)).toEqual({
       specDocumentPath: "docs/specs/fix login.md",
       workingTreePaths: ["C:\\wt\\web", "/home/me/wt/api"],
+      ticketRef: null,
     });
   });
 
@@ -35,5 +36,23 @@ describe("parseDecisionSlotState", () => {
   it("reads none, or no Pre-flight answers, as no spec document", () => {
     expect(parseDecisionSlotState("## Pre-flight answers\n- Spec document: none\n").specDocumentPath).toBeNull();
     expect(parseDecisionSlotState("- Spec document: docs/x.md\n").specDocumentPath).toBeNull();
+  });
+});
+
+describe("parseDecisionSlotState ticket", () => {
+  it("reads a Linear issue URL under Pre-flight answers as its identifier", () => {
+    const stateText = "## Pre-flight answers\n- Ticket: https://linear.app/x/issue/ENG-9/y\n";
+    expect(parseDecisionSlotState(stateText).ticketRef).toBe("ENG-9");
+  });
+
+  it("reads no Ticket line, or none, as no ticket", () => {
+    expect(parseDecisionSlotState("## Pre-flight answers\n- Spec document: none\n").ticketRef).toBeNull();
+    expect(parseDecisionSlotState("## Pre-flight answers\n- Ticket: none\n").ticketRef).toBeNull();
+    expect(parseDecisionSlotState("- Ticket: ENG-9\n").ticketRef).toBeNull();
+  });
+
+  it("takes the last Ticket line, so one copied from another slot's block never wins", () => {
+    const stateText = "## Pre-flight answers\n- Ticket: ENG-1\n- Working tree: /wt/x\n- Ticket: ENG-2\n";
+    expect(parseDecisionSlotState(stateText).ticketRef).toBe("ENG-2");
   });
 });

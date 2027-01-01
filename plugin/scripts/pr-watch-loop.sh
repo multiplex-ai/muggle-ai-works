@@ -454,7 +454,18 @@ while :; do
     # that to the tick. A failed read is logged and polled again later: a key
     # missing where this loop runs must neither end the watch nor wake it. A
     # missing last_seen.json goes in empty, so the bundle says it could not read it.
+    # A PR reply naming the decision answers it too; that costs no Linear call, so
+    # it is read on every poll.
     if [ -n "$watermark_ticket_decisions" ]; then
+        IFS=',' read -ra watched_ticket_decisions <<< "$watermark_ticket_decisions"
+        for watched_ticket_decision in ${watched_ticket_decisions[@]+"${watched_ticket_decisions[@]}"}; do
+            decision_id="${watched_ticket_decision%%:*}"
+            decision_choice="$(watch_decision_choice "$decision_id" 0 "" "" "" "$decision_id_replies")" || continue
+            if watch_wake_decision_answered "$pr_number" "$decision_id" "$decision_choice" "$reported_decisions"; then
+                reported_decisions="${reported_decisions:+${reported_decisions},}${decision_id}"
+                has_reported=1
+            fi
+        done
         if [ $((ticket_poll_iteration % TICKET_POLL_EVERY_ITERATIONS)) -eq 0 ]; then
             ticket_last_seen_file="$last_seen_file"
             [ -f "$ticket_last_seen_file" ] || ticket_last_seen_file=/dev/null

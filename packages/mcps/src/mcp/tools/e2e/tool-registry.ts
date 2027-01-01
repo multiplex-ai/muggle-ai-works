@@ -2541,7 +2541,7 @@ const iosPoolTools: IQaToolDefinition[] = [
   {
     name: "muggle-remote-ios-run-create",
     description:
-      "Queue an iOS acceptance run of an uploaded build on a simulator: a plain-language task, or an existing use case or test case. Returns the queued run; poll muggle-remote-ios-run-get until isFinished.",
+      "Queue an iOS acceptance run of an uploaded build on a simulator: a plain-language task, or an existing use case or test case. Returns the queued run; open muggle-local-ios-run-view-open on it to watch it live, and poll muggle-remote-ios-run-get until isFinished.",
     inputSchema: schemas.IosRunCreateInputSchema,
     mapToUpstream: (input) => buildIosRunCreateCall(input as schemas.IosRunCreateInput),
     mapFromUpstream: mapIosRun,

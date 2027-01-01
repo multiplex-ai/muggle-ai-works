@@ -163,7 +163,20 @@ describe("muggle-remote-ios-run-create", () => {
       deviceType: "iPhone-15",
       secretRefs: [],
       caps: { maxSteps: 60, stepTimeoutMs: 120000, runTimeoutMs: 1800000 },
+      isLiveView: true,
     });
+  });
+
+  it("asks for no live stream when liveView is off", () => {
+    const upstreamCall = mapValidated("muggle-remote-ios-run-create", {
+      projectId: PROJECT_ID,
+      artifactDigest: ARTIFACT_DIGEST,
+      task: "Add a note titled Groceries",
+      deviceType: "iPhone-15",
+      liveView: false,
+    });
+
+    expect((upstreamCall.body as { isLiveView: boolean }).isLiveView).toBe(false);
   });
 
   it("requires a task, use case or test case", () => {

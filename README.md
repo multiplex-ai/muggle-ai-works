@@ -590,7 +590,7 @@ Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-
 
 **Project settings** — `muggle-remote-project-feature-flags-get` / `-update`, `muggle-remote-project-workflow-config-get` / `-update` / `-delete`, `muggle-remote-run-settings-bump`, and `muggle-remote-managed-profile-regenerate` / `-field-set` for a lane's managed login profile.
 
-**iOS** — `muggle-remote-ios-build-upload` (a zipped simulator `.app`), `-ios-build-list`, `-ios-run-create`, `-ios-run-get`, `-ios-run-steps-get`.
+**iOS** — `muggle-remote-ios-build-upload` (a zipped simulator `.app`), `-ios-build-list`, `-ios-run-create`, `-ios-run-get`, `-ios-run-steps-get`, and `muggle-local-ios-run-view-open` to watch a run live in the Studio iOS run view.
 
 **Schedules** — `muggle-remote-schedule-update` (change or pause) and `-schedule-delete` for scheduled bulk replays.
 

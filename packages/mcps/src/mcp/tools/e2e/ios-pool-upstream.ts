@@ -114,6 +114,7 @@ export function buildIosRunCreateCall(toolInput: IosRunCreateInput): IUpstreamCa
         stepTimeoutMs: toolInput.stepTimeoutMs,
         runTimeoutMs: toolInput.runTimeoutMs,
       },
+      isLiveView: toolInput.liveView,
     },
   };
 }

@@ -4,6 +4,8 @@
 export enum StudioCapabilityEnum {
   /** Browses in the session folder named by `MUGGLE_STUDIO_RUN_SESSION_DIR`, so runs may execute side by side. */
   RunSessionDir = "run-session-dir",
+  /** Opens the iOS run view (`ios-viewer` mode), which shows a run executing on a Mac pool host. */
+  IosViewer = "ios-viewer",
 }
 
 /**

@@ -77,6 +77,10 @@ export const IosRunCreateInputSchema = z
       .max(IOS_RUN_TIMEOUT_LIMIT_MS)
       .default(DEFAULT_IOS_RUN_TIMEOUT_MS)
       .describe("Whole-run timeout in milliseconds"),
+    liveView: z
+      .boolean()
+      .default(true)
+      .describe("Stream the simulator screen and each step live, for the Studio iOS run view to show while the run executes"),
   })
   .refine((runInput) => Boolean(runInput.task || runInput.useCaseId || runInput.testCaseId), {
     message: "Pass one of task, useCaseId, or testCaseId.",

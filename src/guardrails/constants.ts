@@ -688,6 +688,13 @@ export const DECISION_SPEC_POSTED_LINE =
   /^DECISION-POSTED id=([A-Za-z0-9._-]+) channel=spec doc=(.+?) push=required(?: fallback-from=[a-z]+)?$/;
 
 /**
+ * `muggle decision post`'s output line for a Linear issue comment, one whole line of a tool result:
+ * `DECISION-POSTED id=<id> channel=ticket issue=<identifier> url=<comment url>[ fallback-from=<channel>]`.
+ */
+export const DECISION_TICKET_POSTED_LINE =
+  /^DECISION-POSTED id=([A-Za-z0-9._-]+) channel=ticket issue=([A-Z][A-Z0-9]*-\d+) url=\S+(?: fallback-from=[a-z]+)?$/;
+
+/**
  * `muggle decision post`'s output line when the owner's channel is chat and someone can answer there, one whole line
  * of a tool result, so the rule file quoting it, or a placeholder such as `id=<id>`, never matches.
  */

@@ -6,6 +6,7 @@ import {
   DECISION_CHAT_LINE,
   DECISION_POSTED_LINE,
   DECISION_SPEC_POSTED_LINE,
+  DECISION_TICKET_POSTED_LINE,
   MAX_QUESTION_GATE_BLOCKS,
   NEEDS_INPUT_LINE,
   TRAILING_MARKDOWN,
@@ -16,6 +17,7 @@ import {
   type QuestionGateDecision,
   type QuestionGateEvidence,
   type SpecDecisionPost,
+  type TicketDecisionPost,
 } from "./types.js";
 
 /** Whether a closing message hands the turn to the user: its last non-empty line ends on `?` or opens with `needs input:`. */
@@ -98,6 +100,14 @@ export function specDecisionsPostedThisTurn(transcriptTail: string): SpecDecisio
   });
 }
 
+/** The Linear issue decisions `muggle decision post` printed, as whole tool-result lines, since the current turn opened. */
+export function ticketDecisionsPostedThisTurn(transcriptTail: string): TicketDecisionPost[] {
+  return toolResultLinesThisTurn(transcriptTail).flatMap((resultLine) => {
+    const postedMatch = DECISION_TICKET_POSTED_LINE.exec(resultLine);
+    return postedMatch ? [{ decisionId: postedMatch[1], issueIdentifier: postedMatch[2] }] : [];
+  });
+}
+
 /**
  * Whether `muggle decision post` printed `DECISION-CHAT`, as a whole tool-result line, since the current turn opened.
  * The line alone is not leave to ask: the gate also checks the owner's channel is chat and that chat is reachable.
@@ -129,16 +139,31 @@ export function hasOpenSpecDecisionAmong(slotPaths: string[], posts: SpecDecisio
   );
 }
 
+/** Whether any of the slots records an open Linear issue decision matching one of `posts` by id and issue. */
+export function hasOpenTicketDecisionAmong(slotPaths: string[], posts: TicketDecisionPost[]): boolean {
+  if (posts.length === 0) return false;
+  return slotPaths.some((slotPath) =>
+    readAllDecisionReadouts(slotPath).some(
+      ({ decisionId, record }) =>
+        record.state === DecisionState.Open &&
+        record.channel === DecisionChannel.Ticket &&
+        posts.some((post) => post.decisionId === decisionId && post.issueIdentifier === record.ticketIdentifier),
+    ),
+  );
+}
+
 /**
- * Whether a decision `muggle decision post` printed this turn carries the turn's question: an open PR-comment or
- * spec-document decision a slot records, or a `DECISION-CHAT` line while the owner's channel is chat and reachable.
+ * Whether a decision `muggle decision post` printed this turn carries the turn's question: an open PR-comment,
+ * spec-document or Linear issue decision a slot records, or a `DECISION-CHAT` line while the owner's channel is chat
+ * and reachable.
  * @param isChatChannelOpen - Whether `decisionChannel` resolves to `chat` and someone can answer in chat now.
  */
 export function isDecisionCarriedThisTurn(slotPaths: string[], transcriptTail: string, isChatChannelOpen: boolean): boolean {
   return (
     (isChatChannelOpen && isChatDecisionThisTurn(transcriptTail)) ||
     hasOpenDecisionAmong(slotPaths, decisionCommentIdsPostedThisTurn(transcriptTail)) ||
-    hasOpenSpecDecisionAmong(slotPaths, specDecisionsPostedThisTurn(transcriptTail))
+    hasOpenSpecDecisionAmong(slotPaths, specDecisionsPostedThisTurn(transcriptTail)) ||
+    hasOpenTicketDecisionAmong(slotPaths, ticketDecisionsPostedThisTurn(transcriptTail))
   );
 }
 

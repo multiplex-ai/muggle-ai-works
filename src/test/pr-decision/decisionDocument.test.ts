@@ -27,6 +27,10 @@ const record: DecisionRecord = {
   documentPath: "docs/specs/fix-login.md",
   fallbackFrom: null,
   fallbackReason: null,
+  ticketIssueId: null,
+  ticketIdentifier: null,
+  ticketCommentId: null,
+  ticketUrl: null,
 };
 
 const block = (decisionId: string = "e2e-repair"): string => renderDocumentDecisionBlock(record, decisionId, "fix-login", BRANCH);

@@ -32,6 +32,10 @@ const openRecord: DecisionRecord = {
   documentPath: null,
   fallbackFrom: null,
   fallbackReason: null,
+  ticketIssueId: null,
+  ticketIdentifier: null,
+  ticketCommentId: null,
+  ticketUrl: null,
 };
 
 function decisionComment(tickedOption: number | null, updatedAt: string = POSTED_AT): GithubIssueComment {

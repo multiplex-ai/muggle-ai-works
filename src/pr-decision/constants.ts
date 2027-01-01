@@ -25,6 +25,9 @@ export const NO_AUTOMATIC_DEFAULT_TEXT = "(no automatic default — this waits f
 /** How to answer, the last line of a decision comment. */
 export const DECISION_ANSWER_HINT = "Answer by ticking one box, or reply `/muggle <n>` (or `/muggle other: <text>`).";
 
+/** How to answer, under a decision posted on a Linear issue, where nobody can tick another person's comment. */
+export const TICKET_ANSWER_HINT = "Reply in this thread with `/muggle <n>` (or `/muggle other: <text>`).";
+
 /** A reply answering with an option number: `/muggle 2`. */
 export const REPLY_OPTION_ANSWER = /^\/muggle\s+(\d+)(?:\s|$)/;
 

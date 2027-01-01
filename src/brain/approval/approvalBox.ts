@@ -1,5 +1,9 @@
+import { hashText } from "../documents/hash.js";
 import { APPROVAL_BOX_TEXT, BOX_MARKER_LINE, CHECKBOX_LINE } from "./constants.js";
 import type { ApprovalBox, ApprovalDocument } from "./types.js";
+
+/** Names a design's text; line endings and edge blank lines are not edits. */
+export const versionOf = (body: string): string => hashText(body.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").trim());
 
 /** Separates a document's own text from any approval boxes in it. */
 export function parseApprovalDocument(text: string): ApprovalDocument {

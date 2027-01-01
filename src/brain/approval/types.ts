@@ -22,6 +22,8 @@ export enum ApprovalProblem {
   /** Both the document and the slot's draft changed since the last submission. */
   BothEdited = "both-edited",
   NoValidTick = "no-valid-tick",
+  /** The document no longer says what the user approved. */
+  ChangedSinceSeen = "changed-since-seen",
   /** The slot's design is settled, or waits on something other than a brain. */
   NotWaiting = "not-waiting",
   NoFreeName = "no-free-name",
@@ -43,8 +45,10 @@ export interface FiledDesign {
   path: string;
   /** Carried by the approval box, so a box from an earlier submission counts for nothing; absent without a box. */
   submissionId?: string;
-  /** Hash of the text as filed, to tell whose edit is newer. */
+  /** Version of the text as filed, to tell whose edit is newer. */
   bodyHash: string;
+  /** The filed text holds an edit made in the brain, which the user may never have seen. */
+  hasUnseenEdits?: boolean;
 }
 
 /** One approval box found in a document. */
@@ -76,6 +80,17 @@ export interface SubmitResult {
   path: string;
   /** False in a folder others can edit, where only the user's word in a session approves. */
   hasApprovalBox: boolean;
+}
+
+/** A filed design as it reads now, to show the user before they approve it. */
+export interface ShownDesign {
+  documentPath: string;
+  /** Without the approval box. */
+  text: string;
+  /** Names this exact text when approving. */
+  version: string;
+  /** It holds edits made in the brain, so approving needs this version named. */
+  isChangedSinceFiled: boolean;
 }
 
 /** What approving did. */

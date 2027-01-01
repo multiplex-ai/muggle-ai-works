@@ -33,9 +33,15 @@ const statePath = (slotPath: string): string => join(slotPath, SLOT_STATE_FILE_N
 
 function toFiledDesign(candidate: unknown): FiledDesign | undefined {
   const fields = (candidate ?? {}) as Record<string, unknown>;
-  const { location, path, bodyHash, submissionId } = fields;
+  const { location, path, bodyHash, submissionId, hasUnseenEdits } = fields;
   if (typeof location !== "string" || typeof path !== "string" || typeof bodyHash !== "string") return undefined;
-  return { location: location, path: path, bodyHash: bodyHash, ...(typeof submissionId === "string" ? { submissionId: submissionId } : {}) };
+  return {
+    location: location,
+    path: path,
+    bodyHash: bodyHash,
+    ...(typeof submissionId === "string" ? { submissionId: submissionId } : {}),
+    ...(hasUnseenEdits === true ? { hasUnseenEdits: true } : {}),
+  };
 }
 
 /** What the slot remembers about its design; undefined when it never submitted one. */

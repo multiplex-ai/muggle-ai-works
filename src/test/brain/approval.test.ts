@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { join } from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { approveDesign, rejectDesign } from "../../brain/approval/decideDesign.js";
+import { showDesign } from "../../brain/approval/showDesign.js";
 import { submitDesign } from "../../brain/approval/submitDesign.js";
 import { ApprovalMethod, ApprovalProblem, ApprovalState, WaitOutcome, type ApprovalDeps, type WaitDeps } from "../../brain/approval/types.js";
 import { checkApproval, waitForApproval } from "../../brain/approval/waitForApproval.js";
@@ -155,6 +156,59 @@ describe("approving", () => {
     expect(inBrain()).toBe(DRAFT);
     approveDesign(slot, ApprovalMethod.Session, deps);
     expect(inSlot("state.md")).toContain("approved in the brain (session)");
+  });
+
+  describe("by the user's word in a shared folder", () => {
+    const change = (from: string, to: string): void => edit((text) => text.replace(from, to));
+    const approve = (seenVersion?: string): unknown => approveDesign(slot, ApprovalMethod.Session, deps, seenVersion);
+    beforeEach(() => {
+      connect(BrainEditors.Shared);
+      submitDesign(slot, deps);
+    });
+
+    it("refuses text someone else changed since it was filed", () => {
+      change("stream", "vanish");
+      expect(() => approve()).toThrow(refusal(ApprovalProblem.ChangedSinceSeen));
+      expect(() => approve()).toThrow(/changed.*[Ss]how/);
+      expect(inSlot()).toBe(DRAFT);
+      expect(inSlot("state.md")).toContain("Design: pending — brain approval");
+    });
+
+    it("approves the changed text once the user has seen that version", () => {
+      change("stream", "arrive");
+      const shown = showDesign(slot, deps);
+      expect(shown).toMatchObject({ documentPath: join(root, PATH), text: inBrain(), isChangedSinceFiled: true });
+      expect(inSlot()).toBe(DRAFT);
+      approve(shown.version);
+      expect(inSlot()).toContain("Rows arrive");
+      expect(inSlot("state.md")).toContain("approved in the brain (session)");
+    });
+
+    it("refuses text changed again after it was shown, even back to what was filed", () => {
+      change("stream", "arrive");
+      const { version } = showDesign(slot, deps);
+      change("arrive", "vanish");
+      expect(() => approve(version)).toThrow(refusal(ApprovalProblem.ChangedSinceSeen));
+      change("vanish", "stream");
+      expect(() => approve(version)).toThrow(refusal(ApprovalProblem.ChangedSinceSeen));
+      expect(inSlot("state.md")).toContain("Design: pending — brain approval");
+    });
+
+    it("does not count someone's change as seen because the design was submitted again", () => {
+      change("stream", "vanish");
+      submitDesign(slot, deps);
+      submitDesign(slot, deps);
+      expect(() => approve()).toThrow(refusal(ApprovalProblem.ChangedSinceSeen));
+      const shown = showDesign(slot, deps);
+      expect(shown.isChangedSinceFiled).toBe(true);
+      approve(shown.version);
+      expect(inSlot()).toContain("Rows vanish");
+    });
+
+    it("shows nothing before the design is filed", () => {
+      rmSync(join(slot, "brain-approval.json"));
+      expect(() => showDesign(slot, deps)).toThrow(refusal(ApprovalProblem.NotSubmitted));
+    });
   });
 
   it("refuses a design that was never filed, or whose document is gone", () => {

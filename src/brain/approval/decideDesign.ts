@@ -1,4 +1,5 @@
 import { join } from "path";
+import { versionOf } from "./approvalBox.js";
 import { APPROVED_IN_BRAIN_VALUE, DESIGN_FILE_NAME, REJECTED_VALUE } from "./constants.js";
 import { readDesignInBrain } from "./designInBrain.js";
 import { ApprovalError } from "./errors.js";
@@ -13,9 +14,10 @@ function requireWaiting(stage: DesignStage): void {
 
 /**
  * Records the customer's approval and makes the document's text, with their edits, the slot's design.
+ * @param seenVersion - For a session approval, the version `showDesign` gave for the text the user saw; without it, only the text as filed is approved.
  * @throws {ApprovalError} When there is no valid approval, or the design cannot be read back.
  */
-export function approveDesign(slotPath: string, method: ApprovalMethod, deps: ApprovalDeps): ApproveResult {
+export function approveDesign(slotPath: string, method: ApprovalMethod, deps: ApprovalDeps, seenVersion?: string): ApproveResult {
   return withSlotLock(slotPath, () => {
     const stage = readDesignStage(slotPath);
     if (stage === DesignStage.ApprovedInBrain) return { wasAlreadyApproved: true };
@@ -28,6 +30,15 @@ export function approveDesign(slotPath: string, method: ApprovalMethod, deps: Ap
         ApprovalProblem.NoValidTick,
         "The document has no valid tick: its one approval box must be ticked, in a folder only the customer can edit.",
       );
+    }
+    if (method === ApprovalMethod.Session) {
+      const approvedVersion = seenVersion ?? (filed.hasUnseenEdits ? undefined : filed.bodyHash);
+      if (versionOf(document.body) !== approvedVersion) {
+        throw new ApprovalError(
+          ApprovalProblem.ChangedSinceSeen,
+          `${filed.path} changed since the user saw it, so it was not approved. Show them the current text and ask again.`,
+        );
+      }
     }
     if (document.body.trim() === "") throw new ApprovalError(ApprovalProblem.NoDesign, `${filed.path} is empty, so there is no design to approve.`);
     // The design first: a build must never start on a draft the customer changed.

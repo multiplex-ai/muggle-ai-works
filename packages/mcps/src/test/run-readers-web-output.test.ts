@@ -53,11 +53,11 @@ function buildStoredWebRun(overrides: Record<string, unknown>): IRunResult {
 
 // The data folder is per run and the dashboard host depends on the lane the environment names.
 const withoutTempRoot = (text: string): string =>
-  text.replaceAll(tempRoot, "<data>").replace(/https?:\/\/[^\s"]+(?=\/muggleTestV0)/g, "<dashboard>");
+  text.replaceAll(tempRoot, "<data>").replace(/<data>[^\s"<]*/g, (file) => file.replaceAll("\\", "/")).replace(/https?:\/\/[^\s"]+(?=\/muggleTestV0)/g, "<dashboard>");
 
 async function callTool(name: string, input: Record<string, unknown>): Promise<unknown> {
   const toolResult = await getTool(name)!.execute({ input: input, correlationId: "test" } as never);
-  return JSON.parse(withoutTempRoot(JSON.stringify(toolResult)));
+  return JSON.parse(JSON.stringify(toolResult), (_key, value: unknown) => (typeof value === "string" ? withoutTempRoot(value) : value));
 }
 
 beforeAll(() => {

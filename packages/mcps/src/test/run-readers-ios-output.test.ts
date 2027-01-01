@@ -59,7 +59,7 @@ function storeIosRun(outcome: Parameters<typeof buildIosRunOutcomeUpdates>[0]): 
 }
 
 const withoutVolatile = (text: string, run: IIosRunResult): string =>
-  text.replaceAll(run.id, "<run>").replaceAll(tempRoot, "<data>");
+  text.replaceAll(run.id, "<run>").replaceAll(tempRoot, "<data>").replace(/<data>[^\s"]*/g, (file) => file.replaceAll("\\", "/"));
 
 async function callTool(name: string, input: Record<string, unknown>): Promise<{ content: string; data?: unknown }> {
   return (await getTool(name)!.execute({ input: input, correlationId: "test" } as never)) as never;

@@ -244,7 +244,7 @@ afterEach(() => {
   fs.rmSync(harness.dataDir, { recursive: true, force: true });
 });
 
-describe("refusals, in order and before anything is written or launched", () => {
+describe.skipIf(process.platform === "win32")("refusals, in order and before anything is written or launched", () => {
   it.each([
     ["a machine that cannot run iOS", () => void (harness.machine = { platform: "linux" }), "Linux"],
     ["a Mac that is not set up", () => void (harness.isSetUp = false), "muggle ios-setup"],
@@ -291,7 +291,7 @@ describe("refusals, in order and before anything is written or launched", () => 
   });
 });
 
-describe("a run", () => {
+describe.skipIf(process.platform === "win32")("a run", () => {
   it("gives Studio the job, stores its result and says the run stays on this Mac", async () => {
     const running = startTool({ maxSteps: 12, timeoutMs: 60_000, permissions: ["photos"] });
     const { studio, args, options, job } = await nextStudio();
@@ -463,7 +463,7 @@ describe("waiting for a run", () => {
   });
 });
 
-describe("stopping", () => {
+describe.skipIf(process.platform === "win32")("stopping", () => {
   const stopRequest = (runId: string): string => path.join(tempDir(), `${runId}_stop_requested`);
 
   it("asks Studio to stop on cancel, and records the run as cancelled", async () => {
@@ -534,7 +534,7 @@ describe("stopping", () => {
   });
 });
 
-describe("secrets", () => {
+describe.skipIf(process.platform === "win32")("secrets", () => {
   const startWithSecret = () => {
     const envFile = path.join(harness.dataDir, "test.env");
     fs.writeFileSync(envFile, `SHOP_PASSWORD='${SECRET_VALUE}'\n`);

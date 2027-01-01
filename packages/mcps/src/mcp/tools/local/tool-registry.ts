@@ -1146,7 +1146,7 @@ const tasteSignalListTool: ILocalMcpTool = {
     const signals = input.isNewOnly === true ? listNewLocalTasteSignals(listFilter) : listTasteSignals(listFilter);
 
     return {
-      content: JSON.stringify({ count: signals.length, signals: signals }, null, 2),
+      content: JSON.stringify({ count: signals.length, signals: signals }),
       isError: false,
     };
   },
@@ -1258,7 +1258,7 @@ const tasteProfileSetTool: ILocalMcpTool = {
       if (refusalOutcome.error === TasteProfileWriteError.OverBudget) {
         recordLocalTasteBuildOverflow(writePlan);
       }
-      return { content: JSON.stringify(refusalOutcome, null, 2), isError: true };
+      return { content: JSON.stringify(refusalOutcome), isError: true };
     }
 
     commitLocalTasteProfileWrite(writePlan);
@@ -1297,7 +1297,7 @@ const tasteProfileClearTool: ILocalMcpTool = {
 };
 
 function describeCustomDisciplineChange(disciplineChange: ITasteCustomDisciplineChange): { content: string; isError: boolean } {
-  return { content: JSON.stringify(disciplineChange, null, 2), isError: disciplineChange.refusalReason !== undefined };
+  return { content: JSON.stringify(disciplineChange), isError: disciplineChange.refusalReason !== undefined };
 }
 
 const tasteDisciplineListTool: ILocalMcpTool = {
@@ -1313,7 +1313,7 @@ const tasteDisciplineListTool: ILocalMcpTool = {
 
     TasteDisciplineListInputSchema.parse(ctx.input);
     return {
-      content: JSON.stringify({ customDisciplines: listLocalTasteCustomDisciplines() }, null, 2),
+      content: JSON.stringify({ customDisciplines: listLocalTasteCustomDisciplines() }),
       isError: false,
     };
   },
@@ -1438,7 +1438,7 @@ const tasteComparisonRecordTool: ILocalMcpTool = {
       })),
     );
 
-    return { content: JSON.stringify({ effectSummary: effectSummary }, null, 2), isError: false };
+    return { content: JSON.stringify({ effectSummary: effectSummary }), isError: false };
   },
 };
 
@@ -1498,6 +1498,8 @@ const gmailGrantAccessTokenTool: ILocalMcpTool = {
     "returned. Returns a typed result instead when the project has no local grant (run `muggle gmail connect`) or when " +
     "Google has rejected the grant and the user must reconnect.",
   inputSchema: GmailGrantAccessTokenInputSchema,
+  // Studio's Gmail client reads the token from structuredContent.
+  isStructuredContentForwarded: true,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
     logger.info(`Executing ${GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME}`);

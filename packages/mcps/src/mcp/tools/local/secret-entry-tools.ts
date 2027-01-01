@@ -34,7 +34,7 @@ export const secretEntryRequestTool: ILocalMcpTool = {
     try {
       const entryOutcome = await requestSecretEntry({ ...input, correlationId: ctx.correlationId });
       return {
-        content: JSON.stringify(entryOutcome, null, 2),
+        content: JSON.stringify(entryOutcome),
         isError: entryOutcome.status === SecretEntryStatus.Failed,
         data: entryOutcome,
       };
@@ -55,7 +55,7 @@ export const secretSafeListTool: ILocalMcpTool = {
   inputSchema: SecretSafeListInputSchema,
   execute: async () => {
     const safeEntries = listSecretSafeEntries();
-    return { content: JSON.stringify({ entries: safeEntries }, null, 2), isError: false, data: safeEntries };
+    return { content: JSON.stringify({ entries: safeEntries }), isError: false, data: safeEntries };
   },
 };
 

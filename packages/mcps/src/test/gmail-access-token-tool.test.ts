@@ -33,6 +33,7 @@ vi.mock("../shared/gmail/index.js", () => ({
 }));
 
 const { getTool } = await import("../mcp/tools/local/tool-registry.js");
+const { getLocalQaTools } = await import("../mcp/local/index.js");
 
 const TOOL_NAME = "muggle-local-gmail-grant-access-token";
 
@@ -102,5 +103,13 @@ describe("muggle-local-gmail-grant-access-token", () => {
 
   it("rejects input without a projectId", async () => {
     await expect(runTool({})).rejects.toThrow();
+  });
+
+  it("is the only local tool whose structured result is forwarded to the host", () => {
+    const forwardingToolNames = getLocalQaTools()
+      .filter((tool) => tool.isStructuredContentForwarded === true)
+      .map((tool) => tool.name);
+
+    expect(forwardingToolNames).toEqual([TOOL_NAME]);
   });
 });

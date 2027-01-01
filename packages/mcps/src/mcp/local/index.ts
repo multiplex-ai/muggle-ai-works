@@ -49,6 +49,7 @@ export function getLocalQaTools(): IMcpTool[] {
     description: tool.description,
     inputSchema: tool.inputSchema,
     requiresAuth: !isLocalOnlyTool(tool.name),
+    isStructuredContentForwarded: tool.isStructuredContentForwarded,
     execute: async (params: {
       input: unknown;
       correlationId: string;

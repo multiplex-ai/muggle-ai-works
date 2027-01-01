@@ -59,7 +59,9 @@ function handlerFor(name: string): (req: unknown) => unknown {
   return found.handler;
 }
 
-function makeTool(overrides: Partial<{ name: string; inputSchema: unknown; execute: unknown }> = {}) {
+function makeTool(
+  overrides: Partial<{ name: string; inputSchema: unknown; execute: unknown; isStructuredContentForwarded: boolean }> = {},
+) {
   return {
     name: "muggle-remote-x",
     description: "desc",
@@ -143,10 +145,10 @@ describe("createUnifiedMcpServer handlers", () => {
     expect(res.isError).toBe(false);
   });
 
-  it("CallTool forwards an object outcome data as structuredContent, leaving content and isError unchanged", async () => {
+  it("CallTool forwards an opted-in tool's object outcome data as structuredContent, leaving content and isError unchanged", async () => {
     const data = { status: "ok", emailAddress: "user@gmail.com", accessToken: "access-123", expiresAtMs: 42 };
     const execute = vi.fn(async () => ({ content: "done", isError: false, data }));
-    registerTools([makeTool({ name: "structured", execute })]);
+    registerTools([makeTool({ name: "structured", execute, isStructuredContentForwarded: true })]);
     createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
 
     const res = (await handlerFor("callTool")({ params: { name: "structured", arguments: { a: "1" } } })) as {
@@ -157,6 +159,20 @@ describe("createUnifiedMcpServer handlers", () => {
     expect(res.structuredContent).toEqual(data);
     expect(res.content[0].text).toBe("done");
     expect(res.isError).toBe(false);
+  });
+
+  it("CallTool omits structuredContent for a tool that has not opted in, so the host shows the text report", async () => {
+    const execute = vi.fn(async () => ({ content: "## Report\n**Verdict:** pass", isError: false, data: { verdict: "pass" } }));
+    registerTools([makeTool({ name: "report", execute })]);
+    createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
+
+    const res = (await handlerFor("callTool")({ params: { name: "report", arguments: { a: "1" } } })) as {
+      isError: boolean;
+      content: Array<{ text: string }>;
+      structuredContent?: Record<string, unknown>;
+    };
+    expect(res).not.toHaveProperty("structuredContent");
+    expect(res.content[0].text).toBe("## Report\n**Verdict:** pass");
   });
 
   it("CallTool omits structuredContent when the outcome has no data", async () => {
@@ -176,7 +192,7 @@ describe("createUnifiedMcpServer handlers", () => {
 
   it("CallTool omits structuredContent when the outcome data is not a plain object", async () => {
     const execute = vi.fn(async () => ({ content: "done", isError: true, data: [1, 2, 3] }));
-    registerTools([makeTool({ name: "array-data", execute })]);
+    registerTools([makeTool({ name: "array-data", execute, isStructuredContentForwarded: true })]);
     createUnifiedMcpServer({ enableQaTools: true, enableLocalTools: true });
 
     const res = (await handlerFor("callTool")({ params: { name: "array-data", arguments: { a: "1" } } })) as {

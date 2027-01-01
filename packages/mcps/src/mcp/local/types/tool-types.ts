@@ -42,6 +42,11 @@ export interface ILocalMcpTool {
   description: string;
   /** Zod input schema. */
   inputSchema: ZodSchema;
+  /**
+   * Whether the tool's object `data` is also sent as MCP structuredContent. Hosts such as Claude Code show the
+   * model structuredContent in place of the text, so only a tool whose caller reads the structured result opts in.
+   */
+  isStructuredContentForwarded?: boolean;
   /** Tool execution function. */
   execute: (context: IToolExecutionContext) => Promise<IMcpToolResult>;
 }

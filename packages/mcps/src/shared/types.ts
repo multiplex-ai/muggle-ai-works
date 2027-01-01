@@ -271,6 +271,11 @@ export interface IMcpTool {
   /** Whether tool requires authentication (default: true for cloud E2E acceptance tools). */
   requiresAuth?: boolean;
   /**
+   * Whether the tool's object `data` is also sent as MCP structuredContent. Hosts such as Claude Code show the
+   * model structuredContent in place of the text, so only a tool whose caller reads the structured result opts in.
+   */
+  isStructuredContentForwarded?: boolean;
+  /**
    * Execute the tool; `reportProgress` is given only when the call asked for progress updates, and `requestHostForm`
    * only when the host declared it can show forms.
    */

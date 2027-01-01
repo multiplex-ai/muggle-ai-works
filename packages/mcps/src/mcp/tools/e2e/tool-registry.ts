@@ -3104,7 +3104,7 @@ export async function executeQaTool(
     if (tool.localHandler) {
       const localHandlerOutput = await tool.localHandler(validatedInput, correlationId);
       return {
-        content: JSON.stringify(localHandlerOutput, null, 2),
+        content: JSON.stringify(localHandlerOutput),
         isError: false,
       };
     }
@@ -3136,13 +3136,13 @@ export async function executeQaTool(
         : mappedResponse;
 
       return {
-        content: JSON.stringify(toolOutput, null, 2),
+        content: JSON.stringify(toolOutput),
         isError: false,
       };
     } catch (error) {
       if (tool.mapNotFound && error instanceof GatewayError && error.code === McpErrorCode.NOT_FOUND) {
         return {
-          content: JSON.stringify(tool.mapNotFound(resolvedInput), null, 2),
+          content: JSON.stringify(tool.mapNotFound(resolvedInput)),
           isError: false,
         };
       }
@@ -3151,7 +3151,7 @@ export async function executeQaTool(
         const mapper = tool.mapFromUpstream || defaultResponseMapper;
         const mappedResponse = mapper({ statusCode: 200, data: {}, headers: {} }, resolvedInput);
         return {
-          content: JSON.stringify(mappedResponse, null, 2),
+          content: JSON.stringify(mappedResponse),
           isError: false,
         };
       }

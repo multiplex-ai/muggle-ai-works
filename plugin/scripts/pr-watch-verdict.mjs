@@ -430,7 +430,10 @@ function mcpToolNamePattern(hyphenatedSource) {
   return new RegExp(hyphenatedSource.replaceAll("-", "[-_]"), "i");
 }
 mcpToolNamePattern("muggle-local-telemetry-skill-emit");
-mcpToolNamePattern("muggle-local-(execute-test-generation|execute-replay)");
+mcpToolNamePattern(
+  "muggle-local-(execute-test-generation|execute-replay|execute-ios-run)"
+);
+mcpToolNamePattern("muggle-local-execute-ios-run");
 mcpToolNamePattern(
   "muggle-(local-execute-(test-generation|replay)|remote-workflow-start-test-script-replay)"
 );

@@ -6,15 +6,15 @@ import { IosSetupStepId, IosSetupStepOutcome, IosSetupStepState, type IIosSetupS
 
 export const IOS_SETUP_COMMAND = "muggle ios-setup";
 
-export const BYTES_PER_MB = 1024 ** 2;
-export const BYTES_PER_GB = 1024 ** 3;
+export const MEGABYTE = 1024 ** 2;
+export const GIGABYTE = 1024 ** 3;
 
 /** Estimates: Apple publishes no exact figure, and it changes with each version. */
-export const XCODE_SIZE: IIosSetupStepSize = { downloadBytes: 3 * BYTES_PER_GB, diskBytes: 25 * BYTES_PER_GB };
-export const SIMULATOR_RUNTIME_SIZE: IIosSetupStepSize = { downloadBytes: 8 * BYTES_PER_GB, diskBytes: 16 * BYTES_PER_GB };
-export const STUDIO_SIZE: IIosSetupStepSize = { downloadBytes: 150 * BYTES_PER_MB, diskBytes: 750 * BYTES_PER_MB };
+export const XCODE_SIZE: IIosSetupStepSize = { downloadBytes: 3 * GIGABYTE, diskBytes: 25 * GIGABYTE };
+export const SIMULATOR_RUNTIME_SIZE: IIosSetupStepSize = { downloadBytes: 8 * GIGABYTE, diskBytes: 16 * GIGABYTE };
+export const STUDIO_SIZE: IIosSetupStepSize = { downloadBytes: 150 * MEGABYTE, diskBytes: 750 * MEGABYTE };
 /** The archives and what they unpack to, while both are on disk. */
-export const DRIVER_DISK_BYTES = 350 * BYTES_PER_MB;
+export const DRIVER_DISK_BYTES = 350 * MEGABYTE;
 
 /** Xcode 26 itself needs this, although the driver runs on any macOS 15. */
 export const MINIMUM_MACOS_FOR_XCODE = "15.6";

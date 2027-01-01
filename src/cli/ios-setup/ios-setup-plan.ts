@@ -9,8 +9,8 @@ import {
 } from "../../../packages/mcps/src/shared/ios-toolchain/index.js";
 
 import {
-  BYTES_PER_GB,
-  BYTES_PER_MB,
+  GIGABYTE,
+  MEGABYTE,
   IOS_SETUP_COMMAND,
   IOS_SETUP_OUTCOME_LABELS,
   IOS_SETUP_STATE_LABELS,
@@ -32,11 +32,11 @@ import {
 } from "./ios-setup-types.js";
 
 function formatSize(bytes: number): string {
-  return bytes < BYTES_PER_GB ? `${Math.ceil(bytes / BYTES_PER_MB)} MB` : `${Math.ceil(bytes / BYTES_PER_GB)} GB`;
+  return bytes < GIGABYTE ? `${Math.ceil(bytes / MEGABYTE)} MB` : `${Math.ceil(bytes / GIGABYTE)} GB`;
 }
 
 function describeDisk(plan: Omit<IIosSetupPlan, "summaryLines">): string {
-  const free = plan.freeDiskBytes === undefined ? "free disk unknown" : `${Math.floor(plan.freeDiskBytes / BYTES_PER_GB)} GB is free`;
+  const free = plan.freeDiskBytes === undefined ? "free disk unknown" : `${Math.floor(plan.freeDiskBytes / GIGABYTE)} GB is free`;
   return `Needs about ${formatSize(plan.requiredDiskBytes)} of free disk; ${free}.`;
 }
 

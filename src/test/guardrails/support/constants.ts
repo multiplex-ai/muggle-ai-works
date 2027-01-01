@@ -98,3 +98,6 @@ export const GATE_WANTS_OPENING = /^guardrail_wants\(\) \{\n\s+(guardrail_[a-z_]
 
 /** Pre-filter openings whose check failing alone answers no: `<check> || return 1`, or `<check> \\` continued by `&&`. */
 export const GATE_OPENING_SHORT_CIRCUITS = [/^ \|\| return 1\n/, /^ \\\n\s+&& /];
+
+/** A command substitution that runs tail without exec: bash forks the subshell, then forks tail from it. */
+export const FORKED_TAIL_SUBSTITUTION = /\$\(tail\s/g;

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { POST_SIGNATURE_PREFIX, TICKET_ANSWER_HINT } from "../../pr-decision/constants.js";
 import { renderTicketDecisionComment, resolveTicketDecisionRecord } from "../../pr-decision/decisionTicket.js";
-import { DecisionChannel, DecisionState, type DecisionRecord, type LinearComment } from "../../pr-decision/types.js";
+import {
+  DecisionChannel,
+  DecisionState,
+  type DecisionRecord,
+  type LinearComment,
+  type TicketIssueDecision,
+} from "../../pr-decision/types.js";
 
 const DECISION_ID = "e2e-repair";
 const DECISION_COMMENT_ID = "comment-decision";
@@ -51,8 +57,19 @@ function linearComment(commentId: string, body: string, overrides: Partial<Linea
   };
 }
 
-const resolve = (comments: LinearComment[], openIds: string[] = [DECISION_ID], record: DecisionRecord = openRecord) =>
-  resolveTicketDecisionRecord(record, DECISION_ID, [decisionComment, ...comments], openIds);
+const thisDecision: TicketIssueDecision = { decisionId: DECISION_ID, ticketCommentId: DECISION_COMMENT_ID, settledAtEpochSeconds: null };
+const otherDecisionComment: LinearComment = { ...decisionComment, commentId: "comment-other", createdAt: "2026-12-02T18:30:00.000Z" };
+const otherDecision = (settledAt: string | null): TicketIssueDecision => ({
+  decisionId: "fix-ci",
+  ticketCommentId: otherDecisionComment.commentId,
+  settledAtEpochSeconds: settledAt === null ? null : Date.parse(settledAt) / 1000,
+});
+
+const resolve = (
+  comments: LinearComment[],
+  issueDecisions: TicketIssueDecision[] = [thisDecision],
+  record: DecisionRecord = openRecord,
+) => resolveTicketDecisionRecord(record, DECISION_ID, [decisionComment, otherDecisionComment, ...comments], issueDecisions);
 
 describe("renderTicketDecisionComment", () => {
   it("lays out the decision with numbered options, the thread hint, the visible id and the signature, and no checkboxes", () => {
@@ -94,10 +111,18 @@ describe("resolveTicketDecisionRecord", () => {
     expect(resolve([later, earlier]).answer?.answerCommentId).toBe("r1");
   });
 
-  it("takes a top-level bare reply only when this is the issue's one open ticket decision", () => {
+  it("takes a top-level bare reply only when this was the issue's one open ticket decision when it was written", () => {
     const topLevel = linearComment("r1", "/muggle 2", { parentId: null });
     expect(resolve([topLevel]).answer?.choice).toBe(2);
-    expect(resolve([topLevel], [DECISION_ID, "fix-ci"])).toEqual({ answer: null, isAmbiguous: true });
+    expect(resolve([topLevel], [thisDecision, otherDecision(null)])).toEqual({ answer: null, isAmbiguous: true });
+  });
+
+  it("weighs the decisions open when the top-level reply was written, not when it is read", () => {
+    const topLevel = linearComment("r1", "/muggle 2", { parentId: null, createdAt: "2026-12-02T19:00:00.000Z" });
+    expect(resolve([topLevel], [thisDecision, otherDecision("2026-12-02T20:00:00.000Z")])).toEqual({ answer: null, isAmbiguous: true });
+    expect(resolve([topLevel], [thisDecision, otherDecision("2026-12-02T18:45:00.000Z")]).answer?.choice).toBe(2);
+    const beforeOther = linearComment("r1", "/muggle 2", { parentId: null, createdAt: "2026-12-02T18:15:00.000Z" });
+    expect(resolve([beforeOther], [thisDecision, otherDecision(null)]).answer?.choice).toBe(2);
   });
 
   it("takes a reply naming the decision anywhere on the issue, and never one naming another", () => {
@@ -114,11 +139,11 @@ describe("resolveTicketDecisionRecord", () => {
       linearComment("r4", "/muggle 3"),
     ];
     expect(resolve(ignored)).toEqual({ answer: null, isAmbiguous: false });
-    expect(resolveTicketDecisionRecord(openRecord, DECISION_ID, [{ ...decisionComment, body: "/muggle 1" }], [DECISION_ID]).answer).toBeNull();
+    expect(resolveTicketDecisionRecord(openRecord, DECISION_ID, [{ ...decisionComment, body: "/muggle 1" }], [thisDecision]).answer).toBeNull();
   });
 
   it("never re-resolves a settled record", () => {
     const answered = { ...openRecord, state: DecisionState.Answered, choice: 2 };
-    expect(resolve([linearComment("r1", "/muggle 1")], [DECISION_ID], answered)).toEqual({ answer: null, isAmbiguous: false });
+    expect(resolve([linearComment("r1", "/muggle 1")], [thisDecision], answered)).toEqual({ answer: null, isAmbiguous: false });
   });
 });

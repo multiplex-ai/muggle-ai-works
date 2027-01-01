@@ -296,6 +296,20 @@ export interface TicketAnswer {
   answerCommentId: string;
 }
 
+/**
+ * One of a PR's ticket decisions on an issue, as a top-level reply is weighed against it: which decisions were open
+ * when the reply was written.
+ *
+ * Output shape: `{ decisionId: "fix-ci", ticketCommentId: "c7", settledAtEpochSeconds: 1764700000 }`
+ */
+export interface TicketIssueDecision {
+  decisionId: string;
+  /** The Linear comment carrying the decision, whose `createdAt` says when it opened. */
+  ticketCommentId: string;
+  /** When it was answered or defaulted, or null while it is open. */
+  settledAtEpochSeconds: number | null;
+}
+
 /** What a ticket decision's comments say: its answer, and whether a top-level reply could be for it or another. */
 export interface TicketResolution {
   /** The first eligible answer, or null when none has come. */

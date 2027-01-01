@@ -8,6 +8,7 @@ import {
   type DecisionRecord,
   type LinearComment,
   type TicketAnswer,
+  type TicketIssueDecision,
   type TicketResolution,
 } from "./types.js";
 
@@ -38,23 +39,38 @@ function isEligibleTicketComment(comment: LinearComment, decisionComment: Linear
   return decisionComment === undefined || createdAtMs(comment) > createdAtMs(decisionComment);
 }
 
+// A decision whose comment is missing from the listing cannot be dated, so it counts as open, and a reply it might
+// have been meant for answers nothing rather than the wrong decision. One settled within the reply's second counts as
+// open too, as `answeredAtEpochSeconds` drops the milliseconds.
+function decisionsOpenAt(reply: LinearComment, issueDecisions: TicketIssueDecision[], comments: LinearComment[]): string[] {
+  const replyMs = createdAtMs(reply);
+  return issueDecisions
+    .filter((issueDecision) => {
+      const decisionComment = comments.find((comment) => comment.commentId === issueDecision.ticketCommentId);
+      const isPostedBefore = decisionComment === undefined || createdAtMs(decisionComment) < replyMs;
+      const settledAt = issueDecision.settledAtEpochSeconds;
+      return isPostedBefore && (settledAt === null || (settledAt + 1) * 1000 > replyMs);
+    })
+    .map((issueDecision) => issueDecision.decisionId);
+}
+
 /**
  * The answer a ticket decision's issue holds: the first eligible comment, in `createdAt` order, that answers it. A
- * bare `/muggle <n>` answers in the decision's thread, or at the top level while it is the issue's one open ticket
- * decision; `/muggle <id> <n>` answers it anywhere on the issue. A comment is eligible when a person wrote it after
- * the decision comment and it carries no Muggle signature. A record already settled is never re-resolved.
- * @param openTicketDecisionIds - The ids of the PR's open ticket decisions on the same issue, this one included.
+ * bare `/muggle <n>` answers in the decision's thread, or at the top level when this was the issue's one open ticket
+ * decision at the time the reply was written; `/muggle <id> <n>` answers it anywhere on the issue. A comment is
+ * eligible when a person wrote it after the decision comment and it carries no Muggle signature. A record already
+ * settled is never re-resolved.
+ * @param issueDecisions - The PR's ticket decisions on the same issue, open or settled, this one included.
  */
 export function resolveTicketDecisionRecord(
   record: DecisionRecord,
   decisionId: string,
   comments: LinearComment[],
-  openTicketDecisionIds: string[],
+  issueDecisions: TicketIssueDecision[],
 ): TicketResolution {
   const ticketCommentId = record.ticketCommentId;
   if (record.state !== DecisionState.Open || ticketCommentId === null) return { answer: null, isAmbiguous: false };
   const decisionComment = comments.find((comment) => comment.commentId === ticketCommentId);
-  const isSoleOpenDecision = openTicketDecisionIds.length === 1 && openTicketDecisionIds[0] === decisionId;
   let isAmbiguous = false;
   const byCreation = [...comments].sort((first, second) => createdAtMs(first) - createdAtMs(second));
   for (const comment of byCreation) {
@@ -62,9 +78,13 @@ export function resolveTicketDecisionRecord(
     const reply = parseReplyAnswer(comment.body);
     if (reply === null || (reply.choice !== null && !isOptionOf(record, reply.choice))) continue;
     const isTopLevelBare = reply.decisionId === null && comment.parentId === null;
-    if (isTopLevelBare && !isSoleOpenDecision) {
-      isAmbiguous = true;
-      continue;
+    if (isTopLevelBare) {
+      const openAtReply = decisionsOpenAt(comment, issueDecisions, comments);
+      if (!openAtReply.includes(decisionId)) continue;
+      if (openAtReply.length > 1) {
+        isAmbiguous = true;
+        continue;
+      }
     }
     const isForDecision =
       reply.decisionId === null ? isTopLevelBare || comment.parentId === ticketCommentId : reply.decisionId === decisionId;

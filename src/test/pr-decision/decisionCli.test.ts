@@ -474,6 +474,53 @@ describe("muggle decision", () => {
           expect(process.exitCode).toBeUndefined();
         });
 
+        it("keeps a top-level reply from answering a decision that was one of two open when it was written", () => {
+          postOnTicket();
+          postOnTicket({ id: "fix-ci" });
+          linearReply("/muggle 2", { parent: null });
+          linearReply("/muggle 1", { parent: { id: "comment-2" } });
+          decisionReadCommand(readFlags, deps);
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual([
+            openLine,
+            "DECISION id=fix-ci state=answered choice=1 blocks=e2e-decision channel=ticket",
+            openLine,
+            "DECISION id=fix-ci state=answered choice=1 blocks=e2e-decision channel=ticket",
+          ]);
+          expect(stderrText()).toContain("reply in the decision's thread");
+        });
+
+        it("takes a top-level reply written while the decision was the issue's only one, read after another was posted", () => {
+          postOnTicket();
+          linearReply("/muggle 2", { parent: null, createdAt: "2026-12-02T18:02:30.000Z" });
+          postOnTicket({ id: "fix-ci" });
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual([
+            "DECISION id=e2e-repair state=answered choice=2 blocks=e2e-decision channel=ticket",
+            "DECISION id=fix-ci state=open choice=none blocks=e2e-decision channel=ticket",
+          ]);
+          expect(stderrText()).not.toContain("reply in the decision's thread");
+        });
+
+        it("names Linear's error when the receipt cannot be posted", () => {
+          postOnTicket();
+          linearReply("/muggle 2");
+          fakeLinear.isCommentRefused = true;
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual([openLine]);
+          expect(stderrText()).toContain("could not post the receipt for decision e2e-repair on ENG-123: Linear refused the comment");
+        });
+
+        it("warns of an ambiguous top-level reply only while the decision stays open", () => {
+          postOnTicket();
+          postOnTicket({ id: "fix-ci" });
+          linearReply("/muggle 2", { parent: null });
+          nowEpochSeconds = NOW_EPOCH_SECONDS + 24 * 3600;
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()[0]).toBe("DECISION id=e2e-repair state=defaulted choice=2 blocks=e2e-decision channel=ticket");
+          expect(stderrText()).not.toContain("reply in the decision's thread");
+        });
+
         it("ignores a signed comment and a bot's comment", () => {
           postOnTicket();
           linearReply("/muggle 1\n\n🤖 _Posted by `/muggle-do` · [Muggle Works](https://github.com/multiplex-ai/muggle-ai-works)_");

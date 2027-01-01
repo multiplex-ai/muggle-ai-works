@@ -51,6 +51,7 @@ import {
   type PrHead,
   type RepoFileRead,
   type ResolvedDecisionChannel,
+  type TicketIssueDecision,
 } from "./types.js";
 
 /** A request the decision commands refuse before touching the PR or the slot. */
@@ -608,13 +609,18 @@ interface TicketReadContext {
   warnings: string[];
 }
 
-function openTicketDecisionIds(records: Record<string, DecisionRecord>, ticketIssueId: string): string[] {
-  return Object.entries(records)
-    .filter(
-      ([, record]) =>
-        record.state === DecisionState.Open && record.channel === DecisionChannel.Ticket && record.ticketIssueId === ticketIssueId,
-    )
-    .map(([decisionId]) => decisionId);
+function ticketDecisionsOnIssue(records: Record<string, DecisionRecord>, ticketIssueId: string): TicketIssueDecision[] {
+  return Object.entries(records).flatMap(([decisionId, record]) =>
+    record.channel === DecisionChannel.Ticket && record.ticketIssueId === ticketIssueId && record.ticketCommentId !== null
+      ? [
+          {
+            decisionId: decisionId,
+            ticketCommentId: record.ticketCommentId,
+            settledAtEpochSeconds: record.state === DecisionState.Open ? null : record.answeredAtEpochSeconds,
+          },
+        ]
+      : [],
+  );
 }
 
 // The issue is read by Linear's id, so a move to another team, which changes the identifier, loses no answer. The
@@ -645,26 +651,30 @@ function settleTicketDecision(
     context.warnings.push(`${listed.failure}; decision ${decisionId} on ${issueName} stays open`);
     return unchanged;
   }
-  const resolution = resolveTicketDecisionRecord(record, decisionId, listed, openTicketDecisionIds(context.records, ticketIssueId));
+  const resolution = resolveTicketDecisionRecord(record, decisionId, listed, ticketDecisionsOnIssue(context.records, ticketIssueId));
   const nowEpochSeconds = deps.nowEpochSeconds();
   const answer =
     resolution.answer === null
       ? newestReplyAnswer(record, decisionId, context.prComments, context.eligibility)
       : ticketDecisionAnswer(resolution.answer, listed, nowEpochSeconds);
-  if (answer === null && resolution.isAmbiguous) {
-    context.warnings.push(
-      `a top-level \`/muggle\` reply on ${issueName} could answer decision ${decisionId} or another open one, so it answers ` +
-        `none: reply in the decision's thread, or name it with \`/muggle ${decisionId} <n>\``,
-    );
-  }
   const resolved = settleDecisionRecord(record, answer, nowEpochSeconds);
-  if (resolved.state === DecisionState.Open) return { decisionId: decisionId, record: resolved };
+  if (resolved.state === DecisionState.Open) {
+    if (resolution.isAmbiguous) {
+      context.warnings.push(
+        `a top-level \`/muggle\` reply on ${issueName} could answer decision ${decisionId} or another open one, so it answers ` +
+          `none: reply in the decision's thread, or name it with \`/muggle ${decisionId} <n>\``,
+      );
+    }
+    return { decisionId: decisionId, record: resolved };
+  }
   const receiptBody = signTicketBody(renderDecisionReceipt(decisionId, resolved));
-  const isReceiptPosted =
-    hasTicketReceipt(listed, ticketCommentId, decisionId) ||
-    !("failure" in postLinearComment(ticketIssueId, receiptBody, ticketCommentId, runLinear));
-  if (!isReceiptPosted) {
-    context.warnings.push(`could not post the receipt for decision ${decisionId} on ${issueName}; it stays open until the next read`);
+  const receiptPost = hasTicketReceipt(listed, ticketCommentId, decisionId)
+    ? null
+    : postLinearComment(ticketIssueId, receiptBody, ticketCommentId, runLinear);
+  if (receiptPost !== null && "failure" in receiptPost) {
+    context.warnings.push(
+      `could not post the receipt for decision ${decisionId} on ${issueName}: ${receiptPost.failure}; it stays open until the next read`,
+    );
     return unchanged;
   }
   writeDecisionRecord(request.slotPath, context.prKey, decisionId, resolved);

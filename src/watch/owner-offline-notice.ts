@@ -1,4 +1,4 @@
-import { writeFileSync } from "fs";
+import { writeFileSync } from "../service-isolation/guarded-fs.js";
 import { join } from "path";
 import { LOOP_REPLY_MARKER } from "../guardrails/constants.js";
 import { LAST_SEEN_FILE_NAME } from "../pr-watch/constants.js";

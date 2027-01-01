@@ -20,6 +20,10 @@ Gates run per `preference-gates/README.md`.
 |------------|------|-------------------|
 | `checkForUpdates` | Check 5 | Check for newer Muggle Test version |
 
+## Sessions
+
+When the user asks what their sessions are doing, run `muggle watch sessions` and answer from it instead of the checks below. Lead with the sessions that are `at-limit`, `slacking` or `needs-you`, each with its reason and next step; give the rest as counts. If it says no sessions are recorded, tell the user the watch service records them and offer `muggle watch install`. Park, dismiss or nudge nothing unless asked.
+
 ## Checks
 
 1. **Release ring** — run `muggle status` and read its `Runtime target:` and `Backend:` lines. Report the ring and the backend it resolves to.

@@ -31,6 +31,7 @@ export function makeTempDir(prefix: string): string {
 /** Watch paths rooted in one temp dir, none of them created. */
 export function makeWatchPaths(root: string): WatchPaths {
   return {
+    muggleDataDir: join(root, "muggle"),
     watchDir: join(root, "muggle", "watch"),
     slotsDir: join(root, "muggle", "muggle-do", "sessions"),
     claudeSessionRegistryDir: join(root, "claude", "sessions"),

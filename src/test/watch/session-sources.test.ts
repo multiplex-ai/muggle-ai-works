@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { isSessionRunning, readClaudeSessions, waitForSessionExit } from "../../watch/claude-sessions.js";
 import { SESSION_EXIT_POLL_MS, SESSION_EXIT_WAIT_MS, TRANSCRIPT_TAIL_BYTES } from "../../watch/constants.js";
 import { findClaudeSessionCwd, readLimitStop } from "../../watch/claude-transcripts.js";
-import { readCodexSessions } from "../../watch/codex-sessions.js";
+import { activeCodexSessionsOf, listCodexSessions } from "../../watch/codex-sessions.js";
 import { cwdFromSessionHead, enumValueOf, optionalString, readFileHead, readFileTailLines } from "../../watch/field-parsers.js";
 import { hasLiveProcess, isIdleBackgroundSession } from "../../watch/session-liveness.js";
 import { ClaudeJobState, ClaudeProcessStatus, ClaudeSessionKind, ClaudeTurnStatus, WorkSessionAgent, type WorkSession } from "../../watch/types.js";
@@ -72,7 +72,7 @@ describe("readClaudeSessions", () => {
   });
 });
 
-describe("readCodexSessions", () => {
+describe("activeCodexSessionsOf", () => {
   const NOW_MS = Date.parse("2026-10-24T12:00:00Z");
 
   function writeRollout(sessionsDir: string, dayPath: string, sessionId: string, ageMs: number, head: string): void {
@@ -93,13 +93,13 @@ describe("readCodexSessions", () => {
     writeRollout(sessionsDir, "2026/10/20", olderDayId, 120_000, "{}\n");
     writeFileSync(join(sessionsDir, "2026", "10", "24", "rollout-without-id.jsonl"), "{}");
     writeFileSync(join(sessionsDir, "2026", "10", "24", "notes.txt"), "{}");
-    const sessions = readCodexSessions(sessionsDir, NOW_MS);
+    const sessions = activeCodexSessionsOf(listCodexSessions(sessionsDir, NOW_MS), NOW_MS);
     expect(sessions.map((session) => session.sessionId).sort()).toEqual([activeId, olderDayId].sort());
     expect(sessions.find((session) => session.sessionId === activeId)).toMatchObject({ agent: WorkSessionAgent.Codex, cwd: "C:\\repo" });
   });
 
   it("yields nothing when Codex has never run", () => {
-    expect(readCodexSessions(join(makeTempDir("codex"), "absent"), NOW_MS)).toEqual([]);
+    expect(listCodexSessions(join(makeTempDir("codex"), "absent"), NOW_MS)).toEqual([]);
   });
 });
 

@@ -1,6 +1,8 @@
 import { homedir, userInfo } from "os";
-import { join, resolve } from "path";
+import { dirname, join, resolve } from "path";
 import { PreferenceValue } from "../../packages/mcps/src/shared/preferences-types.js";
+import { defaultIsolationRootSources, resolveIsolationRoots } from "../service-isolation/allowed-roots.js";
+import { RootAccessMode } from "../service-isolation/types.js";
 import { defaultCommandRunner } from "./command-runner.js";
 import {
   WATCH_BIN_DIR_NAME,
@@ -109,7 +111,14 @@ function prepareTickJob(deps: WatchServiceInstallDeps): PosixTickJob | string {
   const muggleEntry = resolveScheduledMuggleEntry(deps.runCommand);
   if (!muggleEntry) return "no muggle entry point found: install @muggleai/works globally";
   const launcherPath = stageTickLauncher(launcherSource, join(deps.watchDir, WATCH_BIN_DIR_NAME), deps.env.PATH ?? "");
-  return { launcherPath: launcherPath, nodePath: deps.nodePath, muggleEntry: muggleEntry, intervalSeconds: WATCH_TICK_INTERVAL_SECONDS };
+  const roots = resolveIsolationRoots({ ...defaultIsolationRootSources(), env: deps.env, homeDir: deps.homeDir, muggleDataDir: dirname(deps.watchDir) });
+  return {
+    launcherPath: launcherPath,
+    nodePath: deps.nodePath,
+    muggleEntry: muggleEntry,
+    intervalSeconds: WATCH_TICK_INTERVAL_SECONDS,
+    readWritePaths: roots.filter((root) => root.access === RootAccessMode.ReadWrite).map((root) => root.path),
+  };
 }
 
 // macOS has launchd; on other POSIX systems a systemd user session is preferred
@@ -194,4 +203,21 @@ export function applyWatchServicePreference(
     return { outcome: WatchServiceInstallOutcome.NotRequested, detail: `autoInstallWatchService is ${preference} and the watch is not scheduled` };
   }
   return installOn(deps, isNoWait, installedScheduler ? WatchServiceInstallOutcome.Refreshed : WatchServiceInstallOutcome.Installed);
+}
+
+/**
+ * Act on `autoInstallWatchService` as the user just chose it in `muggle init`:
+ * like an upgrade, except that `never` is the user switching the service off
+ * now, so a scheduled watch is removed and its ledger kept.
+ */
+export function applyWatchServiceChoice(
+  preference: PreferenceValue,
+  deps: WatchServiceInstallDeps,
+  isNoWait: boolean,
+): WatchServiceInstallReport {
+  if (preference !== PreferenceValue.Never) return applyWatchServicePreference(preference, deps, isNoWait);
+  const foreignHomeReport = findForeignHomeReport(deps);
+  if (foreignHomeReport) return foreignHomeReport;
+  if (!findInstalledScheduler(deps)) return { outcome: WatchServiceInstallOutcome.TurnedOff, detail: "autoInstallWatchService is never" };
+  return uninstallWatchService(deps);
 }

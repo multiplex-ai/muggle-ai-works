@@ -1,11 +1,13 @@
 import { writeFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { claudeUsageLimitResetsAtMs, isClaudeUsageAtLeast, isClaudeUsageLimitInForce } from "../../watch/usage-limit.js";
+import { claudeUsageLimitResetsAtMs, isClaudeUsageAtLeast } from "../../watch/usage-limit.js";
 import { makeTempDir } from "./fixtures.js";
 
 const NOW_MS = Date.parse("2026-10-29T21:38:00Z");
 const HOUR_MS = 60 * 60_000;
+
+const isClaudeUsageLimitInForce = (configFile: string, nowMs: number): boolean => claudeUsageLimitResetsAtMs(configFile, nowMs) !== undefined;
 
 function configWith(utilization: Record<string, unknown>): string {
   const configFile = join(makeTempDir("claude-config"), ".claude.json");
@@ -19,7 +21,7 @@ const usageWindow = (utilization: number, resetsAtMs: number, lockedReason: stri
   locked_reason: lockedReason,
 });
 
-describe("isClaudeUsageLimitInForce", () => {
+describe("claudeUsageLimitResetsAtMs while a limit is in force", () => {
   it("is in force while any window is exhausted or locked and has not reset", () => {
     expect(isClaudeUsageLimitInForce(configWith({ five_hour: usageWindow(3, NOW_MS + HOUR_MS), seven_day: usageWindow(100, NOW_MS + HOUR_MS) }), NOW_MS)).toBe(true);
     expect(isClaudeUsageLimitInForce(configWith({ five_hour: usageWindow(40, NOW_MS + HOUR_MS, "spend_cap") }), NOW_MS)).toBe(true);

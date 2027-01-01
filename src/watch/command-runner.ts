@@ -15,6 +15,7 @@ export function blockFor(durationMs: number): void {
 export const defaultCommandRunner: CommandRunner = (executable, args, options) => {
   const spawned = spawnSync(executable, args, {
     cwd: options?.cwd,
+    env: options?.env,
     encoding: "utf-8",
     maxBuffer: WATCH_COMMAND_MAX_BUFFER_BYTES,
     stdio: ["ignore", "pipe", options?.isStderrCaptured || options?.isStderrSeparated ? "pipe" : "ignore"],

@@ -5,7 +5,7 @@
 # whose watcher died, fans plugin reloads out across sessions, and restarts
 # sessions that are off Remote Control under the current login or whose Muggle
 # MCP server is gone, and continues background sessions a usage limit cut off
-# once that limit resets.
+# once that limit resets. Each capability is switched by its own watch* preference.
 #
 # The task runs the global @muggleai/works install, whose path survives
 # `muggle upgrade`, so the service always runs the current release. Only the
@@ -83,11 +83,15 @@ $taskTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
 # The battery switches matter on laptops: the defaults skip every run on battery.
 $taskSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-    -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -Hidden
+# The invoking user, signed in, at the limited run level: the task never runs elevated
+# and never as another account, whatever rights the installing shell holds.
+$taskPrincipal = New-ScheduledTaskPrincipal -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) `
+    -LogonType Interactive -RunLevel Limited
 # -Force replaces the task in place: unregistering first would leave a window with
 # no watch at all, and no watch for good if the registration then failed.
 Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $taskTrigger `
-    -Settings $taskSettings -Force `
+    -Settings $taskSettings -Principal $taskPrincipal -Force `
     -Description "Muggle watch service: tracks agent sessions, processes and PR watchers (@muggleai/works)" | Out-Null
 
 if ($NoWait) {

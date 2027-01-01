@@ -20,7 +20,8 @@ import {
   type ResolveBrainRequest,
 } from "./types.js";
 
-function isInsideWorkingTree(workingTreeRoot: string, folder: string): boolean {
+/** Whether a folder, existing or not, is in a working tree by its path, with no link or git directory on the way. */
+export function isInsideWorkingTree(workingTreeRoot: string, folder: string): boolean {
   const relativePath = relative(workingTreeRoot, folder);
   if (isAbsolute(relativePath)) return false;
   let component = workingTreeRoot;

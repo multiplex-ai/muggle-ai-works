@@ -45,9 +45,9 @@ function splitRow(line: string): string[] {
   return row.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\([\\|])/g, "$1"));
 }
 
-function readPathCell(cell: string): string | undefined {
+function readPathCell(cell: string): string {
   const unquoted = cell.replace(/^`(.*)`$/, "$1");
-  return normalizeBrainPath(MARKDOWN_LINK.exec(unquoted)?.[1] ?? unquoted);
+  return MARKDOWN_LINK.exec(unquoted)?.[1] ?? unquoted;
 }
 
 const plainText = (cell: string): string => cell.replace(/^(\*\*|__|`)(.*)\1$/, "$2");
@@ -61,7 +61,8 @@ function withoutCodeBlocks(text: string): string[] {
   });
 }
 
-function parsePlaces(lines: string[]): BrainMapPlace[] {
+// Rows as written, paths unchecked.
+function readRows(lines: string[]): BrainMapPlace[] {
   const dividerAt = lines.findIndex((line, index) => {
     if (index === 0 || !line.includes("|") || !line.includes("-") || !TABLE_DIVIDER.test(line)) return false;
     const headers = splitRow(lines[index - 1]).map((header) => header.toLowerCase());
@@ -76,9 +77,20 @@ function parsePlaces(lines: string[]): BrainMapPlace[] {
     const cellOf = (column: string): string => cells[columns.indexOf(column.toLowerCase())] ?? "";
     const label = plainText(cellOf(SECTION_COLUMN));
     const path = readPathCell(cellOf(PATH_COLUMN));
-    if (label && path !== undefined) places.push({ label: label, path: path, holds: cellOf(HOLDS_COLUMN) });
+    if (label && path) places.push({ label: label, path: path, holds: cellOf(HOLDS_COLUMN) });
   }
   return places;
+}
+
+const parsePlaces = (lines: string[]): BrainMapPlace[] =>
+  readRows(lines).flatMap((row) => {
+    const path = normalizeBrainPath(row.path);
+    return path === undefined ? [] : [{ ...row, path: path }];
+  });
+
+/** The paths a map page names that leave the brain, which {@link parseBrainMap} leaves out. */
+export function findRefusedMapPaths(text: string): string[] {
+  return readRows(withoutCodeBlocks(text)).map((row) => row.path).filter((path) => normalizeBrainPath(path) === undefined);
 }
 
 function parseWritingRules(lines: string[]): string[] {

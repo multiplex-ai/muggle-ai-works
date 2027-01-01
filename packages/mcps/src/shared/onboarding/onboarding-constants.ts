@@ -230,6 +230,7 @@ export const ONBOARDING_CHOICE_GROUPS: readonly IOnboardingChoiceLayout[] = [
       { value: PreferenceValue.Auto, label: "Auto — the change's spec document when it has one, else the PR" },
       { value: PreferenceValue.Spec, label: "Spec — the change's spec document, else the PR, noted" },
       { value: PreferenceValue.Pr, label: "PR — always the pull request" },
+      { value: PreferenceValue.Ticket, label: "Ticket — the Linear issue the work came from, else the PR, noted" },
     ],
   },
   {

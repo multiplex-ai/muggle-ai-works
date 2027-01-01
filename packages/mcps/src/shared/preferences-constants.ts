@@ -110,6 +110,7 @@ const DECISION_DOCUMENTS = [
   PreferenceValue.Auto,
   PreferenceValue.Spec,
   PreferenceValue.Pr,
+  PreferenceValue.Ticket,
 ] as const;
 
 const ALWAYS_ASK = [
@@ -264,7 +265,7 @@ export const PREFERENCES_SCHEMA: Record<PreferenceKey, IPreferenceSchemaEntry> =
     description: "Where a decision posted with `muggle decision post` lands — `chat` asks it in the session when someone is there to answer, `document` writes it into the document `decisionDocument` names",
   },
   [PreferenceKey.DecisionDocument]: {
-    description: "Which document carries a decision when `decisionChannel` is `document` — `auto` uses the change's spec document when the slot records one in the PR's repo and it exists at the PR head, else the pull request; `spec` and `pr` pin one",
+    description: "Which document carries a decision when `decisionChannel` is `document` — `auto` uses the change's spec document when the slot records one in the PR's repo and it exists at the PR head, else the pull request; `spec`, `pr` and `ticket` pin one; `ticket` comments on the Linear issue the slot records, else the pull request",
   },
   [PreferenceKey.TasteProfileUpload]: {
     description: "After the taste profile is distilled from this machine's review comments, E2E feedback and approved requests, upload it (screened for secrets and emails) so Muggle Test runs use it as guidance and your code taste is stored with it — each preference carries its context and short excerpts of the feedback behind it; the rest of the signal journal never leaves the machine",

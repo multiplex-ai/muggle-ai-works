@@ -92,8 +92,8 @@ describe("PreferenceKey enum", () => {
 });
 
 describe("PreferenceValue enum", () => {
-  it("has exactly 15 values (always/ask/never + local/remote + 1d/7d + 10/20/50 + chat/document + auto/spec/pr)", () => {
-    expect(Object.values(PreferenceValue)).toHaveLength(15);
+  it("has exactly 16 values (always/ask/never + local/remote + 1d/7d + 10/20/50 + chat/document + auto/spec/pr/ticket)", () => {
+    expect(Object.values(PreferenceValue)).toHaveLength(16);
   });
 
   it("contains always, ask, never, local, remote, 1d, 7d, 10, 20, 50", () => {
@@ -148,11 +148,12 @@ describe("PREFERENCE_ALLOWED_VALUES", () => {
     ]);
   });
 
-  it("uses auto/spec/pr for decisionDocument", () => {
+  it("uses auto/spec/pr/ticket for decisionDocument", () => {
     expect(PREFERENCE_ALLOWED_VALUES[PreferenceKey.DecisionDocument]).toEqual([
       PreferenceValue.Auto,
       PreferenceValue.Spec,
       PreferenceValue.Pr,
+      PreferenceValue.Ticket,
     ]);
   });
 
@@ -606,8 +607,8 @@ describe("PreferencesSetInputSchema", () => {
     expect(PreferencesSetInputSchema.parse({ key: "decisionChannel", value: "document" }).value).toBe("document");
   });
 
-  it("accepts auto, spec and pr for decisionDocument", () => {
-    for (const value of ["auto", "spec", "pr"]) {
+  it("accepts auto, spec, pr and ticket for decisionDocument", () => {
+    for (const value of ["auto", "spec", "pr", "ticket"]) {
       expect(PreferencesSetInputSchema.parse({ key: "decisionDocument", value }).value).toBe(value);
     }
   });
@@ -616,8 +617,12 @@ describe("PreferencesSetInputSchema", () => {
     expect(() => PreferencesSetInputSchema.parse({ key: "decisionChannel", value: "im" })).toThrow();
   });
 
-  it("preferences-set rejects decisionDocument=ticket", () => {
-    expect(() => PreferencesSetInputSchema.parse({ key: "decisionDocument", value: "ticket" })).toThrow();
+  it("preferences-set accepts decisionDocument=ticket", () => {
+    expect(PreferencesSetInputSchema.parse({ key: "decisionDocument", value: "ticket" }).value).toBe("ticket");
+  });
+
+  it("preferences-set rejects decisionDocument=im", () => {
+    expect(() => PreferencesSetInputSchema.parse({ key: "decisionDocument", value: "im" })).toThrow();
   });
 
   it("rejects a decisionDocument value for decisionChannel", () => {

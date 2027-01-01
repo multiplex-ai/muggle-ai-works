@@ -118,6 +118,12 @@ export const CHAT_UNREACHABLE_REASON = "no one can answer in chat during this ru
 /** Why a decision meant for the spec document is asked on the pull request when the slot names none. */
 export const NO_SPEC_DOCUMENT_REASON = "the slot records no spec document";
 
+/** Why a decision meant for the ticket is asked on the pull request when the slot records none. */
+export const NO_TICKET_REASON = "no ticket is recorded for this work";
+
+/** Why a decision meant for the ticket is asked on the pull request when no Linear key is available. */
+export const LINEAR_KEY_MISSING_REASON = "LINEAR_API_KEY is not set where this agent runs";
+
 /** What joins the chat fallback's reason to the document fallback's when both applied. */
 export const FALLBACK_REASON_JOINER = ", and ";
 

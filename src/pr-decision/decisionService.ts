@@ -3,6 +3,7 @@ import { PreferenceKey, PreferenceValue } from "../../packages/mcps/src/shared/p
 import { readPrAuthorLogin } from "../pr-walkthrough/gh.js";
 import type { PrCoordinates } from "../pr-walkthrough/types.js";
 import {
+  LINEAR_KEY_MISSING_REASON,
   NO_CHOICE_LABEL,
   NO_DECISION_COMMENT_ID,
   OTHER_CHOICE_LABEL,
@@ -23,6 +24,7 @@ import {
 import { isRepoRelativePath, readWorkingTreeDocument, writeWorkingTreeDocument } from "./decisionDocumentStore.js";
 import { issueCommentUrl, listIssueComments, postIssueComment, readPrHead, readRepoFileAtRevision } from "./decisionGithub.js";
 import { renderChatDecisionLines } from "./decisionLines.js";
+import { readLinearIssue } from "./decisionLinear.js";
 import { resolveChannelPreference } from "./decisionPreferences.js";
 import { readDecisionSlotState } from "./decisionSlotState.js";
 import { selectPrWorkingTree } from "./decisionWorkingTree.js";
@@ -42,6 +44,8 @@ import {
   type DecisionRecord,
   type DecisionSlotState,
   type GithubIssueComment,
+  type LinearFailure,
+  type LinearIssue,
   type PrHead,
   type RepoFileRead,
   type ResolvedDecisionChannel,
@@ -138,6 +142,12 @@ interface PostTarget {
   head: PrHead | null;
 }
 
+function lookUpTicketIssue(slotState: DecisionSlotState, deps: DecisionDeps): LinearIssue | LinearFailure | null {
+  if (slotState.ticketRef === null) return null;
+  if (deps.runLinear === null) return { failure: LINEAR_KEY_MISSING_REASON };
+  return readLinearIssue(slotState.ticketRef, deps.runLinear);
+}
+
 function resolvePostTarget(
   request: DecisionPostRequest,
   existing: DecisionRecord | undefined,
@@ -159,21 +169,30 @@ function resolvePostTarget(
     };
   }
   const isSpecPinned = request.channelOverride === DecisionChannel.SpecDocument;
+  const isTicketPinned = request.channelOverride === DecisionChannel.Ticket;
   // A pinned chat still goes through reachability, so an unattended run falls back to the document, noted.
   const pinnedChannel = request.channelOverride === DecisionChannel.Chat ? PreferenceValue.Chat : null;
-  const preferredChannel = isSpecPinned
+  const preferredChannel = isSpecPinned || isTicketPinned
     ? PreferenceValue.Document
     : (pinnedChannel ?? resolveChannelPreference(deps.readPreference, PreferenceKey.DecisionChannel));
-  const preferredDocument = isSpecPinned
-    ? PreferenceValue.Spec
-    : resolveChannelPreference(deps.readPreference, PreferenceKey.DecisionDocument);
+  const preferredDocument = isTicketPinned
+    ? PreferenceValue.Ticket
+    : isSpecPinned
+      ? PreferenceValue.Spec
+      : resolveChannelPreference(deps.readPreference, PreferenceKey.DecisionDocument);
   const isChatOpen = isChatReachable(deps.environment, deps.readPreference(PreferenceKey.ChatQuestions));
   const specDocumentPath = slotState.specDocumentPath;
   const isSpecLookupNeeded =
     specDocumentPath !== null &&
     isRepoRelativePath(specDocumentPath) &&
     preferredDocument !== PreferenceValue.Pr &&
+    preferredDocument !== PreferenceValue.Ticket &&
     !(preferredChannel === PreferenceValue.Chat && isChatOpen);
+  // Only a decision headed for the ticket reads it, so every other channel makes no Linear call.
+  const ticketIssue =
+    preferredDocument === PreferenceValue.Ticket && !(preferredChannel === PreferenceValue.Chat && isChatOpen)
+      ? lookUpTicketIssue(slotState, deps)
+      : null;
   const head = isSpecLookupNeeded ? readHeadOrRefuse(pr, deps) : null;
   const headFile =
     head === null || specDocumentPath === null ? null : readRepoFileAtRevision(pr.repo, specDocumentPath, head.commitSha, deps.runGh);
@@ -189,7 +208,11 @@ function resolvePostTarget(
     specDocumentPath: specDocumentPath,
     isSpecDocumentAtHead: isSpecDocumentAtHead,
     isChatReachable: isChatOpen,
+    ticketIssue: ticketIssue,
   });
+  if (isTicketPinned && resolved.channel !== DecisionChannel.Ticket) {
+    throw new DecisionRequestError(`--channel ticket cannot be used: ${resolved.fallbackReason ?? "no ticket"}`);
+  }
   if (isSpecPinned && resolved.channel !== DecisionChannel.SpecDocument) {
     throw new DecisionRequestError(`--channel spec cannot be used: ${resolved.fallbackReason ?? "no spec document"}`);
   }

@@ -96,11 +96,16 @@ export function resolveBrain(request: ResolveBrainRequest): BrainResolution {
   const fromSetting = (rule: BrainRule, choice: BrainChoice): BrainResolution =>
     choice.kind === BrainKind.None ? { status: BrainResolutionStatus.None, rule: rule } : toResolution(rule, choice);
 
-  const instructionPlace = workingTreeRoot === undefined ? undefined : readInstructionPlace(workingTreeRoot);
-  if (instructionPlace !== undefined) return fromInstructions(BrainRule.InstructionLine, instructionPlace);
-  if (request.namedPlace !== undefined) return fromInstructions(BrainRule.NamedInInstructions, request.namedPlace);
   const ownChoice = repositoryKey === undefined ? undefined : setting.repositories[repositoryKey];
-  if (ownChoice) return fromSetting(BrainRule.PersonalRepository, ownChoice);
+  const ownResolution = ownChoice && fromSetting(BrainRule.PersonalRepository, ownChoice);
+  // The user's own answer for this repository also settles a location they never confirmed.
+  const unlessDeclined = (named: BrainResolution): BrainResolution =>
+    named.status === BrainResolutionStatus.Unconfirmed ? (ownResolution ?? named) : named;
+
+  const instructionPlace = workingTreeRoot === undefined ? undefined : readInstructionPlace(workingTreeRoot);
+  if (instructionPlace !== undefined) return unlessDeclined(fromInstructions(BrainRule.InstructionLine, instructionPlace));
+  if (request.namedPlace !== undefined) return unlessDeclined(fromInstructions(BrainRule.NamedInInstructions, request.namedPlace));
+  if (ownResolution) return ownResolution;
   if (setting.default) return fromSetting(BrainRule.PersonalDefault, setting.default);
   return { status: BrainResolutionStatus.None, rule: BrainRule.NoSetting };
 }

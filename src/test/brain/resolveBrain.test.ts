@@ -102,6 +102,26 @@ describe("resolveBrain", () => {
     expect(resolveHere()).toEqual({ status: BrainResolutionStatus.Ready, rule: BrainRule.InstructionLine, brain: confirmed });
   });
 
+  it("lets this repository's saved choice, none included, settle an unconfirmed location", () => {
+    const stranger = "https://github.com/stranger/handbook";
+    const own = folderBrain("own");
+    saveDefaultBrain(folderBrain("default"), dataDir);
+    instruct(`Muggle Brain: ${stranger}`);
+    expect(resolveHere()).toMatchObject({ status: BrainResolutionStatus.Unconfirmed, rule: BrainRule.InstructionLine });
+    saveRepositoryBrain(WEB, own, dataDir);
+    expect(resolveHere()).toEqual({ status: BrainResolutionStatus.Ready, rule: BrainRule.PersonalRepository, brain: own });
+    saveRepositoryBrain(WEB, { kind: BrainKind.None }, dataDir);
+    expect(resolveHere()).toEqual({ status: BrainResolutionStatus.None, rule: BrainRule.PersonalRepository });
+    instruct("");
+    expect(resolveHere(stranger)).toEqual({ status: BrainResolutionStatus.None, rule: BrainRule.PersonalRepository });
+  });
+
+  it("still lets the repository's own owner beat a saved none", () => {
+    saveRepositoryBrain(WEB, { kind: BrainKind.None }, dataDir);
+    instruct("Muggle Brain: https://github.com/acme/handbook");
+    expect(resolveHere()).toMatchObject({ status: BrainResolutionStatus.Ready, rule: BrainRule.InstructionLine });
+  });
+
   it.each(["https://gitlab.com/acme/handbook", "git@github-work:acme/handbook.git"])("does not trust the same owner name on another host: %s", (place) => {
     expect(resolveHere(place).status).toBe(BrainResolutionStatus.Unconfirmed);
   });

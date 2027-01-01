@@ -12,4 +12,4 @@ The decision is written into a document, and [`decisionDocument`](decisionDocume
 
 The decision is asked in the session, when someone is there to answer.
 
-`im` and `ticket` are not values.
+`im` is not a value. `ticket` is not a value of `decisionChannel`; it is `decisionDocument=ticket`, a document kind.

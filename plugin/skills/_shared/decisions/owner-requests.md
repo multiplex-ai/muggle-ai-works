@@ -28,6 +28,7 @@ Run the check for the step. Satisfied means no request.
 - `wallet` top-up, id `owner-wallet-topup`: satisfied while no run stops on an `**Out of balance:**` line and no call is refused with `INSUFFICIENT_BALANCE`. That stop is the check, so `done` is re-checked by re-running the held case. The billing link is the refusal's `dashboardUrl`; for a run that stopped on balance it is the `dashboardUrl` `muggle-remote-wallet-payment-method-list` returns. A refusal whose `details.canViewerPurchase` is `false` comes from a viewer who cannot buy; the request is addressed to the organization's billing owner.
 - `wallet` payment method, id `owner-wallet-payment-method`, after a declined card: satisfied when `muggle-remote-wallet-payment-method-list` shows a payment method on file; its `dashboardUrl` is the billing link.
 - `handover`: satisfied when the run's handover state shows a person acted on the step; a report reading `Needs a person at the computer` or `Needs the person, and the run is not interactive` leaves it undone.
+- `LINEAR_API_KEY`, id `owner-linear-api-key`, one-time and outside the six kinds: raised when a decision meant for the ticket was asked on the pull request, the slot records a ticket, and `LINEAR_API_KEY` is unset where the agent runs. The agent tests that the variable is set and never prints or stores its value; satisfied once it is set. The owner's action is to set it in the environment where the agent and its watch loop run. `skip` leaves decisions on the pull request.
 
 ## Ask when
 

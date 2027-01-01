@@ -1086,7 +1086,7 @@ describe("decision-channels rule", () => {
   it("chat writes no record, and shipped skills name no internal spec repo", () => {
     const stateSchemas = readSkillFile("muggle-pr-followup/state-schemas.md");
 
-    expect(stateSchemas).toContain('"channel": "pr" | "spec",');
+    expect(stateSchemas).toContain('"channel": "pr" | "spec" | "ticket",');
     expect(stateSchemas).toMatch(/A decision asked in chat writes no record/);
     for (const relativePath of ["do/pre-flight.md", "muggle-pr-followup/state-schemas.md"]) {
       expect(readSkillFile(relativePath), relativePath).not.toContain("muggle-ai-brain");
@@ -1117,5 +1117,86 @@ describe("decision-channels rule", () => {
 
     expect(push).toMatch(/integrates? the remote head before pushing/i);
     expect(push).toMatch(/never force-push(?:es)? over another author's commit/i);
+  });
+
+  describe("ticket channel", () => {
+    const channels = (): string => channelsRule();
+
+    it("names the ticket document, its status line and the key it posts with", () => {
+      const sections = `${sectionBody(channels(), /^## Channels$/m)}\n${sectionBody(channels(), /^## After posting$/m)}`;
+
+      expect(sections).toContain("DECISION-POSTED id=<id> channel=ticket issue=<identifier> url=<comment url>");
+      expect(sections).toContain("`ticket`");
+      expect(sections).toContain("`LINEAR_API_KEY`");
+      expect(sections).toContain("--channel ticket");
+      expect(sections).toContain("no ticket is recorded for this work");
+      expect(sections).toContain("LINEAR_API_KEY is not set where this agent runs");
+    });
+
+    it("ends the turn after a ticket post and reports the issue link while other work goes on", () => {
+      const afterPosting = sectionBody(channels(), /^## After posting$/m);
+      const ticketBullet = afterPosting.split("\n").find((line) => line.startsWith("- `channel=ticket`")) ?? "";
+
+      expect(ticketBullet).toMatch(/keeps? working on what the decision does not block/i);
+      expect(ticketBullet).toMatch(/reports? the issue link/);
+      expect(ticketBullet).toMatch(/watcher resumes the blocked work/);
+    });
+
+    it("reports a fallback from the ticket to the PR, and raises the key request once", () => {
+      const afterPosting = sectionBody(channels(), /^## After posting$/m);
+      const fallbackBullet = afterPosting.split("\n").find((line) => line.startsWith("- `fallback-from=ticket`")) ?? "";
+
+      expect(fallbackBullet).toMatch(/follow `channel=pr`/);
+      expect(fallbackBullet).toContain("`**Decision fallback:** <id> — asked on the PR instead of the ticket because <fallbackReason>`");
+      expect(fallbackBullet).toMatch(/closing message/);
+      expect(readSkillFile("do/open-prs/forward.md")).toContain("**Decision fallback:** `<id> — asked on the PR instead of the ticket because <reason>`");
+      expect(fallbackBullet).toContain("`owner-linear-api-key`");
+    });
+
+    it("answers in the decision's thread, and a top-level bare reply only when it was the sole open ticket decision", () => {
+      const answers = sectionBody(channels(), /^## Answers$/m);
+
+      expect(answers).toContain("/muggle other: <text>");
+      expect(answers).toMatch(/top-level bare reply counts only when it was the sole ticket decision open on that issue when written/);
+      expect(answers).toMatch(/`\/muggle <id> <n>` anywhere on the issue/);
+      expect(answers).toMatch(/first eligible answer wins/i);
+      expect(answers).toMatch(/one receipt reply/);
+    });
+
+    it("needs LINEAR_API_KEY where the watch loop runs, and reports read errors as warnings", () => {
+      const rule = channels();
+
+      expect(rule).toMatch(/`LINEAR_API_KEY` must be set where the watch loop runs/);
+      expect(rule).toMatch(/`muggle decision read` reports a Linear error as a warning and exits 0/);
+    });
+
+    it("pre-flight records the Ticket line the request names, and state-schemas documents it with the record fields", () => {
+      const preFlight = readSkillFile("do/pre-flight.md");
+      const stateSchemas = readSkillFile("muggle-pr-followup/state-schemas.md");
+
+      expect(preFlight).toContain("- Ticket: <Linear identifier or URL | none>");
+      expect(stateSchemas).toContain("- Ticket: <Linear identifier or URL | none>");
+      expect(stateSchemas).toContain('"channel": "pr" | "spec" | "ticket",');
+      for (const field of ["ticketIssueId", "ticketIdentifier", "ticketCommentId", "ticketUrl"]) {
+        expect(stateSchemas, field).toContain(`\`${field}\``);
+      }
+      expect(stateSchemas).toContain('"fallbackFrom": "chat" | "pr" | "spec" | "ticket" | null,');
+    });
+
+    it("keeps ticket a decisionDocument value, never a decisionChannel value", () => {
+      const documentDoc = readSkillFile("muggle-preferences/preference-gates/decisionDocument.md");
+      const channelDoc = readSkillFile("muggle-preferences/preference-gates/decisionChannel.md");
+
+      expect(documentDoc).not.toContain("`ticket` is not a value");
+      expect(documentDoc).toContain("Allowed values: `auto` / `spec` / `pr` / `ticket`.");
+      expect(documentDoc).toMatch(/## Under `ticket`[\s\S]*`LINEAR_API_KEY`/);
+      expect(channelDoc).toMatch(/`ticket` is not a value of `decisionChannel`; it is `decisionDocument=ticket`/);
+    });
+
+    it("owner-requests treats a missing LINEAR_API_KEY as a one-time owner request", () => {
+      const ownerRequests = readSkillFile("_shared/decisions/owner-requests.md");
+
+      expect(ownerRequests).toMatch(/`LINEAR_API_KEY`[^\n]*one-time/);
+    });
   });
 });

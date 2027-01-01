@@ -8,7 +8,7 @@ Default allowed values: `always` / `never` / `ask`. Per-key overrides are noted
 in their own file: `defaultExecutionMode` (`local` / `remote` / `ask`),
 `autoE2ETest` (`always` / `ask`), `frontloadQuestions` (`always` / `never`),
 `chatQuestions` (`ask` / `never`), `decisionChannel` (`chat` / `document`),
-`decisionDocument` (`auto` / `spec` / `pr`),
+`decisionDocument` (`auto` / `spec` / `pr` / `ticket`),
 `watcherLifetime` (`1d` / `7d` / `never`), and
 `maxCatchUpRebases` (a positive integer, or `never`).
 

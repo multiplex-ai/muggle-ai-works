@@ -51,4 +51,24 @@ describe("the repository ships the licence it declares", () => {
     const owner = (readJson(".claude-plugin/marketplace.json") as { owner: { name: string } }).owner;
     expect(readFileSync(noticePath, "utf-8")).toContain(`Copyright 2026 ${owner.name}`);
   });
+
+  // Registries and plugin hosts show the author field, so each must name the
+  // same operator NOTICE does.
+  it("names the NOTICE holder as author in package.json and every manifest", () => {
+    const owner = (
+      readJson(".claude-plugin/marketplace.json") as { owner: { name: string } }
+    ).owner;
+    expect(readJson("package.json").author).toBe(owner.name);
+    for (const manifestPath of [
+      ...pluginManifestPaths,
+      ".agents/plugins/marketplace.json",
+      ".cursor-plugin/marketplace.json",
+    ]) {
+      const manifest = readJson(manifestPath) as {
+        author?: { name: string };
+        owner?: { name: string };
+      };
+      expect((manifest.author ?? manifest.owner)?.name).toBe(owner.name);
+    }
+  });
 });

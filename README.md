@@ -750,3 +750,5 @@ Agents pick tools by reading descriptions, so that text is tuned deliberately ra
 [Apache 2.0](LICENSE). Use it, fork it, make it yours.
 
 If it saves you a bad merge, a star helps others find it.
+
+Copyright 2026 Muggle AI, a brand of Multiplex AI, LLC. See [NOTICE](NOTICE).

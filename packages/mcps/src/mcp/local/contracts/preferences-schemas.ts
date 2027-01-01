@@ -48,3 +48,13 @@ export const PreferencesSetInputSchema = z
   });
 
 export type PreferencesSetInput = z.infer<typeof PreferencesSetInputSchema>;
+
+/** Input schema for muggle-local-preferences-reset. */
+export const PreferencesResetInputSchema = z
+  .object({
+    key: z.enum(preferenceKeyValues).optional().describe("The preference key to reset. Omit to reset every preference."),
+  })
+  .strict();
+
+/** Parsed input of muggle-local-preferences-reset. */
+export type PreferencesResetInput = z.infer<typeof PreferencesResetInputSchema>;

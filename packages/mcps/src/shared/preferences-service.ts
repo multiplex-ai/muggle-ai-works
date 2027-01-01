@@ -12,6 +12,7 @@ import * as path from "node:path";
 
 import { getDataDir } from "./data-dir.js";
 import { getLogger } from "./logger.js";
+import { ONBOARDING_MAX_OFFERS } from "./onboarding/onboarding-constants.js";
 import { deleteTasteCaptureState, deleteTasteReviewCollectionState } from "./taste-profile/taste-capture-state-reset.js";
 import {
   PreferenceKey,
@@ -80,12 +81,27 @@ function readPreferencesFile(filePath: string): IPartialPreferences {
 function writePreferencesFile(filePath: string, prefs: IPartialPreferences): void {
   // Preserve sibling top-level blocks (e.g. `llmEnv`); rewriting only `version` + `preferences`
   // would silently drop them on every preference write.
+  const existing = readRawPreferencesFile(filePath);
   const file: IPreferencesFile = {
-    ...readRawPreferencesFile(filePath),
+    ...existing,
+    ...unseededStamp(existing),
     version: PREFERENCES_VERSION,
     preferences: prefs,
   };
   fs.writeFileSync(filePath, `${JSON.stringify(file, null, 2)}\n`, "utf-8");
+}
+
+// A file holding no preference was never seeded, so whatever is saved into it is the user's own choice.
+function unseededStamp(existing: Partial<IPreferencesFile>): Partial<IPreferencesFile> {
+  const hasSavedPreference = Object.keys(existing.preferences ?? {}).length > 0;
+  return hasSavedPreference || existing.seededDefaultsRemovedAt
+    ? {}
+    : { seededDefaultsRemovedAt: new Date().toISOString() };
+}
+
+// Declining until the walkthrough retires stamps it completed too, and a decline chooses nothing.
+function hasAnsweredWalkthrough(existing: Partial<IPreferencesFile>): boolean {
+  return Boolean(existing.onboardingCompletedAt) && (existing.onboardingOfferCount ?? 0) < ONBOARDING_MAX_OFFERS;
 }
 
 function readRawPreferencesFile(filePath: string): Partial<IPreferencesFile> {
@@ -163,6 +179,7 @@ export function writePreferencesWithMetadata(
   const existing = readRawPreferencesFile(filePath);
   const file: IPreferencesFile = {
     ...existing,
+    ...unseededStamp(existing),
     ...metadata,
     version: PREFERENCES_VERSION,
     preferences: { ...(existing.preferences ?? {}), ...prefs },
@@ -193,6 +210,43 @@ export function writeLlmEnvBlock(llmEnv: Record<string, string> | undefined, dat
     delete file.llmEnv;
   }
   fs.writeFileSync(filePath, `${JSON.stringify(file, null, 2)}\n`, "utf-8");
+}
+
+/**
+ * Create the preferences file when it is missing, and once per file drop the shipped defaults an earlier
+ * setup saved into it. Behavior that only the user's own choice may switch on reads this file, and a seeded
+ * default is not one. Resolved values do not change: a dropped key falls back to the same default.
+ *
+ * The values of a user who answered the walkthrough are kept, as is a file that cannot be parsed.
+ *
+ * @param dataDirOverride - Override data dir for testing.
+ * @returns The keys dropped; empty when there was nothing to drop.
+ */
+export function removeSeededDefaults(dataDirOverride?: string): PreferenceKey[] {
+  if (isFirstRun(dataDirOverride)) {
+    writePreferences({}, dataDirOverride);
+    return [];
+  }
+
+  const filePath = getGlobalPreferencesFilePath(dataDirOverride);
+  const existing = readRawPreferencesFile(filePath);
+  const savedPreferences = existing.preferences;
+  if (!savedPreferences || existing.seededDefaultsRemovedAt || hasAnsweredWalkthrough(existing)) return [];
+
+  const seededKeys = (Object.keys(savedPreferences) as PreferenceKey[]).filter(
+    (key) => savedPreferences[key] === DEFAULT_PREFERENCES[key],
+  );
+  const chosenPreferences = Object.fromEntries(
+    Object.entries(savedPreferences).filter(([key]) => !seededKeys.includes(key as PreferenceKey)),
+  ) as IPartialPreferences;
+  const file: IPreferencesFile = {
+    ...existing,
+    version: PREFERENCES_VERSION,
+    seededDefaultsRemovedAt: new Date().toISOString(),
+    preferences: chosenPreferences,
+  };
+  fs.writeFileSync(filePath, `${JSON.stringify(file, null, 2)}\n`, "utf-8");
+  return seededKeys;
 }
 
 /**

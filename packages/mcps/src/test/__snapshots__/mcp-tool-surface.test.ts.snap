@@ -55,6 +55,10 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-local-list-sessions",
   },
   {
+    "description": "Reset one Muggle AI user preference, or every one when no key is given, to its shipped default. The saved value is removed from ~/.muggle-ai/preferences.json, so the preference no longer counts as the user's own choice.",
+    "name": "muggle-local-preferences-reset",
+  },
+  {
     "description": "Set a Muggle AI user preference. Preferences control automation behavior (auto-login, show browser, suggest test cases, etc.). Values: 'always' (proceed without asking), 'ask' (prompt each time), 'never' (skip without asking). Preferences are user-level: they always write to ~/.muggle-ai/preferences.json and apply to every repo.",
     "name": "muggle-local-preferences-set",
   },
@@ -820,6 +824,7 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-local-last-project-get",
   "muggle-local-last-project-set",
   "muggle-local-list-sessions",
+  "muggle-local-preferences-reset",
   "muggle-local-preferences-set",
   "muggle-local-run-handover-respond",
   "muggle-local-run-result-get",

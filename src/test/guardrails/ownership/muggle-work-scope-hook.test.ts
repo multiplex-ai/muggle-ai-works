@@ -5,6 +5,8 @@ import {
   completeOnboarding,
   resolveBlanketPreferences,
 } from "../../../../packages/mcps/src/shared/onboarding/onboarding-service.js";
+import { DEFAULT_PREFERENCES } from "../../../../packages/mcps/src/shared/preferences-constants.js";
+import { removeSeededDefaults } from "../../../../packages/mcps/src/shared/preferences-service.js";
 import { OnboardingBlanketChoice } from "../../../../packages/mcps/src/shared/onboarding/onboarding-types.js";
 import { readState } from "../../../guardrails/sessionState.js";
 import { ProviderPrState, type GuardrailState } from "../../../guardrails/types.js";
@@ -168,6 +170,18 @@ describe("which work each guardrail hook acts on", () => {
       reportPrOpen();
       expect(endTurn("e2e-gate")).toContain('"block"');
       expect(endTurn("watch-gate")).toContain('"block"');
+    });
+
+    it("who chose nothing hears no reminder on ordinary work, whether setup created the file or an earlier one seeded it", () => {
+      for (const seededPreferences of [undefined, DEFAULT_PREFERENCES]) {
+        if (seededPreferences) setUserPreferences(seededPreferences);
+        removeSeededDefaults(join(home, ".muggle-ai"));
+        passUnitTests();
+        expect(openPr()).toBe("{}");
+        reportPrOpen();
+        expect(endTurn("e2e-gate")).toBe("{}");
+        expect(endTurn("watch-gate")).toBe("{}");
+      }
     });
 
     it("who skips the setup is still offered Muggle, and gets every reminder once Muggle is used", () => {

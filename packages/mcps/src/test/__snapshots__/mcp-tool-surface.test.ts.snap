@@ -27,6 +27,10 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-local-gmail-grant-access-token",
   },
   {
+    "description": "Open Muggle AI Studio's iOS run view: the simulator screen streaming live from the Mac pool host, each step as it happens, and the verdict at the end. Pass the runId of a run created with liveView on; omit it to open the view's start panel (pick a zipped build, enter a task, start). Studio stays open after the call; poll muggle-remote-ios-run-get for the verdict.",
+    "name": "muggle-local-ios-run-view-open",
+  },
+  {
     "description": "Remove the cached last-used host for this repo. After this, \`autoSelectLocalHost = always\` will fall through to ask until the user picks a new URL. No-op if no cache exists.",
     "name": "muggle-local-last-host-clear",
   },
@@ -255,7 +259,7 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-ios-build-upload",
   },
   {
-    "description": "Queue an iOS acceptance run of an uploaded build on a simulator: a plain-language task, or an existing use case or test case. Returns the queued run; poll muggle-remote-ios-run-get until isFinished.",
+    "description": "Queue an iOS acceptance run of an uploaded build on a simulator: a plain-language task, or an existing use case or test case. Returns the queued run; open muggle-local-ios-run-view-open on it to watch it live, and poll muggle-remote-ios-run-get until isFinished.",
     "name": "muggle-remote-ios-run-create",
   },
   {
@@ -817,6 +821,7 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-local-execute-replay",
   "muggle-local-execute-test-generation",
   "muggle-local-gmail-grant-access-token",
+  "muggle-local-ios-run-view-open",
   "muggle-local-last-host-clear",
   "muggle-local-last-host-get",
   "muggle-local-last-host-set",

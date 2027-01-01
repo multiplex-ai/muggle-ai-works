@@ -4,6 +4,8 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { performance } from "perf_hooks";
 import { setTimeout as sleep } from "timers/promises";
+import { describeNewBrain, saveDefaultBrain } from "../../../brain/setting/brainStore.js";
+import { BrainKind } from "../../../brain/setting/types.js";
 import { writeFixtureTasteProfile } from "../../taste-check/taste-check-fixture.js";
 import { writeSessionSlotFiles } from "../hook-harness/hookHarness.js";
 import {
@@ -11,6 +13,7 @@ import {
   HOME_SEED_SESSION_STATES,
   HOOK_RUNTIME_TIMING_RUNS,
   PLUGIN_ROOT,
+  RUNTIME_BRAIN_LOCATION,
   RUNTIME_SESSION_ID,
   SLOW_PROGRAMS,
   SLOW_PROGRAM_STALL_SECONDS,
@@ -53,6 +56,9 @@ function seedScenarioHome(homeSeed: HomeSeed): string {
   }
   for (const [slug, slotFiles] of Object.entries(HOME_SEED_SESSION_SLOTS[homeSeed] ?? {})) {
     writeSessionSlotFiles(home, slug, slotFiles);
+  }
+  if (homeSeed === HomeSeed.BrainConnected) {
+    saveDefaultBrain(describeNewBrain({ kind: BrainKind.Git, location: RUNTIME_BRAIN_LOCATION }), join(home, ".muggle-ai"));
   }
   if (homeSeed === HomeSeed.TasteStored) writeFixtureTasteProfile(join(home, ".muggle-ai"));
   return home;

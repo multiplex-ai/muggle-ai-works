@@ -47,6 +47,8 @@ export interface LeakRequest {
   texts: PublishedText[];
   /** The user's own request, which is no quote. */
   exemptText?: string;
+  /** Why part of what is published could not be read, which refuses wherever a brain must be protected. */
+  unreadReason?: string;
 }
 
 /** Whether publishing is safe. */
@@ -81,6 +83,12 @@ export interface LeakDeps extends VisibilityDeps {
   homeDirectory: string;
 }
 
+/** Every ref of one kind, as the option both `git push` and `git log` take. */
+export enum PushRefs {
+  Branches = "--branches",
+  Tags = "--tags",
+}
+
 /** What to push; the branch's own push remote and `HEAD` when left out. */
 export interface PushRequest {
   cwd: string;
@@ -88,10 +96,26 @@ export interface PushRequest {
   remote?: string;
   /** Branches or commits being pushed; empty when the push only deletes. */
   revisions?: string[];
+  /** Pushed besides the revisions. */
+  refs?: PushRefs[];
+}
+
+/** A push as git resolved it, before any commit is read. */
+export interface PushPlan {
+  cwd: string;
+  targets: LeakTarget[];
+  /** The remote whose known branches tell what the targets hold already. */
+  remoteName?: string;
+  commits: string[];
+  refs: PushRefs[];
+  /** Names of the branches and tags pushed. */
+  names: string[];
 }
 
 /** What a push would publish, and where. */
 export interface PushContents {
   targets: LeakTarget[];
   texts: PublishedText[];
+  /** See {@link LeakRequest.unreadReason}. */
+  unreadReason?: string;
 }

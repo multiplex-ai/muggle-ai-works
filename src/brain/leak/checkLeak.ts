@@ -3,6 +3,7 @@ import { homedir } from "os";
 import { join } from "path";
 import { boundedChildTimeoutMs } from "../../hook-budget/childProcessBudget.js";
 import { GIT_LOCAL_TIMEOUT_MS } from "../documents/constants.js";
+import { CHANGE_REPO_REMOTE } from "../../guardrails/constants.js";
 import { defaultGitRunner } from "../documents/gitRunner.js";
 import { createQuoteFinder } from "../documents/quotes.js";
 import { readBrainSetting } from "../setting/brainStore.js";
@@ -68,6 +69,7 @@ function listConnectedBrains(request: LeakRequest, deps: LeakDeps): BrainConnect
 
 function scan(brain: BrainConnection, request: LeakRequest, deps: LeakDeps): BrainScan {
   const findings: LeakFinding[] = [];
+  const unread = request.unreadReason === undefined ? {} : { failure: request.unreadReason };
   const findMentions = createMentionFinder(brain, deps.homeDirectory);
   for (const { label, text } of request.texts) {
     findings.push(...findMentions(text).map((mention) => ({ ...mention, label: label })));
@@ -86,7 +88,7 @@ function scan(brain: BrainConnection, request: LeakRequest, deps: LeakDeps): Bra
   } catch (error) {
     return { brain: brain, findings: findings, failure: messageOf(error) };
   }
-  return { brain: brain, findings: findings };
+  return { brain: brain, findings: findings, ...unread };
 }
 
 /** The repository whose visibility is the brain's own; undefined for a folder no repository publishes. */
@@ -107,6 +109,16 @@ function findBrainRepository(brain: BrainConnection, deps: LeakDeps): string | u
   if (!tracked?.length || !unstaged || !staged) return undefined;
   const isVisible = (path: string): boolean => !path.split("/").some((segment) => segment.startsWith("."));
   return [...unstaged, ...staged].some(isVisible) ? undefined : resolveRepositoryKey(root);
+}
+
+/** Whether anyone can read the brain already: its repository is public, and has every commit that touches the folder. */
+function isPublished(brain: BrainConnection, brainRepository: string, deps: LeakDeps): boolean {
+  if (mustProtectBrain(brainRepository, deps)) return false;
+  if (brain.kind === BrainKind.Git) return true;
+  const timeoutMs = boundedChildTimeoutMs(GIT_LOCAL_TIMEOUT_MS);
+  if (timeoutMs === null) return false;
+  const unpushed = deps.runGit(["rev-list", "--max-count=1", "HEAD", "--not", `--remotes=${CHANGE_REPO_REMOTE}`, "--", "."], { cwd: brain.location, timeoutMs: timeoutMs });
+  return unpushed?.exitCode === 0 && unpushed.stdout.length === 0;
 }
 
 /** The first target that may not learn of the brain; undefined when all may. */
@@ -131,9 +143,10 @@ export function checkLeak(request: LeakRequest, deps: LeakDeps = createDefaultLe
     for (const { brain, findings, failure } of listConnectedBrains(request, deps).map((connected) => scan(connected, request, deps))) {
       if (findings.length === 0 && failure === undefined) continue;
       const brainRepository = findBrainRepository(brain, deps);
-      if (brainRepository !== undefined && !mustProtectBrain(brainRepository, deps)) continue;
+      // The target first: when it is private that one lookup settles it, and a hook has time for little more.
       const target = findRefusedTarget(request.targets, deps, brainRepository);
       if (!target) continue;
+      if (brainRepository !== undefined && isPublished(brain, brainRepository, deps)) continue;
       if (findings.length > 0) return { outcome: LeakOutcome.Refused, findings: findings, target: target };
       unfinished = { outcome: LeakOutcome.Unchecked, reason: failure ?? "" };
     }

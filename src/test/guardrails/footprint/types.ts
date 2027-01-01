@@ -95,6 +95,8 @@ export enum HomeSeed {
   WatchWorkOwed = "watch-work-owed",
   /** A stored taste profile: the artifact check's Node paths. */
   TasteStored = "taste-stored",
+  /** A connected knowledge base: the brain gate's git and visibility reads. */
+  BrainConnected = "brain-connected",
 }
 
 /** One timed firing: the slot, the payload Claude Code would send, and the state its hooks find on disk. */

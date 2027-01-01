@@ -1,12 +1,12 @@
 import { spawnSync, spawn, execFileSync } from 'child_process';
 import * as fs from 'fs';
-import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, statSync, writeSync, unlinkSync, renameSync, appendFileSync } from 'fs';
+import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, statSync, writeSync, unlinkSync, renameSync, realpathSync, lstatSync, readlinkSync } from 'fs';
 import * as os from 'os';
 import { freemem, homedir, hostname, tmpdir } from 'os';
 import * as path2 from 'path';
-import { join, dirname, isAbsolute, resolve, basename } from 'path';
+import { join, dirname, isAbsolute, resolve, basename, extname, relative, sep, win32, posix } from 'path';
 import { fileURLToPath } from 'url';
-import { createHash, randomUUID } from 'crypto';
+import { createHash, randomUUID, createHmac } from 'crypto';
 
 // src/guardrails/cli.ts
 
@@ -297,6 +297,78 @@ var TASK_NOTIFICATION_OPEN_TAG = "<task-notification>";
 var TASTE_CHECK_GATE_SUBCOMMAND = "taste-check-gate";
 var TASTE_CHECK_DELIVER_SUBCOMMAND = "taste-check-deliver";
 var TASTE_CHECK_GATE_TIMEOUT_MS = 8e3;
+var CODE_HOST_PROGRAMS = ["gh", "glab"];
+var PUBLISHING_GROUPS = ["pr", "mr", "issue", "release"];
+var PUBLISHING_VERBS = [
+  "create",
+  "new",
+  "edit",
+  "update",
+  "comment",
+  "note",
+  "review",
+  "close",
+  "reopen",
+  "merge",
+  "upload"
+];
+var API_VALUE_OPTIONS = [
+  "-X",
+  "--method",
+  "-H",
+  "--header",
+  "-f",
+  "--raw-field",
+  "-F",
+  "--field",
+  "--form",
+  "--input",
+  "-q",
+  "--jq",
+  "-t",
+  "--template",
+  "--hostname",
+  "-p",
+  "--preview",
+  "--cache",
+  "-R",
+  "--repo"
+];
+var API_SENDING_OPTION = /^(?:-[fF]|--(?:raw-)?field|--form|--input)/;
+var BODY_FILE_OPTION = /^(?:--body-file|--notes-file|--input)(?:=|$)/;
+var SHORT_BODY_FILE_OPTION = "-F";
+var GIT_VALUE_OPTIONS = ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"];
+var PUSH_VALUE_OPTIONS = ["-o", "--push-option", "--receive-pack", "--exec", "--repo"];
+var COMMIT_KEEPING_GIT_COMMANDS = [
+  "add",
+  "status",
+  "diff",
+  "log",
+  "show",
+  "fetch",
+  "rev-parse",
+  "rev-list",
+  "ls-files",
+  "ls-remote",
+  "symbolic-ref",
+  "merge-base",
+  "describe",
+  "push"
+];
+var CURRENT_BRANCH_SUBSTITUTION = /^(?:\$\(|`)\s*git (?:branch --show-current|rev-parse --abbrev-ref HEAD|symbolic-ref --short HEAD)\s*[)`]$/;
+var SHELL_COMPUTED_WORD = /[$`]/;
+var MAX_PUBLISHED_FILE_BYTES = 1048576;
+var BINARY_PROBE_BYTES = 8192;
+var BASE64_TEXT = /^(?:[A-Za-z0-9+/]{4}\s*){4,}(?:[A-Za-z0-9+/]{2,3}={0,2})?\s*$/;
+var COMMIT_MUTATION = "createCommitOnBranch";
+var COMMIT_REPOSITORY = /repositoryNameWithOwner\\?["']?\s*:\s*\\?["']([^"'\\]+)/g;
+var GRAPHQL_MUTATION_CALL = /(\w+)\s*\((?:\s|\\n)*input\s*:/g;
+var API_FILE_FIELD = /^(?:-F|--field=)?[^=\s]+=@(.+)$/;
+var HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/;
+var ABSOLUTE_FILE = /^(?:[\\/]|[A-Za-z]:[\\/]|(?:~|\$HOME|\$\{HOME\})[\\/])/;
+var GIT_REPOSITORY_VARIABLE = /^GIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE|CONFIG\w*)=/;
+var GIT_REPOSITORY_OPTION = /^--(?:git-dir|work-tree|namespace|bare)(?:=|$)/;
+var GIT_REMOTE_SETTING = /^(?:-c|--config-env=)?(?:remote|branch|push|url|include|includeif|core\.worktree)\b.*=/i;
 
 // src/guardrails/store/fileLock.ts
 function isProcessAlive(pid) {
@@ -395,8 +467,8 @@ function readWalkthroughScan(sessionId2, dirOverride) {
     return null;
   }
 }
-function writeWalkthroughScan(sessionId2, scan, dirOverride) {
-  writeAtomically(fileFor(sessionId2, dirOverride, WALKTHROUGH_SCAN_SUFFIX), scan, dirOverride);
+function writeWalkthroughScan(sessionId2, scan2, dirOverride) {
+  writeAtomically(fileFor(sessionId2, dirOverride, WALKTHROUGH_SCAN_SUFFIX), scan2, dirOverride);
 }
 function readPrStateScan(sessionId2, dirOverride) {
   try {
@@ -406,8 +478,8 @@ function readPrStateScan(sessionId2, dirOverride) {
     return null;
   }
 }
-function writePrStateScan(sessionId2, scan, dirOverride) {
-  writeAtomically(fileFor(sessionId2, dirOverride, PR_STATE_SCAN_SUFFIX), scan, dirOverride);
+function writePrStateScan(sessionId2, scan2, dirOverride) {
+  writeAtomically(fileFor(sessionId2, dirOverride, PR_STATE_SCAN_SUFFIX), scan2, dirOverride);
 }
 function writeE2eStopVerdict(sessionId2, maxBlocks, hookOutput, dirOverride) {
   mkdirSync(baseDir(dirOverride), { recursive: true });
@@ -1604,25 +1676,25 @@ function isTerminalThisSession(prUrl, state) {
 function isEndState(providerState) {
   return providerState === "MERGED" /* Merged */ || providerState === "CLOSED" /* Closed */;
 }
-function resolveOwedWatchPrs(unwatchedUrls, state, scan) {
+function resolveOwedWatchPrs(unwatchedUrls, state, scan2) {
   return unwatchedUrls.filter((prUrl) => {
     if (isTerminalThisSession(prUrl, state)) return false;
-    const providerState = scan?.states[prUrl];
+    const providerState = scan2?.states[prUrl];
     if (providerState === void 0) return !isProviderScanned(prUrl);
     return providerState === "OPEN" /* Open */;
   });
 }
-function prsDeferredForStateScan(unwatchedUrls, state, scan) {
+function prsDeferredForStateScan(unwatchedUrls, state, scan2) {
   return unwatchedUrls.filter(
-    (prUrl) => !isTerminalThisSession(prUrl, state) && isProviderScanned(prUrl) && scan?.states[prUrl] === void 0
+    (prUrl) => !isTerminalThisSession(prUrl, state) && isProviderScanned(prUrl) && scan2?.states[prUrl] === void 0
   );
 }
 function isProviderScanned(prUrl) {
   return parsePrUrl(prUrl) !== null;
 }
-function prsAwaitingStateScan(unwatchedUrls, state, scan) {
+function prsAwaitingStateScan(unwatchedUrls, state, scan2) {
   return unwatchedUrls.filter(
-    (prUrl) => !isTerminalThisSession(prUrl, state) && !isEndState(scan?.states[prUrl])
+    (prUrl) => !isTerminalThisSession(prUrl, state) && !isEndState(scan2?.states[prUrl])
   );
 }
 function lookupProviderPrState(prUrl, run = defaultGhRunner) {
@@ -1664,9 +1736,9 @@ function applyBuildSkip(state, skipped) {
   if (!skipped || state.buildSkipped === true) return state;
   return { ...state, buildSkipped: true };
 }
-function buildFollowthroughDecision(state, maxBlocks = MAX_BUILD_BLOCKS) {
+function buildFollowthroughDecision(state, maxBlocks = MAX_BUILD_BLOCKS, isAwaitingApproval = false) {
   const blockCount = state.buildBlockCount ?? 0;
-  const owed = state.muggleBuildEntered === true && state.buildSkipped !== true && state.prsHandled.length === 0;
+  const owed = state.muggleBuildEntered === true && state.buildSkipped !== true && state.prsHandled.length === 0 && !isAwaitingApproval;
   if (!owed) return { action: "none" /* None */, blockCount };
   if (blockCount >= maxBlocks) {
     return { action: "release" /* Release */, blockCount };
@@ -1896,11 +1968,11 @@ function isWalkthroughGateArmed(state) {
   const isOwed = state.e2eRun === true || isSkipUnsettled;
   return isOwed && state.walkthroughsVerified !== true && state.walkthroughSkipped !== true;
 }
-function isWalkthroughScanCurrent(scan, state) {
-  const scanned = new Set(scan.prsHandled);
+function isWalkthroughScanCurrent(scan2, state) {
+  const scanned = new Set(scan2.prsHandled);
   const coversHandledPrs = scanned.size === new Set(state.prsHandled).size && state.prsHandled.every((prUrl) => scanned.has(prUrl));
   const postedAt = state.walkthroughPostedAt;
-  const followsLastPost = postedAt === void 0 || (scan.startedAt ?? 0) >= postedAt;
+  const followsLastPost = postedAt === void 0 || (scan2.startedAt ?? 0) >= postedAt;
   return coversHandledPrs && followsLastPost;
 }
 function withoutPostedPrs(prUrls, state) {
@@ -2636,6 +2708,8 @@ function isForwardCycleInFlight(slotPath, stateText, nowMs) {
   if (stageLogs.some((stageLog) => STAGE_8_DONE_MARKER.test(readSlotText(stageLog)))) return false;
   return nowMs - lastTouchedMs([join(slotPath, SLOT_STATE_FILE_NAME), ...stageLogs]) <= FORWARD_CYCLE_ACTIVE_WINDOW_MS;
 }
+var defaultSessionsDir = () => join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+var readStateText = (slotPath) => readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
 function isSlotInFlight(slotPath, stateText, nowMs) {
   return hasOpenPr(slotPath) || isForwardCycleInFlight(slotPath, stateText, nowMs);
 }
@@ -2648,17 +2722,14 @@ function listLiveSlotPaths(sessionsDir) {
   }
   return slugs.filter((slug) => !slug.endsWith(STOPPED_SLOT_SUFFIX)).map((slug) => join(sessionsDir, slug)).filter((slotPath) => !isSlotFinalized(slotPath));
 }
-function findActiveMuggleSlots(sessionId2, cwd, nowMs = Date.now(), sessionsDirOverride) {
-  const sessionsDir = join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
-  const activeSlots = [];
-  for (const slotPath of listLiveSlotPaths(sessionsDir)) {
-    const stateText = readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
+function listOwnedSlotPaths(sessionId2, cwd, sessionsDir = defaultSessionsDir()) {
+  return listLiveSlotPaths(sessionsDir).filter((slotPath) => {
     const isOwnedBySession = sessionId2 !== "" && readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id === sessionId2;
-    const isOwnedByCwd = cwd !== void 0 && cwd !== "" && isInsideWorkingTree(cwd, slotWorkingTrees(stateText));
-    if (!isOwnedBySession && !isOwnedByCwd) continue;
-    if (isSlotInFlight(slotPath, stateText, nowMs)) activeSlots.push(slotPath);
-  }
-  return activeSlots;
+    return isOwnedBySession || cwd !== void 0 && cwd !== "" && isInsideWorkingTree(cwd, slotWorkingTrees(readStateText(slotPath)));
+  });
+}
+function findActiveMuggleSlots(sessionId2, cwd, nowMs = Date.now(), sessionsDirOverride) {
+  return listOwnedSlotPaths(sessionId2, cwd, sessionsDirOverride).filter((slotPath) => isSlotInFlight(slotPath, readStateText(slotPath), nowMs));
 }
 
 // src/pr-decision/types.ts
@@ -3101,6 +3172,27 @@ function hashWatchQosIdentity(identity, salt) {
 function resolveWatchQosSalt() {
   return getInstallId();
 }
+
+// src/service-isolation/guarded-fs.ts
+function pathOf(target) {
+  if (typeof target === "string") return target;
+  if (target instanceof URL) return fileURLToPath(target);
+  if (Buffer.isBuffer(target)) return target.toString("utf-8");
+  return void 0;
+}
+function assertTargetAllowed(target, access) {
+  pathOf(target);
+}
+function guarded(original, access) {
+  const call = original;
+  return ((...args) => {
+    assertTargetAllowed(args[0]);
+    return call(...args);
+  });
+}
+var readFileSync10 = guarded(fs.readFileSync);
+var appendFileSync2 = guarded(fs.appendFileSync);
+var mkdirSync4 = guarded(fs.mkdirSync);
 function resolveWatchQosPaths(watchQosDir = join(getDataDir(), WATCH_QOS_DIR_NAME)) {
   return {
     ledgerFile: join(watchQosDir, WATCH_QOS_LEDGER_FILE_NAME),
@@ -3144,7 +3236,7 @@ function parseWatchQosLedgerLine(line) {
 }
 function readLedgerLines(filePath) {
   try {
-    return readFileSync(filePath, "utf-8").split("\n");
+    return readFileSync10(filePath, "utf-8").split("\n");
   } catch {
     return [];
   }
@@ -3163,8 +3255,8 @@ function findWatchQosRecord(paths, signal, subjectId, headId) {
 function appendWatchQosRecord(paths, record) {
   const dedupKey = watchQosDedupKey(record);
   if (readWatchQosRecords(paths).some((existing) => watchQosDedupKey(existing) === dedupKey)) return false;
-  mkdirSync(dirname(paths.ledgerFile), { recursive: true });
-  appendFileSync(paths.ledgerFile, `${JSON.stringify(record)}
+  mkdirSync4(dirname(paths.ledgerFile), { recursive: true });
+  appendFileSync2(paths.ledgerFile, `${JSON.stringify(record)}
 `);
   return true;
 }
@@ -3323,6 +3415,13 @@ var DEFAULT_PREFERENCES = {
   ["tasteReviewCollection" /* TasteReviewCollection */]: "ask" /* Ask */,
   ["autoRunInBackground" /* AutoRunInBackground */]: "ask" /* Ask */,
   ["autoBuildAfterDesign" /* AutoBuildAfterDesign */]: "always" /* Always */,
+  ["watchRestoreSessions" /* WatchRestoreSessions */]: "ask" /* Ask */,
+  ["watchRelinkRemoteControl" /* WatchRelinkRemoteControl */]: "always" /* Always */,
+  ["watchAlignTitles" /* WatchAlignTitles */]: "ask" /* Ask */,
+  ["watchArmPullRequests" /* WatchArmPullRequests */]: "ask" /* Ask */,
+  ["watchRestartReapedWork" /* WatchRestartReapedWork */]: "ask" /* Ask */,
+  ["watchNudgeSessions" /* WatchNudgeSessions */]: "ask" /* Ask */,
+  ["watchMonitorLocalE2e" /* WatchMonitorLocalE2e */]: "ask" /* Ask */,
   ["watcherLifetime" /* WatcherLifetime */]: "7d" /* SevenDays */,
   ["maxCatchUpRebases" /* MaxCatchUpRebases */]: "20" /* TwentyRebases */
 };
@@ -3404,6 +3503,13 @@ var PREFERENCE_ALLOWED_VALUES = {
   ["tasteReviewCollection" /* TasteReviewCollection */]: ALWAYS_ASK_NEVER,
   ["autoRunInBackground" /* AutoRunInBackground */]: ALWAYS_ASK_NEVER,
   ["autoBuildAfterDesign" /* AutoBuildAfterDesign */]: ALWAYS_ASK_NEVER,
+  ["watchRestoreSessions" /* WatchRestoreSessions */]: ALWAYS_ASK_NEVER,
+  ["watchRelinkRemoteControl" /* WatchRelinkRemoteControl */]: ALWAYS_ASK_NEVER,
+  ["watchAlignTitles" /* WatchAlignTitles */]: ALWAYS_ASK_NEVER,
+  ["watchArmPullRequests" /* WatchArmPullRequests */]: ALWAYS_ASK_NEVER,
+  ["watchRestartReapedWork" /* WatchRestartReapedWork */]: ALWAYS_ASK_NEVER,
+  ["watchNudgeSessions" /* WatchNudgeSessions */]: ALWAYS_ASK_NEVER,
+  ["watchMonitorLocalE2e" /* WatchMonitorLocalE2e */]: ALWAYS_ASK_NEVER,
   ["watcherLifetime" /* WatcherLifetime */]: WATCHER_LIFETIMES,
   ["maxCatchUpRebases" /* MaxCatchUpRebases */]: CATCH_UP_REBASE_BUDGETS
 };
@@ -3646,7 +3752,7 @@ function resolveCommandDirectory(command, cwd) {
   }
   return directory;
 }
-var defaultSessionsDir = () => join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+var defaultSessionsDir2 = () => join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
 function branchesOf(stateText) {
   return [...stateText.matchAll(SLOT_BRANCH_LINES)].flatMap((branchLine) => branchLine[1].split(SLOT_BRANCH_SEPARATOR));
 }
@@ -3654,7 +3760,7 @@ function namesRepo(slotText, repoKey) {
   const repoName = repoKey.slice(repoKey.lastIndexOf("/") + 1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(?:^|[^\\w-])${repoName}(?:$|[^\\w-])`, "im").test(slotText);
 }
-function isCarriedByCycle(site, nowMs = Date.now(), sessionsDir = defaultSessionsDir()) {
+function isCarriedByCycle(site, nowMs = Date.now(), sessionsDir = defaultSessionsDir2()) {
   const { directory, change } = site;
   if (!change) return false;
   return listLiveSlotPaths(sessionsDir).some((slotPath) => {
@@ -3665,7 +3771,7 @@ ${readSlotPr(slotPath)?.url ?? ""}`, change.repo) : directory !== void 0 && isIn
     return isOnSite && isSlotInFlight(slotPath, stateText, nowMs);
   });
 }
-function listTrackedPrs(sessionsDir = defaultSessionsDir()) {
+function listTrackedPrs(sessionsDir = defaultSessionsDir2()) {
   let slugs;
   try {
     slugs = readdirSync(sessionsDir);
@@ -4666,6 +4772,1287 @@ function evaluateDraftPr(input2) {
   return { deny: true, reason: DRAFT_DENIAL };
 }
 
+// src/brain/visibility/types.ts
+var RepositoryVisibility = /* @__PURE__ */ ((RepositoryVisibility2) => {
+  RepositoryVisibility2["Public"] = "public";
+  RepositoryVisibility2["Private"] = "private";
+  RepositoryVisibility2["Internal"] = "internal";
+  RepositoryVisibility2["Unknown"] = "unknown";
+  return RepositoryVisibility2;
+})(RepositoryVisibility || {});
+
+// src/brain/leak/constants.ts
+var PUSH_READ_TIMEOUT_MS = 12e4;
+var PUSH_PASSES_FILE_NAME = "brain-push-passes.json";
+var PUSH_PASS_MS = 60 * 6e4;
+var LOOKBEHIND_CHARACTERS = 200;
+var BARE_REPOSITORY_START = /(?:^|[^\w./@-])$/;
+var HOSTED_REPOSITORY_START = /(?:[\w-]\.[\w-]+(?::\d+)?[/:]+(?:repos\/)?|:\/\/\S*\/|(?:^|[^\w./@-])repos\/)$/;
+var PATH_START = /(?:^|[^\p{L}\p{N}_.~-])$/u;
+var NAME_START = /(?:^|[^\p{L}\p{N}])$/u;
+var LONGER_NAME = /^(?:[\p{L}\p{N}_-]|\.(?!git(?![\p{L}\p{N}_-]))[\p{L}\p{N}_])/u;
+var LONGER_WORD = /^[\p{L}\p{N}]/u;
+var PERCENT_ENCODED = /(?:%[0-9a-f]{2})+/gi;
+var NAME_GAPS = /[\s_\-–—*`"']+/g;
+var GENERIC_NAME_WORDS = /* @__PURE__ */ new Set([
+  "a",
+  "and",
+  "base",
+  "brain",
+  "company",
+  "decisions",
+  "design",
+  "designs",
+  "dev",
+  "doc",
+  "docs",
+  "document",
+  "documentation",
+  "documents",
+  "engineering",
+  "facts",
+  "handbook",
+  "internal",
+  "knowledge",
+  "knowledgebase",
+  "my",
+  "notes",
+  "our",
+  "private",
+  "product",
+  "project",
+  "public",
+  "shared",
+  "specs",
+  "team",
+  "the",
+  "wiki",
+  "work"
+]);
+var PROSE_EXTENSIONS = /* @__PURE__ */ new Set([".md", ".markdown", ".mdx", ".txt", ".rst", ".adoc"]);
+var RELIED_ON_LINE = /^[\s*_-]*Relied on\b/im;
+var REQUIREMENTS_FILE_NAME = "requirements.md";
+var MAX_FINDINGS_PER_TEXT = 5;
+var MAX_MATCHED_CHARACTERS = 200;
+
+// src/brain/leak/describeLeak.ts
+var MATCH_DESCRIPTION = {
+  ["location" /* Location */]: "says where the knowledge base is",
+  ["name" /* Name */]: "names the knowledge base",
+  ["quote" /* Quote */]: "repeats a document in it"
+};
+var describeFinding = (finding) => `- ${finding.label} ${MATCH_DESCRIPTION[finding.kind]}: "${finding.matched.slice(0, MAX_MATCHED_CHARACTERS)}"`;
+function describeLeakCheck(check) {
+  if (check.outcome === "clear" /* Clear */) return void 0;
+  if (check.outcome === "unchecked" /* Unchecked */) {
+    return `Not published: the check for private knowledge base details could not finish. ${check.reason}`;
+  }
+  const { repositoryKey, visibility } = check.target;
+  const visibilityText = visibility === "public" /* Public */ ? "is public" : "may be public, because its visibility could not be read";
+  return [
+    `Not published: this would give away the user's private knowledge base, and ${repositoryKey ?? "the target"} ${visibilityText}.`,
+    ...check.findings.map(describeFinding),
+    "Reword these parts, in unpushed commits too, and try again. Do not skip this check or publish another way."
+  ].join("\n");
+}
+
+// src/brain/setting/constants.ts
+var BRAIN_SETTING_FILE_NAME = "brain.json";
+var INSTRUCTION_FILE_NAMES = ["AGENTS.md", "CLAUDE.md"];
+var MAX_INSTRUCTION_FILE_BYTES = 1048576;
+var INSTRUCTION_LINE = /^\s*(?:[-*+]\s+)?(?:\*\*|__)?Muggle Brain(?:\*\*|__)?:(?:\*\*|__)?\s*(\S.*)$/i;
+var WRAPPED_PLACE = /^(?:`([^`]+)`|<([^>]+)>|\[[^\]]*\]\(([^)]+)\))/;
+var PLACE_START = /^(?:[\\/]|(?:~|\.{1,2})[\\/]|[A-Za-z]:[\\/])/;
+var MAX_PLACE_LENGTH = 4096;
+var SCHEMELESS_REMOTE = /^(?:[^@\s/]+@)?([^@:\s/\\]{2,}):(?!\/\/)\/*(.+)$/;
+var SCHEMELESS_GIT_LOCATION = /^(?:([A-Za-z0-9_][\w.-]*)@)?([A-Za-z0-9][A-Za-z0-9.-]*):(?![\\/:])(.+)$/;
+var GIT_LOCATION_SCHEME = /^(?:https|ssh):\/\//i;
+var SAFE_HOST = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
+var SAFE_LOGIN = /^[A-Za-z0-9_][\w.-]*$/;
+var SAFE_REPOSITORY_SEGMENT = /^(?!-)(?!\.{1,2}$)[^\s\\:?#%]+$/;
+var SCHEME_LIKE_PREFIX = /^[^\\/]{2,}:/;
+var DRIVE_PREFIX = /^[A-Za-z]:/;
+var DEVICE_PATH = /^[\\/]{2}[?.][\\/]/;
+var HOST_ALIASES = {
+  "ssh.github.com": "github.com",
+  "altssh.gitlab.com": "gitlab.com",
+  "altssh.bitbucket.org": "bitbucket.org"
+};
+var OWNER_FIRST_HOSTS = /* @__PURE__ */ new Set(["github.com", "gitlab.com", "bitbucket.org"]);
+var TWO_PART_HOST = "github.com";
+
+// src/brain/setting/repositoryKey.ts
+function repositoryKeyOfRemote(remoteUrl) {
+  if (remoteUrl.length > MAX_PLACE_LENGTH) return void 0;
+  const key = repoKeyOfRemoteUrl(remoteUrl.trim().replace(SCHEMELESS_REMOTE, "git@$1:$2"));
+  if (!key) return void 0;
+  const hostEnd = key.indexOf("/");
+  const host2 = key.slice(0, hostEnd);
+  return `${HOST_ALIASES[host2] ?? host2}${key.slice(hostEnd)}`;
+}
+function ownerOfRepositoryKey(repositoryKey) {
+  const segments = repositoryKey.split("/");
+  if (segments.length < 3 || segments[0] === "") return void 0;
+  return segments.slice(0, OWNER_FIRST_HOSTS.has(segments[0]) ? 2 : -1).join("/");
+}
+function findWorkingTreeRoot(cwd) {
+  let directory = resolve(cwd);
+  while (!existsSync(join(directory, DOT_GIT))) {
+    const parent = dirname(directory);
+    if (parent === directory) return void 0;
+    directory = parent;
+  }
+  return directory;
+}
+function canonicalPath(path4) {
+  try {
+    return realpathSync.native(path4);
+  } catch {
+    return resolve(path4);
+  }
+}
+function readOriginUrl(cwd) {
+  const writtenUrl = readRemoteUrl(cwd, CHANGE_REPO_REMOTE, defaultSkipProbes.readTextFile);
+  return writtenUrl ?? (defaultSkipProbes.runGit(["remote", "get-url", CHANGE_REPO_REMOTE], cwd)?.trim() || void 0);
+}
+function findMainWorkingTreeRoot(cwd) {
+  const location = locateGitDir(cwd, defaultSkipProbes.readTextFile);
+  if (!location) return void 0;
+  const commonDir = canonicalPath(location.commonDir);
+  return basename(commonDir) === DOT_GIT ? dirname(commonDir) : commonDir;
+}
+function resolveRepositoryKey(cwd) {
+  const mainRoot = findMainWorkingTreeRoot(cwd);
+  if (mainRoot === void 0) return void 0;
+  const originUrl = readOriginUrl(cwd);
+  return (originUrl ? repositoryKeyOfRemote(originUrl) : void 0) ?? mainRoot;
+}
+
+// src/brain/leak/pushContents.ts
+function askGit(args, cwd, deps) {
+  const timeoutMs = boundedChildTimeoutMs(PUSH_READ_TIMEOUT_MS);
+  const outcome = timeoutMs === null ? null : deps.runGit(args, { cwd, timeoutMs });
+  if (!outcome) throw new Error("Git did not finish reading what would be pushed. Run `muggle brain check --push`, which has no hook time limit.");
+  return outcome.exitCode === 0 ? outcome.stdout.toString("utf8").trim() || void 0 : void 0;
+}
+function findPushRemote(cwd, deps) {
+  const branch = askGit(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd, deps);
+  const settings = [...branch ? [`branch.${branch}.pushRemote`] : [], "remote.pushDefault", ...branch ? [`branch.${branch}.remote`] : []];
+  for (const setting of settings) {
+    const remote = askGit(["config", "--get", setting], cwd, deps);
+    if (remote) return remote;
+  }
+  return "origin";
+}
+var toTarget = (url) => {
+  const repositoryKey = repositoryKeyOfRemote(url);
+  return repositoryKey === void 0 ? {} : { repositoryKey };
+};
+function locateRemote(writtenRemote, cwd, deps) {
+  const names = askGit(["remote"], cwd, deps)?.split(/\r?\n/) ?? [];
+  const fetchKey = (name2) => toTarget(askGit(["remote", "get-url", "--", name2], cwd, deps) ?? "").repositoryKey;
+  if (names.includes(writtenRemote)) {
+    const targets = (askGit(["remote", "get-url", "--push", "--all", "--", writtenRemote], cwd, deps) ?? "").split(/\r?\n/).filter(Boolean).map(toTarget);
+    const key = fetchKey(writtenRemote);
+    const isSamePlace2 = key !== void 0 && targets.every(({ repositoryKey }) => repositoryKey === key);
+    return { targets, ...isSamePlace2 ? { name: writtenRemote } : {} };
+  }
+  const target = toTarget(writtenRemote);
+  const name = names.find((candidate) => target.repositoryKey !== void 0 && fetchKey(candidate) === target.repositoryKey);
+  return { targets: [target], ...name === void 0 ? {} : { name } };
+}
+function readPatch(patch, commit) {
+  const texts = [];
+  const paths = [];
+  let path4 = "";
+  let added = [];
+  let prefixLength = 0;
+  const finishFile = () => {
+    const kind = PROSE_EXTENSIONS.has(extname(path4).toLowerCase()) ? "prose" /* Prose */ : "code" /* Code */;
+    if (added.length > 0) texts.push({ label: `${path4} (commit ${commit})`, text: added.join("\n").replaceAll("\0", ""), kind });
+    added = [];
+  };
+  for (const line of patch.split("\n")) {
+    const hunk = /^(@{2,}) /.exec(line);
+    if (hunk) prefixLength = hunk[1].length - 1;
+    else if (line.startsWith("diff --")) {
+      finishFile();
+      prefixLength = 0;
+    } else if (prefixLength > 0) {
+      if (line.slice(0, prefixLength).includes("+")) added.push(line.slice(prefixLength));
+    } else {
+      const listed = /^:+\d{6} [^\t]* (?!D+\t)[A-Z]+\d*\t(?:.*\t)?"?(.+?)"?$/.exec(line);
+      if (listed) paths.push(listed[1]);
+      path4 = /^\+\+\+ "?b\/(.+?)"?\t?$/.exec(line)?.[1] ?? path4;
+    }
+  }
+  finishFile();
+  if (paths.length > 0) texts.push({ label: `a file name (commit ${commit})`, text: paths.join("\n"), kind: "code" /* Code */ });
+  return texts;
+}
+var REF_NAMESPACES = { ["--branches" /* Branches */]: "refs/heads", ["--tags" /* Tags */]: "refs/tags" };
+function locatePush(request, deps) {
+  const { cwd, refs = [] } = request;
+  const revisions = request.revisions ?? ["HEAD"];
+  const { targets, name: remoteName } = locateRemote(request.remote ?? findPushRemote(cwd, deps), cwd, deps);
+  const commits = revisions.map((revision) => {
+    const commit = revision.startsWith("-") ? void 0 : askGit(["rev-parse", "--verify", "--quiet", `${revision}^{commit}`], cwd, deps);
+    if (!commit) throw new Error(`Git knows no commit named ${revision}.`);
+    return commit;
+  });
+  const branch = revisions.includes("HEAD") ? askGit(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd, deps) : void 0;
+  const refNames = refs.length === 0 ? void 0 : askGit(["for-each-ref", "--format=%(refname:short)", ...refs.map((kind) => REF_NAMESPACES[kind])], cwd, deps);
+  return {
+    cwd,
+    targets,
+    ...remoteName === void 0 ? {} : { remoteName },
+    commits,
+    refs,
+    names: [...revisions.filter((revision) => revision !== "HEAD"), ...branch ? [branch] : [], ...refNames?.split(/\r?\n/) ?? []]
+  };
+}
+var readPushNames = (plan) => ({
+  targets: plan.targets,
+  texts: [{ label: "the branch name", text: plan.names.join("\n"), kind: "code" /* Code */ }]
+});
+function readPlannedPush(plan, deps) {
+  const { cwd, commits, refs, remoteName } = plan;
+  if (commits.length === 0 && refs.length === 0) return { targets: plan.targets, texts: [] };
+  const marker = `muggle-commit-${randomUUID()}`;
+  const timeoutMs = boundedChildTimeoutMs(PUSH_READ_TIMEOUT_MS);
+  const log = timeoutMs === null ? null : deps.runGit(
+    [
+      "-c",
+      "core.quotePath=false",
+      "log",
+      "--encoding=UTF-8",
+      "--no-show-signature",
+      "--no-color",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-notes",
+      "--no-relative",
+      // A repository's attributes can otherwise hide a file's lines as binary.
+      "--text",
+      "--raw",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      "--patch",
+      "--cc",
+      "--unified=0",
+      `--format=${marker}%n%h%n%B%n${marker}`,
+      ...commits,
+      ...refs,
+      ...remoteName === void 0 ? [] : ["--not", `--remotes=${remoteName}`],
+      "--"
+    ],
+    { cwd, timeoutMs }
+  );
+  if (log?.exitCode !== 0) {
+    throw new Error("The commits to push could not all be read. Push fewer at a time, or run `muggle brain check --push`, which has no hook time limit.");
+  }
+  const { targets, texts } = readPushNames(plan);
+  const [, ...parts] = log.stdout.toString("utf8").split(`${marker}
+`);
+  for (let index = 0; index < parts.length; index += 2) {
+    const [commit, ...message] = parts[index].split("\n");
+    texts.push({ label: `the message of commit ${commit}`, text: message.join("\n"), kind: "prose" /* Prose */ }, ...readPatch(parts[index + 1] ?? "", commit));
+  }
+  return { targets, texts };
+}
+function writeJsonAtomically(filePath, contents) {
+  mkdirSync(dirname(filePath), { recursive: true });
+  const stagingPath = `${filePath}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(stagingPath, `${JSON.stringify(contents, null, 2)}
+`, { mode: 384 });
+    replaceFileSync(stagingPath, filePath);
+  } catch (error) {
+    rmSync(stagingPath, { force: true });
+    throw error;
+  }
+}
+
+// src/brain/leak/pushPasses.ts
+function identifyPush(plan, dataDir) {
+  const targets = plan.targets.map(({ repositoryKey }) => repositoryKey);
+  if (plan.refs.length > 0 || targets.length === 0 || targets.includes(void 0)) return void 0;
+  const settingPath = join(dataDir, BRAIN_SETTING_FILE_NAME);
+  const setting = existsSync(settingPath) ? readFileSync(settingPath, "utf8") : "";
+  return createHash("sha256").update(JSON.stringify([[...plan.commits].sort(), targets.sort(), setting])).digest("hex");
+}
+function readPasses(dataDir, nowMs) {
+  try {
+    const passes = Object.entries(JSON.parse(readFileSync(join(dataDir, PUSH_PASSES_FILE_NAME), "utf8")));
+    return Object.fromEntries(
+      passes.filter((pass) => typeof pass[1] === "number" && pass[1] <= nowMs && nowMs - pass[1] < PUSH_PASS_MS)
+    );
+  } catch {
+    return {};
+  }
+}
+function hasPushPass(plan, deps) {
+  const push = identifyPush(plan, deps.dataDir);
+  return push !== void 0 && Object.hasOwn(readPasses(deps.dataDir, deps.nowMs()), push);
+}
+
+// src/brain/documents/constants.ts
+var QUOTES_FOLDER_NAME = "brain-quotes";
+var GIT_LOCAL_TIMEOUT_MS = 1e4;
+var GIT_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+var KEPT_GIT_VARIABLE = /^GIT_(?:SSH|SSH_COMMAND|SSH_VARIANT|SSL_\w+|HTTP_\w+|PROXY_\w+|EXEC_PATH|CONFIG_GLOBAL|CONFIG_SYSTEM|CONFIG_NOSYSTEM)$/i;
+var MAX_DOCUMENT_BYTES = 1024 * 1024;
+var QUOTE_WORD_COUNT = 10;
+var QUOTE_WORD = new RegExp("[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}]|(?:(?![\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}])[\\p{L}\\p{M}\\p{N}])+(?:'\\p{L}+)*", "gu");
+var MARKDOWN_LINK_TARGET = /\]\([^)\s\]]*(?:\s+"[^"]*")?\)/g;
+var SAFE_CONFIGURATION = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "credential.interactive=false"];
+function buildEnvironment() {
+  const kept = Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name) || KEPT_GIT_VARIABLE.test(name));
+  return {
+    ...Object.fromEntries(kept),
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_ASKPASS: "",
+    SSH_ASKPASS_REQUIRE: "never",
+    GCM_INTERACTIVE: "never",
+    GIT_OPTIONAL_LOCKS: "0"
+  };
+}
+function findSshCommand(environment, cwd) {
+  if (environment.GIT_SSH_COMMAND) return environment.GIT_SSH_COMMAND;
+  const configured = spawnSync("git", ["config", "--get", "core.sshCommand"], {
+    cwd,
+    encoding: "utf8",
+    env: environment,
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: GIT_LOCAL_TIMEOUT_MS,
+    windowsHide: true
+  });
+  const sshCommand = configured.status === 0 ? configured.stdout.trim() : "";
+  return sshCommand || (environment.GIT_SSH ? void 0 : "ssh");
+}
+var defaultGitRunner = (args, options) => {
+  const environment = { ...buildEnvironment(), GIT_ALLOW_PROTOCOL: options.protocols ?? "" };
+  if (options.protocols !== void 0) {
+    const sshCommand = findSshCommand(environment, options.cwd);
+    if (sshCommand) environment.GIT_SSH_COMMAND = `${sshCommand} -oBatchMode=yes`;
+  }
+  const spawned = spawnSync("git", [...SAFE_CONFIGURATION, ...args], {
+    cwd: options.cwd,
+    env: environment,
+    input: options.input ?? "",
+    maxBuffer: GIT_MAX_OUTPUT_BYTES,
+    stdio: ["pipe", "pipe", "ignore"],
+    timeout: options.timeoutMs,
+    windowsHide: true
+  });
+  return spawned.error || spawned.status === null ? null : { exitCode: spawned.status, stdout: spawned.stdout };
+};
+
+// src/brain/documents/errors.ts
+var BrainDocumentError = class extends Error {
+  constructor(problem, message) {
+    super(message);
+    this.problem = problem;
+    this.name = "BrainDocumentError";
+  }
+};
+
+// src/brain/documents/documentText.ts
+var tooLarge = (path4) => new BrainDocumentError("too-large" /* TooLarge */, `${path4} is larger than ${MAX_DOCUMENT_BYTES / 1024} KB.`);
+var hashText = (text) => createHash("sha256").update(text).digest("hex").slice(0, 32);
+
+// src/brain/documents/quotes.ts
+var splitWords = (text) => text.replace(MARKDOWN_LINK_TARGET, "]").normalize("NFKC").toLowerCase().replace(/’/g, "'").match(QUOTE_WORD) ?? [];
+function hashRuns(words, salt) {
+  const hashes = [];
+  for (let start = 0; start + QUOTE_WORD_COUNT <= words.length; start++) {
+    const run = words.slice(start, start + QUOTE_WORD_COUNT).join(" ");
+    hashes.push(createHmac("sha256", salt).update(run).digest("base64url").slice(0, 12));
+  }
+  return hashes;
+}
+var quotesPath = (location, dataDir) => join(dataDir, QUOTES_FOLDER_NAME, hashText(location));
+function readQuotesFile(filePath) {
+  let contents;
+  try {
+    contents = readFileSync(filePath, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return void 0;
+    throw error;
+  }
+  const [salt, ...hashes] = contents.split("\n").filter(Boolean);
+  if (!salt) throw new Error(`${filePath} is damaged.`);
+  return { salt, hashes };
+}
+function createQuoteFinder(source) {
+  const stored = readQuotesFile(quotesPath(source.location, source.dataDir ?? getDataDir()));
+  const seen = new Set(stored?.hashes);
+  const exempt = new Set(stored ? hashRuns(splitWords((source.exemptText ?? "").slice(0, MAX_DOCUMENT_BYTES)), stored.salt) : []);
+  return (text) => {
+    if (text.length > MAX_DOCUMENT_BYTES) throw tooLarge("The text to check");
+    if (!stored) return [];
+    const words = splitWords(text);
+    const passages = [];
+    hashRuns(words, stored.salt).forEach((hash, start) => {
+      if (!seen.has(hash) || exempt.has(hash)) return;
+      const last = passages[passages.length - 1];
+      if (last && start <= last.end) last.end = start + QUOTE_WORD_COUNT;
+      else passages.push({ start, end: start + QUOTE_WORD_COUNT });
+    });
+    return passages.map((passage) => words.slice(passage.start, passage.end).join(" "));
+  };
+}
+
+// src/brain/map/types.ts
+var BrainSection = /* @__PURE__ */ ((BrainSection2) => {
+  BrainSection2["Decisions"] = "decisions";
+  BrainSection2["Designs"] = "designs";
+  BrainSection2["Facts"] = "facts";
+  return BrainSection2;
+})(BrainSection || {});
+
+// src/brain/map/constants.ts
+var BRAIN_MAP_FILE_NAME = "MUGGLE-BRAIN.md";
+var CODE_FENCE = /^\s*(?:```|~~~)/;
+var ROOTED_PATH = /^(?:[\\/~]|[A-Za-z]:)/;
+var CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+var IGNORABLE_CHARACTERS = new RegExp("\\p{Default_Ignorable_Code_Point}", "gu");
+var GIT_DIRECTORY_NAME = /^(?:\.git|git~\d+)$/;
+
+// src/brain/map/brainPath.ts
+function isUnsafePathSegment(segment) {
+  const withoutStream = segment.replace(IGNORABLE_CHARACTERS, "").split(":")[0];
+  let end = withoutStream.length;
+  while (end > 0 && (withoutStream[end - 1] === "." || withoutStream[end - 1] === " ")) end -= 1;
+  return end === 0 || GIT_DIRECTORY_NAME.test(withoutStream.slice(0, end).toLowerCase());
+}
+function normalizeBrainPath(writtenPath) {
+  const path4 = writtenPath.trim();
+  if (!path4 || CONTROL_CHARACTER.test(path4) || ROOTED_PATH.test(path4)) return void 0;
+  const segments = path4.split(/[\\/]+/).filter((segment) => segment !== "" && segment !== ".");
+  return segments.some(isUnsafePathSegment) ? void 0 : segments.join("/") || ".";
+}
+
+// src/brain/setting/types.ts
+var BrainEditors = /* @__PURE__ */ ((BrainEditors2) => {
+  BrainEditors2["OnlyMe"] = "only-me";
+  BrainEditors2["Shared"] = "shared";
+  return BrainEditors2;
+})(BrainEditors || {});
+
+// src/brain/setting/location.ts
+function trimSlashes(path4) {
+  let start = 0;
+  let end = path4.length;
+  while (start < end && path4[start] === "/") start += 1;
+  while (end > start && path4[end - 1] === "/") end -= 1;
+  return path4.slice(start, end);
+}
+function toGitLocation(prefix, writtenPath) {
+  const path4 = trimSlashes(writtenPath);
+  const segments = path4.split("/");
+  if (!segments.every((segment) => SAFE_REPOSITORY_SEGMENT.test(segment))) return void 0;
+  const location = `${prefix}${path4}`;
+  const identity = repositoryKeyOfRemote(location);
+  if (!identity || identity.startsWith(`${TWO_PART_HOST}/`) && segments.length !== 2) return void 0;
+  return { kind: "git" /* Git */, location, identity };
+}
+function parseGitLocation(place) {
+  if (place.length > MAX_PLACE_LENGTH) return void 0;
+  const text = place.trim();
+  if (CONTROL_CHARACTER.test(text)) return void 0;
+  if (!GIT_LOCATION_SCHEME.test(text)) {
+    const schemeless = SCHEMELESS_GIT_LOCATION.exec(text);
+    if (!schemeless || !schemeless[1] && !schemeless[2].includes(".")) return void 0;
+    return toGitLocation(`${schemeless[1] ? `${schemeless[1]}@` : ""}${schemeless[2]}:`, schemeless[3]);
+  }
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    return void 0;
+  }
+  if (!SAFE_HOST.test(url.hostname)) return void 0;
+  if (url.protocol === "https:") return toGitLocation(`https://${url.host}/`, url.pathname);
+  if (url.username && !SAFE_LOGIN.test(url.username)) return void 0;
+  return toGitLocation(`ssh://${url.username ? `${url.username}@` : ""}${url.host}/`, url.pathname);
+}
+function parseFolderLocation(text, context) {
+  const isWindows = context.platform === "win32";
+  const paths = isWindows ? win32 : posix;
+  if (SCHEME_LIKE_PREFIX.test(text) || DEVICE_PATH.test(text)) return void 0;
+  if (DRIVE_PREFIX.test(text) && !(isWindows && win32.isAbsolute(text))) return void 0;
+  if (!isWindows && text.startsWith("\\\\")) return void 0;
+  let folder = text;
+  if (text.startsWith("~")) {
+    if (!/^~(?:[\\/]|$)/.test(text)) return void 0;
+    folder = paths.join(context.homeDirectory, text.slice(1));
+  }
+  const location = paths.resolve(context.baseDirectory, folder);
+  return { kind: "folder" /* Folder */, location, identity: isWindows ? location.toLowerCase() : location };
+}
+function parseBrainLocation(place, context) {
+  if (place.length > MAX_PLACE_LENGTH) return void 0;
+  const text = place.trim();
+  if (!text || text.startsWith("-") || CONTROL_CHARACTER.test(text)) return void 0;
+  return parseGitLocation(text) ?? parseFolderLocation(text, context);
+}
+
+// src/brain/setting/brainStore.ts
+var asRecord2 = (candidate) => candidate !== null && typeof candidate === "object" && !Array.isArray(candidate) ? candidate : {};
+function describeNewBrain(place) {
+  const lastSegment = place.kind === "git" /* Git */ ? place.location.split(/[/:]/).pop()?.replace(/\.git$/i, "") : basename(place.location);
+  return {
+    kind: place.kind,
+    location: place.location,
+    name: lastSegment || place.location,
+    mapPath: BRAIN_MAP_FILE_NAME,
+    sections: {},
+    editors: "shared" /* Shared */
+  };
+}
+function readPlace(fields) {
+  if (typeof fields.location !== "string") return void 0;
+  if (fields.kind === "git" /* Git */) return parseGitLocation(fields.location);
+  return fields.kind === "folder" /* Folder */ && isAbsolute(fields.location) ? { kind: fields.kind, location: fields.location } : void 0;
+}
+function toBrainChoice(candidate) {
+  const fields = asRecord2(candidate);
+  if (fields.kind === "none" /* None */) return { kind: "none" /* None */ };
+  const place = readPlace(fields);
+  if (!place) return void 0;
+  const brain = describeNewBrain(place);
+  const writtenSections = asRecord2(fields.sections);
+  for (const section of Object.values(BrainSection)) {
+    const writtenPath = writtenSections[section];
+    const sectionPath = typeof writtenPath === "string" ? normalizeBrainPath(writtenPath) : void 0;
+    if (sectionPath) brain.sections[section] = sectionPath;
+  }
+  return {
+    ...brain,
+    name: typeof fields.name === "string" && fields.name.trim() ? fields.name : brain.name,
+    mapPath: (typeof fields.mapPath === "string" ? normalizeBrainPath(fields.mapPath) : void 0) ?? brain.mapPath,
+    editors: Object.values(BrainEditors).find((editors) => editors === fields.editors) ?? brain.editors,
+    ...fields.isPublicAccepted === true ? { isPublicAccepted: true } : {}
+  };
+}
+function parseStore(text) {
+  try {
+    return asRecord2(JSON.parse(text.replace(/^\uFEFF/, "")));
+  } catch {
+    return {};
+  }
+}
+function readStoreForUpdate(filePath) {
+  try {
+    return parseStore(readFileSync(filePath, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return {};
+    throw error;
+  }
+}
+function readBrainSetting(dataDir = getDataDir()) {
+  let store;
+  try {
+    store = readStoreForUpdate(join(dataDir, BRAIN_SETTING_FILE_NAME));
+  } catch {
+    store = {};
+  }
+  const defaultChoice = toBrainChoice(store.default);
+  const repositories = Object.entries(asRecord2(store.repositories)).flatMap(([repositoryKey, candidate]) => {
+    const choice = toBrainChoice(candidate);
+    return choice ? [[repositoryKey, choice]] : [];
+  });
+  return { ...defaultChoice ? { default: defaultChoice } : {}, repositories: Object.fromEntries(repositories) };
+}
+function isInsideWorkingTree2(workingTreeRoot, folder) {
+  const relativePath = relative(workingTreeRoot, folder);
+  if (isAbsolute(relativePath)) return false;
+  let component = workingTreeRoot;
+  for (const segment of relativePath.split(sep).filter(Boolean)) {
+    if (isUnsafePathSegment(segment)) return false;
+    component = join(component, segment);
+    try {
+      if (lstatSync(component).isSymbolicLink()) return false;
+    } catch (error) {
+      if (error.code !== "ENOENT") return false;
+    }
+  }
+  return true;
+}
+
+// src/brain/setting/instructionLine.ts
+var isPlaceLike = (value) => PLACE_START.test(value) || /[\\/]/.test(value) && !/\s/.test(value);
+function findNamedPlace(instructions) {
+  let isInCodeBlock = false;
+  for (const line of instructions.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    if (CODE_FENCE.test(line)) {
+      isInCodeBlock = !isInCodeBlock;
+      continue;
+    }
+    const writtenValue = isInCodeBlock ? void 0 : INSTRUCTION_LINE.exec(line)?.[1].trimEnd();
+    if (!writtenValue || writtenValue.length > MAX_PLACE_LENGTH) continue;
+    const wrapped = WRAPPED_PLACE.exec(writtenValue);
+    if (wrapped) return wrapped[1] ?? wrapped[2] ?? wrapped[3];
+    if (isPlaceLike(writtenValue)) return writtenValue;
+  }
+  return void 0;
+}
+function readInstructionFile(workingTreeRoot, fileName) {
+  try {
+    let filePath = join(workingTreeRoot, fileName);
+    if (lstatSync(filePath).isSymbolicLink()) {
+      filePath = resolve(dirname(filePath), readlinkSync(filePath));
+      if (!isInsideWorkingTree2(workingTreeRoot, filePath)) return "";
+    }
+    const stats = lstatSync(filePath);
+    return stats.isFile() && stats.size <= MAX_INSTRUCTION_FILE_BYTES ? readFileSync(filePath, "utf8") : "";
+  } catch {
+    return "";
+  }
+}
+function readInstructionPlace(workingTreeRoot) {
+  for (const fileName of INSTRUCTION_FILE_NAMES) {
+    const place = findNamedPlace(readInstructionFile(workingTreeRoot, fileName));
+    if (place !== void 0) return place;
+  }
+  return void 0;
+}
+
+// src/brain/setting/resolveBrain.ts
+function isReachable2(brain, workingTreeRoot) {
+  if (brain.kind === "git" /* Git */) return true;
+  try {
+    return statSync(brain.location).isDirectory();
+  } catch {
+    return workingTreeRoot !== void 0 && isInsideWorkingTree2(workingTreeRoot, brain.location);
+  }
+}
+var isSamePlace = (choice, place, context) => choice !== void 0 && choice.kind === place.kind && parseBrainLocation(choice.location, context)?.identity === place.identity;
+function findSavedDetails(setting, repositoryKey, place, context) {
+  const ownChoice = repositoryKey === void 0 ? void 0 : setting.repositories[repositoryKey];
+  return [ownChoice, setting.default, ...Object.values(setting.repositories)].find(
+    (choice) => isSamePlace(choice, place, context)
+  );
+}
+function belongsToRepository(place, repositoryKey, workingTreeRoot) {
+  if (place.kind === "folder" /* Folder */) return workingTreeRoot !== void 0 && isInsideWorkingTree2(workingTreeRoot, place.location);
+  const owner = ownerOfRepositoryKey(place.identity);
+  return owner !== void 0 && repositoryKey !== void 0 && owner === ownerOfRepositoryKey(repositoryKey);
+}
+function resolveBrain(request) {
+  const workingTreeRoot = findWorkingTreeRoot(request.cwd);
+  const repositoryKey = resolveRepositoryKey(request.cwd);
+  const setting = readBrainSetting(request.dataDir ?? getDataDir());
+  const ownChoice = repositoryKey === void 0 ? void 0 : setting.repositories[repositoryKey];
+  const context = {
+    baseDirectory: workingTreeRoot ?? request.cwd,
+    homeDirectory: request.homeDirectory ?? homedir(),
+    platform: process.platform
+  };
+  const toResolution = (rule, brain) => ({
+    status: isReachable2(brain, workingTreeRoot) ? "ready" /* Ready */ : "unreachable" /* Unreachable */,
+    rule,
+    brain
+  });
+  const fromInstructions = (rule, namedPlace) => {
+    const place = parseBrainLocation(namedPlace, context);
+    if (!place) return { status: "unconfirmed" /* Unconfirmed */, rule, namedPlace };
+    const candidate = findSavedDetails(setting, repositoryKey, place, context) ?? describeNewBrain(place);
+    const isTrusted = isSamePlace(ownChoice ?? setting.default, place, context) || belongsToRepository(place, repositoryKey, workingTreeRoot);
+    return isTrusted ? toResolution(rule, candidate) : { status: "unconfirmed" /* Unconfirmed */, rule, namedPlace, candidate };
+  };
+  const fromSetting = (rule, choice) => choice.kind === "none" /* None */ ? { status: "none" /* None */, rule } : toResolution(rule, choice);
+  const ownResolution = ownChoice && fromSetting("personal-repository" /* PersonalRepository */, ownChoice);
+  const unlessDeclined = (named) => named.status === "unconfirmed" /* Unconfirmed */ ? ownResolution ?? named : named;
+  const instructionPlace = workingTreeRoot === void 0 ? void 0 : readInstructionPlace(workingTreeRoot);
+  if (instructionPlace !== void 0) return unlessDeclined(fromInstructions("instruction-line" /* InstructionLine */, instructionPlace));
+  if (request.namedPlace !== void 0) return unlessDeclined(fromInstructions("named-in-instructions" /* NamedInInstructions */, request.namedPlace));
+  if (ownResolution) return ownResolution;
+  if (setting.default) return fromSetting("personal-default" /* PersonalDefault */, setting.default);
+  return { status: "none" /* None */, rule: "no-setting" /* NoSetting */ };
+}
+join("plugin", "scripts", "pr-watch-arm.sh");
+var WATCH_COMMAND_TIMEOUT_MS = 3e4;
+var WATCH_COMMAND_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+
+// src/watch/command-runner.ts
+var defaultCommandRunner = (executable, args, options) => {
+  const spawned = spawnSync(executable, args, {
+    cwd: options?.cwd,
+    env: options?.env,
+    encoding: "utf-8",
+    maxBuffer: WATCH_COMMAND_MAX_BUFFER_BYTES,
+    stdio: ["ignore", "pipe", options?.isStderrCaptured || options?.isStderrSeparated ? "pipe" : "ignore"],
+    timeout: options?.timeoutMs ?? WATCH_COMMAND_TIMEOUT_MS,
+    windowsHide: true
+  });
+  if (spawned.error || spawned.status === null) return null;
+  if (options?.isStderrSeparated) return { exitCode: spawned.status, stdout: spawned.stdout, stderr: spawned.stderr };
+  return { exitCode: spawned.status, stdout: options?.isStderrCaptured ? `${spawned.stdout}${spawned.stderr}` : spawned.stdout };
+};
+
+// src/brain/visibility/constants.ts
+var VISIBILITY_MEMORY_FILE_NAME = "brain-visibility.json";
+var VISIBILITY_MEMORY_MS = 60 * 6e4;
+var VISIBILITY_LOOKUP_TIMEOUT_MS = 1e4;
+var GITHUB_HOST = "github.com";
+var GITLAB_HOST = "gitlab.com";
+var REPOSITORY_SEGMENT = /^(?!\.{1,2}$)[\w.-]+$/;
+
+// src/brain/visibility/repositoryVisibility.ts
+function isKnownNotPublic(visibility) {
+  return visibility === "private" /* Private */ || visibility === "internal" /* Internal */;
+}
+var toVisibility = (answer) => Object.values(RepositoryVisibility).find((visibility) => visibility === answer) ?? "unknown" /* Unknown */;
+function buildQuery(repositoryKey) {
+  const [host2, ...segments] = repositoryKey.split("/");
+  if (segments.length < 2 || !segments.every((segment) => REPOSITORY_SEGMENT.test(segment))) return void 0;
+  if (host2 === GITHUB_HOST && segments.length === 2) {
+    return {
+      executable: "gh",
+      args: ["api", "--hostname", host2, `repos/${segments.join("/")}`, "--jq", ".visibility"],
+      readAnswer: (stdout) => stdout.trim()
+    };
+  }
+  if (host2 === GITLAB_HOST) {
+    return {
+      executable: "glab",
+      args: ["api", "--hostname", host2, `projects/${encodeURIComponent(segments.join("/"))}`],
+      readAnswer: (stdout) => JSON.parse(stdout)?.visibility
+    };
+  }
+  return void 0;
+}
+function askHost(repositoryKey, deps) {
+  const query = buildQuery(repositoryKey);
+  if (!query) return "unknown" /* Unknown */;
+  const timeoutMs = boundedChildTimeoutMs(VISIBILITY_LOOKUP_TIMEOUT_MS);
+  if (timeoutMs === null) return "unknown" /* Unknown */;
+  try {
+    mkdirSync(deps.dataDir, { recursive: true });
+    const outcome = deps.runCommand(query.executable, query.args, { cwd: deps.dataDir, timeoutMs });
+    return outcome?.exitCode === 0 ? toVisibility(query.readAnswer(outcome.stdout)) : "unknown" /* Unknown */;
+  } catch {
+    return "unknown" /* Unknown */;
+  }
+}
+function readMemory(memoryPath, nowMs) {
+  let entries;
+  try {
+    entries = Object.entries(JSON.parse(readFileSync(memoryPath, "utf8")) ?? {});
+  } catch {
+    return {};
+  }
+  return Object.fromEntries(
+    entries.flatMap(([repositoryKey, candidate]) => {
+      const entry = candidate;
+      const visibility = toVisibility(entry?.visibility);
+      if (!isKnownNotPublic(visibility) || typeof entry?.checkedAtMs !== "number") return [];
+      const ageMs = nowMs - entry.checkedAtMs;
+      return ageMs >= 0 && ageMs < VISIBILITY_MEMORY_MS ? [[repositoryKey, { visibility, checkedAtMs: entry.checkedAtMs }]] : [];
+    })
+  );
+}
+function createDefaultVisibilityDeps() {
+  return { dataDir: getDataDir(), nowMs: Date.now, runCommand: defaultCommandRunner };
+}
+function checkPublishTarget(repositoryKey, deps = createDefaultVisibilityDeps()) {
+  const visibility = askHost(repositoryKey, deps);
+  return { visibility, isTreatedAsPublic: !isKnownNotPublic(visibility) };
+}
+function mustProtectBrain(brainRepositoryKey, deps = createDefaultVisibilityDeps()) {
+  const memoryPath = join(deps.dataDir, VISIBILITY_MEMORY_FILE_NAME);
+  const memory = readMemory(memoryPath, deps.nowMs());
+  if (Object.hasOwn(memory, brainRepositoryKey)) return true;
+  const visibility = askHost(brainRepositoryKey, deps);
+  if (isKnownNotPublic(visibility)) {
+    try {
+      writeJsonAtomically(memoryPath, { ...memory, [brainRepositoryKey]: { visibility, checkedAtMs: deps.nowMs() } });
+    } catch {
+    }
+  }
+  return visibility !== "public" /* Public */;
+}
+var fold = (text) => text.normalize("NFKC").toLowerCase();
+var decodePercent = (text) => text.replace(PERCENT_ENCODED, (encoded) => {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return encoded;
+  }
+});
+var foldPath = (text) => fold(text).replace(/\\ /g, " ").replace(/[\\/]+/g, "/");
+function includesAlone(haystack, needle, starts, longer) {
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) {
+    const before = haystack.slice(Math.max(0, at - LOOKBEHIND_CHARACTERS), at);
+    const after = haystack.slice(at + needle.length, at + needle.length + 8);
+    if (!longer.test(after) && starts.some((start) => start.test(before))) return true;
+  }
+  return false;
+}
+function folderForms(location, homeDirectory) {
+  const spellings = [location];
+  try {
+    spellings.push(realpathSync.native(location));
+  } catch {
+  }
+  const home = foldPath(homeDirectory);
+  const forms = spellings.map(foldPath).flatMap((path4) => {
+    const rest = path4.startsWith(`${home}/`) ? path4.slice(home.length) : "";
+    return rest ? [path4, `~${rest}`, `$home${rest}`, `\${home}${rest}`, `%userprofile%${rest}`] : [path4];
+  });
+  return [...new Set(forms)].filter((form) => form.length > 1);
+}
+function nameWords(name) {
+  const words = fold(name).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  return words.length >= 2 && !words.every((word) => GENERIC_NAME_WORDS.has(word)) ? words : [];
+}
+function createMentionFinder(brain, homeDirectory) {
+  const repositoryKey = brain.kind === "git" /* Git */ ? repositoryKeyOfRemote(brain.location) : void 0;
+  const repositoryPath = repositoryKey && fold(repositoryKey.slice(repositoryKey.indexOf("/") + 1));
+  const folders = brain.kind === "folder" /* Folder */ ? folderForms(brain.location, homeDirectory) : [];
+  const name = nameWords(brain.name).join(" ");
+  return (text) => {
+    const findings = [];
+    const decoded = decodePercent(text);
+    const spellings = decoded === text ? [text] : [text, decoded];
+    const isMentioned = (toForm, needle, starts, longer) => spellings.some((spelling) => includesAlone(toForm(spelling), needle, starts, longer));
+    if (repositoryPath && isMentioned(fold, repositoryPath, [BARE_REPOSITORY_START, HOSTED_REPOSITORY_START], LONGER_NAME)) {
+      findings.push({ kind: "location" /* Location */, matched: repositoryPath });
+    }
+    const folder = folders.find((form) => isMentioned(foldPath, form, [PATH_START], LONGER_NAME));
+    if (folder !== void 0) findings.push({ kind: "location" /* Location */, matched: folder });
+    if (name && isMentioned((spelling) => fold(spelling).replace(NAME_GAPS, " "), name, [NAME_START], LONGER_WORD)) {
+      findings.push({ kind: "name" /* Name */, matched: name });
+    }
+    return findings;
+  };
+}
+
+// src/brain/leak/checkLeak.ts
+function createDefaultLeakDeps() {
+  return { ...createDefaultVisibilityDeps(), runGit: defaultGitRunner, homeDirectory: homedir() };
+}
+var messageOf = (error) => error instanceof Error ? error.message : String(error);
+function assertSettingReadable(dataDir) {
+  const filePath = join(dataDir, BRAIN_SETTING_FILE_NAME);
+  if (!existsSync(filePath)) return;
+  let store;
+  try {
+    store = JSON.parse(readFileSync(filePath, "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    store = void 0;
+  }
+  if (store === null || typeof store !== "object" || Array.isArray(store)) {
+    throw new Error(`${filePath} cannot be read, so the connected brain is unknown. Connect it again with \`muggle brain connect\`.`);
+  }
+}
+function listConnectedBrains(request, deps) {
+  assertSettingReadable(deps.dataDir);
+  const resolution = resolveBrain({
+    cwd: request.cwd,
+    dataDir: deps.dataDir,
+    homeDirectory: deps.homeDirectory,
+    ...request.namedPlace === void 0 ? {} : { namedPlace: request.namedPlace }
+  });
+  const setting = readBrainSetting(deps.dataDir);
+  const choices = [setting.default, ...Object.values(setting.repositories)];
+  const brains = choices.filter((choice) => choice !== void 0 && choice.kind !== "none" /* None */);
+  if ("brain" in resolution) brains.unshift(resolution.brain);
+  return [...new Map(brains.map((brain) => [`${brain.kind}
+${brain.location}
+${brain.name}`, brain])).values()];
+}
+function scan(brain, request, deps) {
+  const findings = [];
+  const unread = request.unreadReason === void 0 ? {} : { failure: request.unreadReason };
+  const findMentions = createMentionFinder(brain, deps.homeDirectory);
+  for (const { label, text } of request.texts) {
+    findings.push(...findMentions(text).map((mention) => ({ ...mention, label })));
+  }
+  try {
+    const findQuotes = createQuoteFinder({
+      location: brain.location,
+      dataDir: deps.dataDir,
+      ...request.exemptText === void 0 ? {} : { exemptText: request.exemptText }
+    });
+    for (const { label, text, kind } of request.texts) {
+      if (kind !== "prose" /* Prose */) continue;
+      const passages = findQuotes(text).slice(0, MAX_FINDINGS_PER_TEXT);
+      findings.push(...passages.map((passage) => ({ kind: "quote" /* Quote */, label, matched: passage })));
+    }
+  } catch (error) {
+    return { brain, findings, failure: messageOf(error) };
+  }
+  return { brain, findings, ...unread };
+}
+function findBrainRepository(brain, deps) {
+  if (brain.kind === "git" /* Git */) return repositoryKeyOfRemote(brain.location);
+  const root = findWorkingTreeRoot(brain.location);
+  if (root === void 0) return void 0;
+  const timeoutMs = boundedChildTimeoutMs(GIT_LOCAL_TIMEOUT_MS);
+  if (timeoutMs === null) return void 0;
+  const listFiles2 = (...command) => {
+    const listed = deps.runGit([...command, "-z", "--", "."], { cwd: brain.location, timeoutMs });
+    return listed?.exitCode === 0 ? listed.stdout.toString("utf8").split("\0").filter(Boolean) : void 0;
+  };
+  const tracked = listFiles2("ls-files");
+  const unstaged = listFiles2("ls-files", "--others", "--modified");
+  const staged = listFiles2("diff", "--cached", "--name-only", "--relative", "HEAD");
+  if (!tracked?.length || !unstaged || !staged) return void 0;
+  const isVisible = (path4) => !path4.split("/").some((segment) => segment.startsWith("."));
+  return [...unstaged, ...staged].some(isVisible) ? void 0 : resolveRepositoryKey(root);
+}
+function isPublished(brain, brainRepository, deps) {
+  if (mustProtectBrain(brainRepository, deps)) return false;
+  if (brain.kind === "git" /* Git */) return true;
+  const timeoutMs = boundedChildTimeoutMs(GIT_LOCAL_TIMEOUT_MS);
+  if (timeoutMs === null) return false;
+  const unpushed = deps.runGit(["rev-list", "--max-count=1", "HEAD", "--not", `--remotes=${CHANGE_REPO_REMOTE}`, "--", "."], { cwd: brain.location, timeoutMs });
+  return unpushed?.exitCode === 0 && unpushed.stdout.length === 0;
+}
+function findRefusedTarget(targets, deps, brainRepository) {
+  for (const { repositoryKey } of targets.length > 0 ? targets : [{}]) {
+    if (repositoryKey === void 0) return { visibility: "unknown" /* Unknown */ };
+    if (repositoryKey.toLowerCase() === brainRepository?.toLowerCase()) continue;
+    const { isTreatedAsPublic, visibility } = checkPublishTarget(repositoryKey, deps);
+    if (isTreatedAsPublic) return { repositoryKey, visibility };
+  }
+  return void 0;
+}
+function checkLeak(request, deps = createDefaultLeakDeps()) {
+  try {
+    let unfinished;
+    for (const { brain, findings, failure } of listConnectedBrains(request, deps).map((connected) => scan(connected, request, deps))) {
+      if (findings.length === 0 && failure === void 0) continue;
+      const brainRepository = findBrainRepository(brain, deps);
+      const target = findRefusedTarget(request.targets, deps, brainRepository);
+      if (!target) continue;
+      if (brainRepository !== void 0 && isPublished(brain, brainRepository, deps)) continue;
+      if (findings.length > 0) return { outcome: "refused" /* Refused */, findings, target };
+      unfinished = { outcome: "unchecked" /* Unchecked */, reason: failure ?? "" };
+    }
+    return unfinished ?? { outcome: "clear" /* Clear */ };
+  } catch (error) {
+    return { outcome: "unchecked" /* Unchecked */, reason: messageOf(error) };
+  }
+}
+var DESIGN_LINE = /^(\s*(?:[-*]\s+)?(?:\*\*)?Design:(?:\*\*)?\s*)(\S.*)$/;
+var BRAIN_LINE = /^\s*(?:[-*]\s+)?(?:\*\*)?Brain:(?:\*\*)?\s*(?:folder|git)\s+(.+?)\s+\((?:ready|unreachable|unconfirmed)\)\s*$/m;
+var PENDING_IN_BRAIN_VALUE = "pending \u2014 brain";
+var APPROVED_IN_BRAIN_VALUE = "finalized \u2014 approved in the brain";
+var REJECTED_VALUE = "rejected";
+
+// src/brain/leak/exemptText.ts
+var defaultSessionsPath = () => join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+function listSlotsIn(cwd, sessionsPath) {
+  let slots;
+  try {
+    slots = readdirSync(sessionsPath);
+  } catch {
+    return [];
+  }
+  return slots.map((slot) => join(sessionsPath, slot)).filter((slotPath) => isInsideWorkingTree(cwd, slotWorkingTrees(readSlotText(join(slotPath, SLOT_STATE_FILE_NAME)))));
+}
+function readRecordedPlace(cwd, sessionsPath = defaultSessionsPath()) {
+  return listSlotsIn(cwd, sessionsPath).map((slotPath) => BRAIN_LINE.exec(readSlotText(join(slotPath, SLOT_STATE_FILE_NAME)))?.[1]).find((place) => place !== void 0);
+}
+function readRequestWording(cwd, sessionsPath = defaultSessionsPath()) {
+  return listSlotsIn(cwd, sessionsPath).map((slotPath) => readSlotText(join(slotPath, REQUIREMENTS_FILE_NAME)).split(RELIED_ON_LINE)[0]).join("\n\n");
+}
+
+// src/brain/leak/slotLeak.ts
+function checkSlotLeak(cwd, contents, deps, sessionsPath) {
+  const namedPlace = readRecordedPlace(cwd, sessionsPath);
+  return checkLeak(
+    {
+      cwd,
+      ...namedPlace === void 0 ? {} : { namedPlace },
+      ...contents,
+      exemptText: readRequestWording(cwd, sessionsPath)
+    },
+    deps
+  );
+}
+
+// src/guardrails/locatedCommands.ts
+function locateCommands(script, directory) {
+  const steps = splitShellSteps(script);
+  const stepKeys = new Set(steps.map(({ words }) => words.join("\0")));
+  const own = steps.map(({ words }, index) => {
+    const stepDirectory = directoryAtStep(steps, index, directory, isExistingDirectory);
+    return { words, earlierWords: steps.slice(0, index).map((step) => step.words), ...stepDirectory === void 0 ? {} : { directory: stepDirectory } };
+  });
+  const isInPlace = directory !== void 0 && !mentionsDirectoryMove(script);
+  const nested = splitShellCommands(script).filter((words) => !stepKeys.has(words.join("\0"))).map((words) => ({ words, earlierWords: [], ...isInPlace ? { directory } : {} }));
+  return [...own, ...nested].flatMap((command) => {
+    const program = command.words.findIndex((word) => !COMMAND_PREFIX_WORDS.includes(word) && !SHELL_ASSIGNMENT.test(word));
+    const programWords = command.words.slice(Math.max(program, 0));
+    const inline = programWords[0] === "eval" ? programWords.slice(1).join(" ") : inlineShellScript(programWords);
+    return inline === void 0 ? [command] : [command, ...locateCommands(inline, command.directory)];
+  });
+}
+function wordsFromProgram(words, programs) {
+  const start = words.findIndex((word) => !COMMAND_PREFIX_WORDS.includes(word) && !SHELL_ASSIGNMENT.test(word));
+  if (start < 0) return void 0;
+  const isProgram = (word) => programs.includes(normalizeProgramName(word));
+  if (isProgram(words[start])) return words.slice(start);
+  if (!COMMAND_LAUNCHER_PROGRAMS.includes(normalizeProgramName(words[start]))) return void 0;
+  const launched = words.findIndex((word, index) => index > start && isProgram(word));
+  return launched < 0 ? void 0 : words.slice(launched);
+}
+function toFilePath(word, directory, homeDirectory) {
+  const named = word.replace(/^(?:\d*<|[^=\s]*=@?|@)/, "").replace(HOME_PREFIX, () => homeDirectory);
+  const drivePath = process.platform === "win32" ? GIT_BASH_DRIVE_PATH.exec(named) : null;
+  return resolveShellPath(drivePath ? `${drivePath[1]}:/${drivePath[2] ?? ""}` : named, directory);
+}
+function isBinary(filePath) {
+  const descriptor = openSync(filePath, "r");
+  try {
+    const head = Buffer.alloc(BINARY_PROBE_BYTES);
+    return head.subarray(0, readSync(descriptor, head, 0, head.length, 0)).includes(0);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+var decodeBase64 = (text) => BASE64_TEXT.test(text) ? Buffer.from(text, "base64").toString("utf8").replaceAll("\0", "") : "";
+function collectPayloadTexts(value, label) {
+  if (typeof value === "string") return [{ label, text: `${value}
+${decodeBase64(value)}`, kind: "prose" /* Prose */ }];
+  if (value === null || typeof value !== "object") return [];
+  const { path: path4, contents, content, ...rest } = value;
+  const fileText = contents ?? content;
+  if (typeof path4 !== "string" || typeof fileText !== "string") return Object.values(value).flatMap((part) => collectPayloadTexts(part, label));
+  const kind = PROSE_EXTENSIONS.has(extname(path4).toLowerCase()) ? "prose" /* Prose */ : "code" /* Code */;
+  return [
+    { label: `${path4} in ${label}`, text: `${path4}
+${decodeBase64(fileText) || fileText}`, kind },
+    ...Object.values(rest).flatMap((part) => collectPayloadTexts(part, label))
+  ];
+}
+function readPublishedFile(filePath) {
+  const stats = statSync(filePath, { throwIfNoEntry: false });
+  if (!stats?.isFile() || isBinary(filePath)) return [];
+  if (stats.size > MAX_PUBLISHED_FILE_BYTES) throw new Error(`${filePath} is too large to check.`);
+  const label = basename(filePath);
+  const text = readFileSync(filePath, "utf8");
+  try {
+    const payload = JSON.parse(text);
+    if (payload !== null && typeof payload === "object") return collectPayloadTexts(payload, label);
+  } catch {
+  }
+  return [{ label, text: `${text}
+${decodeBase64(text)}`, kind: "prose" /* Prose */ }];
+}
+
+// src/guardrails/brainLeak.ts
+var PUSH_ADVICE = "`muggle brain check --push` has no time limit. Once it passes, the same push goes through for an hour.";
+var POST_ADVICE = "`muggle brain check --repo <owner/repo> --text <file>` has no time limit and says what to reword. If the target is private, its host may only have answered too late: try again.";
+var messageOf2 = (error) => error instanceof Error ? error.message : String(error);
+function readOption(words, options) {
+  for (const [index, word] of words.entries()) {
+    if (options.includes(word)) return words[index + 1];
+    const assigned = options.find((option) => option.startsWith("--") && word.startsWith(`${option}=`));
+    if (assigned) return word.slice(assigned.length + 1);
+  }
+  return void 0;
+}
+function readOperands(words, valueOptions) {
+  const optionsEnd = words.indexOf("--");
+  const redirectionAt = words.findIndex((word) => SHELL_REDIRECTION.test(word));
+  return words.slice(0, redirectionAt < 0 ? void 0 : redirectionAt).filter((word, index) => optionsEnd >= 0 && index > optionsEnd || !(word.startsWith("-") || valueOptions.includes(words[index - 1])));
+}
+function isApiPost(words) {
+  const method = readOption(words, ["-X", "--method"])?.toUpperCase() ?? words.find((word) => /^-X\w/.test(word))?.slice(2).toUpperCase();
+  const isSending = method === void 0 ? words.some((word) => API_SENDING_OPTION.test(word)) : method !== "GET";
+  const isGraphqlRead = readOperands(words, API_VALUE_OPTIONS)[0] === "graphql" && !words.some((word) => /mutation|[$`@]|^--input/i.test(word));
+  return isSending && !isGraphqlRead;
+}
+function isPost(hostWords) {
+  const groupAt = hostWords.findIndex((word, index) => index > 0 && (word === "api" || PUBLISHING_GROUPS.includes(word)));
+  if (groupAt < 0) return false;
+  const after = hostWords.slice(groupAt + 1);
+  return hostWords[groupAt] === "api" ? isApiPost(after) : after.some((word) => PUBLISHING_VERBS.includes(word));
+}
+var toTarget2 = (repositoryKey) => repositoryKey === void 0 ? {} : { repositoryKey };
+function parseRepository(written, host2) {
+  if (SHELL_COMPUTED_WORD.test(written)) return {};
+  if (/:\/\/|@/.test(written)) return toTarget2(repositoryKeyOfRemote(written));
+  const segments = written.split("/").length;
+  const isHosted = written.split("/")[0].includes(".") && segments > 2;
+  return segments < 2 ? {} : { repositoryKey: isHosted ? written : `${host2}/${written}` };
+}
+function readOwnRepositories(directory, deps) {
+  const timeoutMs = boundedChildTimeoutMs(GIT_LOCAL_TIMEOUT_MS);
+  if (directory === void 0 || timeoutMs === null) return [{}];
+  const listed = deps.runGit(["remote", "-v"], { cwd: directory, timeoutMs });
+  const urls = (listed?.exitCode === 0 ? listed.stdout.toString("utf8") : "").split(/\r?\n/).flatMap((line) => /^\S+\t(.+) \(\w+\)$/.exec(line)?.[1] ?? []);
+  return urls.length === 0 ? [{}] : [...new Set(urls)].map((url) => toTarget2(repositoryKeyOfRemote(url)));
+}
+function readApiTarget(apiWords, host2) {
+  const endpoint = readOperands(apiWords, API_VALUE_OPTIONS)[0] ?? "";
+  const apiHost = readOption(apiWords, ["--hostname"]) ?? host2;
+  const named = /(?:^|\/)repos\/([^/\s]+\/[^/?\s]+)/.exec(endpoint)?.[1] ?? /(?:^|\/)projects\/([^/?\s]+)/.exec(endpoint)?.[1];
+  if (named === void 0) return {};
+  if (/^(?:\{owner\}\/\{repo\}|:owner\/:repo|:id|:fullpath)$/.test(named)) return void 0;
+  try {
+    return parseRepository(decodeURIComponent(named), apiHost);
+  } catch {
+    return {};
+  }
+}
+function findPostTargets(command, hostWords, deps) {
+  const assigned = (name) => [...command.earlierWords.flat(), ...command.words].filter((word) => word.startsWith(`${name}=`)).at(-1)?.slice(name.length + 1);
+  const isGithub = normalizeProgramName(hostWords[0]) === "gh";
+  const host2 = (isGithub ? assigned("GH_HOST") : assigned("GITLAB_HOST")) ?? (isGithub ? GITHUB_HOST : GITLAB_HOST);
+  const apiAt = hostWords.indexOf("api");
+  if (apiAt === 1) {
+    const target = readApiTarget(hostWords.slice(apiAt + 1), host2);
+    return target ? [target] : readOwnRepositories(command.directory, deps);
+  }
+  const repository = readOption(hostWords, ["-R", "--repo"]) ?? hostWords.find((word) => /^-R./.test(word))?.slice(2) ?? (isGithub ? assigned("GH_REPO") : void 0);
+  if (repository !== void 0) return [parseRepository(repository, host2)];
+  const subjectUrl = hostWords.map((word) => /^(https?:\/\/[^/\s]+\/\S+?)\/(?:-\/)?(?:pull|issues|merge_requests|releases)\/\S+$/.exec(word)?.[1]).find((url) => url !== void 0);
+  return subjectUrl === void 0 ? readOwnRepositories(command.directory, deps) : [parseRepository(subjectUrl, host2)];
+}
+function listBodyFiles(hostWords) {
+  const isApi = hostWords[1] === "api";
+  const files = hostWords.flatMap((word, index) => {
+    if (BODY_FILE_OPTION.test(word)) return word.includes("=") ? word.slice(word.indexOf("=") + 1) : hostWords[index + 1] ?? [];
+    if (isApi) return API_FILE_FIELD.exec(word)?.[1] ?? [];
+    if (word === SHORT_BODY_FILE_OPTION) return hostWords[index + 1] ?? [];
+    return word.startsWith(SHORT_BODY_FILE_OPTION) ? word.slice(SHORT_BODY_FILE_OPTION.length) : [];
+  });
+  return files.filter((file) => file !== "-");
+}
+function findUnreadBodyFile(command, hostWords, script, deps) {
+  const { directory } = command;
+  const isTextShown = script.includes("<<");
+  const isWrittenEarlier = (file) => command.earlierWords.some((words) => words.some((word, index) => word === `>${file}` || word === file && /^\d*>/.test(words[index - 1] ?? "")));
+  return listBodyFiles(hostWords).find((file) => {
+    const isPlaced = directory !== void 0 || ABSOLUTE_FILE.test(file);
+    if (SHELL_COMPUTED_WORD.test(file.replace(HOME_PREFIX, "")) || file.startsWith("<") || !isPlaced) return true;
+    return !isTextShown && (isWrittenEarlier(file) || !existsSync(toFilePath(file, directory ?? "", deps.homeDirectory)));
+  });
+}
+function findCommitTargets({ directory }, hostWords, deps) {
+  const isGraphql = hostWords[1] === "api" && readOperands(hostWords.slice(2), API_VALUE_OPTIONS)[0] === "graphql";
+  if (!isGraphql || directory === void 0) return [];
+  const files = hostWords.filter((word) => !word.includes("\n")).map((word) => toFilePath(word, directory, deps.homeDirectory));
+  const ownText = [
+    ...hostWords,
+    ...files.filter((file) => statSync(file, { throwIfNoEntry: false })?.isFile()).map((file) => readFileSync(file, "utf8"))
+  ].join("\n");
+  const mutations = [...ownText.matchAll(GRAPHQL_MUTATION_CALL)].map(([, mutation]) => mutation);
+  if (mutations.length === 0 || mutations.some((mutation) => mutation !== COMMIT_MUTATION)) return [];
+  return [...ownText.matchAll(COMMIT_REPOSITORY)].map(([, repository]) => parseRepository(repository, GITHUB_HOST));
+}
+function readPost(command, hostWords, script, all, deps) {
+  const texts = [{ label: "the command", text: [script, ...all.map(({ words }) => words.join(" "))].join("\n"), kind: "prose" /* Prose */ }];
+  const contents = { targets: findPostTargets(command, hostWords, deps), texts };
+  const files = new Set(
+    all.flatMap(
+      ({ words, directory }) => words.slice(1).filter((word) => !word.includes("\n") && (directory !== void 0 || ABSOLUTE_FILE.test(word.replace(/^[^=\s]*=@?/, "")))).map((word) => toFilePath(word, directory ?? "", deps.homeDirectory))
+    )
+  );
+  try {
+    for (const file of files) texts.push(...readPublishedFile(file));
+  } catch (error) {
+    return { ...contents, unreadReason: messageOf2(error) };
+  }
+  const committed = findCommitTargets(command, hostWords, deps);
+  if (committed.length > 0) contents.targets = committed;
+  const unread = findUnreadBodyFile(command, hostWords, script, deps);
+  return unread === void 0 ? contents : { ...contents, unreadReason: `${unread} cannot be read before this command runs. Write it in one command, then post it in the next, naming it by its full path.` };
+}
+function parsePush(gitWords, directory) {
+  let index = 1;
+  let cwd = directory;
+  while (gitWords[index]?.startsWith("-")) {
+    if (gitWords[index] === "-C") cwd = resolveShellPath(gitWords[index + 1] ?? "", cwd);
+    index += GIT_VALUE_OPTIONS.includes(gitWords[index]) ? 2 : 1;
+  }
+  if (gitWords[index] !== "push") return void 0;
+  const pushWords = gitWords.slice(index + 1);
+  const has = (...options) => pushWords.some((word) => options.includes(word));
+  const [positionalRemote, ...refspecs] = readOperands(pushWords, PUSH_VALUE_OPTIONS);
+  const remote = positionalRemote ?? readOption(pushWords, ["--repo"]);
+  const isMatching = refspecs.some((refspec) => /^\+?:$/.test(refspec));
+  const refs = [...isMatching || has("--all", "--branches", "--mirror") ? ["--branches" /* Branches */] : [], ...has("--tags", "--mirror") ? ["--tags" /* Tags */] : []];
+  const pairs = refspecs.filter((refspec) => refspec !== "tag").map((refspec) => CURRENT_BRANCH_SUBSTITUTION.test(refspec) ? "HEAD" : refspec.replace(/^\+/, "")).map((refspec) => [refspec.split(":")[0], refspec.split(":")[1]]);
+  const isDeleting = has("--delete", "-d");
+  const revisions = isDeleting ? [] : pairs.map(([source]) => source).filter(Boolean);
+  const isHeadImplied = refspecs.length === 0 && refs.length === 0 && !isDeleting;
+  return {
+    request: { cwd, ...remote === void 0 ? {} : { remote }, ...isHeadImplied ? {} : { revisions }, refs },
+    destinations: isDeleting ? [] : pairs.filter(([source, destination]) => source && destination).map(([, destination]) => destination)
+  };
+}
+var changesCommits = (words) => {
+  const gitWords = wordsFromProgram(words, ["git"]);
+  const subcommand = gitWords && readOperands(gitWords.slice(1), GIT_VALUE_OPTIONS)[0];
+  return subcommand !== void 0 && !COMMIT_KEEPING_GIT_COMMANDS.includes(subcommand);
+};
+function overridesRepository(words, gitWords) {
+  const options = gitWords.slice(0, gitWords.indexOf("push"));
+  return words.some((word) => GIT_REPOSITORY_VARIABLE.test(word)) || options.some((word) => GIT_REPOSITORY_OPTION.test(word) || GIT_REMOTE_SETTING.test(word));
+}
+function readPush(command, gitWords, deps) {
+  const push = parsePush(gitWords, command.directory ?? "");
+  if (!push) return void 0;
+  if (overridesRepository(command.words, gitWords)) {
+    return { targets: [], texts: [], unreadReason: "This push overrides Git's repository or remote settings. Run it as `git -C <repository> push`." };
+  }
+  if (command.directory === void 0) return { targets: [], texts: [], unreadReason: "Where this push runs cannot be told. Run it on its own, as `git -C <repository> push`." };
+  let plan;
+  try {
+    if ([push.request.cwd, push.request.remote ?? "", ...push.request.revisions ?? []].some((word) => SHELL_COMPUTED_WORD.test(word))) {
+      throw new Error("This push names its remote or branch through the shell. Write the names out.");
+    }
+    const isStale = command.earlierWords.some(changesCommits);
+    plan = locatePush(isStale ? { ...push.request, revisions: [], refs: [] } : push.request, deps);
+    if (isStale) throw new Error("This push publishes commits the same command makes, which cannot be read yet. Push in a command of its own.");
+    const contents = hasPushPass(plan, deps) ? readPushNames(plan) : readPlannedPush(plan, deps);
+    return { ...contents, texts: [...contents.texts, { label: "the branch name", text: push.destinations.join("\n"), kind: "code" /* Code */ }] };
+  } catch (error) {
+    return { ...plan ? readPushNames(plan) : { targets: [], texts: [] }, unreadReason: messageOf2(error) };
+  }
+}
+function findBrainLeak(input2, deps) {
+  if (!isShellToolCall(input2)) return void 0;
+  const script = input2.tool_input?.command ?? "";
+  const cwd = input2.cwd ?? process.cwd();
+  const commands = locateCommands(script, cwd);
+  for (const command of commands) {
+    const hostWords = wordsFromProgram(command.words, CODE_HOST_PROGRAMS);
+    const gitWords = wordsFromProgram(command.words, ["git"]);
+    const isPosting = hostWords !== void 0 && isPost(hostWords);
+    const contents = isPosting ? readPost(command, hostWords, script, commands, deps) : gitWords && readPush(command, gitWords, deps);
+    if (!contents) continue;
+    const check = checkSlotLeak(command.directory ?? cwd, contents, deps, deps.sessionsPath);
+    const refusal = describeLeakCheck(check);
+    if (refusal === void 0) continue;
+    const isUnsure = check.outcome === "unchecked" /* Unchecked */ || check.outcome === "refused" /* Refused */ && check.target.visibility === "unknown" /* Unknown */;
+    return isUnsure ? `${refusal}
+${isPosting ? POST_ADVICE : PUSH_ADVICE}` : refusal;
+  }
+  return void 0;
+}
+var statePath = (slotPath) => join(slotPath, SLOT_STATE_FILE_NAME);
+var findDesignLine = (lines) => lines.map((line) => DESIGN_LINE.test(line)).lastIndexOf(true);
+function readDesignValue(slotPath) {
+  const lines = readSlotText(statePath(slotPath)).split(/\r?\n/);
+  return DESIGN_LINE.exec(lines[findDesignLine(lines)] ?? "")?.[2];
+}
+function readDesignStage(slotPath) {
+  const value = readDesignValue(slotPath);
+  if (value === void 0) return "unrecorded" /* Unrecorded */;
+  if (value.startsWith(PENDING_IN_BRAIN_VALUE)) return "pending-in-brain" /* PendingInBrain */;
+  if (value.startsWith(APPROVED_IN_BRAIN_VALUE)) return "approved-in-brain" /* ApprovedInBrain */;
+  return value.startsWith(REJECTED_VALUE) ? "rejected" /* Rejected */ : "other" /* Other */;
+}
+
 // packages/mcps/src/shared/service-stack/tracked-service-origin.ts
 function isPrepareLaunchedService(entry) {
   return typeof entry.log === "string" && entry.log.length > 0 || typeof entry.launcherPid === "number";
@@ -5483,7 +6870,8 @@ function reapedWorkGate() {
 }
 function buildFollowthroughGate() {
   const state = readState(sessionId);
-  const decision = buildFollowthroughDecision(state);
+  const isAwaitingApproval = listOwnedSlotPaths(sessionId, input.cwd).some((slotPath) => readDesignStage(slotPath) === "pending-in-brain" /* PendingInBrain */);
+  const decision = buildFollowthroughDecision(state, MAX_BUILD_BLOCKS, isAwaitingApproval);
   if (decision.action === "release" /* Release */) return releaseGate("buildSkipped");
   if (decision.action === "none" /* None */) return "{}";
   recordGateBlock("buildBlockCount", decision.blockCount);
@@ -5493,12 +6881,12 @@ function buildFollowthroughGate() {
 function walkthroughGate() {
   const state = readState(sessionId);
   if (!isWalkthroughGateArmed(state)) return "{}";
-  const scan = readWalkthroughScan(sessionId);
+  const scan2 = readWalkthroughScan(sessionId);
   startBackgroundJob("scan-walkthroughs" /* ScanWalkthroughs */, [sessionId], input.cwd);
-  if (!scan || !isWalkthroughScanCurrent(scan, state)) return "{}";
-  const unposted = withoutPostedPrs(scan.owed, state);
+  if (!scan2 || !isWalkthroughScanCurrent(scan2, state)) return "{}";
+  const unposted = withoutPostedPrs(scan2.owed, state);
   if (unposted.length === 0) {
-    if (scan.verified.length + scan.owed.length > 0) {
+    if (scan2.verified.length + scan2.owed.length > 0) {
       commitStateMutation(
         sessionId,
         {
@@ -5613,6 +7001,14 @@ function draftPrGate() {
   const draftVerdict = evaluateDraftPr(input);
   if (!draftVerdict.deny || !draftVerdict.reason) return "{}";
   return denyTool(draftVerdict.reason, host);
+}
+function brainLeakGate() {
+  try {
+    return denyTool(findBrainLeak(input, createDefaultLeakDeps()) ?? "", host);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return denyTool(`Not published: the check for private knowledge base details failed. ${reason} Run \`muggle brain check\` to see what it finds.`, host);
+  }
 }
 function buildRouter() {
   const prompt = input.prompt ?? "";
@@ -5785,6 +7181,7 @@ var handlers = {
   "resolve-gate": resolveGate,
   "draft-pr-gate": draftPrGate,
   "lease-bypass-gate": leaseBypassGate,
+  "brain-leak-gate": brainLeakGate,
   "build-router": buildRouter,
   "skill-stages": skillStages,
   "record-stage-read": recordStageRead,
@@ -5805,11 +7202,11 @@ function scanWalkthroughsJob() {
   const scannedSessionId = jobArgs[0] ?? "unknown";
   const startedAt = Date.now();
   const state = readState(scannedSessionId);
-  const scan = scanForOwedWalkthroughs(state, resolveWalkthroughScope(state, resolveTreeChange(process.cwd())));
+  const scan2 = scanForOwedWalkthroughs(state, resolveWalkthroughScope(state, resolveTreeChange(process.cwd())));
   writeWalkthroughScan(scannedSessionId, {
     prsHandled: state.prsHandled,
-    owed: scan.owed,
-    verified: scan.verified,
+    owed: scan2.owed,
+    verified: scan2.verified,
     startedAt
   });
   return "{}";

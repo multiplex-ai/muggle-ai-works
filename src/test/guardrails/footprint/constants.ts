@@ -127,7 +127,7 @@ export const NOOP_FIRING_TIMING_BATCHES = 3;
 export const HOT_PATH_SLOT_CAPS: HookSlotCap[] = [
   {
     slot: { event: HookEvent.PreToolUse, toolName: "Bash" },
-    // The deny gates' `if` rules name gh and glab, so Claude Code launches nothing for any other command.
+    // The deny gates' `if` rules name gh, glab and git pushes, so Claude Code launches nothing for any other command.
     maxCommands: 0,
     maxNoopSpawns: 0,
     noopPayload: { session_id: NOOP_SESSION_ID, tool_name: "Bash", tool_input: { command: "ls" } },
@@ -225,6 +225,9 @@ export const RUNTIME_SESSION_ID = "runtime-budget";
 // A PR on a repository that does not exist, so a real `gh` reached from a fixture can never post anywhere.
 const FIXTURE_PR_URL = "https://github.com/footprint-fixture/no-such-repo/pull/1";
 
+/** The knowledge base the BrainConnected seed saves; a git one is never opened by a hook, only looked up. */
+export const RUNTIME_BRAIN_LOCATION = "https://github.com/footprint-fixture/no-such-brain.git";
+
 const MUGGLE_TOOL_PREFIX = "mcp__plugin_muggle_muggle__muggle-local-";
 
 /** Session state each seed writes for RUNTIME_SESSION_ID; a seed absent here writes none. */
@@ -277,6 +280,12 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
     payload: { ...RUNTIME_PAYLOAD_BASE, source: "startup" },
   },
   {
+    label: "session start, knowledge base connected",
+    slot: { event: HookEvent.SessionStart },
+    homeSeed: HomeSeed.BrainConnected,
+    payload: { ...RUNTIME_PAYLOAD_BASE, source: "startup" },
+  },
+  {
     label: "irrelevant shell command",
     slot: { event: HookEvent.PreToolUse, toolName: "Bash" },
     homeSeed: HomeSeed.Installed,
@@ -301,6 +310,35 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
       tool_name: "PowerShell",
       tool_input: { command: "gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: \"T1\"}) { thread { id } } }'" },
     },
+  },
+  {
+    // Names the knowledge base, so the gate asks the host who can read the target and gives up on the stall in time.
+    label: "issue naming the connected knowledge base about to post",
+    slot: { event: HookEvent.PreToolUse, toolName: "Bash" },
+    homeSeed: HomeSeed.BrainConnected,
+    payload: {
+      ...RUNTIME_PAYLOAD_BASE,
+      cwd: RUNTIME_GIT_REPOSITORY_PLACEHOLDER,
+      tool_name: "Bash",
+      tool_input: { command: `gh issue create --repo footprint-fixture/no-such-repo --title Plan --body "See ${RUNTIME_BRAIN_LOCATION}"` },
+    },
+  },
+  {
+    label: "push while a knowledge base is connected",
+    slot: { event: HookEvent.PreToolUse, toolName: "Bash" },
+    homeSeed: HomeSeed.BrainConnected,
+    payload: {
+      ...RUNTIME_PAYLOAD_BASE,
+      cwd: RUNTIME_GIT_REPOSITORY_PLACEHOLDER,
+      tool_name: "Bash",
+      tool_input: { command: "git push https://github.com/footprint-fixture/no-such-repo.git HEAD" },
+    },
+  },
+  {
+    label: "push with no knowledge base",
+    slot: { event: HookEvent.PreToolUse, toolName: "PowerShell" },
+    homeSeed: HomeSeed.Installed,
+    payload: { ...RUNTIME_PAYLOAD_BASE, tool_name: "PowerShell", tool_input: { command: "git push origin HEAD" } },
   },
   {
     label: "irrelevant file edit",

@@ -3,7 +3,7 @@ import { extname } from "path";
 import { boundedChildTimeoutMs } from "../../hook-budget/childProcessBudget.js";
 import { repositoryKeyOfRemote } from "../setting/repositoryKey.js";
 import { PROSE_EXTENSIONS, PUSH_READ_TIMEOUT_MS } from "./constants.js";
-import { TextKind, type LeakDeps, type LeakTarget, type PublishedText, type PushContents, type PushRequest } from "./types.js";
+import { PushRefs, TextKind, type LeakDeps, type LeakTarget, type PublishedText, type PushContents, type PushPlan, type PushRequest } from "./types.js";
 
 /** Git's answer, or undefined when it has none. */
 function askGit(args: string[], cwd: string, deps: LeakDeps): string | undefined {
@@ -78,20 +78,46 @@ function readPatch(patch: string, commit: string): PublishedText[] {
   return texts;
 }
 
+const REF_NAMESPACES: Readonly<Record<PushRefs, string>> = { [PushRefs.Branches]: "refs/heads", [PushRefs.Tags]: "refs/tags" };
+
 /**
- * Reads what a push would publish: commit messages, added lines, and the names of files and branches.
- * @throws When git cannot say, so a caller never takes that for an empty push.
+ * Finds where a push goes and which commits it starts from.
+ * @throws When git cannot say.
  */
-export function readPushContents(request: PushRequest, deps: LeakDeps): PushContents {
-  const { cwd } = request;
+export function locatePush(request: PushRequest, deps: LeakDeps): PushPlan {
+  const { cwd, refs = [] } = request;
   const revisions = request.revisions ?? ["HEAD"];
   const { targets, name: remoteName } = locateRemote(request.remote ?? findPushRemote(cwd, deps), cwd, deps);
-  if (revisions.length === 0) return { targets: targets, texts: [] };
   const commits = revisions.map((revision) => {
     const commit = revision.startsWith("-") ? undefined : askGit(["rev-parse", "--verify", "--quiet", `${revision}^{commit}`], cwd, deps);
     if (!commit) throw new Error(`Git knows no commit named ${revision}.`);
     return commit;
   });
+  const branch = revisions.includes("HEAD") ? askGit(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd, deps) : undefined;
+  const refNames = refs.length === 0 ? undefined : askGit(["for-each-ref", "--format=%(refname:short)", ...refs.map((kind) => REF_NAMESPACES[kind])], cwd, deps);
+  return {
+    cwd: cwd,
+    targets: targets,
+    ...(remoteName === undefined ? {} : { remoteName: remoteName }),
+    commits: commits,
+    refs: refs,
+    names: [...revisions.filter((revision) => revision !== "HEAD"), ...(branch ? [branch] : []), ...(refNames?.split(/\r?\n/) ?? [])],
+  };
+}
+
+/** The names a push publishes, read without its commits. */
+export const readPushNames = (plan: PushPlan): PushContents => ({
+  targets: plan.targets,
+  texts: [{ label: "the branch name", text: plan.names.join("\n"), kind: TextKind.Code }],
+});
+
+/**
+ * Reads what a push would publish: commit messages, added lines, and the names of files and branches.
+ * @throws When git cannot say, so a caller never takes that for an empty push.
+ */
+export function readPlannedPush(plan: PushPlan, deps: LeakDeps): PushContents {
+  const { cwd, commits, refs, remoteName } = plan;
+  if (commits.length === 0 && refs.length === 0) return { targets: plan.targets, texts: [] };
   // Nothing in a commit can hold this, so none can pass for the start of another.
   const marker = `muggle-commit-${randomUUID()}`;
   const timeoutMs = boundedChildTimeoutMs(PUSH_READ_TIMEOUT_MS);
@@ -102,16 +128,14 @@ export function readPushContents(request: PushRequest, deps: LeakDeps): PushCont
       // A repository's attributes can otherwise hide a file's lines as binary.
       "--text", "--raw",
       "--src-prefix=a/", "--dst-prefix=b/", "--patch", "--cc", "--unified=0", `--format=${marker}%n%h%n%B%n${marker}`,
-      ...commits, ...(remoteName === undefined ? [] : ["--not", `--remotes=${remoteName}`]), "--",
+      ...commits, ...refs, ...(remoteName === undefined ? [] : ["--not", `--remotes=${remoteName}`]), "--",
     ],
     { cwd: cwd, timeoutMs: timeoutMs },
   );
   if (log?.exitCode !== 0) {
     throw new Error("The commits to push could not all be read. Push fewer at a time, or run `muggle brain check --push`, which has no hook time limit.");
   }
-  const branch = askGit(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd, deps);
-  const names = [...revisions.filter((revision) => revision !== "HEAD"), ...(branch && revisions.includes("HEAD") ? [branch] : [])];
-  const texts: PublishedText[] = [{ label: "the branch name", text: names.join("\n"), kind: TextKind.Code }];
+  const { targets, texts } = readPushNames(plan);
   const [, ...parts] = log.stdout.toString("utf8").split(`${marker}\n`);
   for (let index = 0; index < parts.length; index += 2) {
     const [commit, ...message] = parts[index].split("\n");
@@ -119,3 +143,6 @@ export function readPushContents(request: PushRequest, deps: LeakDeps): PushCont
   }
   return { targets: targets, texts: texts };
 }
+
+/** {@link locatePush}, then {@link readPlannedPush}. */
+export const readPushContents = (request: PushRequest, deps: LeakDeps): PushContents => readPlannedPush(locatePush(request, deps), deps);

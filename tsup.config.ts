@@ -44,6 +44,7 @@ export default defineConfig([
       "watch-qos-record": "src/watch-qos/cli.ts",
       "wait-for-free-memory": "src/memory-wait/cli.ts",
       "taste-check": "src/taste-check/cli.ts",
+      "brain-session-notes": "src/brain/session/sessionNotes.ts",
     },
     format: ["esm"],
     target: "node22",

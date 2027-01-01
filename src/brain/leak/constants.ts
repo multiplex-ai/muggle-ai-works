@@ -1,6 +1,12 @@
 /** Longest one git command reading a push may take, cut further inside a hook. */
 export const PUSH_READ_TIMEOUT_MS = 120_000;
 
+/** File in the Muggle home directory holding the pushes a check let through. */
+export const PUSH_PASSES_FILE_NAME = "brain-push-passes.json";
+
+/** How long a checked push need not be read again. */
+export const PUSH_PASS_MS = 60 * 60_000;
+
 /** Characters looked at before a match to tell what precedes it. */
 export const LOOKBEHIND_CHARACTERS = 200;
 

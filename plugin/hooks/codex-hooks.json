@@ -30,11 +30,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env MUGGLE_HOOK_HOST=codex bash \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh",
+            "command": "env MUGGLE_HOOK_HOST=codex bash \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh guardrail-brain-leak-gate.sh",
             "async": false,
             "timeout": 10,
-            "statusMessage": "Muggle Works: Check pull request and test lease requirements",
-            "commandWindows": "node \"${CLAUDE_PLUGIN_ROOT}\\scripts\\codex-hook-windows.mjs\" \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh"
+            "statusMessage": "Muggle Works: Check pull request, push and test lease requirements",
+            "commandWindows": "node \"${CLAUDE_PLUGIN_ROOT}\\scripts\\codex-hook-windows.mjs\" \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-report-format.sh guardrail-resolve-gate.sh guardrail-draft-pr-gate.sh guardrail-walkthrough-heading.sh guardrail-lease-bypass-gate.sh guardrail-brain-leak-gate.sh"
           }
         ]
       },

@@ -78,6 +78,10 @@ function isForwardCycleInFlight(slotPath: string, stateText: string, nowMs: numb
   return nowMs - lastTouchedMs([join(slotPath, SLOT_STATE_FILE_NAME), ...stageLogs]) <= FORWARD_CYCLE_ACTIVE_WINDOW_MS;
 }
 
+const defaultSessionsDir = (): string => join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
+
+const readStateText = (slotPath: string): string => readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
+
 /** Whether a slot still has work under way: an open PR, or a forward cycle that has not reached Stage 8. */
 export function isSlotInFlight(slotPath: string, stateText: string, nowMs: number): boolean {
   return hasOpenPr(slotPath) || isForwardCycleInFlight(slotPath, stateText, nowMs);
@@ -97,6 +101,14 @@ export function listLiveSlotPaths(sessionsDir: string): string[] {
     .filter((slotPath) => !isSlotFinalized(slotPath));
 }
 
+/** The live slots a session owns (`owner.json`), or whose `state.md` names a working tree holding `cwd`. */
+export function listOwnedSlotPaths(sessionId: string, cwd: string | undefined, sessionsDir: string = defaultSessionsDir()): string[] {
+  return listLiveSlotPaths(sessionsDir).filter((slotPath) => {
+    const isOwnedBySession = sessionId !== "" && readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id === sessionId;
+    return isOwnedBySession || (cwd !== undefined && cwd !== "" && isInsideWorkingTree(cwd, slotWorkingTrees(readStateText(slotPath))));
+  });
+}
+
 /**
  * The muggle-do slots active for a session: slots the session owns (`owner.json`), or whose `state.md` names a working
  * tree holding `cwd`, that have an open PR or a forward cycle that has not reached Stage 8. A stopped or finalized
@@ -110,14 +122,5 @@ export function findActiveMuggleSlots(
   nowMs: number = Date.now(),
   sessionsDirOverride?: string,
 ): string[] {
-  const sessionsDir = sessionsDirOverride ?? join(homedir(), ...MUGGLE_DO_SESSIONS_PATH_SEGMENTS);
-  const activeSlots: string[] = [];
-  for (const slotPath of listLiveSlotPaths(sessionsDir)) {
-    const stateText = readSlotText(join(slotPath, SLOT_STATE_FILE_NAME));
-    const isOwnedBySession = sessionId !== "" && readJsonRecord(join(slotPath, OWNER_FILE_NAME)).session_id === sessionId;
-    const isOwnedByCwd = cwd !== undefined && cwd !== "" && isInsideWorkingTree(cwd, slotWorkingTrees(stateText));
-    if (!isOwnedBySession && !isOwnedByCwd) continue;
-    if (isSlotInFlight(slotPath, stateText, nowMs)) activeSlots.push(slotPath);
-  }
-  return activeSlots;
+  return listOwnedSlotPaths(sessionId, cwd, sessionsDirOverride).filter((slotPath) => isSlotInFlight(slotPath, readStateText(slotPath), nowMs));
 }

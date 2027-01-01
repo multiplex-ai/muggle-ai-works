@@ -192,6 +192,23 @@ describe("where it is published", () => {
     expect(check(sentence).outcome).toBe(LeakOutcome.Refused);
   });
 
+  it("keeps a public repository's folder out of other public places until every commit to it is pushed", () => {
+    const folder = join(cwd, "docs", "brain");
+    writeFiles(folder, { "a.md": "A\n" });
+    commitAll(cwd);
+    connectFolder(folder);
+    rememberWording(folder, sentence, dataDir);
+    visibilities["acme/site"] = "public";
+    const site = { targets: [{ repositoryKey: "github.com/acme/site" }] };
+    expect(check(sentence, site).outcome).toBe(LeakOutcome.Refused);
+    git(cwd, "update-ref", "refs/remotes/origin/main", "HEAD");
+    expect(check(sentence, site).outcome).toBe(LeakOutcome.Clear);
+    writeFiles(folder, { "b.md": "B\n" });
+    commitAll(cwd);
+    expect(check(sentence, site).outcome).toBe(LeakOutcome.Refused);
+    expect(check(sentence).outcome).toBe(LeakOutcome.Clear);
+  });
+
   it("tells what matched, where, and why the target counts as public", () => {
     expect(describeLeakCheck(check(mention))).toBe(
       [

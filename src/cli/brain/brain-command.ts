@@ -14,11 +14,12 @@ import { ProposalKind, ProposalStage, type RecordResult } from "../../brain/deci
 import { openBrain } from "../../brain/documents/openBrain.js";
 import { findDocuments, readDocument } from "../../brain/documents/readDocuments.js";
 import type { OpenBrain } from "../../brain/documents/types.js";
-import { checkLeak } from "../../brain/leak/checkLeak.js";
 import { describeLeakCheck } from "../../brain/leak/describeLeak.js";
-import { readRecordedPlace, readRequestWording } from "../../brain/leak/exemptText.js";
-import { readPushContents } from "../../brain/leak/pushContents.js";
-import { TextKind, type LeakTarget, type PushContents } from "../../brain/leak/types.js";
+import { readRecordedPlace } from "../../brain/leak/exemptText.js";
+import { locatePush, readPlannedPush } from "../../brain/leak/pushContents.js";
+import { rememberPushPass } from "../../brain/leak/pushPasses.js";
+import { checkSlotLeak } from "../../brain/leak/slotLeak.js";
+import { TextKind, type LeakTarget, type PushContents, type PushPlan } from "../../brain/leak/types.js";
 import { formatBrainMap } from "../../brain/map/brainMap.js";
 import { resolveRepositoryKey } from "../../brain/setting/repositoryKey.js";
 import { resolveBrain } from "../../brain/setting/resolveBrain.js";
@@ -287,8 +288,11 @@ export const brainCheck = (flags: BrainCheckFlags): BrainCommandRun => (deps) =>
   const { repo, text, push } = flags;
   if ((repo === undefined) === !push || (push && text !== undefined)) throw new Error("Use --push, or --repo with or without --text.");
   let contents: PushContents;
-  if (repo === undefined) contents = readPushContents({ cwd: deps.cwd }, deps);
-  else {
+  let plan: PushPlan | undefined;
+  if (repo === undefined) {
+    plan = locatePush({ cwd: deps.cwd }, deps);
+    contents = readPlannedPush(plan, deps);
+  } else {
     const target = toTarget(repo, deps.cwd);
     if (text === undefined) {
       deps.print(`target=${describeVisibility(target, deps)}`);
@@ -296,18 +300,9 @@ export const brainCheck = (flags: BrainCheckFlags): BrainCommandRun => (deps) =>
     }
     contents = { targets: [target], texts: [{ label: "the text", text: readFileSync(resolve(deps.cwd, text), "utf8"), kind: TextKind.Prose }] };
   }
-  const namedPlace = readRecordedPlace(deps.cwd, deps.sessionsPath);
-  const check = checkLeak(
-    {
-      cwd: deps.cwd,
-      ...(namedPlace === undefined ? {} : { namedPlace: namedPlace }),
-      ...contents,
-      exemptText: readRequestWording(deps.cwd, deps.sessionsPath),
-    },
-    deps,
-  );
-  const refusal = describeLeakCheck(check);
+  const refusal = describeLeakCheck(checkSlotLeak(deps.cwd, contents, deps, deps.sessionsPath));
   if (refusal === undefined) {
+    if (plan) rememberPushPass(plan, deps);
     deps.print("Nothing gives a private brain away.");
     return BrainExitCode.Success;
   }

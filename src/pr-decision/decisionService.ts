@@ -299,7 +299,10 @@ function postToPullRequest(
     blocks: request.blocks,
     fallbackReason: resolved.fallbackReason,
   };
-  const posted = postIssueComment(pr, renderDecisionComment(spec), deps.runGh);
+  const commentText = renderDecisionComment(spec);
+  const leak = deps.findLeak?.(request.repo, commentText, request.workingDirectory);
+  if (leak !== undefined) throw new DecisionRequestError(leak);
+  const posted = postIssueComment(pr, commentText, deps.runGh);
   if (!posted) throw new DecisionRequestError(`could not post the decision comment on ${prKey}`);
   writeDecisionRecord(request.slotPath, prKey, request.decisionId, openRecord({ ...spec, ...channelFields, commentId: posted.commentId }));
   return outcomeOf(posted.commentId, posted.url, false);

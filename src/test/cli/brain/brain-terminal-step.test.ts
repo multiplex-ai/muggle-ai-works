@@ -3,8 +3,8 @@ import { join } from "path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { BRAIN_MAP_FILE_NAME } from "../../../brain/map/constants.js";
 import { readBrainSetting } from "../../../brain/setting/brainStore.js";
-import { BrainEditors, BrainKind } from "../../../brain/setting/types.js";
-import { buildSetupPlan } from "../../../brain/setup/setupPlan.js";
+import { BrainEditors, BrainKind, BrainRule } from "../../../brain/setting/types.js";
+import { buildSetupPlan, isBrainAnswered } from "../../../brain/setup/setupPlan.js";
 import { askBrainSetup } from "../../../cli/brain/brain-terminal-step.js";
 import { createSetupMachine, type SetupMachine } from "../../brain/setup-fixtures.js";
 
@@ -44,8 +44,12 @@ describe("askBrainSetup", () => {
   });
 
   it("remembers not now, but does not disconnect a brain", async () => {
+    expect(isBrainAnswered(machine.deps)).toBe(false);
+    expect(buildSetupPlan(machine.deps).current.rule).toBe(BrainRule.NoSetting);
     await run("4");
     expect(storedDefault()).toEqual({ kind: BrainKind.None });
+    expect(isBrainAnswered(machine.deps)).toBe(true);
+    expect(buildSetupPlan(machine.deps).current.rule).not.toBe(BrainRule.NoSetting);
     await run("2", "https://github.com/acme/handbook");
     await run("4");
     expect(storedDefault()).toMatchObject({ kind: BrainKind.Git });

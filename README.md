@@ -330,6 +330,8 @@ grok mcp doctor muggle   # handshake OK, every Works tool discovered
 
 **Preferences.** `/mprefs` (or `muggle init`) controls the gates — whether to use a worktree, rebase onto the base branch, run acceptance tests every cycle, open the PR automatically, and arm the watcher. Each gate takes `always`, `ask`, or `never`.
 
+**Muggle Brain.** Connect your own knowledge base, and agents read your past decisions before they build. `muggle init` or `muggle brain setup` asks where it is: a folder, synced ones included, or a Git repository. `/muggle-do` then looks up related decisions, files each design there for you to approve, and records what you approved once the change ships. Muggle AI hosts no copy. While it is private, a hook refuses any push, pull request or comment that would name, link or quote it where others can read it; `muggle brain check` runs the same check by hand. The idea and a recommended layout: [What Is a Muggle Brain?](https://www.muggle-ai.com/docs/concepts/muggle-brain)
+
 **Muggle Watch.** `muggle init` asks whether to install the standing watch and which of its capabilities to switch on (`watch*` preferences: restore offline sessions, relink Remote Control, align claude.ai titles, arm open pull requests, restart reaped work, monitor local E2E). It restarts only idle sessions with 2 GB free and touches only `~/.claude`, `~/.codex` and `~/.muggle-ai`; see [scripts/muggle-watch/README.md](scripts/muggle-watch/README.md) for what is enforced where.
 
 **Chat capture.** Off until `tasteChatCapture` is `always`. Muggle Watch then records your product, writing and way-of-working choices from Claude Code chat in the local taste journal: only what you type or pick from the opt-in on, screened for secrets and personal data, read by a small model on your own agent allowance, and not uploaded unless `tasteChatUpload` is `always`, which sends the chat-derived preferences with your taste profile through the same screen (way-of-working ones never leave the machine). `/mtaste` shows what was captured, turns capture off and deletes it.
@@ -485,6 +487,17 @@ muggle stack claim --need <port>=<run-dir>[@sha] ... [--label <name>] [--wait <s
 muggle stack check [--port <port>]     # Confirm the stack still serves this checkout's claim
 muggle stack release                   # Give up the lease and place in line
 muggle stack status                    # Every lease, the line, and tracked services
+
+# Your knowledge base (Muggle Brain)
+muggle brain setup [--json]            # Choose where project knowledge is kept
+muggle brain connect <folder|git-url> [--this-repo] [--create] [--shared | --only-me]  # Save it without the questions; --none uses none
+muggle brain resolve [--json]          # The knowledge base for this repository, and which rule chose it
+muggle brain find <words...>           # Search it
+muggle brain read <doc>                # Print one document
+muggle brain propose --list            # Decisions waiting for your approval
+muggle brain record --approved <id>    # Write one you approved
+muggle brain check --push              # Would this push give a private knowledge base away?
+muggle brain check --repo <owner/repo> [--text <file>]  # Who can see a repository, or whether a text is safe to post there
 
 # Session and PR-watcher supervision
 muggle watch install [--uninstall]     # Schedule the watch with the OS scheduler; --uninstall disables it, keeping the ledger
@@ -645,6 +658,7 @@ so the result carries a viewUrl straight to the dashboard
 ├── oauth-session.json    # OAuth tokens (short-lived, auto-refresh); -staging / -dev variants per target
 ├── api-key.json          # Long-lived key for service calls
 ├── preferences.json      # Harness preferences
+├── brain.json            # Where your knowledge base is, by default and per repository
 ├── sessions/             # Run sessions — read one with `muggle run-view [runId]`
 │   └── {runId}/
 │       ├── action-script.json            # Recorded browser steps

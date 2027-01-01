@@ -1,3 +1,4 @@
+import type { LeakDeps } from "../brain/leak/types.js";
 import type { DeclaredSkip, SkipProbes } from "../e2e-skip/types.js";
 
 /** A heredoc whose body is still to be read: the line that ends it, and the command it feeds. */
@@ -799,4 +800,18 @@ export interface ReapedWorkDecision {
   action: ReapedWorkAction;
   blockCount: number;
   unrestartedNotices: ReapedTaskNotice[];
+}
+
+/** A simple command found in a shell call, and where it runs. */
+export interface LocatedCommand {
+  words: string[];
+  /** Undefined when a move before it cannot be followed. */
+  directory?: string;
+  /** What the same call runs before it. */
+  earlierWords: string[][];
+}
+
+/** The edges the brain gate acts through. */
+export interface BrainLeakGateDeps extends LeakDeps {
+  sessionsPath?: string;
 }

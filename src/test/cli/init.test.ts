@@ -42,6 +42,11 @@ const watchServiceMocks = vi.hoisted(() => ({
 // The real service would query, and could re-register, this machine's scheduled task.
 vi.mock("../../watch/install-service.js", () => watchServiceMocks);
 
+const brainStepMocks = vi.hoisted(() => ({ runBrainStepOnce: vi.fn(async () => undefined) }));
+
+// The real step reads and saves this machine's own choice.
+vi.mock("../../cli/brain/brain-terminal-step.js", () => brainStepMocks);
+
 vi.mock("node:readline/promises", () => ({
   createInterface: () => ({
     question: readlineMocks.question,
@@ -275,6 +280,19 @@ describe("muggle init interactive walkthrough", () => {
     };
 
     expect(answers.selectedToggleKeys).toContain("autoLogin");
+  });
+
+  it("offers a knowledge base before Muggle Watch is set up, but not when the walkthrough is skipped", async () => {
+    brainStepMocks.runBrainStepOnce.mockClear();
+    watchServiceMocks.applyWatchServiceChoice.mockClear();
+    await initCommand({});
+    expect(brainStepMocks.runBrainStepOnce).toHaveBeenCalledOnce();
+    expect(brainStepMocks.runBrainStepOnce.mock.invocationCallOrder[0]).toBeLessThan(
+      watchServiceMocks.applyWatchServiceChoice.mock.invocationCallOrder[0],
+    );
+    onboardingMocks.applyOnboardingAnswers.mockReturnValueOnce({ isCompleted: false, preferences: {}, skip: { isRetired: false } } as never);
+    await initCommand({});
+    expect(brainStepMocks.runBrainStepOnce).toHaveBeenCalledOnce();
   });
 
   it("notes when setup has already been done", async () => {

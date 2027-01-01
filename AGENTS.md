@@ -129,6 +129,10 @@ Never quote a price from memory. Read the live catalog: `muggle pricing [--json]
 | Cloud runs | `muggle-remote-wf-get-*`, `muggle-remote-project-test-runs-summary-get`, `muggle-remote-report-final-generate` (PDF, HTML, Markdown), then `muggle-remote-report-export-get` for the download link |
 | `muggle-do` cycle state | `~/.muggle-ai/muggle-do/sessions/` |
 
+## Muggle Brain
+
+The user's own knowledge base: a folder or a Git repository holding past decisions and designs. `muggle brain resolve` names the one for the current repository; `none` means the user has none. When there is one, look up decisions with `muggle brain find "<words>"` and `muggle brain read <doc>` before designing or building. Write to it only through `muggle brain submit` and `muggle brain record`, and approve a design only when the user did. It is private unless the user says otherwise: never name, link or quote it in a public repository, pull request or comment. Run `muggle brain check` before publishing on a host without Muggle's hooks.
+
 ## Muggle Watch
 
 A scheduled job, `muggle watch tick`, that tracks Claude and Codex sessions and PR watchers outside any session. `muggle init` asks whether to install it (`autoInstallWatchService`) and which capabilities to switch on: restore offline sessions, relink Remote Control, align claude.ai titles, arm open pull requests, restart reaped work, nudge idle sessions, monitor local E2E (`watch*` preferences, on only at `always`). It restarts only idle sessions with 2 GB free, never one on the keep-down list (`muggle watch hold <session>`), and touches only `~/.claude`, `~/.codex` and `~/.muggle-ai`. `muggle watch sessions` lists every session with its health, `muggle watch status` shows the last pass, `muggle watch audit` how that confinement is enforced on this machine, and `muggle watch ui` serves a local control plane on 127.0.0.1. Details: [scripts/muggle-watch/README.md](scripts/muggle-watch/README.md).

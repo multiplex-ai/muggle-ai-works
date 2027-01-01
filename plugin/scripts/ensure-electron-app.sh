@@ -75,12 +75,16 @@ prefs_limits_file="${hook_dir}/../config/onboarding-limits.json"
 # agent remembering to fetch them for work no file event precedes.
 taste_check_script="${hook_dir}/taste-check.mjs"
 
+# Names the user's connected knowledge base and its designs approved since the last
+# session, through the lookup the muggle brain commands use. Says nothing without one.
+brain_notes_script="${hook_dir}/brain-session-notes.mjs"
+
 onboarding_directive='Muggle Test first-run setup has not been run on this machine. Before acting on the user request, acknowledge what they asked for, then offer them the one-time setup walkthrough (the `onboard` operation of the muggle-preferences skill) which explains how Muggle Test works and saves their preferences. Accepting the recommended defaults takes one keystroke. If they decline, record the skip and carry on with their request using defaults.'
 
 # A missing preferences file is not a special case: the resolver below falls back to
 # the shipped defaults, which is exactly what the code will use until setup seeds them.
 session_notes=""
-session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ONBOARDING_LIMITS_FILE="$prefs_limits_file" MUGGLE_ONBOARDING_DIRECTIVE="$onboarding_directive" MUGGLE_TASTE_CHECK_SCRIPT="$taste_check_script" MUGGLE_SESSION_START_PAYLOAD="$GUARDRAIL_PAYLOAD" node -e "
+session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ONBOARDING_LIMITS_FILE="$prefs_limits_file" MUGGLE_ONBOARDING_DIRECTIVE="$onboarding_directive" MUGGLE_TASTE_CHECK_SCRIPT="$taste_check_script" MUGGLE_BRAIN_NOTES_SCRIPT="$brain_notes_script" MUGGLE_SESSION_START_PAYLOAD="$GUARDRAIL_PAYLOAD" node -e "
     const fs = require('fs');
     const os = require('os');
     const path = require('path');
@@ -168,7 +172,12 @@ session_notes=$(MUGGLE_PREFERENCE_DEFAULTS_FILE="$prefs_defaults_file" MUGGLE_ON
       .then((tasteCheck) => tasteCheck.renderSessionStartTasteNotes(process.env.MUGGLE_SESSION_START_PAYLOAD || '{}'))
       .catch(() => '');
 
-    artifactTasteNotes().then((tasteNotes) => process.stdout.write(preferenceNotes() + lastCacheNotes() + tasteNotes));
+    const brainNotes = () => import(require('url').pathToFileURL(process.env.MUGGLE_BRAIN_NOTES_SCRIPT).href)
+      .then((brain) => brain.renderSessionStartBrainNotes(cwd))
+      .catch(() => '');
+
+    Promise.all([artifactTasteNotes(), brainNotes()])
+      .then(([tasteNotes, brainText]) => process.stdout.write(preferenceNotes() + lastCacheNotes() + brainText + tasteNotes));
   " 2>/dev/null || true)
 
 # --- Host notes ---

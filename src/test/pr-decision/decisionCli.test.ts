@@ -1,7 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { decisionPostCommand, decisionReadCommand } from "../../cli/decision.js";
+import { createDefaultLeakDeps } from "../../brain/leak/checkLeak.js";
+import type { LeakDeps } from "../../brain/leak/types.js";
+import { describeNewBrain, saveDefaultBrain } from "../../brain/setting/brainStore.js";
+import { BrainKind } from "../../brain/setting/types.js";
+import { BRAIN_URL, makeFolder } from "../brain/document-fixtures.js";
+import { decisionPostCommand, decisionReadCommand, findDecisionLeak } from "../../cli/decision.js";
 import type { DecisionPostFlags } from "../../cli/decision-types.js";
 import { PreferenceKey } from "../../../packages/mcps/src/shared/preferences-types.js";
 import { readDecisionRecords } from "../../pr-decision/decisionStore.js";
@@ -85,6 +90,24 @@ describe("muggle decision", () => {
     stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     process.exitCode = undefined;
+  });
+
+  it("posts nothing that would give a private knowledge base away", () => {
+    const home = makeFolder();
+    const dataDir = join(home, ".muggle-ai");
+    saveDefaultBrain(describeNewBrain({ kind: BrainKind.Git, location: BRAIN_URL }), dataDir);
+    const leakDeps: LeakDeps = { ...createDefaultLeakDeps(), dataDir: dataDir, homeDirectory: home, runCommand: () => null };
+    deps.findLeak = (repo, commentText, workingDirectory) => findDecisionLeak(repo, commentText, workingDirectory, leakDeps);
+
+    decisionPostCommand(postFlags({ question: "Follow acme/handbook or ship now?" }), deps);
+    expect(process.exitCode).toBe(1);
+    expect(stderrText()).toContain("acme/handbook");
+    expect(pullRequest.comments).toHaveLength(0);
+
+    process.exitCode = undefined;
+    decisionPostCommand(postFlags(), deps);
+    expect(process.exitCode).toBeUndefined();
+    expect(pullRequest.comments).toHaveLength(1);
   });
 
   const recordSpecDocument = (

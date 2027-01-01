@@ -59,6 +59,15 @@ describe("renderIosBuildSummary", () => {
     expect(summary).toContain("/builds/build.log");
   });
 
+  it("says which machines can build, rather than naming an internal code", () => {
+    const summary = renderIosBuildSummary({
+      outcome: IosBuildOutcome.XcodeNotReady,
+      machine: { state: IosMachineState.CannotRun, reason: IosUnsupportedReason.NotMac },
+    });
+    expect(summary).toContain("a Mac with Apple silicon");
+    expect(summary).not.toContain(IosUnsupportedReason.NotMac);
+  });
+
   it("names the apps it could not choose between", () => {
     const summary = renderIosBuildSummary({
       outcome: IosBuildOutcome.AppRejected,
@@ -90,9 +99,9 @@ describe("iosBuildCommand", () => {
 
   it("passes its flags through and prints the result as JSON", async () => {
     mockBuild.mockResolvedValue(BUILT);
-    await iosBuildCommand({ appDir: "/repo/app", command: "bash build.sh", appPath: "out/Shop.app", approve: "abc123", json: true });
+    await iosBuildCommand({ appDir: process.cwd(), command: "bash build.sh", appPath: "out/Shop.app", approve: "abc123", json: true });
     expect(mockBuild.mock.calls[0][0]).toMatchObject({
-      appDirectory: "/repo/app",
+      appDirectory: process.cwd(),
       command: "bash build.sh",
       appPath: "out/Shop.app",
       approvedFingerprint: "abc123",
@@ -117,6 +126,15 @@ describe("iosBuildCommand", () => {
     mockBuild.mockResolvedValue(result);
     await iosBuildCommand({});
     expect(process.exitCode).toBe(exitCode);
+  });
+
+  it("refuses a folder that does not exist, without calling it a failed build", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    await iosBuildCommand({ appDir: "/no/such/folder", json: true });
+    expect(stderr.mock.calls.join("")).toContain("/no/such/folder");
+    expect(written).toBe("");
+    expect(process.exitCode).toBe(2);
+    expect(mockBuild).not.toHaveBeenCalled();
   });
 
   it("cancels the build on Ctrl-C and leaves no listener behind", async () => {

@@ -1,5 +1,7 @@
 /** `muggle test-preflight` CLI handler: says what a change needs tested, and where each test runs. */
 
+import { statSync } from "node:fs";
+
 import {
   runTestPreflight,
   TestLocationEnum,
@@ -34,8 +36,14 @@ export async function testPreflightCommand(changedFiles: string[], flags: ITestP
     process.exitCode = 1;
     return;
   }
+  const repositoryRoot = flags.cwd ?? process.cwd();
+  if (!statSync(repositoryRoot, { throwIfNoEntry: false })?.isDirectory()) {
+    process.stderr.write(`No such folder: ${repositoryRoot}\n`);
+    process.exitCode = 1;
+    return;
+  }
   const result = await runTestPreflight({
-    repositoryRoot: flags.cwd ?? process.cwd(),
+    repositoryRoot: repositoryRoot,
     changedFiles: changedFiles,
     namedTarget: flags.target,
     locationChoice: locationChoice,

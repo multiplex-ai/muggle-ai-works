@@ -33,6 +33,8 @@ const expectedCommands = [
   "run-view",
   "pr-walkthrough-check",
   "checkout-freshness",
+  "test-preflight",
+  "ios-build",
   "stack",
   "ci-install",
   "watch",

@@ -57,6 +57,13 @@ describe("testPreflightCommand", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it("refuses a folder that does not exist", async () => {
+    await testPreflightCommand([], { cwd: join(root, "missing") });
+    expect(errorOutput).toContain(join(root, "missing"));
+    expect(output).toBe("");
+    expect(process.exitCode).toBe(1);
+  });
+
   it("rejects a location it does not know", async () => {
     await testPreflightCommand([], { cwd: root, target: "ios", location: "moon" });
 

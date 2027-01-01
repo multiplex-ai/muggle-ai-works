@@ -458,6 +458,10 @@ muggle run-view --html [--out-dir <dir>]  # Render those frames as a self-contai
 muggle run-view --open        # Render it and open it in the browser
 muggle checkout-freshness [--base <branch>] [--no-fetch]  # Fetch the base and check this checkout is built on its latest commit
 
+# iOS apps (runs on this Mac need Apple silicon and Xcode, which you install yourself)
+muggle test-preflight [<changed-file> ...] [--target <ios|web|both|url|app>] [--location here|infrastructure] [--unattended] [--json]  # Is the change to a web or an iOS app, and where does its test run
+muggle ios-build [--app-dir <dir>] [--command <command>] [--app-path <path>] [--approve <fingerprint>] [--json]  # Build the app for the simulator; shows a new command before running it
+
 # Authentication
 muggle login [--key-name <name>] [--key-expiry 30d|90d|1y|never]
 muggle login --api-key-stdin  # Sign in with an existing API key piped on stdin; no browser

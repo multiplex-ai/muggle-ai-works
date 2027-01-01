@@ -1,5 +1,7 @@
 /** `muggle ios-build` CLI handler: builds an iOS app for the simulator. */
 
+import { statSync } from "node:fs";
+
 import {
   buildIosApp,
   IosBuildOutcome,
@@ -49,7 +51,7 @@ export function renderIosBuildSummary(result: IosBuildResult): string {
       return `The build command was not accepted: ${IOS_BUILD_COMMAND_PROBLEM_TEXT[result.problem]}`;
     case IosBuildOutcome.XcodeNotReady:
       return result.machine.state === IosMachineState.CannotRun
-        ? `This machine cannot build an iOS app (${result.machine.reason}).`
+        ? "An iOS app can be built only on a Mac with Apple silicon, running macOS 15 or later."
         : "Xcode is not ready on this Mac. Finish iOS setup first.";
     case IosBuildOutcome.Cancelled:
       return "The build was cancelled.";
@@ -57,13 +59,19 @@ export function renderIosBuildSummary(result: IosBuildResult): string {
 }
 
 export async function iosBuildCommand(flags: IosBuildFlags): Promise<void> {
+  const appDirectory = flags.appDir ?? process.cwd();
+  if (!statSync(appDirectory, { throwIfNoEntry: false })?.isDirectory()) {
+    process.stderr.write(`No such folder: ${appDirectory}\n`);
+    process.exitCode = IOS_BUILD_EXIT_CODES[IosBuildOutcome.CommandRejected];
+    return;
+  }
   const cancellation = new globalThis.AbortController();
   const cancel = (): void => cancellation.abort();
   process.once("SIGINT", cancel);
   process.once("SIGTERM", cancel);
   try {
     const result = await buildIosApp({
-      appDirectory: flags.appDir ?? process.cwd(),
+      appDirectory: appDirectory,
       command: flags.command,
       appPath: flags.appPath,
       approvedFingerprint: flags.approve,

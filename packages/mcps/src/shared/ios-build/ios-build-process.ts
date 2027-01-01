@@ -24,6 +24,7 @@ export function runIosBuildProcess(request: IIosBuildProcessRequest): Promise<II
       stdio: ["ignore", logDescriptor, logDescriptor],
       // Its own process group, so stopping it also stops what it started.
       detached: true,
+      windowsHide: true,
     });
     fs.closeSync(logDescriptor);
 

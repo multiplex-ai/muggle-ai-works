@@ -19,6 +19,7 @@ function runCommand(request: IIosToolchainCommand): Promise<IIosToolchainCommand
         env: { ...process.env, ...request.env },
         maxBuffer: IOS_TOOLCHAIN_COMMAND_MAX_OUTPUT_BYTES,
         timeout: IOS_TOOLCHAIN_COMMAND_TIMEOUT_MS,
+        windowsHide: true,
       },
       (error, stdout) => {
         const failureCode = typeof error?.code === "number" ? error.code : null;

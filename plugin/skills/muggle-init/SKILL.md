@@ -24,7 +24,11 @@ description: "Run the Muggle onboarding walkthrough in the agent: saves first-ti
 6. When the output says the repository has no Muggle E2E check in CI yet, offer the `muggle-ci-install` skill. `--apply` never asks this itself.
 6.5. **Muggle Watch.** Unless the blanket was `skip` or `customize` already asked them, ask the plan's `Muggle Watch` choice (key `autoInstallWatchService`), then — unless the answer was `never` — the `Watch sessions` and `Watch work` toggle groups, each a multi-select pre-selecting `isSelectedByDefault`. Save each answer with `muggle-local-preferences-set`: the service choice as picked, each capability `always` when selected and `ask` when not. Then run `muggle watch install --from-init-choice --no-wait`: `always` installs or refreshes the scheduled job, `never` removes it and keeps its ledger, `ask` leaves the machine as it is. Close with one line: "See and switch them later with `muggle watch ui` or `muggle-preferences`."
 7. Unless the blanket was `skip`, run `muggle llm-source --json` and ask its `prompt` with one option per `options` entry, `current.source` first. Apply it with `muggle llm-source --use <source>`; `local-model` also needs `--base-url` and `--model`. An Anthropic key is only accepted at a hidden terminal prompt, so never collect it in chat: for `anthropic-api-key`, tell the user to run `muggle llm-source --use anthropic-api-key` in their own terminal. Close the step with one line: "Change it later with `muggle-model-source`."
-8. Report what was saved.
+8. Unless the blanket was `skip`, act on `iosSetup.availability` from step 1's plan. Accepting the recommended defaults never answers this for the user.
+   - `offer` — show `iosSetup.lines` as printed, so the user sees each step and its size, then ask `iosSetup.question` with "No" first. Only on a yes, run `muggle ios-setup --yes --json` and act on its `status` as [Setting up](../_shared/test-preflight.md#setting-up) step 3 says; there is no test to run preflight for. On a no, say that `muggle ios-setup` does it later.
+   - `unavailable` — show `iosSetup.lines` and ask nothing.
+   - `in-place` — say nothing.
+9. Report what was saved.
 
 ## Preferences
 

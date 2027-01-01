@@ -15,6 +15,7 @@ Run `muggle init --json`. It returns:
 - `primerHeadline`, `primerBullets` — what to show before asking anything
 - `blanketOptions` — the dispositions, each with `choice`, `label`, `description`
 - `groups` — per-group questions; `kind` is `toggle` or `choice`
+- `iosSetup` — whether to offer iOS testing on this machine, for step 8
 
 ## Step 3 — show the primer, then the blanket choice
 
@@ -56,3 +57,7 @@ Print what the CLI reported. On `skip`, say it will be offered again next sessio
 ## Step 7 — LLM source
 
 Unless the user picked `skip`, run [`llm-source.md`](llm-source.md) — who supplies the model for local runs. Once it is answered, close with one line: "Change it later with `muggle-model-source`."
+
+## Step 8 — iOS testing
+
+Unless the user picked `skip`, act on `iosSetup` from step 2's output as [`muggle-init`](../../muggle-init/SKILL.md) step 8 says. It can download gigabytes, so accepting the recommended defaults never answers it.

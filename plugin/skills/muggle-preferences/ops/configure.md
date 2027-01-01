@@ -44,7 +44,7 @@ For each option: label = key name, description = first paragraph of `preference-
 - `multiSelect: false`, `header: "Questions"` — `frontloadQuestions`. Options: `All up front — then run unattended` (`always` — default), `As each one comes up` (`never`). No `ask` option.
 - `multiSelect: false`, `header: "Chat questions"` — `chatQuestions`. Options: `Ask — questions and permission prompts reach me` (`ask` — default), `Never — during Muggle work, take defaults and approve permission prompts` (`never`). No `always` option.
 - `multiSelect: false`, `header: "Decision channel"` — `decisionChannel`. Options: `Document — write decisions into a document` (`document` — default), `Chat — ask decisions in the session` (`chat`).
-- `multiSelect: false`, `header: "Decision document"` — `decisionDocument`. Options: `Auto — the spec document when the change has one, else the PR` (`auto` — default), `Spec — the spec document, else the PR, noted` (`spec`), `PR — always the pull request` (`pr`).
+- `multiSelect: false`, `header: "Decision document"` — `decisionDocument`. Options: `Auto — the spec document when the change has one, else the PR` (`auto` — default), `Spec — the spec document, else the PR, noted` (`spec`), `PR — always the pull request` (`pr`), `Ticket — the Linear issue, else the PR, noted` (`ticket`).
 - `multiSelect: false`, `header: "PR watcher"` — `watcherLifetime`. Options: `Retire after 1 day` (`1d`), `Retire after 7 days` (`7d` — default), `Never retire` (`never`).
 - `multiSelect: false`, `header: "Rebase budget"` — `maxCatchUpRebases`. Options: `Stop after 20 rebases` (`20` — default), `Stop after 10` (`10`), `Stop after 50` (`50`), `Never stop` (`never`).
 

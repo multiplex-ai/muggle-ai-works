@@ -29,7 +29,7 @@ Every `increment`/`reset` this procedure applies to `last_seen.json`, and the `p
 
 ## Dispatching
 
-Every hand-off below — address-reviews, rebase, fix-ci, post-merge cleanup — invokes the `muggle-do` skill, with the directive after the skill name as its arguments (e.g. `address reviews <ids> on <pr-url> slug=<slug>`). A directive printed in the reply dispatches nothing: no cycle runs, and the PR sits with its work due.
+Every hand-off below — address-reviews, rebase, fix-ci, decision, post-merge cleanup — invokes the `muggle-do` skill, never a subagent, with the directive after the skill name as its arguments (e.g. `address reviews <ids> on <pr-url> slug=<slug>`). A directive printed in the reply dispatches nothing: no cycle runs, and the PR sits with its work due.
 
 ## Procedure
 
@@ -124,7 +124,7 @@ Only when `last_seen[<pr>].decisions` is present ([`state-schemas.md`](state-sch
    ```sh
    muggle decision read --slot <abs slot> --repo <owner/repo> --pr <n>
    ```
-   It prints one `DECISION id=<id> state=<open|answered|defaulted> choice=<n|other|none> blocks=<directive> channel=<pr|spec>` line per decision. A stderr line under exit 0 names a decision this read could not settle; it stays open for the next tick, and the printed lines are still handled below. A non-zero exit means the PR's answers could not be read at all, or the install is broken: report it and go on to Step 4.
+   It prints one `DECISION id=<id> state=<open|answered|defaulted> choice=<n|other|none> blocks=<directive> channel=<pr|spec|ticket>` line per decision. A stderr line under exit 0 names a decision this read could not settle; it stays open for the next tick, and the printed lines are still handled below. A non-zero exit means the PR's answers could not be read at all, or the install is broken: report it and go on to Step 4.
 2. A decision is **due** when its state is `answered` or `defaulted` and `followup.log` has no `decision-dispatched id=<id>` line. None due → Step 4.
 3. Handle each due decision by its `blocks`, oldest first, appending `decision-dispatched id=<id> choice=<choice>` to `followup.log` for each one handled:
    - `preflight` — nothing to dispatch: the build reads the answer when the design PR merges. Continue.

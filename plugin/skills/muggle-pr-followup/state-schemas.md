@@ -135,9 +135,13 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
         "answeredBy": "<login-or-null>",
         "answeredAtEpochSeconds": <int-or-null>,
         "blocks": "<directive>",
-        "channel": "pr" | "spec",
+        "channel": "pr" | "spec" | "ticket",
         "documentPath": "<repo-relative path-or-null>",
-        "fallbackFrom": "chat" | "pr" | "spec" | null,
+        "ticketIssueId": "<Linear issue uuid-or-null>",
+        "ticketIdentifier": "<Linear identifier-or-null>",
+        "ticketCommentId": "<Linear comment uuid-or-null>",
+        "ticketUrl": "<comment url-or-null>",
+        "fallbackFrom": "chat" | "pr" | "spec" | "ticket" | null,
         "fallbackReason": "<text-or-null>"
       }
     },
@@ -175,8 +179,9 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
 - `rebase_budget_exhausted`: set by the tick once `catch_up_rebases` reaches the cap, recording why the watch blocks with reason `rebase_budget_exhausted`. The verdict judges exhaustion from the counter and the cap, never from this flag, so raising the preference resumes rebases at once.
 - `e2e_decision`: the walkthrough cases a fix-ci cycle could not repair on `head_sha`, each with its failure bucket and failing step — written alongside the `ci_escalated_shas` entry when `muggle-walkthrough` is among the escalated checks. `waived: true` marks a case the user already waived. The blocked reminder reads it for a `ci_escalated` block whose `head_sha` matches ([`output-templates/blocked-reminder.md`](output-templates/blocked-reminder.md)); one naming another head is stale and ignored. The verdict script never reads it.
 - `decisions`: the decision comments posted on this PR ([`../_shared/never-block.md`](../_shared/never-block.md)), keyed by id. Written only by `muggle decision post` (state `open`) and `muggle decision read` (`answered`, or `defaulted` once `defaultAfterEpochSeconds` passes); never by hand. `blocks` names the work the answer resumes — `e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`, `bootstrap-context` or `preflight` — and [`contract.md`](contract.md) Step 3.6 dispatches it once, logging `decision-dispatched id=<id>` in `followup.log`. Absent means none.
-  - `channel`: where the decision was asked — `pr` (a decision comment) or `spec` (a block in the spec document). A decision asked in chat writes no record. A record without it was asked on the PR.
+  - `channel`: where the decision was asked — `pr` (a decision comment), `spec` (a block in the spec document) or `ticket` (a comment on a Linear issue). A decision asked in chat writes no record. A record without it was asked on the PR.
   - `documentPath`: the spec document's repo-relative path for a `spec` decision, `null` otherwise. Its `commentId` is `0`: no comment carries it.
+  - `ticketIssueId` / `ticketIdentifier` / `ticketCommentId` / `ticketUrl`: a `ticket` decision's Linear issue (uuid and identifier such as `ENG-123`), its comment (uuid) and the comment's url; `null` for any other channel. Its `commentId` is `0`: no PR comment carries it. The watcher reads `TICKET_DECISIONS` below to find its answers.
   - `fallbackFrom` / `fallbackReason`: the channel the owner's preferences picked and why the decision was asked elsewhere, `null` when it was asked where they picked.
 - `build_decision_watch`: the one state in which a **merged** PR stays watched. Written by `muggle-do`'s post-merge cleanup under `autoBuildAfterDesign=ask` after it posts the build decisions, and only on a merged PR whose slot carries a design spec. `decisions` lists the build decisions cleanup has not settled yet; `expires_at` is cleanup's time plus the [`watcherLifetime`](../muggle-preferences/preference-gates/watcherLifetime.md) preference, `null` under `never`. While it is present the slot keeps its PR's `prs.json` state `merged` and its finalized `result.md`, but:
   - `pr-watch-verdict.mjs post-merge-watch` answers `polling` (a listed decision open, `expires_at` ahead), `settle` (a listed decision `answered` or `defaulted`, with its id and choice), `expired` (`expires_at` passed, none settled) or `none` (nothing listed). It is the one place the state is decided; an absent or unreadable `expires_at` reads as passed.
@@ -226,12 +231,13 @@ Free-form markdown. No required schema beyond a few well-known fields the caller
 - Test credentials: <existing | new | skip>
 - Auth status: <ok | re-authed | N/A>
 - Spec document: <repo-relative path> | none
+- Ticket: <Linear identifier or URL | none>
 - Working tree: <absolute path>
 
 ...free-form notes added by muggle-do and bootstrap...
 ```
 
-`Spec document:` and `Working tree:` are the two lines `muggle decision post` reads ([decision channels](../_shared/decision-channels.md)). `Spec document:` is recorded only for a path in the PR's repo, and is `none` otherwise. `Working tree:` is the slot's checkout; `post` picks the one whose origin and branch match the PR.
+`Spec document:`, `Ticket:` and `Working tree:` are the lines `muggle decision post` reads ([decision channels](../_shared/decision-channels.md)). `Spec document:` is recorded only for a path in the PR's repo, and is `none` otherwise. `Working tree:` is the slot's checkout; `post` picks the one whose origin and branch match the PR.
 
 The `## Pre-flight answers` block is the **E2E validation context** consumed by `do/e2e-acceptance.md` Step 0 — seeded by bootstrap (Step 6.5) or by pre-flight's output block. Fields: [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md#persisted-fields).
 

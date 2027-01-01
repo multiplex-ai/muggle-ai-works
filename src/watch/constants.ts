@@ -20,6 +20,9 @@ export const WATCH_STATE_FILE = "state.json";
 /** Append-only raise/clear/respawn history. */
 export const WATCH_EVENTS_FILE = "events.jsonl";
 
+/** Bytes read from the end of `events.jsonl` to list its newest events. */
+export const WATCH_EVENTS_TAIL_BYTES = 512 * 1024;
+
 /** `events.jsonl` is rotated to `events.1.jsonl` once it grows past this. */
 export const WATCH_EVENTS_ROTATE_BYTES = 5 * 1024 * 1024;
 
@@ -36,9 +39,15 @@ export const CODEX_ACTIVE_WINDOW_MS = 10 * 60_000;
 /**
  * Newest Codex day dirs (`sessions/YYYY/MM/DD`) scanned. A rollout stays in the
  * dir of the day its session started, so a long-running session's file can sit
- * several days back.
+ * weeks back.
  */
-export const CODEX_ROLLOUT_DAY_DIRS_SCANNED = 7;
+export const CODEX_ROLLOUT_DAY_DIRS_SCANNED = 90;
+
+/** A Codex session whose rollout has not been written for this long is no longer listed. */
+export const CODEX_LISTED_WINDOW_MS = 30 * 24 * 60 * 60_000;
+
+/** Bytes read from the end of a rollout to find the turn it is on; one turn's tool output runs to megabytes. */
+export const CODEX_ROLLOUT_TAIL_BYTES = 4 * 1024 * 1024;
 
 /** Cap on `claude respawn` calls per tick, so a plugin update never restarts every session at once. */
 export const MAX_RESPAWNS_PER_TICK = 3;
@@ -140,6 +149,9 @@ export const WATCH_COMMAND_TIMEOUT_MS = 30_000;
 /** Stdout a spawned helper may produce; a full Windows process table runs to a few hundred KB. */
 export const WATCH_COMMAND_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 
+/** The byte a terminated JSONL line ends on. */
+export const LINE_FEED_BYTE = 0x0a;
+
 /** Bytes read from the head of a transcript or rollout to find its session metadata. */
 export const SESSION_FILE_HEAD_BYTES = 64 * 1024;
 
@@ -170,6 +182,9 @@ export const OWNER_ESCALATION_NOTE_MAX_CHARS = 200;
 /** Who wrote a registration made through the CLI. */
 export const WATCH_REGISTRATION_SOURCE_CLI = "muggle-watch-cli";
 
+/** Who wrote a registration the service made when it armed a pull request no slot watched. */
+export const WATCH_REGISTRATION_SOURCE_SERVICE = "muggle-watch-service";
+
 /** Ancestor hops walked when deciding whether a process still belongs to an agent. */
 export const MAX_ANCESTOR_HOPS = 8;
 
@@ -192,6 +207,9 @@ export const WATCH_FINDING_SEVERITY: Record<WatchFindingCode, WatchFindingSeveri
   [WatchFindingCode.OrphanedMcpServer]: WatchFindingSeverity.Warning,
   [WatchFindingCode.SlotTerminalUnfinalized]: WatchFindingSeverity.Notice,
   [WatchFindingCode.OwnerWakePending]: WatchFindingSeverity.Alert,
+  [WatchFindingCode.LocalE2eOccupiedIdle]: WatchFindingSeverity.Warning,
+  [WatchFindingCode.SessionStalled]: WatchFindingSeverity.Alert,
+  [WatchFindingCode.PullRequestUnowned]: WatchFindingSeverity.Notice,
 };
 
 /** Executable names (lower-cased, `.exe` stripped) of a Claude Code process. */
@@ -221,6 +239,9 @@ export const CLAUDE_JOBS_DIR_NAME = "jobs";
 /** A background job's record file, whose `respawnFlags` a restart or resume rebuilds the session from. */
 export const CLAUDE_JOB_STATE_FILE_NAME = "state.json";
 
+/** The `kind` a job's `children` entry carries for a pull request the job opened. */
+export const CLAUDE_JOB_PULL_REQUEST_CHILD_KIND = "pr";
+
 /** The flag that names a Claude session; kept in a job's `respawnFlags`, the name survives restarts. */
 export const SESSION_NAME_FLAG = "--name";
 
@@ -230,11 +251,11 @@ export const CLAUDE_PROMPT_NAME_MAX_LENGTH = 200;
 /** The transcript entry type Claude writes when the user renames a session with `/rename`. */
 export const CUSTOM_TITLE_ENTRY_TYPE = "custom-title";
 
+/** The transcript entry type Claude writes when it names a session itself. */
+export const AI_TITLE_ENTRY_TYPE = "ai-title";
+
 /** Claude's record of installed plugins, relative to the Claude config dir. */
 export const CLAUDE_INSTALLED_PLUGINS_RELATIVE_PATH = ["plugins", "installed_plugins.json"] as const;
-
-/** Claude's global config, which caches the account's usage: in the home dir, or in `CLAUDE_CONFIG_DIR` when that is set. */
-export const CLAUDE_GLOBAL_CONFIG_FILE_NAME = ".claude.json";
 
 /** Claude's user settings file, under its config dir; `remoteControlAtStartup` lives here. */
 export const CLAUDE_SETTINGS_FILE_NAME = "settings.json";
@@ -281,6 +302,9 @@ export const USAGE_LIMIT_API_ERROR = "usage_limit_reached";
 /** Bytes read from the end of a transcript to find the turn it ended on; a limit notice is a few hundred. */
 export const TRANSCRIPT_TAIL_BYTES = 256 * 1024;
 
+/** Bytes a transcript search reads per call while looking for a pull request's first mention. */
+export const TRANSCRIPT_SEARCH_CHUNK_BYTES = 4 * 1024 * 1024;
+
 /** The one prompt a session cut off by a usage limit is continued with. */
 export const LIMIT_RESUME_PROMPT = "The usage limit that stopped your last turn has reset. Continue where you left off.";
 
@@ -304,6 +328,13 @@ export const MUGGLE_PLUGIN_ID = "muggleai@muggle-works";
 
 /** File name prefix Codex gives every session rollout. */
 export const CODEX_ROLLOUT_PREFIX = "rollout-";
+
+/** The rollout events that open and end a Codex turn. */
+export const CODEX_TURN_STARTED_EVENT = "task_started";
+export const CODEX_TURN_COMPLETE_EVENT = "task_complete";
+
+/** Rollout lines worth parsing from its tail: a turn opening or closing, or a usage reading. */
+export const CODEX_TAIL_EVENT_PATTERN = /"(?:task_started|task_complete|rate_limits)"/;
 
 /** The postinstall log in the muggle data dir, one block per install. */
 export const MUGGLE_INSTALL_LOG_FILE = "postinstall.log";

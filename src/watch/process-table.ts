@@ -7,6 +7,7 @@ interface CimProcessRow {
   n?: unknown;
   c?: unknown;
   s?: unknown;
+  m?: unknown;
 }
 
 // Every process is listed so ancestry can be walked, but only the executables
@@ -27,6 +28,7 @@ function buildWindowsProcessTableScript(): string {
     "    n = $base",
     "    c = $(if ($isKept) { [string]$_.CommandLine } else { '' })",
     "    s = $(if ($isKept -and $_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { $null })",
+    "    m = [long]$_.WorkingSetSize",
     "  }",
     "})",
     "ConvertTo-Json -InputObject $rows -Compress",
@@ -54,6 +56,7 @@ function readWindowsProcessTable(runCommand: CommandRunner, nowMs: number): Proc
       executableName: typeof row.n === "string" ? row.n : "",
       commandLine: typeof row.c === "string" ? row.c : "",
       ageMs: typeof row.s === "number" ? Math.max(0, nowMs - row.s) : undefined,
+      memoryBytes: typeof row.m === "number" ? row.m : undefined,
     });
   }
   return entries;
@@ -74,13 +77,13 @@ function executableNameOf(commandLine: string): string {
 }
 
 function readPosixProcessTable(runCommand: CommandRunner): ProcessTableEntry[] | null {
-  const outcome = runCommand("ps", ["-axo", "pid=,ppid=,etime=,command="]);
+  const outcome = runCommand("ps", ["-axo", "pid=,ppid=,etime=,rss=,command="]);
   if (!outcome || outcome.exitCode !== 0) return null;
   const entries: ProcessTableEntry[] = [];
   for (const line of outcome.stdout.split("\n")) {
-    const columns = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/);
+    const columns = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(.*)$/);
     if (!columns) continue;
-    const commandLine = columns[4].trim();
+    const commandLine = columns[5].trim();
     const executableName = executableNameOf(commandLine);
     const elapsedSeconds = parsePsElapsedSeconds(columns[3]);
     entries.push({
@@ -89,6 +92,8 @@ function readPosixProcessTable(runCommand: CommandRunner): ProcessTableEntry[] |
       executableName: executableName,
       commandLine: COMMAND_LINE_EXECUTABLE_PATTERN.test(executableName) ? commandLine : "",
       ageMs: elapsedSeconds === undefined ? undefined : elapsedSeconds * 1000,
+      // `ps` reports resident memory in kilobytes.
+      memoryBytes: Number(columns[4]) * 1024,
     });
   }
   return entries;
@@ -97,7 +102,7 @@ function readPosixProcessTable(runCommand: CommandRunner): ProcessTableEntry[] |
 /**
  * Every process on the machine, or null when the table could not be read.
  *
- * Output shape: `[{ pid: 4120, parentPid: 880, executableName: "node", commandLine: "node muggle.js serve", ageMs: 61000 }]`
+ * Output shape: `[{ pid: 4120, parentPid: 880, executableName: "node", commandLine: "node muggle.js serve", ageMs: 61000, memoryBytes: 98000000 }]`
  */
 export function readProcessTable(
   platform: NodeJS.Platform,

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="muggle-watch-token" content="__MUGGLE_WATCH_TOKEN__">
+    <title>__MUGGLE_WATCH_TITLE__</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Muggle Watch</h1>
+      __MUGGLE_WATCH_MODE_BANNER__
+      <p>Local control plane for the standing session service. It reads and writes only the service's own folders.</p>
+      <button type="button" id="stop">Stop control plane</button>
+    </header>
+    <p id="status" role="status" aria-live="polite"></p>
+    <main id="panels"></main>
+  </body>
+</html>

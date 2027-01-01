@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "../service-isolation/guarded-fs.js";
 import { dirname, join } from "path";
 import { getDataDir } from "../../packages/mcps/src/shared/data-dir.js";
 import {

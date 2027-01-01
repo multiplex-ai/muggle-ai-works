@@ -1,7 +1,7 @@
 ---
 name: muggle-status
 model: haiku
-description: "Check the health of the user's Muggle AI installation and diagnose why it's misbehaving — MCP server connectivity, tool loading, login/auth validity, overall setup. Engage on muggle status and on any diagnostic question about Muggle itself: is muggle working or healthy, why does muggle keep failing or timing out, are the muggle MCP tools loading, is my muggle login still valid. Prefer this over answering from memory whenever the user is unsure Muggle itself is functioning. Boundary: diagnosing is muggle-status; fixing a broken install is muggle-repair. Not for the health of the user's own app, CI, or infra."
+description: "Check the health of the user's Muggle AI installation and diagnose why it's misbehaving — MCP server connectivity, tool loading, login/auth validity, overall setup. Engage on muggle status and on any diagnostic question about Muggle itself: is muggle working or healthy, why does muggle keep failing or timing out, are the muggle MCP tools loading, is my muggle login still valid. Also answers what the user's Claude and Codex sessions are doing: which are idle, stuck, waiting or at a usage limit. Prefer this over answering from memory whenever the user is unsure Muggle itself is functioning. Boundary: diagnosing is muggle-status; fixing a broken install is muggle-repair. Not for the health of the user's own app, CI, or infra."
 ---
 
 # Muggle Test Status
@@ -19,6 +19,10 @@ Gates run per `preference-gates/README.md`.
 | Preference | Step | Decision it gates |
 |------------|------|-------------------|
 | `checkForUpdates` | Check 5 | Check for newer Muggle Test version |
+
+## Sessions
+
+When the user asks what their sessions are doing, run `muggle watch sessions` and answer from it instead of the checks below. Lead with the sessions that are `at-limit`, `slacking` or `needs-you`, each with its reason and next step; give the rest as counts. If it says no sessions are recorded, tell the user the watch service records them and offer `muggle watch install`. Park, dismiss or nudge nothing unless asked.
 
 ## Checks
 

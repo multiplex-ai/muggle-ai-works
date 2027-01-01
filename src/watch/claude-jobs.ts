@@ -1,8 +1,8 @@
-import { readFileSync, writeFileSync } from "fs";
+import { readdirSync, readFileSync, writeFileSync } from "../service-isolation/guarded-fs.js";
 import { join } from "path";
-import { CLAUDE_JOB_STATE_FILE_NAME, SESSION_NAME_FLAG } from "./constants.js";
-import { optionalString } from "./field-parsers.js";
-import type { ClaudeJobRecord } from "./types.js";
+import { CLAUDE_JOB_PULL_REQUEST_CHILD_KIND, CLAUDE_JOB_STATE_FILE_NAME, SESSION_NAME_FLAG } from "./constants.js";
+import { enumValueOf, optionalString } from "./field-parsers.js";
+import { ClaudeJobState, type ClaudeJobActivity, type ClaudeJobRecord, type ClaudeJobSummary } from "./types.js";
 
 function jobStatePath(jobsDir: string, shortId: string): string {
   return join(jobsDir, shortId, CLAUDE_JOB_STATE_FILE_NAME);
@@ -38,6 +38,80 @@ export function readClaudeJob(jobsDir: string, shortId: string): ClaudeJobRecord
   if (state === undefined) return undefined;
   const intent = optionalString(state.intent);
   return { respawnFlags: respawnFlagsOf(state), ...(intent === undefined ? {} : { intent: intent }) };
+}
+
+/**
+ * What a background session's job record says it is doing, or undefined when
+ * there is no readable record.
+ *
+ * Output shape: `{ declaredState: "working", nextStep: "start the build", backgroundTaskCount: 1, isSelfWaking: false }`
+ */
+export function readClaudeJobActivity(jobsDir: string, shortId: string): ClaudeJobActivity | undefined {
+  const state = readJobState(jobStatePath(jobsDir, shortId));
+  if (state === undefined) return undefined;
+  const runningTaskCount = (state.inFlight as { tasks?: unknown } | null | undefined)?.tasks;
+  const declaredState = enumValueOf(ClaudeJobState, state.state);
+  const activity: ClaudeJobActivity = {
+    sessionId: optionalString(state.sessionId),
+    name: optionalString(state.name),
+    cwd: optionalString(state.cwd),
+    branch: optionalString(state.worktreeBranch),
+    accountId: optionalString(state.bridgeOwnerAccountUuid),
+    // Claude's listing calls a working job blocked while its tempo says so.
+    declaredState: declaredState === ClaudeJobState.Working && state.tempo === ClaudeJobState.Blocked ? ClaudeJobState.Blocked : declaredState,
+    nextStep: optionalString(state.detail),
+    backgroundTaskCount: typeof runningTaskCount === "number" ? runningTaskCount : undefined,
+    isSelfWaking: typeof state.selfWake === "boolean" ? state.selfWake : undefined,
+  };
+  return activity;
+}
+
+/** The short ids Claude keeps a job record under. */
+export function listClaudeJobIds(jobsDir: string): string[] {
+  try {
+    return readdirSync(jobsDir);
+  } catch {
+    return [];
+  }
+}
+
+function childPullRequestUrlsOf(state: Record<string, unknown>): string[] {
+  if (!Array.isArray(state.children)) return [];
+  return state.children.flatMap((child: unknown) => {
+    const record = child as { kind?: unknown; href?: unknown } | null;
+    return record?.kind === CLAUDE_JOB_PULL_REQUEST_CHILD_KIND && typeof record.href === "string" ? [record.href] : [];
+  });
+}
+
+/**
+ * Every background job Claude has a record of, with what the watch needs to
+ * tie a checkout or a pull request back to its session.
+ *
+ * Output shape: `[{ shortId: "723d7347", sessionId: "723d7347-…", name: "deploy agent", worktreePath: "C:\\…\\_wt-x", pullRequestUrls: ["https://github.com/o/r/pull/7"], createdAtMs: 1793… }]`
+ */
+export function readClaudeJobSummaries(jobsDir: string): ClaudeJobSummary[] {
+  let shortIds: string[];
+  try {
+    shortIds = readdirSync(jobsDir);
+  } catch {
+    return [];
+  }
+  return shortIds.flatMap((shortId) => {
+    const state = readJobState(jobStatePath(jobsDir, shortId));
+    if (state === undefined) return [];
+    const createdAtMs = typeof state.createdAt === "string" ? Date.parse(state.createdAt) : Number.NaN;
+    const summary: ClaudeJobSummary = { shortId: shortId, pullRequestUrls: childPullRequestUrlsOf(state) };
+    const sessionId = optionalString(state.sessionId);
+    const name = optionalString(state.name);
+    const worktreePath = optionalString(state.worktreePath);
+    const cwd = optionalString(state.cwd);
+    if (sessionId !== undefined) summary.sessionId = sessionId;
+    if (name !== undefined) summary.name = name;
+    if (worktreePath !== undefined) summary.worktreePath = worktreePath;
+    if (cwd !== undefined) summary.cwd = cwd;
+    if (!Number.isNaN(createdAtMs)) summary.createdAtMs = createdAtMs;
+    return [summary];
+  });
 }
 
 /**

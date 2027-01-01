@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "../service-isolation/guarded-fs.js";
 import { dirname, join } from "path";
 import {
   WATCH_CRON_MARKER,

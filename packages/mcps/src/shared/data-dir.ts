@@ -6,7 +6,7 @@ import * as os from "os";
 import * as path from "path";
 
 /** Default data directory name. */
-const DATA_DIR_NAME = ".muggle-ai";
+export const DATA_DIR_NAME = ".muggle-ai";
 
 /**
  * Get the Muggle AI data directory path.

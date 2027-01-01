@@ -8,6 +8,8 @@ import { resolveWatchQosPaths } from "../watch-qos/ledger.js";
 import { createTelemetryWatchQosUploadDeps } from "../watch-qos/telemetry-upload.js";
 import { WatchQosUploadOutcome } from "../watch-qos/types.js";
 import { uploadWatchQosLedger } from "../watch-qos/uploader.js";
+import { resolveCapabilityStates } from "../watch/capabilities/capability-switches.js";
+import { runWithServiceGuard } from "../watch/isolation/isolation-runtime.js";
 import { renderWatchStatus } from "../watch/render.js";
 import {
   ReloadAction,
@@ -18,6 +20,7 @@ import {
   type WatchServiceInstallReport,
 } from "../watch/types.js";
 import {
+  applyWatchServiceChoice,
   applyWatchServicePreference,
   createDefaultWatchServiceInstallDeps,
   installWatchService,
@@ -94,21 +97,23 @@ function collectReviewComments(): void {
 }
 
 /**
- * `muggle watch tick` — end every idle stack lease, one pass of the standing watch, the chat capture and review
- * comment collection the user opted into, then an upload of the watch quality ledger; the scheduled task runs this.
+ * `muggle watch tick` — end every idle stack lease, one pass of the standing watch under the path guard and program
+ * allowlist with the capabilities the user switched on, the chat capture and review comment collection the user opted
+ * into, then an upload of the watch quality ledger; the scheduled task runs this.
  */
 export async function watchTickCommand(flags: WatchTickFlags): Promise<void> {
   await reapIdleStackLeases();
   try {
-    const snapshot = runWatchTick(
-      createDefaultWatchTickDeps({
-        isAutoReloadEnabled: flags.autoReload,
-        isRecoveryEnabled: flags.recovery,
-        isRemoteControlKeptOn: flags.remoteControl,
-        isLimitResumeEnabled: flags.limitResume,
-        isMcpRecoverEnabled: flags.mcpRecover,
-      }),
-    );
+    const deps = createDefaultWatchTickDeps({
+      isAutoReloadEnabled: flags.autoReload,
+      isRecoveryEnabled: flags.recovery,
+      isRemoteControlKeptOn: flags.remoteControl,
+      isLimitResumeEnabled: flags.limitResume,
+      isMcpRecoverEnabled: flags.mcpRecover,
+      capabilities: resolveCapabilityStates(resolvePreferences()),
+      isIsolated: true,
+    });
+    const snapshot = runWithServiceGuard(deps.paths, deps.platform, () => runWatchTick(deps));
     captureChatChoices();
     collectReviewComments();
     uploadWatchQos();
@@ -180,16 +185,18 @@ export function watchReloadPluginsCommand(flags: WatchReloadPluginsFlags): void 
 /**
  * `muggle watch install` — register or refresh the watch's scheduled task;
  * `--from-preference` acts on `autoInstallWatchService` instead, which is how
- * postinstall calls it, and `--uninstall` removes the task.
+ * postinstall calls it, `--from-init-choice` acts on the value `muggle init` just
+ * saved, and `--uninstall` disables the service: it removes the scheduled entry and keeps the ledger.
  */
 export function watchInstallCommand(flags: WatchInstallFlags): void {
   const deps = createDefaultWatchServiceInstallDeps();
   const isNoWait = !flags.wait;
   let report: WatchServiceInstallReport;
   if (flags.uninstall) report = uninstallWatchService(deps);
+  else if (flags.fromInitChoice) report = applyWatchServiceChoice(resolvePreferences()[PreferenceKey.AutoInstallWatchService], deps, isNoWait);
   else if (flags.fromPreference) report = applyWatchServicePreference(resolvePreferences()[PreferenceKey.AutoInstallWatchService], deps, isNoWait);
   else report = installWatchService(deps, isNoWait);
-  if (report.outcome === WatchServiceInstallOutcome.Failed || (report.outcome === WatchServiceInstallOutcome.Unsupported && !flags.fromPreference)) {
+  if (report.outcome === WatchServiceInstallOutcome.Failed || (report.outcome === WatchServiceInstallOutcome.Unsupported && !flags.fromPreference && !flags.fromInitChoice)) {
     failWith(`${report.outcome}: ${report.detail}`);
     return;
   }

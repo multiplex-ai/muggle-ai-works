@@ -1,4 +1,4 @@
-import { readFileSync } from "fs";
+import { readFileSync } from "../service-isolation/guarded-fs.js";
 import { USAGE_WINDOW_EXHAUSTED_PERCENT } from "./constants.js";
 
 interface CachedUsageWindow {
@@ -45,15 +45,6 @@ function resetTimesOfWindowsAtThreshold(claudeGlobalConfigFile: string, threshol
 export function claudeUsageLimitResetsAtMs(claudeGlobalConfigFile: string, nowMs: number): number | undefined {
   const resetsAtMs = resetTimesOfWindowsAtThreshold(claudeGlobalConfigFile, USAGE_WINDOW_EXHAUSTED_PERCENT, nowMs);
   return resetsAtMs.length === 0 ? undefined : Math.max(...resetsAtMs);
-}
-
-/**
- * Whether the account is at a usage limit that has not reset yet, per the
- * usage Claude last cached in its global config (`cachedUsageUtilization`,
- * what `/usage` shows). False when the cache is absent or unreadable.
- */
-export function isClaudeUsageLimitInForce(claudeGlobalConfigFile: string, nowMs: number): boolean {
-  return claudeUsageLimitResetsAtMs(claudeGlobalConfigFile, nowMs) !== undefined;
 }
 
 /**

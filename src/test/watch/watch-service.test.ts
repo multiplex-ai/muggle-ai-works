@@ -31,6 +31,7 @@ import {
   unregisterWatchSlot,
 } from "../../watch/watch-service.js";
 import { BYTES_PER_GB } from "../../memory-wait/constants.js";
+import { readRegister } from "../../watch/register/register-store.js";
 import { makeTempDir, makeWatchPaths, openPrEntry, scriptedRunner, succeeded, writeSlot } from "./fixtures.js";
 
 const NOW_MS = Date.parse("2026-10-24T12:00:00Z");
@@ -152,11 +153,11 @@ function buildMachine() {
       { id: "terminal", sessionId: "terminal-1", cwd: projectCwd, kind: "interactive", status: "idle", name: "my terminal", startedAt: NOW_MS - 2 * HOUR_MS },
     ],
     psOutput: [
-      "  70     1   02:00:00 claude",
-      "  71     1   02:00:00 claude",
-      "  72     1   02:00:00 claude",
-      `  50     1   02:00 /bin/bash /p/pr-watch-loop.sh --slot ${paths.slotsDir}/watched --repo o/r --pr 2 --base main`,
-      "  60     1   05:00 /usr/bin/node /g/@muggleai/works/bin/muggle.js serve",
+      "  70     1   02:00:00 2048 claude",
+      "  71     1   02:00:00 2048 claude",
+      "  72     1   02:00:00 2048 claude",
+      `  50     1   02:00 2048 /bin/bash /p/pr-watch-loop.sh --slot ${paths.slotsDir}/watched --repo o/r --pr 2 --base main`,
+      "  60     1   05:00 2048 /usr/bin/node /g/@muggleai/works/bin/muggle.js serve",
     ].join("\n"),
     prNodesByNumber: {
       1: { state: "OPEN", headRefOid: "head1", baseRefName: "main", commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] } },
@@ -182,7 +183,7 @@ function buildMachine() {
     // Stands in for the detached loop: it shows in the process table and names the watch as its listener.
     launchServiceLoop: (slotDir, pr, baseBranch) => {
       launches.push([basename(slotDir), baseBranch]);
-      machine.psOutput += `\n  ${80 + launches.length}     1   00:01 /bin/bash /p/pr-watch-loop.sh --slot ${slotDir} --repo ${pr.repo} --pr ${pr.number} --base ${baseBranch}`;
+      machine.psOutput += `\n  ${80 + launches.length}     1   00:01 2048 /bin/bash /p/pr-watch-loop.sh --slot ${slotDir} --repo ${pr.repo} --pr ${pr.number} --base ${baseBranch}`;
       writeFileSync(join(slotDir, "watch-listener"), "muggle-watch\n");
       writeFileSync(join(slotDir, SERVICE_LOOP_OUTPUT_FILE), `DRAIN pr=${pr.number} state=OPEN\nARMED pr=${pr.number}\n`);
       return true;
@@ -205,7 +206,7 @@ function addIdleSessions(paths: WatchPaths, machine: MachineState, cwd: string, 
   sessionIds.forEach((sessionId, index) => {
     const pid = 100 + (machine.claudeListing ?? []).length + index;
     writeRegistry(paths.claudeSessionRegistryDir, pid, sessionId);
-    machine.psOutput += `\n  ${pid}     1   02:00:00 claude`;
+    machine.psOutput += `\n  ${pid}     1   02:00:00 2048 claude`;
     machine.claudeListing?.push({ id: sessionId, sessionId: sessionId, cwd: cwd, kind: "background", status: "idle", state: "blocked", startedAt: NOW_MS - 2 * HOUR_MS });
   });
 }
@@ -234,6 +235,12 @@ function readState(watchDir: string) {
 }
 
 describe("runWatchTick", () => {
+  it("stores a register entry for every session it saw", () => {
+    const { paths, deps } = buildMachine();
+    runWatchTick(deps);
+    expect(readRegister(paths.watchDir).entries.map((entry) => entry.sessionId).sort()).toEqual(["idle-bg", "owner-live", "terminal-1"]);
+  });
+
   it("records findings, coverage and builds, restarts a dead registered loop without touching any session, and notifies once", () => {
     const { deps, runner, notifications, paths, launches } = buildMachine();
     const snapshot = runWatchTick(deps);
@@ -784,7 +791,7 @@ describe("runWatchTick Muggle MCP recovery", () => {
     const { deps, runner, paths, machine, projectCwd } = buildMachine();
     for (const sessionId of ["owner-live", "idle-bg", "terminal-1"]) writeMuggleMcpTranscript(paths, projectCwd, sessionId);
     writeRegistry(paths.claudeSessionRegistryDir, 71, "idle-bg", { status: "idle" });
-    machine.psOutput += "\n  61    70   01:00:00 /usr/bin/node /g/@muggleai/works/bin/muggle.js serve";
+    machine.psOutput += "\n  61    70   01:00:00 2048 /usr/bin/node /g/@muggleai/works/bin/muggle.js serve";
 
     const first = runWatchTick(deps);
     expect(first.mcpRecover?.connectedSessionIds).toEqual(["owner-live"]);

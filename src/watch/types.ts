@@ -114,6 +114,8 @@ export interface ProcessTableEntry {
   /** Present only for executables whose command lines the lister keeps; empty otherwise. */
   commandLine: string;
   ageMs?: number;
+  /** Physical memory the process holds, when the lister reports it. */
+  memoryBytes?: number;
 }
 
 /** A process the watch tracks, with what its kind needs to be judged. */
@@ -392,6 +394,28 @@ export interface ClaudeJobRecord {
   respawnFlags: string[];
   /** The prompt the session was started on. */
   intent?: string;
+}
+
+/** What a background session's job record says it is doing; a field is unset where the record lacks it. */
+export interface ClaudeJobActivity {
+  sessionId?: string;
+  name?: string;
+  cwd?: string;
+  branch?: string;
+  /** The claude.ai account the session's Remote Control link belongs to. */
+  accountId?: string;
+  declaredState?: ClaudeJobState;
+  nextStep?: string;
+  backgroundTaskCount?: number;
+  isSelfWaking?: boolean;
+}
+
+/** One Codex session, from its newest rollout. */
+export interface CodexSessionRecord extends WorkSession {
+  rolloutPath: string;
+  rolloutBytes: number;
+  lastActivityAtMs: number;
+  accountId?: string;
 }
 
 /** What the watch reads of one background job record. */

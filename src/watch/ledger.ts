@@ -18,9 +18,11 @@ export function emptyLedgerState(): WatchLedgerState {
   return { activeFindings: {}, recoveryAttemptsByOwner: {}, terminalPrsByUrl: {} };
 }
 
-// Written beside the target and renamed over it, so `muggle watch status` never
-// reads a half-written snapshot while a tick is writing one.
-function writeJsonAtomically(filePath: string, contents: unknown): void {
+/**
+ * Write JSON beside the target and rename it over, so a reader never sees a
+ * half-written file while a tick is writing one.
+ */
+export function writeJsonAtomically(filePath: string, contents: unknown): void {
   const stagingPath = `${filePath}.${process.pid}.tmp`;
   writeFileSync(stagingPath, `${JSON.stringify(contents, null, 2)}\n`);
   renameSync(stagingPath, filePath);

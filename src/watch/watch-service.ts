@@ -2,7 +2,7 @@ import { freemem } from "os";
 import { resolve } from "path";
 import { isRemoteControlAtStartup, readClaudeLogin } from "./claude-account.js";
 import { isSessionRunning, readClaudeSessions, waitForSessionExit } from "./claude-sessions.js";
-import { readCodexSessions } from "./codex-sessions.js";
+import { activeCodexSessionsOf, listCodexSessions } from "./codex-sessions.js";
 import { defaultCommandRunner } from "./command-runner.js";
 import { isMuggleMcpServerListed, readLimitStop } from "./claude-transcripts.js";
 import {
@@ -32,6 +32,8 @@ import { readMugglePluginUpdatedAtMs } from "./plugins-updated.js";
 import { fetchPrLiveStatuses, isTerminalPrState } from "./pr-status.js";
 import { readProcessTable } from "./process-table.js";
 import { executeWatcherRecoveries, findRunningOwner, isSlotCloseOutDue, planWatcherRecoveries } from "./recovery.js";
+import { observeRegister } from "./register/observe-register.js";
+import { readRegister, writeRegister } from "./register/register-store.js";
 import { advancePendingReload, executeReloadFanOut, planReloadFanOut } from "./reload-plugins.js";
 import { advanceClaudeLogin, planRemoteControlRestarts } from "./remote-control.js";
 import { recordRestartAttempts, restartEventsOf } from "./restart-plan.js";
@@ -81,6 +83,7 @@ import {
   WatchEventKind,
   WatchEventSource,
   type ClaudeLoginRecord,
+  type CodexSessionRecord,
   type InstallRecord,
   type ProcessTableEntry,
   type LimitResumeAttempt,
@@ -153,14 +156,16 @@ function observeSessions(deps: WatchTickDeps, installs: InstallRecord[]): {
   processes: TrackedProcess[] | null;
   claudeSessions: WorkSession[] | null;
   sessions: WorkSession[];
+  codexRecords: CodexSessionRecord[];
 } {
   const table = readProcessTable(deps.platform, deps.runCommand, deps.nowMs);
   const processes = table ? classifyTrackedProcesses(table, deps.platform) : null;
   const listedSessions = readClaudeSessions(deps.runCommand, deps.paths.claudeSessionRegistryDir);
   const claudeSessions =
     listedSessions && table && processes ? stampSessionLoads(listedSessions, table, processes, installs, deps.nowMs) : listedSessions;
-  const sessions = [...(claudeSessions ?? []), ...readCodexSessions(deps.paths.codexSessionsDir, deps.nowMs)];
-  return { processTable: table, processes: processes, claudeSessions: claudeSessions, sessions: sessions };
+  const codexRecords = listCodexSessions(deps.paths.codexSessionsDir, deps.nowMs);
+  const sessions = [...(claudeSessions ?? []), ...activeCodexSessionsOf(codexRecords, deps.nowMs)];
+  return { processTable: table, processes: processes, claudeSessions: claudeSessions, sessions: sessions, codexRecords: codexRecords };
 }
 
 // A running Claude session with no turn and no background command holds no watch loop.
@@ -366,7 +371,7 @@ function recordWatchQos(deps: WatchTickDeps, input: Omit<WatchQosTickInput, "now
 function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   const at = new Date(deps.nowMs).toISOString();
   const installs = readInstallHistory(deps.paths.muggleInstallLogFile);
-  const { processTable, processes, claudeSessions, sessions } = observeSessions(deps, installs);
+  const { processTable, processes, claudeSessions, sessions, codexRecords } = observeSessions(deps, installs);
   const switches = capabilitySwitchesOf(deps.capabilities ?? []);
   const keptDownSessions = readKeepDownList(deps.paths.watchDir);
   const freeMemoryBytes = (deps.readFreeMemoryBytes ?? freemem)();
@@ -405,6 +410,15 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   const closeOut = closeOutTerminalSlots(allAssessments, deps, at);
   const assessments = allAssessments.filter((assessment) => !closeOut.closedOutSlugs.includes(assessment.slug));
   const findings = deriveWatchFindings(assessments, processes ?? [], isPollingDisabled);
+  const register = observeRegister({
+    paths: deps.paths,
+    claudeSessions: claudeSessions,
+    codexRecords: codexRecords,
+    processTable: processTable,
+    assessments: assessments,
+    keptDownSessions: keptDownSessions,
+    previous: readRegister(deps.paths.watchDir),
+  });
   const capabilityEvents: WatchEvent[] = [];
 
   let localE2e: LocalE2eSnapshot | undefined;
@@ -658,6 +672,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
     localE2e: localE2e,
     keptDownSessions: keptDownSessions,
   };
+  writeRegister(deps.paths.watchDir, register);
   writeWatchSnapshot(deps.paths.watchDir, snapshot);
   return snapshot;
 }

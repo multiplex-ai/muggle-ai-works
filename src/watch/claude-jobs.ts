@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync, writeFileSync } from "../service-isolation/guarded-fs.js";
 import { join } from "path";
 import { CLAUDE_JOB_PULL_REQUEST_CHILD_KIND, CLAUDE_JOB_STATE_FILE_NAME, SESSION_NAME_FLAG } from "./constants.js";
-import { optionalString } from "./field-parsers.js";
-import type { ClaudeJobRecord, ClaudeJobSummary } from "./types.js";
+import { enumValueOf, optionalString } from "./field-parsers.js";
+import { ClaudeJobState, type ClaudeJobActivity, type ClaudeJobRecord, type ClaudeJobSummary } from "./types.js";
 
 function jobStatePath(jobsDir: string, shortId: string): string {
   return join(jobsDir, shortId, CLAUDE_JOB_STATE_FILE_NAME);
@@ -38,6 +38,39 @@ export function readClaudeJob(jobsDir: string, shortId: string): ClaudeJobRecord
   if (state === undefined) return undefined;
   const intent = optionalString(state.intent);
   return { respawnFlags: respawnFlagsOf(state), ...(intent === undefined ? {} : { intent: intent }) };
+}
+
+/**
+ * What a background session's job record says it is doing, or undefined when
+ * there is no readable record.
+ *
+ * Output shape: `{ declaredState: "working", nextStep: "start the build", backgroundTaskCount: 1, isSelfWaking: false }`
+ */
+export function readClaudeJobActivity(jobsDir: string, shortId: string): ClaudeJobActivity | undefined {
+  const state = readJobState(jobStatePath(jobsDir, shortId));
+  if (state === undefined) return undefined;
+  const runningTaskCount = (state.inFlight as { tasks?: unknown } | null | undefined)?.tasks;
+  const activity: ClaudeJobActivity = {
+    sessionId: optionalString(state.sessionId),
+    name: optionalString(state.name),
+    cwd: optionalString(state.cwd),
+    branch: optionalString(state.worktreeBranch),
+    accountId: optionalString(state.bridgeOwnerAccountUuid),
+    declaredState: enumValueOf(ClaudeJobState, state.state),
+    nextStep: optionalString(state.detail),
+    backgroundTaskCount: typeof runningTaskCount === "number" ? runningTaskCount : undefined,
+    isSelfWaking: typeof state.selfWake === "boolean" ? state.selfWake : undefined,
+  };
+  return activity;
+}
+
+/** The short ids Claude keeps a job record under. */
+export function listClaudeJobIds(jobsDir: string): string[] {
+  try {
+    return readdirSync(jobsDir);
+  } catch {
+    return [];
+  }
 }
 
 function childPullRequestUrlsOf(state: Record<string, unknown>): string[] {

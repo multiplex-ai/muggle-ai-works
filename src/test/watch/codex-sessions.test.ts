@@ -1,0 +1,73 @@
+import { mkdirSync, utimesSync, writeFileSync } from "fs";
+import { join } from "path";
+import { describe, expect, it } from "vitest";
+import { activeCodexSessionsOf, listCodexSessions } from "../../watch/codex-sessions.js";
+import { ClaudeTurnStatus } from "../../watch/types.js";
+import { makeTempDir } from "./fixtures.js";
+
+const NOW_MS = Date.parse("2026-12-31T12:00:00Z");
+const DAY_MS = 24 * 3_600_000;
+const SESSION_A = "01a2b6c5-ca84-7603-8d95-1bd6093dd2ef";
+const SESSION_B = "01a2bed7-93e5-7891-a36c-dcc89192657c";
+
+function writeRollout(sessionsDir: string, dayPath: string, fileId: string, ageMs: number, lines: unknown[]): string {
+  const dayDir = join(sessionsDir, ...dayPath.split("/"));
+  mkdirSync(dayDir, { recursive: true });
+  const rolloutPath = join(dayDir, `rollout-2026-12-28T14-48-48-${fileId}.jsonl`);
+  writeFileSync(rolloutPath, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+  utimesSync(rolloutPath, (NOW_MS - ageMs) / 1000, (NOW_MS - ageMs) / 1000);
+  return rolloutPath;
+}
+
+function metaOf(id: string, sessionId: string = id): unknown {
+  return { type: "session_meta", payload: { id: id, session_id: sessionId, cwd: "C:\\repo", creator_account_id: "acct" } };
+}
+
+const turnEvent = (type: string): unknown => ({ type: "event_msg", payload: { type: type } });
+
+describe("listCodexSessions", () => {
+  it("names a session by its own record, not by the file's last id", () => {
+    const sessionsDir = makeTempDir("codex");
+    const rolloutPath = writeRollout(sessionsDir, "2026/12/28", `${SESSION_A}_${SESSION_B}`, 60_000, [metaOf(SESSION_A)]);
+    expect(listCodexSessions(sessionsDir, NOW_MS)).toMatchObject([{ sessionId: SESSION_A, cwd: "C:\\repo", accountId: "acct", rolloutPath: rolloutPath }]);
+  });
+
+  it("falls back to the file's first id when the record cannot be read", () => {
+    const sessionsDir = makeTempDir("codex");
+    writeRollout(sessionsDir, "2026/12/28", `${SESSION_A}_${SESSION_B}`, 60_000, [{}]);
+    expect(listCodexSessions(sessionsDir, NOW_MS).map((session) => session.sessionId)).toEqual([SESSION_A]);
+  });
+
+  it("lists a session spread over two files once, at its newest", () => {
+    const sessionsDir = makeTempDir("codex");
+    writeRollout(sessionsDir, "2026/12/27", SESSION_A, DAY_MS, [metaOf(SESSION_A)]);
+    writeRollout(sessionsDir, "2026/12/28", `${SESSION_A}_${SESSION_B}`, 60_000, [metaOf(SESSION_A)]);
+    const sessions = listCodexSessions(sessionsDir, NOW_MS);
+    expect(sessions.map((session) => [session.sessionId, session.lastActivityAtMs])).toEqual([[SESSION_A, NOW_MS - 60_000]]);
+  });
+
+  it("leaves out a helper run filed under its parent session", () => {
+    const sessionsDir = makeTempDir("codex");
+    writeRollout(sessionsDir, "2026/12/28", SESSION_B, 60_000, [metaOf(SESSION_B, SESSION_A)]);
+    expect(listCodexSessions(sessionsDir, NOW_MS)).toEqual([]);
+  });
+
+  it("lists a quiet session, and one still written from a day dir weeks back", () => {
+    const sessionsDir = makeTempDir("codex");
+    writeRollout(sessionsDir, "2026/12/28", SESSION_A, 3 * DAY_MS, [metaOf(SESSION_A)]);
+    for (let day = 10; day < 20; day++) mkdirSync(join(sessionsDir, "2026", "12", String(day)), { recursive: true });
+    writeRollout(sessionsDir, "2026/12/04", SESSION_B, 60_000, [metaOf(SESSION_B)]);
+    const sessions = listCodexSessions(sessionsDir, NOW_MS);
+    expect(sessions.map((session) => session.sessionId).sort()).toEqual([SESSION_A, SESSION_B].sort());
+    expect(activeCodexSessionsOf(sessions, NOW_MS).map((session) => session.sessionId)).toEqual([SESSION_B]);
+  });
+
+  it("tells a turn in flight from one that finished", () => {
+    const sessionsDir = makeTempDir("codex");
+    writeRollout(sessionsDir, "2026/12/28", SESSION_A, 60_000, [metaOf(SESSION_A), turnEvent("task_complete"), turnEvent("task_started"), turnEvent("token_count")]);
+    writeRollout(sessionsDir, "2026/12/28", SESSION_B, 60_000, [metaOf(SESSION_B), turnEvent("task_started"), turnEvent("task_complete")]);
+    const statusById = new Map(listCodexSessions(sessionsDir, NOW_MS).map((session) => [session.sessionId, session.turnStatus]));
+    expect(statusById.get(SESSION_A)).toBe(ClaudeTurnStatus.Busy);
+    expect(statusById.get(SESSION_B)).toBe(ClaudeTurnStatus.Idle);
+  });
+});

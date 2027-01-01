@@ -12,7 +12,8 @@ import {
 import { cwdFromSessionHead, isLastLineUnterminated, optionalString, readFileHead, readFileTailLines } from "./field-parsers.js";
 import type { LimitStop, TranscriptReadBudget } from "./types.js";
 
-function findTranscriptPath(projectsDir: string, sessionId: string): string | undefined {
+/** The transcript file of a Claude session, or undefined when no project holds one. */
+export function findTranscriptPath(projectsDir: string, sessionId: string): string | undefined {
   let projectDirNames: string[];
   try {
     projectDirNames = readdirSync(projectsDir);
@@ -52,6 +53,22 @@ function parseTranscriptLine(line: string): TranscriptEntry | undefined {
 // links and hook output written after a stop do not continue it.
 function isConversationTurn(entry: TranscriptEntry): boolean {
   return (entry.type === "user" || entry.type === "assistant") && entry.isSidechain !== true && entry.isMeta !== true;
+}
+
+/**
+ * When the session's last main-thread turn was written, in epoch ms.
+ *
+ * @returns Undefined when the file is gone or that turn lies outside its tail.
+ */
+export function readLastTurnAtMs(transcriptPath: string): number | undefined {
+  const lines = readFileTailLines(transcriptPath, TRANSCRIPT_TAIL_BYTES) ?? [];
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const entry = parseTranscriptLine(lines[index]);
+    if (entry === undefined || !isConversationTurn(entry)) continue;
+    const turnAtMs = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
+    return Number.isNaN(turnAtMs) ? undefined : turnAtMs;
+  }
+  return undefined;
 }
 
 /**

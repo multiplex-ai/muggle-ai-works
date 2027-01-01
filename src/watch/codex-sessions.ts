@@ -1,10 +1,19 @@
 import { readdirSync, statSync } from "../service-isolation/guarded-fs.js";
 import { join } from "path";
-import { CODEX_ACTIVE_WINDOW_MS, CODEX_ROLLOUT_DAY_DIRS_SCANNED, CODEX_ROLLOUT_PREFIX } from "./constants.js";
-import { cwdFromSessionHead, readFileHead } from "./field-parsers.js";
-import { WorkSessionAgent, type WorkSession } from "./types.js";
+import {
+  CODEX_ACTIVE_WINDOW_MS,
+  CODEX_LISTED_WINDOW_MS,
+  CODEX_ROLLOUT_DAY_DIRS_SCANNED,
+  CODEX_ROLLOUT_PREFIX,
+  CODEX_ROLLOUT_TAIL_BYTES,
+  CODEX_TURN_COMPLETE_EVENT,
+  CODEX_TURN_STARTED_EVENT,
+} from "./constants.js";
+import { cwdFromSessionHead, optionalString, readFileHead, readFileTailLines } from "./field-parsers.js";
+import { ClaudeTurnStatus, WorkSessionAgent, type CodexSessionRecord, type WorkSession } from "./types.js";
 
-const ROLLOUT_SESSION_ID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
+// A continued session\'s file is named for the session first and its own segment second.
+const ROLLOUT_SESSION_ID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:_[0-9a-f-]+)?\.jsonl$/i;
 
 function sortedChildDirsDescending(dir: string): string[] {
   try {
@@ -31,13 +40,53 @@ function newestDayDirs(sessionsDir: string, limit: number): string[] {
   return dayDirs;
 }
 
+interface RolloutMeta {
+  ownId?: string;
+  sessionId?: string;
+  cwd?: string;
+  accountId?: string;
+}
+
+// A rollout's first line is its `session_meta`; a file without one still has its id in its name.
+function readRolloutMeta(rolloutPath: string): RolloutMeta {
+  const head = readFileHead(rolloutPath);
+  if (head === undefined) return {};
+  try {
+    const { payload } = JSON.parse(head.split("\n", 1)[0]) as { payload?: Record<string, unknown> };
+    return {
+      ownId: optionalString(payload?.id),
+      sessionId: optionalString(payload?.session_id),
+      cwd: optionalString(payload?.cwd),
+      accountId: optionalString(payload?.creator_account_id),
+    };
+  } catch {
+    return { cwd: cwdFromSessionHead(head) };
+  }
+}
+
+function readTurnStatus(rolloutPath: string): ClaudeTurnStatus | undefined {
+  const lines = readFileTailLines(rolloutPath, CODEX_ROLLOUT_TAIL_BYTES) ?? [];
+  for (let index = lines.length - 1; index >= 0; index--) {
+    if (!lines[index].includes(CODEX_TURN_STARTED_EVENT) && !lines[index].includes(CODEX_TURN_COMPLETE_EVENT)) continue;
+    try {
+      const entry = JSON.parse(lines[index]) as { type?: unknown; payload?: { type?: unknown } };
+      if (entry.type !== "event_msg") continue;
+      if (entry.payload?.type === CODEX_TURN_STARTED_EVENT) return ClaudeTurnStatus.Busy;
+      if (entry.payload?.type === CODEX_TURN_COMPLETE_EVENT) return ClaudeTurnStatus.Idle;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
 /**
- * Codex sessions whose rollout was written within the active window. Codex keeps
- * no session registry, so a recently appended rollout is the liveness signal; an
- * absent `~/.codex/sessions` simply yields none.
+ * Every Codex session written in the listed window, one entry each at its
+ * newest rollout. A helper run Codex files under another session is left out.
+ * An absent `~/.codex/sessions` yields none.
  */
-export function readCodexSessions(sessionsDir: string, nowMs: number): WorkSession[] {
-  const sessions: WorkSession[] = [];
+export function listCodexSessions(sessionsDir: string, nowMs: number): CodexSessionRecord[] {
+  const recordsById = new Map<string, CodexSessionRecord>();
   for (const dayDir of newestDayDirs(sessionsDir, CODEX_ROLLOUT_DAY_DIRS_SCANNED)) {
     let fileNames: string[];
     try {
@@ -46,24 +95,42 @@ export function readCodexSessions(sessionsDir: string, nowMs: number): WorkSessi
       continue;
     }
     for (const fileName of fileNames) {
-      const sessionId = fileName.match(ROLLOUT_SESSION_ID)?.[1];
-      if (!sessionId) continue;
       const rolloutPath = join(dayDir, fileName);
       let lastActivityAtMs: number;
+      let rolloutBytes: number;
       try {
-        lastActivityAtMs = statSync(rolloutPath).mtimeMs;
+        const rolloutStats = statSync(rolloutPath);
+        lastActivityAtMs = rolloutStats.mtimeMs;
+        rolloutBytes = rolloutStats.size;
       } catch {
         continue;
       }
-      if (nowMs - lastActivityAtMs > CODEX_ACTIVE_WINDOW_MS) continue;
-      const head = readFileHead(rolloutPath);
-      sessions.push({
+      if (nowMs - lastActivityAtMs > CODEX_LISTED_WINDOW_MS) continue;
+      const meta = readRolloutMeta(rolloutPath);
+      if (meta.sessionId !== undefined && meta.ownId !== undefined && meta.sessionId !== meta.ownId) continue;
+      const sessionId = meta.sessionId ?? meta.ownId ?? fileName.match(ROLLOUT_SESSION_ID)?.[1];
+      if (!sessionId || (recordsById.get(sessionId)?.lastActivityAtMs ?? 0) >= lastActivityAtMs) continue;
+      recordsById.set(sessionId, {
         agent: WorkSessionAgent.Codex,
         sessionId: sessionId,
-        cwd: head === undefined ? undefined : cwdFromSessionHead(head),
+        cwd: meta.cwd,
+        accountId: meta.accountId,
         lastActivityAtMs: lastActivityAtMs,
+        turnStatus: readTurnStatus(rolloutPath),
+        rolloutPath: rolloutPath,
+        rolloutBytes: rolloutBytes,
       });
     }
   }
-  return sessions;
+  return [...recordsById.values()];
+}
+
+/**
+ * The Codex sessions in use now: Codex keeps no session registry, so a
+ * recently appended rollout is the liveness signal.
+ */
+export function activeCodexSessionsOf(records: CodexSessionRecord[], nowMs: number): WorkSession[] {
+  return records
+    .filter((record) => nowMs - record.lastActivityAtMs <= CODEX_ACTIVE_WINDOW_MS)
+    .map((record) => ({ agent: record.agent, sessionId: record.sessionId, cwd: record.cwd, lastActivityAtMs: record.lastActivityAtMs }));
 }

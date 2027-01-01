@@ -39,9 +39,15 @@ export const CODEX_ACTIVE_WINDOW_MS = 10 * 60_000;
 /**
  * Newest Codex day dirs (`sessions/YYYY/MM/DD`) scanned. A rollout stays in the
  * dir of the day its session started, so a long-running session's file can sit
- * several days back.
+ * weeks back.
  */
-export const CODEX_ROLLOUT_DAY_DIRS_SCANNED = 7;
+export const CODEX_ROLLOUT_DAY_DIRS_SCANNED = 90;
+
+/** A Codex session whose rollout has not been written for this long is no longer listed. */
+export const CODEX_LISTED_WINDOW_MS = 30 * 24 * 60 * 60_000;
+
+/** Bytes read from the end of a rollout to find the turn it is on; one turn's tool output runs to megabytes. */
+export const CODEX_ROLLOUT_TAIL_BYTES = 4 * 1024 * 1024;
 
 /** Cap on `claude respawn` calls per tick, so a plugin update never restarts every session at once. */
 export const MAX_RESPAWNS_PER_TICK = 3;
@@ -321,6 +327,10 @@ export const MUGGLE_PLUGIN_ID = "muggleai@muggle-works";
 
 /** File name prefix Codex gives every session rollout. */
 export const CODEX_ROLLOUT_PREFIX = "rollout-";
+
+/** The rollout events that open and end a Codex turn. */
+export const CODEX_TURN_STARTED_EVENT = "task_started";
+export const CODEX_TURN_COMPLETE_EVENT = "task_complete";
 
 /** The postinstall log in the muggle data dir, one block per install. */
 export const MUGGLE_INSTALL_LOG_FILE = "postinstall.log";

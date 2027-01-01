@@ -112,6 +112,9 @@ export const TICKET_ANSWERED_LINE_PREFIX = "ANSWERED";
 /** The first word of a `ticket-answers` line saying why Linear could not be read; it never carries the key. */
 export const TICKET_ERROR_LINE_PREFIX = "ERROR";
 
+/** Why `ticket-answers` read nothing: its stdin was empty or not JSON, so no decision could be looked up. */
+export const LAST_SEEN_UNREADABLE_REASON = "could not read last_seen.json";
+
 /** `pr-watch-verdict.mjs` flags, without their leading dashes. */
 export const PR_KEY_FLAG = "pr-key";
 export const HEAD_FLAG = "head";
@@ -121,7 +124,6 @@ export const CI_FLAG = "ci";
 export const BODY_REVIEWS_FLAG = "body-reviews";
 export const CONVERSATION_COMMENTS_FLAG = "conversation-comments";
 export const UNANSWERED_THREADS_FLAG = "unanswered-threads";
-export const SLOT_FLAG = "slot";
 
 /** Separates the entries of the state projection's id lists. */
 export const STATE_LIST_SEPARATOR = ",";
@@ -142,4 +144,4 @@ export const PR_WATCH_VERDICT_USAGE =
   "--rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n" +
   "       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json\n" +
   "       pr-watch-verdict.mjs post-merge-watch --pr-key <owner/repo#n> < last_seen.json\n" +
-  "       pr-watch-verdict.mjs ticket-answers --slot <dir> --pr-key <owner/repo#n>";
+  "       pr-watch-verdict.mjs ticket-answers --pr-key <owner/repo#n> < last_seen.json";

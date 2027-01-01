@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { USAGE_EXIT_CODE } from "../../pr-watch/constants.js";
 import { parseVerdictArguments, runPrWatchVerdictCommand } from "../../pr-watch/verdictCommand.js";
@@ -225,23 +223,25 @@ describe("the shipped pr-watch-verdict.mjs", () => {
     expect(run.stdout).toBe("FORWARD_HOLD=0\n");
   });
 
-  it("ticket-answers prints why, never the key, and exits 0 when LINEAR_API_KEY is not set", () => {
-    const slot = mkdtempSync(join(tmpdir(), "ticket-answers-slot-"));
-    writeFileSync(
-      join(slot, "last_seen.json"),
+  it.each([
+    [
       lastSeen({
         decisions: {
           d1: { state: "open", commentId: 0, channel: "ticket", ticketIssueId: "issue-1", ticketCommentId: "comment-1", options: ["a", "b"] },
         },
       }),
-    );
-    const run = spawnSync(process.execPath, [SHIPPED_BUNDLE, "ticket-answers", "--slot", slot, "--pr-key", "o/r#7"], {
+      "ERROR LINEAR_API_KEY is not set where this agent runs\n",
+    ],
+    ["", "ERROR could not read last_seen.json\n"],
+  ])("ticket-answers reads last_seen.json from stdin and prints why, never the key, exiting 0 %#", (input, expectedStdout) => {
+    const run = spawnSync(process.execPath, [SHIPPED_BUNDLE, "ticket-answers", "--pr-key", "o/r#7"], {
+      input: input,
       env: { ...process.env, LINEAR_API_KEY: "" },
       encoding: "utf-8",
       windowsHide: true,
     });
     expect(run.status).toBe(0);
-    expect(run.stdout).toBe("ERROR LINEAR_API_KEY is not set where this agent runs\n");
+    expect(run.stdout).toBe(expectedStdout);
   });
 
   it("treats empty stdin as nothing recorded", () => {

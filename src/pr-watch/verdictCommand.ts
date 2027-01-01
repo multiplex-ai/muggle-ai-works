@@ -1,4 +1,3 @@
-import { join } from "path";
 import { createLinearRunner } from "../pr-decision/linearRunner.js";
 import type { LinearRunner } from "../pr-decision/types.js";
 import { resolveArmFloorEvidence } from "./armFloors.js";
@@ -8,19 +7,17 @@ import {
   CI_FLAG,
   CONVERSATION_COMMENTS_FLAG,
   HEAD_FLAG,
-  LAST_SEEN_FILE_NAME,
   PR_KEY_FLAG,
   PR_WATCH_VERDICT_USAGE,
   REBASE_DUE_FLAG,
   REBASE_DUE_YES,
   REBASE_KEY_FLAG,
-  SLOT_FLAG,
   UNANSWERED_THREADS_FLAG,
   USAGE_EXIT_CODE,
 } from "./constants.js";
 import { isForwardStagesInFlight } from "./forwardHold.js";
 import { formatOpenDecisions, formatOpenDocumentDecisions, formatOpenTicketDecisions } from "./openDecisions.js";
-import { lastSeenEntryFor, readSlotText } from "./slotFiles.js";
+import { lastSeenEntryFor } from "./slotFiles.js";
 import { resolveTicketAnswerLines } from "./ticketAnswers.js";
 import { resolveWatchTickVerdict } from "./tickVerdict.js";
 import { parseFeedbackIdList, parseUnansweredThreadComments } from "./unhandledFeedback.js";
@@ -65,8 +62,7 @@ const usageFailure = (problem: string): PrWatchVerdictOutcome => ({
  * `forward-hold` prints `FORWARD_HOLD=1\n`;
  * `post-merge-watch` prints `POST_MERGE_WATCH=settle\nBUILD_DECISION=build-after-design\nBUILD_DECISION_CHOICE=1\n`
  * — the last two empty unless the state is `settle`;
- * `ticket-answers` reads the `--slot`'s own `last_seen.json`, not `lastSeenJson`, and prints
- * `ANSWERED id=rollout choice=2\n` or `ERROR <reason>\n`, exiting 0 either way.
+ * `ticket-answers` prints `ANSWERED id=rollout choice=2\n` or `ERROR <reason>\n`, exiting 0 either way.
  */
 export function runPrWatchVerdictCommand(
   commandLine: string[],
@@ -140,10 +136,7 @@ export function runPrWatchVerdictCommand(
   }
 
   if (subcommand === PrWatchVerdictCommand.TicketAnswers) {
-    const slotPath = flags[SLOT_FLAG];
-    if (!slotPath) return usageFailure(`--${SLOT_FLAG} is required`);
-    const slotEntry = lastSeenEntryFor(readSlotText(join(slotPath, LAST_SEEN_FILE_NAME)), prKey);
-    const answerLines = resolveTicketAnswerLines(slotEntry, resolveLinearRunner);
+    const answerLines = resolveTicketAnswerLines(lastSeenJson, prKey, resolveLinearRunner);
     return { stdout: answerLines.map((line) => `${line}\n`).join(""), stderr: "", exitCode: 0 };
   }
 

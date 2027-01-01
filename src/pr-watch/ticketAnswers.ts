@@ -3,22 +3,35 @@ import { listLinearComments } from "../pr-decision/decisionLinear.js";
 import { decisionRecordsIn } from "../pr-decision/decisionStore.js";
 import { resolveTicketDecisionRecord, ticketDecisionsOnIssue } from "../pr-decision/decisionTicket.js";
 import type { LinearComment, LinearFailure, LinearRunner } from "../pr-decision/types.js";
-import { TICKET_ANSWERED_LINE_PREFIX, TICKET_ERROR_LINE_PREFIX } from "./constants.js";
+import { LAST_SEEN_UNREADABLE_REASON, TICKET_ANSWERED_LINE_PREFIX, TICKET_ERROR_LINE_PREFIX } from "./constants.js";
 import { resolveOpenTicketDecisions } from "./openDecisions.js";
-import type { LastSeenPrEntry } from "./types.js";
+import { lastSeenEntryFor } from "./slotFiles.js";
+
+function isJsonText(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
- * The lines `ticket-answers` prints for one PR's open ticket decisions: `ANSWERED id=<id> choice=<n|other>` for each
- * one its issue's comments answer, and `ERROR <reason>` for an issue Linear could not list or a missing key. Each issue
- * is listed once. It only reads: recording the answer, the receipt and any due default are left to the tick's
+ * The lines `ticket-answers` prints for the open ticket decisions `lastSeenJson` records under `prKey`: `ANSWERED id=<id> choice=<n|other>` for each
+ * one its issue's comments answer, and `ERROR <reason>` for an issue Linear could not list, a missing key, or a
+ * `last_seen.json` that is empty or not JSON. Each issue is listed once. It only reads: recording the answer, the receipt and any due default are left to the tick's
  * `muggle decision read`. The runner is resolved only when an open ticket decision needs it.
  *
  * Output shape: `["ANSWERED id=e2e-repair choice=2", "ERROR Linear could not list the comments: rate limited"]`.
  */
 export function resolveTicketAnswerLines(
-  lastSeenEntry: LastSeenPrEntry,
+  lastSeenJson: string,
+  prKey: string,
   resolveLinearRunner: () => LinearRunner | null,
 ): string[] {
+  // An unread file looks like one with nothing open, and that silence would hide every answer.
+  if (!isJsonText(lastSeenJson)) return [`${TICKET_ERROR_LINE_PREFIX} ${LAST_SEEN_UNREADABLE_REASON}`];
+  const lastSeenEntry = lastSeenEntryFor(lastSeenJson, prKey);
   const openTicketDecisions = resolveOpenTicketDecisions(lastSeenEntry);
   if (openTicketDecisions.length === 0) return [];
   const runLinear = resolveLinearRunner();

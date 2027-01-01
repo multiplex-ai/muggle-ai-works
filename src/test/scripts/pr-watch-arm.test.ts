@@ -1939,16 +1939,16 @@ const ticketAnswersRuns = (stubDir: string): string[] => {
     : [];
 };
 
-// Runs the loop over a slot seeded with `watermark` and `lastSeenEntry` while the PR stays quiet, `ticketAnswerLines`
-// standing in for the bundle's `ticket-answers` unless it is undefined.
+// Runs the loop over a slot seeded with `watermark` and a last_seen.json holding `lastSeenText` (none when null) while
+// the PR stays quiet, `ticketAnswerLines` standing in for the bundle's `ticket-answers` unless it is undefined.
 function loopOverTicketDecision(
   watermark: string,
   ticketAnswerLines?: string,
-  lastSeenEntry: object = { decisions: { t1: openTicketRecord() } },
+  lastSeenText: string | null = JSON.stringify({ "o/n#1": { decisions: { t1: openTicketRecord() } } }),
 ): { slot: string; stubDir: string; stdout: string } {
   const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
   writeFileSync(join(slot, "watch-watermark.env"), watermark);
-  writeFileSync(join(slot, "last_seen.json"), JSON.stringify({ "o/n#1": lastSeenEntry }));
+  if (lastSeenText !== null) writeFileSync(join(slot, "last_seen.json"), lastSeenText);
   const stubDir = stubGhDir("OPEN", "", 0, slot);
   writeFileSync(join(stubDir, "state.tsv"), decisionStateLine(""));
   if (ticketAnswerLines !== undefined) stubTicketAnswersNode(stubDir, ticketAnswerLines);
@@ -1980,7 +1980,7 @@ describe.skipIf(!hasBash)("pr-watch ticket decisions", () => {
     const { slot, stubDir, stdout } = loopOverTicketDecision(TICKET_WATERMARK, "ANSWERED id=t1 choice=2\n");
     expect(eventLines(stdout)).toEqual(["EVENT pr=1 decision answered id=t1 choice=2"]);
     expect(ticketAnswersRuns(stubDir)).toHaveLength(1);
-    expect(ticketAnswersRuns(stubDir)[0]).toContain(`ticket-answers --slot ${toBash(slot)} --pr-key o/n#1`);
+    expect(ticketAnswersRuns(stubDir)[0]).toMatch(/ ticket-answers --pr-key o\/n#1$/);
     expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="t1"\n');
 
     const nextStubDir = stubGhDir("OPEN", "", 0, slot);
@@ -1997,6 +1997,17 @@ describe.skipIf(!hasBash)("pr-watch ticket decisions", () => {
     const errorLines = readSlotFile(slot, "watch-fetch.log").split("\n").filter((line) => line.includes("ERROR"));
     expect(errorLines).toHaveLength(1);
     expect(errorLines[0]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ ERROR LINEAR_API_KEY is not set where this agent runs$/);
+  }, 60_000);
+
+  it.each([
+    ["missing", null],
+    ["not JSON", "{\"o/n#1\": {"],
+  ])("logs that last_seen.json could not be read when it is %s, and wakes no one", (_label, lastSeenText) => {
+    const { slot, stubDir, stdout } = loopOverTicketDecision(TICKET_WATERMARK, undefined, lastSeenText);
+    expect(eventLines(stdout)).toEqual([]);
+    expect(stdout).not.toContain("WATCH-FAIL");
+    expect(stateReadsServed(stubDir)).toBe(STATE_READS_BEFORE_SUPERSEDE);
+    expect(readSlotFile(slot, "watch-fetch.log")).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ ERROR could not read last_seen\.json$/m);
   }, 60_000);
 
   it("asks nothing while no ticket decision is watched", () => {

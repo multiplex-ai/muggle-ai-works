@@ -1,18 +1,10 @@
 import { readFileSync } from 'fs';
-import { join, dirname } from 'path';
 import { spawnSync } from 'child_process';
 import { homedir } from 'os';
+import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
 // src/pr-watch/cli.ts
-
-// src/pr-watch/types.ts
-var CiRollupBucket = /* @__PURE__ */ ((CiRollupBucket2) => {
-  CiRollupBucket2["Red"] = "red";
-  CiRollupBucket2["Pending"] = "pending";
-  CiRollupBucket2["Green"] = "green";
-  return CiRollupBucket2;
-})(CiRollupBucket || {});
 
 // src/pr-decision/constants.ts
 var REPLY_OPTION_ANSWER = /^\/muggle\s+(\d+)(?:\s|$)/;
@@ -90,7 +82,6 @@ function createLinearRunner(environment) {
 var MAX_REBASE_ATTEMPTS_PER_KEY = 2;
 var MAX_CI_FIX_ATTEMPTS_PER_HEAD = 3;
 var REBASE_KEY_SEPARATOR = "..";
-var LAST_SEEN_FILE_NAME = "last_seen.json";
 var USER_PREFERENCES_PATH_SEGMENTS = [".muggle-ai", "preferences.json"];
 var PREFERENCE_DEFAULTS_PATH_SEGMENTS = ["config", "preference-defaults.json"];
 var AUTO_REBASE_PREFERENCE_KEY = "autoRebase";
@@ -107,6 +98,7 @@ var WATERMARK_SAFE_DOCUMENT_PATH = /^[^,"\r\n]+$/;
 var WATERMARK_SAFE_LINEAR_ID = /^[A-Za-z0-9-]+$/;
 var TICKET_ANSWERED_LINE_PREFIX = "ANSWERED";
 var TICKET_ERROR_LINE_PREFIX = "ERROR";
+var LAST_SEEN_UNREADABLE_REASON = "could not read last_seen.json";
 var PR_KEY_FLAG = "pr-key";
 var HEAD_FLAG = "head";
 var REBASE_KEY_FLAG = "rebase-key";
@@ -115,12 +107,11 @@ var CI_FLAG = "ci";
 var BODY_REVIEWS_FLAG = "body-reviews";
 var CONVERSATION_COMMENTS_FLAG = "conversation-comments";
 var UNANSWERED_THREADS_FLAG = "unanswered-threads";
-var SLOT_FLAG = "slot";
 var STATE_LIST_SEPARATOR = ",";
 var THREAD_COMMENT_REVIEW_SEPARATOR = ":";
 var REBASE_DUE_YES = "yes";
 var USAGE_EXIT_CODE = 2;
-var PR_WATCH_VERDICT_USAGE = "usage: pr-watch-verdict.mjs arm-floors --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> [--body-reviews <ids>] [--conversation-comments <ids>] [--unanswered-threads <comment:review,...>] < last_seen.json\n       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> --rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json\n       pr-watch-verdict.mjs ticket-answers --slot <dir> --pr-key <owner/repo#n>";
+var PR_WATCH_VERDICT_USAGE = "usage: pr-watch-verdict.mjs arm-floors --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> [--body-reviews <ids>] [--conversation-comments <ids>] [--unanswered-threads <comment:review,...>] < last_seen.json\n       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> --rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json\n       pr-watch-verdict.mjs ticket-answers --pr-key <owner/repo#n> < last_seen.json";
 
 // src/pr-watch/attempts.ts
 function recordedCount(counts, key) {
@@ -307,13 +298,6 @@ function resolveArmFloorEvidence(lastSeenEntry, headSha, rebaseKey, maxCatchUpRe
     openTicketDecisions: resolveOpenTicketDecisions(lastSeenEntry)
   };
 }
-function readSlotText(filePath) {
-  try {
-    return readFileSync(filePath, "utf-8");
-  } catch {
-    return "";
-  }
-}
 function readJsonRecord(filePath) {
   try {
     return asRecord(JSON.parse(readFileSync(filePath, "utf-8")));
@@ -324,9 +308,9 @@ function readJsonRecord(filePath) {
 function asRecord(candidate) {
   return candidate !== null && typeof candidate === "object" && !Array.isArray(candidate) ? candidate : {};
 }
-function lastSeenEntryFor(lastSeenJson2, prKey) {
+function lastSeenEntryFor(lastSeenJson, prKey) {
   try {
-    return asRecord(asRecord(JSON.parse(lastSeenJson2))[prKey]);
+    return asRecord(asRecord(JSON.parse(lastSeenJson))[prKey]);
   } catch {
     return {};
   }
@@ -500,7 +484,17 @@ function ticketDecisionsOnIssue(records, ticketIssueId) {
 }
 
 // src/pr-watch/ticketAnswers.ts
-function resolveTicketAnswerLines(lastSeenEntry, resolveLinearRunner) {
+function isJsonText(text) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function resolveTicketAnswerLines(lastSeenJson, prKey, resolveLinearRunner) {
+  if (!isJsonText(lastSeenJson)) return [`${TICKET_ERROR_LINE_PREFIX} ${LAST_SEEN_UNREADABLE_REASON}`];
+  const lastSeenEntry = lastSeenEntryFor(lastSeenJson, prKey);
   const openTicketDecisions = resolveOpenTicketDecisions(lastSeenEntry);
   if (openTicketDecisions.length === 0) return [];
   const runLinear = resolveLinearRunner();
@@ -525,6 +519,14 @@ function resolveTicketAnswerLines(lastSeenEntry, resolveLinearRunner) {
   }
   return answerLines;
 }
+
+// src/pr-watch/types.ts
+var CiRollupBucket = /* @__PURE__ */ ((CiRollupBucket2) => {
+  CiRollupBucket2["Red"] = "red";
+  CiRollupBucket2["Pending"] = "pending";
+  CiRollupBucket2["Green"] = "green";
+  return CiRollupBucket2;
+})(CiRollupBucket || {});
 
 // src/pr-watch/tickVerdict.ts
 function resolveWatchTickVerdict(lastSeenEntry, observation, preferences) {
@@ -569,12 +571,12 @@ ${PR_WATCH_VERDICT_USAGE}
 `,
   exitCode: USAGE_EXIT_CODE
 });
-function runPrWatchVerdictCommand(commandLine2, lastSeenJson2, resolvePreferences, nowEpochSeconds = Math.floor(Date.now() / 1e3), resolveLinearRunner = () => createLinearRunner(process.env)) {
-  const [subcommand, ...flagTokens] = commandLine2;
+function runPrWatchVerdictCommand(commandLine, lastSeenJson, resolvePreferences, nowEpochSeconds = Math.floor(Date.now() / 1e3), resolveLinearRunner = () => createLinearRunner(process.env)) {
+  const [subcommand, ...flagTokens] = commandLine;
   const flags = parseVerdictArguments(flagTokens);
   const prKey = flags[PR_KEY_FLAG];
   if (!prKey) return usageFailure(`--${PR_KEY_FLAG} is required`);
-  const lastSeenEntry = lastSeenEntryFor(lastSeenJson2, prKey);
+  const lastSeenEntry = lastSeenEntryFor(lastSeenJson, prKey);
   const headSha = flags[HEAD_FLAG] ?? "";
   const rebaseKey = flags[REBASE_KEY_FLAG] ?? "";
   if (subcommand === "arm-floors" /* ArmFloors */) {
@@ -621,10 +623,7 @@ OPEN_TICKET_DECISIONS=${formatOpenTicketDecisions(evidence.openTicketDecisions)}
 `, stderr: "", exitCode: 0 };
   }
   if (subcommand === "ticket-answers" /* TicketAnswers */) {
-    const slotPath = flags[SLOT_FLAG];
-    if (!slotPath) return usageFailure(`--${SLOT_FLAG} is required`);
-    const slotEntry = lastSeenEntryFor(readSlotText(join(slotPath, LAST_SEEN_FILE_NAME)), prKey);
-    const answerLines = resolveTicketAnswerLines(slotEntry, resolveLinearRunner);
+    const answerLines = resolveTicketAnswerLines(lastSeenJson, prKey, resolveLinearRunner);
     return { stdout: answerLines.map((line) => `${line}
 `).join(""), stderr: "", exitCode: 0 };
   }
@@ -670,9 +669,7 @@ function readLastSeenFromStdin() {
     return "";
   }
 }
-var commandLine = process.argv.slice(2);
-var lastSeenJson = commandLine[0] === "ticket-answers" /* TicketAnswers */ ? "" : readLastSeenFromStdin();
-var outcome = runPrWatchVerdictCommand(commandLine, lastSeenJson, () => resolveWatchPreferences());
+var outcome = runPrWatchVerdictCommand(process.argv.slice(2), readLastSeenFromStdin(), () => resolveWatchPreferences());
 process.stderr.write(outcome.stderr);
 process.stdout.write(outcome.stdout);
 process.exitCode = outcome.exitCode;

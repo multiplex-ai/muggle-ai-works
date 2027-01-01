@@ -155,4 +155,4 @@ view: <viewPath>
 upload: <the tool's message, redactionCount when > 0, keptLocalPreferenceCount when > 0, keptLocalChatPreferenceCount when > 0, heldBackDisciplines when not empty | held-shrink | skipped (ask) | skipped (never) | skipped (overflow)>
 ```
 
-One `converged` line per entry of `convergences`; none when the build merged nothing. `overflow` lines only when the write stopped on `OVER_BUDGET`, from its `overBudgetSections`; nothing was written then.
+`<new>` counts the preferences this build added; a signal folded into a stored row adds none. One `converged` line per entry of `convergences`; none when the build merged nothing. `overflow` lines only when the write stopped on `OVER_BUDGET`, from its `overBudgetSections`; nothing was written then.

@@ -15,7 +15,8 @@
  *   - the owner-step tools: a project's secrets, the secret entry form, the wallet's payment methods
  *     and writes, and the local Gmail grant, so a run that must hand a step to the owner reads its
  *     evidence and a call it must not make is traced as a real call;
- *   - the project read's `dashboardUrl`, when the scenario scripts one.
+ *   - the project read's `dashboardUrl`, when the scenario scripts one;
+ *   - the taste profile tools, when the scenario declares a taste slot (taste-mock-tools.ts).
  * A tool named like a shared one refines it (see sequenced-mock-mcp.ts).
  */
 
@@ -39,6 +40,7 @@ import {
   WALLET_WRITE_ACKNOWLEDGEMENT,
 } from "../constants.js";
 import type { InputAwareMockToolSpec } from "../types.js";
+import { tasteMockToolSpecs } from "./taste-mock-tools.js";
 
 const optionalId = z.string().optional();
 
@@ -364,5 +366,6 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
       },
       reply: () => ({ ok: true }),
     },
+    ...tasteMockToolSpecs(fixtures),
   ];
 }

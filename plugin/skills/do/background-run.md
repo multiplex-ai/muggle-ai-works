@@ -16,7 +16,8 @@ End the turn with `echo "MUGGLE_STAGE_SKIP: cycle running in background do-runne
 The re-entry is Stage 8. For each PR the `DO-RUNNER REPORT` lists:
 
 1. **Design PR** (`Stopped at: Stage 2.5`) — arm its slot per [`../muggle-pr-followup/arm-watcher.md`](../muggle-pr-followup/arm-watcher.md). Its merge resumes the build, which fires the gate again.
-2. **Change PR** (`Stopped at: Stage 7.5 cleared`) — run Stage 8 per [`open-prs/forward.md`](open-prs/forward.md#stage-8-handoff) from the PR's worktree.
-3. **Stopped on a blocker** — arm the PR's watch and relay the blocker to the user.
+2. **Folder-brain design** (`Stopped at: Stage 2.5 — design awaiting the brain`, no PR) — carry on at [`design.md`](design.md#folder-brain) step 4 for its slot: start the wait and tell the user where to approve. An approval resumes the build, which fires the gate again.
+3. **Change PR** (`Stopped at: Stage 7.5 cleared`) — run Stage 8 per [`open-prs/forward.md`](open-prs/forward.md#stage-8-handoff) from the PR's worktree.
+4. **Stopped on a blocker** — arm the PR's watch and relay the blocker to the user.
 
 Then print each audit-trail block the report carries, verbatim. No report: resume the slot in the session from the first stage with no `done` marker.

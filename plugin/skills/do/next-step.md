@@ -45,7 +45,13 @@ Left over: #145 shipped [E2E FAILING]; review 2210 on #142 escalated
 
 No other chat's slot or ledger appears in the block.
 
+## Brain lines
+
+With a brain connected, the session message, and only it, ends with the record's `brainUpdate` and the proposals waiting for the user (`muggle brain propose --list`), each with its id. It asks nothing. The user approves one by saying so in a session → `muggle brain record --approved <id>`. Never approve one for them, and never write one they did not name.
+
 ## Closing comment
+
+**Leave out the brain's PRs.** When the comment goes on a PR outside the brain, a PR in the brain is named nowhere in it — no status line, option, count, title or link — unless `muggle brain check --repo <owner/repo>` prints `target=private` for the repository being commented on. `target=public`, `target=unknown` and a failed check all leave it out. A PR is in the brain when its ledger record has `inBrain`, or its repo is the one its slot's `Brain:` line names; this covers other chats' slots too. The session's own status block still lists them. Then run the finished comment through the [brain check](../_shared/vcs/common/push-to-branch.md#brain-check).
 
 One top-level comment on `<slug>`'s PR, signed with `--mode loop` per [`top-level-comment.md`](../_shared/vcs/github/top-level-comment.md) (`gitlab`: [`mr-note.md`](../_shared/vcs/gitlab/mr-note.md)): the status block first — options without it ask the user to decide blind — then the next steps, each with the command that runs it:
 
@@ -55,4 +61,4 @@ One top-level comment on `<slug>`'s PR, signed with `--mode loop` per [`top-leve
 
 Under [`autoBuildAfterDesign`](../muggle-preferences/preference-gates/autoBuildAfterDesign.md) `always` a merged design spec's build has already started, so neither the comment nor the session offers to start it.
 
-The session prints the same status block and the comment's link, and may summarize; it asks nothing, through the question tool or as text. The user's next message, whenever it comes, is a new instruction.
+The session prints the full status block and the comment's link, and may summarize; it asks nothing, through the question tool or as text. The user's next message, whenever it comes, is a new instruction.

@@ -1,3 +1,8 @@
+import { createDefaultLeakDeps } from "../brain/leak/checkLeak.js";
+import { describeLeakCheck } from "../brain/leak/describeLeak.js";
+import { checkSlotLeak } from "../brain/leak/slotLeak.js";
+import { TextKind, type PushContents } from "../brain/leak/types.js";
+import { GITHUB_HOST } from "../brain/visibility/constants.js";
 import { defaultGhRunner } from "../pr-walkthrough/gh.js";
 import { createLinearRunner } from "../pr-decision/linearRunner.js";
 import { resolvePreferenceValue } from "../pr-watch/watchPreferences.js";
@@ -22,6 +27,15 @@ function failWith(message: string): void {
   process.exitCode = 1;
 }
 
+/** Why a decision comment may not go on a repository's PR; undefined when it may. */
+export function findDecisionLeak(repo: string, commentText: string, workingDirectory: string, leakDeps = createDefaultLeakDeps()): string | undefined {
+  const contents: PushContents = {
+    targets: [{ repositoryKey: `${GITHUB_HOST}/${repo}` }],
+    texts: [{ label: "the decision", text: commentText, kind: TextKind.Prose }],
+  };
+  return describeLeakCheck(checkSlotLeak(workingDirectory, contents, leakDeps));
+}
+
 function defaultDecisionDeps(): DecisionDeps {
   return {
     runGh: defaultGhRunner,
@@ -29,6 +43,7 @@ function defaultDecisionDeps(): DecisionDeps {
     readPreference: (preferenceKey) => resolvePreferenceValue(preferenceKey),
     environment: process.env,
     runLinear: createLinearRunner(process.env),
+    findLeak: findDecisionLeak,
   };
 }
 

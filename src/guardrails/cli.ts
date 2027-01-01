@@ -27,7 +27,7 @@ import {
   closingMessageOffersNextOptions,
   prTerminalGateDecision,
 } from "./prTerminal.js";
-import { findActiveMuggleSlots } from "./muggleSlotActivity.js";
+import { findActiveMuggleSlots, listOwnedSlotPaths } from "./muggleSlotActivity.js";
 import {
   closingMessageEndsOnQuestion,
   isChatDecisionThisTurn,
@@ -194,6 +194,10 @@ import { callFailed } from "./callOutcome.js";
 import { evaluateReportPost } from "./reportGate.js";
 import { evaluateReviewThreadResolve } from "./reviewThreadResolve.js";
 import { evaluateDraftPr } from "./draftPr.js";
+import { findBrainLeak } from "./brainLeak.js";
+import { readDesignStage } from "../brain/approval/slotFiles.js";
+import { DesignStage } from "../brain/approval/types.js";
+import { createDefaultLeakDeps } from "../brain/leak/checkLeak.js";
 import { evaluateLeaseBypass } from "./leaseBypass.js";
 import { HostId } from "../../packages/mcps/src/shared/hosts/types.js";
 import { allowPermission, envelope, blockStop, denyTool, mergeHookOutputs } from "./emit.js";
@@ -974,7 +978,8 @@ function reapedWorkGate(): string {
 
 function buildFollowthroughGate(): string {
   const state = readState(sessionId);
-  const decision = buildFollowthroughDecision(state);
+  const isAwaitingApproval = listOwnedSlotPaths(sessionId, input.cwd).some((slotPath) => readDesignStage(slotPath) === DesignStage.PendingInBrain);
+  const decision = buildFollowthroughDecision(state, MAX_BUILD_BLOCKS, isAwaitingApproval);
   if (decision.action === BuildFollowthroughAction.Release) return releaseGate("buildSkipped");
   if (decision.action === BuildFollowthroughAction.None) return "{}";
   recordGateBlock("buildBlockCount", decision.blockCount);
@@ -1193,6 +1198,16 @@ function draftPrGate(): string {
   const draftVerdict = evaluateDraftPr(input);
   if (!draftVerdict.deny || !draftVerdict.reason) return "{}";
   return denyTool(draftVerdict.reason, host);
+}
+
+// A check that fails must refuse: the wrapper reads a crash as nothing to say.
+function brainLeakGate(): string {
+  try {
+    return denyTool(findBrainLeak(input, createDefaultLeakDeps()) ?? "", host);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return denyTool(`Not published: the check for private knowledge base details failed. ${reason} Run \`muggle brain check\` to see what it finds.`, host);
+  }
 }
 
 function buildRouter(): string {
@@ -1456,6 +1471,7 @@ const handlers: Record<string, () => string> = {
   "resolve-gate": resolveGate,
   "draft-pr-gate": draftPrGate,
   "lease-bypass-gate": leaseBypassGate,
+  "brain-leak-gate": brainLeakGate,
   "build-router": buildRouter,
   "skill-stages": skillStages,
   "record-stage-read": recordStageRead,

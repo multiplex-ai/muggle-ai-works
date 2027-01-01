@@ -53,6 +53,7 @@ Gather every fact you can resolve without the user:
 10. **`autoE2ETest` preference.** Read the session-context preferences line. Unset → treat as `always` (this gate's default — opposite of the system-wide `ask` default). `ask` → item 13. `always` → no question; stage 6 runs.
 11. **Wave or stream?** Group the task's PRs per [`wave-or-stream.md`](wave-or-stream.md). Parts of one change across repos form a **wave** ([`wave-e2e.md`](wave-e2e.md)): record each member's worktree path for the `Wave members` block, or `Wave: off — <reason>` when one fails a wave condition. Unrelated fixes — "fix these three bugs" — form a **stream**: one change per fix, each with its own slug, session directory, branch, worktree, PR and E2E run ([`background-e2e.md`](background-e2e.md)). When unsure, a stream. The resolved values apply to every change unless a fix names another repo; state the grouping in the handoff so the user sees how many PRs ship and which share a run.
 12. **CI check present?** For each GitHub repo, whether `.github/workflows/muggle-walkthrough.yml` exists on its default branch. Missing and [`autoInstallCiWorkflow`](../muggle-preferences/preference-gates/autoInstallCiWorkflow.md) resolves to `ask` → item 14.
+13. **Brain.** Resolve where this change's designs live per [`../_shared/brain.md`](../_shared/brain.md#find-it), and record it as `Brain:`.
 
 ## Resolving the decisions
 
@@ -106,6 +107,7 @@ Write **`state.md`** with every resolved value, verbatim, in this format:
 - Branch: <branch-name>
 - Spec document: <repo-relative path> | none
 - Ticket: <Linear identifier or URL | none>
+- Brain: none | <folder | git> <location> (<ready | unreachable | unconfirmed>)
 - Working tree: <absolute path of the change's worktree>
 - Validation: <strategy>
 - Local URL: <url or N/A>
@@ -139,7 +141,7 @@ Also initialize `iterations/001.md` with a header:
 
 ## Handoff
 
-Return control to the muggle-do driver with a one-line summary naming the defaults taken: `pre-flight complete — <repo>, branch <branch> → <PR target>, <validation>; <n> open decision(s) go to the design PR | defaults taken for <items>; reply to override. Proceeding to requirements and design.` Add the login URL when item 10 started one. Print nothing else of the answers — they are in `state.md` and the iteration log. The line ends without a question.
+Return control to the muggle-do driver with a one-line summary naming the defaults taken: `pre-flight complete — <repo>, branch <branch> → <PR target>, <validation>; <n> open decision(s) go to the design PR | defaults taken for <items>; reply to override. Proceeding to requirements and design.` Add the login URL when item 10 started one, and one line saying where the design goes: the brain, or, with `Brain: none`, `Designs stay with the repository's own docs — muggle brain setup connects a knowledge base.` Print nothing else of the answers — they are in `state.md` and the iteration log. The line ends without a question.
 
 ## Non-negotiables
 

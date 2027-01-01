@@ -36,7 +36,8 @@ export function applyBuildSkip(state: GuardrailState, skipped: boolean): Guardra
  * session ends, and the watcher gate only fires once a PR exists.
  *
  * Pure: the caller reads the state.
- * - `None`    — nothing owed (no Muggle build entered, a PR was handled, or a skip recorded).
+ * - `None`    — nothing owed (no Muggle build entered, a PR was handled, or a skip recorded), or the build waits for the
+ *               customer to approve its design in a folder, which opens no PR.
  * - `Block`   — a Muggle build shipped no PR; force the turn on.
  * - `Release` — blocked `maxBlocks` times already; stop nagging so a build that
  *               legitimately resolves without a PR can't trap the session.
@@ -44,12 +45,14 @@ export function applyBuildSkip(state: GuardrailState, skipped: boolean): Guardra
 export function buildFollowthroughDecision(
   state: GuardrailState,
   maxBlocks: number = MAX_BUILD_BLOCKS,
+  isAwaitingApproval: boolean = false,
 ): BuildFollowthroughDecision {
   const blockCount = state.buildBlockCount ?? 0;
   const owed =
     state.muggleBuildEntered === true &&
     state.buildSkipped !== true &&
-    state.prsHandled.length === 0;
+    state.prsHandled.length === 0 &&
+    !isAwaitingApproval;
   if (!owed) return { action: BuildFollowthroughAction.None, blockCount: blockCount };
   if (blockCount >= maxBlocks) {
     return { action: BuildFollowthroughAction.Release, blockCount: blockCount };

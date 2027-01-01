@@ -153,6 +153,8 @@ export interface DecisionDeps {
   environment: Record<string, string | undefined>;
   /** Sends a request to Linear, or null when `LINEAR_API_KEY` is not set where this runs. */
   runLinear: LinearRunner | null;
+  /** Why a comment may not go on this repository's PRs: no hook sees a post made from Node. */
+  findLeak?: (repo: string, commentText: string, workingDirectory: string) => string | undefined;
 }
 
 /** What `resolveDecisionChannel` weighs: the owner's two preferences, the slot's spec document and ticket, and who can answer. */

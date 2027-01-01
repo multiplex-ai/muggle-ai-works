@@ -33,7 +33,7 @@ Runs an autonomous dev cycle from requirements to PR. **Fire and review:** the u
 
 **Waves and streams.** A session's PRs are either a **wave** — one change split across repos — or a **stream** of independent changes, or both; [`../do/wave-or-stream.md`](../do/wave-or-stream.md) defines which is which, and pre-flight decides it once.
 
-**Design PRs.** A change that needs a design stops after Stage 2.5 with a `[DESIGN]` PR carrying the spec. Merging it is the approval: the merge's cleanup resumes the cycle at Stage 3; closing it unmerged rejects the design. See [`../do/design.md`](../do/design.md).
+**Design PRs.** A change that needs a design stops after Stage 2.5 with a `[DESIGN]` PR carrying the spec. Merging it is the approval: the merge's cleanup resumes the cycle at Stage 3; closing it unmerged rejects the design. With a [folder brain](../_shared/brain.md) connected there is no design PR: the customer approves in the document or in a session, and the agent never approves for them. See [`../do/design.md`](../do/design.md).
 
 **Multi-repo waves.** When a task's PRs need each other to work — one PR per repo — they form a wave: every repo's service starts from its branch, Stage 6 runs **one** E2E pass against the combined stack, and that same result is posted to every PR in the wave. See [`../do/wave-e2e.md`](../do/wave-e2e.md); pre-flight decides whether a cycle is a wave.
 

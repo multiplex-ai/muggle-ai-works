@@ -26,6 +26,7 @@ import { WATCH_SERVICE_QUIET_OUTCOMES } from "../../watch/constants.js";
 import { applyWatchServiceChoice, createDefaultWatchServiceInstallDeps } from "../../watch/install-service.js";
 import { applyCiWorkflowPreference } from "./ci-question.js";
 import { CiOfferOutcome, type AskQuestion } from "./ci-question-types.js";
+import { runBrainStepOnce } from "../brain/brain-terminal-step.js";
 import { runLlmSourceStep } from "../llm-source/llm-source-terminal-step.js";
 import { runTerminalWalkthrough } from "./init-terminal-wizard.js";
 import type { IInitOptions } from "./init-types.js";
@@ -171,5 +172,8 @@ export async function initCommand(options: IInitOptions): Promise<void> {
     await runLlmSourceStep();
   }
   await runInteractiveCiOffer();
+  if (!onboardingOutcome.skip) {
+    await runBrainStepOnce();
+  }
   runWatchServiceOffer();
 }

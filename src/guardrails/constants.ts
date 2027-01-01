@@ -757,3 +757,99 @@ export const TASTE_CHECK_DELIVER_SUBCOMMAND = "taste-check-deliver";
 
 /** Longest Codex's turn-end gate waits on the check's change set; Codex allows its hooks the launcher allowance on top. */
 export const TASTE_CHECK_GATE_TIMEOUT_MS = 8_000;
+
+/** Code-host CLIs whose commands publish text. */
+export const CODE_HOST_PROGRAMS: readonly string[] = ["gh", "glab"];
+
+/** What `gh` and `glab` publish text on. */
+export const PUBLISHING_GROUPS: readonly string[] = ["pr", "mr", "issue", "release", "gist", "snippet"];
+
+/** The groups whose posts belong to an account, so that no repository says who can read them. */
+export const ACCOUNT_POST_GROUPS: readonly string[] = ["gist", "snippet"];
+
+/** Their options taking a value of their own. */
+export const ACCOUNT_POST_VALUE_OPTIONS: readonly string[] = [
+  "-a", "--add", "-d", "--desc", "--description", "-f", "--filename", "-r", "--remove", "-t", "--title", "-v", "--visibility", "-R", "--repo",
+];
+
+/** An option naming a file added to one. */
+export const ACCOUNT_POST_FILE_OPTIONS: readonly string[] = ["-a", "--add"];
+
+/** Their subcommands whose first operand is the post rather than a file. */
+export const ACCOUNT_POST_CHANGE_VERBS: readonly string[] = ["edit", "update"];
+
+/** The subcommands that put text there. */
+export const PUBLISHING_VERBS: readonly string[] = [
+  "create", "new", "edit", "update", "comment", "note", "review", "close", "reopen", "merge", "upload",
+];
+
+/** `gh api` and `glab api` options taking a value of their own. */
+export const API_VALUE_OPTIONS: readonly string[] = [
+  "-X", "--method", "-H", "--header", "-f", "--raw-field", "-F", "--field", "--form", "--input", "-q", "--jq", "-t", "--template", "--hostname", "-p", "--preview", "--cache", "-R", "--repo",
+];
+
+/** An `api` option that sends something, and so makes the call a post when no method is named. */
+export const API_SENDING_OPTION = /^(?:-[fF]|--(?:raw-)?field|--form|--input)/;
+
+/** An option naming the file whose text is posted; `-F` is that for every command but `api`. */
+export const BODY_FILE_OPTION = /^(?:--body-file|--notes-file|--input)(?:=|$)/;
+export const SHORT_BODY_FILE_OPTION = "-F";
+
+/** `git` options, before its subcommand, taking a value of their own. */
+export const GIT_VALUE_OPTIONS: readonly string[] = ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"];
+
+/** `git push` options taking a value of their own. */
+export const PUSH_VALUE_OPTIONS: readonly string[] = ["-o", "--push-option", "--receive-pack", "--exec", "--repo"];
+
+/** `git` subcommands that leave what a later push in the same command publishes as it is. */
+export const COMMIT_KEEPING_GIT_COMMANDS: readonly string[] = [
+  "add", "status", "diff", "log", "show", "fetch", "rev-parse", "rev-list", "ls-files", "ls-remote", "symbolic-ref", "merge-base", "describe", "push",
+];
+
+/** A substitution that names the branch checked out. */
+export const CURRENT_BRANCH_SUBSTITUTION = /^(?:\$\(|`)\s*git (?:branch --show-current|rev-parse --abbrev-ref HEAD|symbolic-ref --short HEAD)\s*[)`]$/;
+
+/** A word the shell computes. */
+export const SHELL_COMPUTED_WORD = /[$`]/;
+
+/** Largest file read for a check; a larger text is refused and a larger binary file passed over. */
+export const MAX_PUBLISHED_FILE_BYTES = 1_048_576;
+
+/** Bytes looked at to tell a text from a binary file. */
+export const BINARY_PROBE_BYTES = 8_192;
+
+/** Text long enough to be file contents encoded for an API. */
+export const BASE64_TEXT = /^(?:[A-Za-z0-9+/]{4}\s*){4,}(?:[A-Za-z0-9+/]{2,3}={0,2})?\s*$/;
+
+/** The GraphQL mutation that commits through the API, and the field naming where to. */
+export const COMMIT_MUTATION = "createCommitOnBranch";
+export const COMMIT_REPOSITORY = /repositoryNameWithOwner\\?["']?\s*:\s*\\?["']([^"'\\]+)/g;
+
+/** A call of a GraphQL mutation, which takes one `input`. */
+export const GRAPHQL_MUTATION_CALL = /(\w+)\s*\((?:\s|\\n)*input\s*:/g;
+
+/** An `api` field whose value is read from a file, capturing the file. */
+export const API_FILE_FIELD = /^(?:-F|--field=)?[^=\s]+=@(.+)$/;
+
+/** The home directory as a shell path starts with it. */
+export const HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/;
+
+/** A file named without depending on the working directory. */
+export const ABSOLUTE_FILE = /^(?:[\\/]|[A-Za-z]:[\\/]|(?:~|\$HOME|\$\{HOME\})[\\/])/;
+
+/** What makes git use another repository or other remotes than its directory's: variables, options, and `-c` settings. */
+export const GIT_REPOSITORY_VARIABLE = /^(?:\$env:)?GIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE|CONFIG\w*)(?:=|$)/i;
+
+/** Commands that set a variable for what runs after them. */
+export const VARIABLE_SETTING_PROGRAMS: readonly string[] = ["export", "declare", "typeset", "readonly"];
+
+/** Programs that write a heredoc to a file as it stands. */
+export const HEREDOC_WRITING_PROGRAMS: readonly string[] = ["cat", "tee"];
+
+/** An output redirection, with the file when it is written in the same word. */
+export const OUTPUT_REDIRECTION = /^\d*>+/;
+
+/** Names of standard input as a body file. */
+export const STANDARD_INPUT_FILES: readonly string[] = ["-", "/dev/stdin"];
+export const GIT_REPOSITORY_OPTION = /^--(?:git-dir|work-tree|namespace|bare)(?:=|$)/;
+export const GIT_REMOTE_SETTING = /^(?:-c|--config-env=)?(?:remote|branch|push|url|include|includeif|core\.worktree)\b.*=/i;

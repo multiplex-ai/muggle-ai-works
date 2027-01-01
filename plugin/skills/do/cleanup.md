@@ -19,6 +19,8 @@ The facts [`next-step.md`](next-step.md) reports a finished PR from. Teardown de
 - `auditTrail` — the [audit trail](audit-trail.md) for this PR, rendered from the slot's `iterations/` and `requirements.md` while they still exist. A slot without them renders the gaps under `Missing`.
 - `teardown` — the note next-step prints, from this turn's teardown report: `cleaned up` when no row is `❌`, the first `❌` row's reason otherwise, `branch kept` when teardown did not run, `deferred — build decision open` while a [build decision watch](#build-decision-watch) holds it.
 - `finishedAt` — ISO-8601, when step 6 ran.
+- `inBrain` — `true` when the PR's repo is the one the slot's `Brain:` line names; absent otherwise. [`next-step.md`](next-step.md#closing-comment) keeps such a PR out of public comments.
+- `brainUpdate` — one line from [Brain update](#brain-update): what was written, the PR opened, or `not written — <reason>; kept as a proposal`. Absent when none was owed.
 - `designSpec` — `true` when the PR is `merged` and carries a design spec by the rule in [`autoBuildAfterDesign`](../muggle-preferences/preference-gates/autoBuildAfterDesign.md#design-spec); absent otherwise.
 - `designBuilds` — with `designSpec`, one entry per spec: `{ "spec": "<repo-relative path>", "buildSlug": "<slug>", "startedAt": null, "decision": null, "notStarted": null }`. [Build hand-off](#build-hand-off) sets `startedAt` (ISO-8601) when it starts that build and `decision` to the id it posted under `ask`; the [build decision watch](#build-decision-watch) sets `notStarted` to `declined` or `expired` when that decision ends without a build. A Stop gate reads these entries: a spec with no `startedAt` and no `notStarted` holds the turn end under `always` ([`../../hooks/README.md`](../../hooks/README.md)).
 
@@ -33,6 +35,7 @@ The facts [`next-step.md`](next-step.md) reports a finished PR from. Teardown de
 3. **Retire the cases the change replaced or removed (`merged` only).** Read the newest `e2eScope` recorded in the slot's `iterations/` ([`impact-analysis.md`](impact-analysis.md#output-state--e2escope)) — later cycles rescope, so the newest one describes what merged. Soft-delete each `retiredTestCases` entry with `muggle-remote-test-case-delete`, then each `retiredUseCases` entry with `muggle-remote-use-case-delete`, all in one message per kind. Before deleting a use case, confirm with `muggle-remote-test-case-list-by-use-case` that every test case under it is in the retired list: the delete cascades, so a test case added since scoping keeps the use case and its id is reported instead. An id already gone counts as deleted. On `closed` nothing is deleted — the change never landed, so the default branch still exercises those cases.
 4. **Capture the [terminal record](#terminal-record)** from the slot and the provider. This is the last read of `<slug>`'s slot: teardown may delete it next. On `merged`, read the PR's title and changed files (`gh pr view <n> --repo <owner/repo> --json title,files,mergedAt`) and apply the design-spec rule to set `designSpec` and `designBuilds`.
 4.5. **Resolve the build gate (`designSpec` only).** Resolve [`autoBuildAfterDesign`](../muggle-preferences/preference-gates/autoBuildAfterDesign.md) from the session's preferences line. Under `ask`, post its decision now, while `<slug>`'s slot still exists, once per spec, `--id build-after-design` (suffixed `-<n>` from the second spec on), record each id in its entry's `decision`, and start the [build decision watch](#build-decision-watch).
+4.7. **Update the brain (`merged` only)** per [Brain update](#brain-update), when it is owed. Whatever its outcome, go on to step 5.
 5. **Teardown (`merged` only).** Skipped while step 4.5 started a build decision watch: the watch needs the slot, so teardown runs when the watch settles. Otherwise, when the PR is `merged`, run [`../_shared/post-merge-cleanup.md`](../_shared/post-merge-cleanup.md) with `{worktreePath}` and `{branch}`. That file owns the teardown sequence **and its safety rules** — including skipping worktree-remove and local branch deletion when no worktree was used. This stage adds no teardown logic of its own. On `closed`, skip teardown — the branch and any worktree stay intact.
 6. **Record the PR in the [chat ledger](#chat-ledger).** Complete the terminal record with `teardown` and `finishedAt`, then write it to the ledger. The ledger is outside the slot, so this holds whether or not teardown cleared it.
 7. **Log while the slot exists.** When teardown's report marks `Session slot cleared` ✅, write nothing: the slot and its `followup.log` are gone, an append there fails or recreates the directory as a stray slot, and the retirement and teardown reports printed this turn are the record. Otherwise append a cleanup line to the session's `followup.log`, recording the case ids retired and whether teardown ran.
@@ -50,6 +53,21 @@ After step 7, replace the `Design: pending` line in `~/.muggle-ai/muggle-do/sess
 
 - `merged` → `Design: finalized — design PR <url> merged <ISO-8601 timestamp>`. The merge is the approval; the build resumes per [Build hand-off](#build-hand-off).
 - `closed` → `Design: rejected — design PR <url> closed unmerged <ISO-8601 timestamp>`, then step 8.
+
+## Brain update
+
+Owed when the slot's `state.md` has a `Brain:` other than `none`, and not for a PR in the brain itself: a design slot (`Design PR for:`), a brain slot (`Brain update for:`), or any PR with `inBrain`. So an update never triggers another. With several PRs in `prs.json`, the last one to merge runs it. Rules for the brain: [`../_shared/brain.md`](../_shared/brain.md).
+
+**Write only what the user approved.** That is the design's implemented mark, which this merge settles, and the decisions in the design they approved. Everything else is a proposal: decisions from review comments, and each place where what was built differs from the design, saved with `muggle brain propose --slot <slot> --title "<decision>" --file <draft>`.
+
+- **Folder** → `muggle brain record --slot <slot>` writes the approved part. Proposals wait for the user.
+- **Git** → one PR, whose merge is the approval, so it carries the approved part and this change's proposals:
+  1. In a worktree of the brain from `origin/<default branch>`, on branch `<Branch from state.md>-brain`, run `muggle brain record --slot <slot> --worktree <path>`, then commit and push per [`push-to-branch.md`](../_shared/vcs/common/push-to-branch.md).
+  2. Open it ready for review, titled `docs(brain): record <goal>`. **Never title it `[DESIGN]`**: that title starts a build. No file in it has a status line reading `Designed`.
+  3. Settle its walkthrough from that worktree: `echo "MUGGLE_E2E_SKIP: NOT_APPLICABLE: brain update only — no app surface"`.
+  4. Seed the slot `<slug>-brain` and arm its watch as [`design.md`](design.md#design-pr) step 5 does for a design slot, with `Brain update for: <slug>` in place of `Design PR for:` and `Design doc:`, and the line `Design: finalized — brain update, nothing to build`. Post no decisions on it.
+
+**A failure never holds the cleanup.** The user's PR has merged. When any part fails, or the brain is `unreachable` or `unconfirmed`, run `muggle brain propose --slot <slot> --implemented`, which keeps the unwritten part outside the slot; set `brainUpdate` to the reason and go on to step 5. Never retry in a loop, never write it anywhere else. If that command fails too, `brainUpdate` carries the unwritten text itself, for the closing message.
 
 ## Build hand-off
 

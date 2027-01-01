@@ -77,7 +77,9 @@ guardrail_read_transcript_tail() {
     local json_escaped_separator='\\'
     local transcript="${BASH_REMATCH[1]//"$json_escaped_separator"//}"
     [[ -f $transcript ]] || return 1
-    GUARDRAIL_TRANSCRIPT_TAIL="$(tail -c "$GUARDRAIL_TRANSCRIPT_TAIL_BYTES" "$transcript" 2>/dev/null)"
+    # exec makes the substitution's subshell become tail: without it, the redirection keeps bash from exec'ing tail
+    # in place, so the subshell forks it as a second process.
+    GUARDRAIL_TRANSCRIPT_TAIL="$(exec tail -c "$GUARDRAIL_TRANSCRIPT_TAIL_BYTES" "$transcript" 2>/dev/null)"
     GUARDRAIL_HAS_TRANSCRIPT_TAIL=1
   fi
   [[ -n $GUARDRAIL_HAS_TRANSCRIPT_TAIL ]]

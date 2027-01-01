@@ -45,7 +45,7 @@ guardrail_wants() {
   local transcript="${BASH_REMATCH[1]//"$json_escaped_separator"//}"
   [[ -f $transcript ]] || return 1
   local transcript_tail
-  transcript_tail="$(tail -c 20000 "$transcript" 2>/dev/null)"
+  transcript_tail="$(exec tail -c 20000 "$transcript" 2>/dev/null)"
   # Only the last assistant entry carrying text is the closing message; earlier turns' questions are answered history.
   local assistant_pattern='"type":[[:space:]]*"assistant"'
   local text_part_pattern='"type":[[:space:]]*"text"'

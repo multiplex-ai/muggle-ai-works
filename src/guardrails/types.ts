@@ -21,6 +21,8 @@ export interface ShellStep {
   operator: string;
   /** Where the command's first word starts in the script. */
   startIndex: number;
+  /** Present when a heredoc is the command's input. */
+  isFedByHeredoc?: true;
 }
 
 /** Whether a path is an existing directory. */
@@ -802,13 +804,16 @@ export interface ReapedWorkDecision {
   unrestartedNotices: ReapedTaskNotice[];
 }
 
+/** A command that runs before another one. */
+export type EarlierStep = Pick<ShellStep, "words" | "isFedByHeredoc">;
+
 /** A simple command found in a shell call, and where it runs. */
 export interface LocatedCommand {
   words: string[];
   /** Undefined when a move before it cannot be followed. */
   directory?: string;
-  /** What the same call runs before it. */
-  earlierWords: string[][];
+  /** What the same call runs before it, around a nested shell included. */
+  earlierSteps: EarlierStep[];
 }
 
 /** The edges the brain gate acts through. */

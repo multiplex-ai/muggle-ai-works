@@ -39,6 +39,7 @@ class ShellScriptReader {
   private commandStart = 0;
   private operator = "";
   private pendingHeredocs: ShellHeredoc[] = [];
+  private isFedByHeredoc = false;
 
   constructor(
     private readonly script: string,
@@ -161,6 +162,7 @@ class ShellScriptReader {
     if (!opener || delimiter === undefined) return false;
     this.endWord();
     this.pendingHeredocs.push({ delimiter: delimiter, isIndented: opener[1] === "-", readerWords: this.words });
+    this.isFedByHeredoc = true;
     this.index += opener[0].length;
     return true;
   }
@@ -207,13 +209,14 @@ class ShellScriptReader {
     this.endWord();
     if (this.words.some((word) => !COMMAND_GROUP_WORDS.includes(word))) {
       this.commands.push(this.words);
-      this.recordStep(this.words, this.commandStart);
+      this.recordStep(this.words, this.commandStart, this.isFedByHeredoc);
     }
     this.words = [];
+    this.isFedByHeredoc = false;
   }
 
-  private recordStep(words: string[], startIndex: number): void {
-    this.steps.push({ words: words, operator: this.operator, startIndex: startIndex });
+  private recordStep(words: string[], startIndex: number, isFedByHeredoc = false): void {
+    this.steps.push({ words: words, operator: this.operator, startIndex: startIndex, ...(isFedByHeredoc ? { isFedByHeredoc: true } : {}) });
     this.operator = "";
   }
 }

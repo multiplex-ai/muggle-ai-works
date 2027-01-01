@@ -762,7 +762,21 @@ export const TASTE_CHECK_GATE_TIMEOUT_MS = 8_000;
 export const CODE_HOST_PROGRAMS: readonly string[] = ["gh", "glab"];
 
 /** What `gh` and `glab` publish text on. */
-export const PUBLISHING_GROUPS: readonly string[] = ["pr", "mr", "issue", "release"];
+export const PUBLISHING_GROUPS: readonly string[] = ["pr", "mr", "issue", "release", "gist", "snippet"];
+
+/** The groups whose posts belong to an account, so that no repository says who can read them. */
+export const ACCOUNT_POST_GROUPS: readonly string[] = ["gist", "snippet"];
+
+/** Their options taking a value of their own. */
+export const ACCOUNT_POST_VALUE_OPTIONS: readonly string[] = [
+  "-a", "--add", "-d", "--desc", "--description", "-f", "--filename", "-r", "--remove", "-t", "--title", "-v", "--visibility", "-R", "--repo",
+];
+
+/** An option naming a file added to one. */
+export const ACCOUNT_POST_FILE_OPTIONS: readonly string[] = ["-a", "--add"];
+
+/** Their subcommands whose first operand is the post rather than a file. */
+export const ACCOUNT_POST_CHANGE_VERBS: readonly string[] = ["edit", "update"];
 
 /** The subcommands that put text there. */
 export const PUBLISHING_VERBS: readonly string[] = [
@@ -824,6 +838,18 @@ export const HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/;
 export const ABSOLUTE_FILE = /^(?:[\\/]|[A-Za-z]:[\\/]|(?:~|\$HOME|\$\{HOME\})[\\/])/;
 
 /** What makes git use another repository or other remotes than its directory's: variables, options, and `-c` settings. */
-export const GIT_REPOSITORY_VARIABLE = /^GIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE|CONFIG\w*)=/;
+export const GIT_REPOSITORY_VARIABLE = /^(?:\$env:)?GIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE|CONFIG\w*)(?:=|$)/i;
+
+/** Commands that set a variable for what runs after them. */
+export const VARIABLE_SETTING_PROGRAMS: readonly string[] = ["export", "declare", "typeset", "readonly"];
+
+/** Programs that write a heredoc to a file as it stands. */
+export const HEREDOC_WRITING_PROGRAMS: readonly string[] = ["cat", "tee"];
+
+/** An output redirection, with the file when it is written in the same word. */
+export const OUTPUT_REDIRECTION = /^\d*>+/;
+
+/** Names of standard input as a body file. */
+export const STANDARD_INPUT_FILES: readonly string[] = ["-", "/dev/stdin"];
 export const GIT_REPOSITORY_OPTION = /^--(?:git-dir|work-tree|namespace|bare)(?:=|$)/;
 export const GIT_REMOTE_SETTING = /^(?:-c|--config-env=)?(?:remote|branch|push|url|include|includeif|core\.worktree)\b.*=/i;

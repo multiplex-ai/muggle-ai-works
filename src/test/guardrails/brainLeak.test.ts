@@ -72,6 +72,38 @@ describe("what the brain gate refuses", () => {
     expect(judge('git add -A && git commit -m "Add plan" && git push origin clean')).toContain("Push in a command of its own");
   });
 
+  it("a body file some other program writes, whatever heredocs the call holds", () => {
+    for (const command of [
+      "python3 - <<'EOF'\nopen('body.md', 'w').write(render())\nEOF\ngh pr create --title x --body-file body.md",
+      "python3 - > body.md <<'EOF'\nprint(render())\nEOF\ngh pr create --title x --body-file body.md",
+      "cat <<'EOF' > body.md\nAdds export.\nEOF\npython3 render.py >> body.md; gh pr create --title x --body-file body.md",
+      "cat > notes.md <<'EOF'\nAdds export.\nEOF\ngh pr create --title x --body-file body.md",
+      "python3 render.py | tee safe.md; gh pr create --title x --body-file safe.md",
+    ]) {
+      expect(judge(command)).toContain("cannot be read before");
+    }
+  });
+
+  it("a gist or snippet naming a file it cannot read", () => {
+    for (const command of ["gh gist create missing.md", "gh gist create *.md", 'gh gist create "$F"', "gh gist edit 0a1b2c -a missing.md", "glab snippet create -t x missing.md"]) {
+      expect(judge(command)).toContain("cannot be read before");
+    }
+  });
+
+  it("a push redirected by a variable an earlier step or an outer shell sets", () => {
+    for (const command of [
+      "export GIT_DIR=/other/.git; git push origin main",
+      "GIT_DIR=/other/.git; export GIT_DIR; git push origin main",
+      "declare -x GIT_WORK_TREE=/other && git push origin main",
+      "export GIT_DIR=/other/.git; bash -c 'git push origin main'",
+      "GIT_DIR=/other/.git bash -c 'git push origin main'",
+      "export GIT_DIR=/other/.git; OUT=$(git push origin main)",
+      "$env:GIT_DIR = '/other/.git'; git push origin main",
+    ]) {
+      expect(judge(command)).toContain("overrides Git's repository");
+    }
+  });
+
   it("a body file only the shell can name or place", () => {
     for (const command of [
       'F=$(mktemp); python3 render.py > "$F"; gh pr create --title x --body-file "$F"',
@@ -116,6 +148,16 @@ describe("what the brain gate lets through", () => {
     ["a push that only deletes", "git push origin --delete old"],
     ["reading", "gh pr view 1 --repo acme/web && gh api repos/acme/web/issues && cat leaking.md"],
     ["a graphql read", "gh api graphql -f query='{ repository(owner: \"acme\", name: \"handbook\") { id } }'"],
+    ["a gist of ordinary text", "gh gist create safe.md -d Export"],
+    ["a gist edit of ordinary text", "gh gist edit 0a1b2c --add safe.md"],
+    ["a snippet of ordinary text", "glab snippet create --title Export safe.md"],
+    ["reading gists", "gh gist list && gh gist view 0a1b2c && cat leaking.md"],
+    ["a body tee writes from a heredoc", "tee body.md <<'EOF'\nAdds export.\nEOF\ngh pr create --title x --body-file ./body.md"],
+    ["a body cat writes before a nested shell posts it", "cat > body.md <<'EOF'\nAdds export.\nEOF\nbash -c 'gh pr create --title x --body-file body.md'"],
+    ["a heredoc fed to the post", "gh pr create --title x --body-file /dev/stdin <<'EOF'\nAdds export.\nEOF"],
+    ["a heredoc beside a post of a readable file", "python3 - <<'EOF'\nprint(1)\nEOF\ngh pr create --title x --body-file safe.md"],
+    ["a push after a variable that redirects nothing", "export GIT_PAGER=cat; bash -c 'git push https://github.com/acme/api.git main'"],
+    ["a push after another command's own variable", "GIT_DIR=/other/.git git status; git push https://github.com/acme/api.git main"],
     ["text that only mentions a command", `echo "git push and gh pr create for acme/handbook"`],
   ])("%s", (_label, command) => {
     expect(judge(command)).toBeUndefined();

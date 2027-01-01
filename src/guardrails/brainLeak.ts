@@ -16,6 +16,10 @@ import { GIT_LOCAL_TIMEOUT_MS } from "../brain/documents/constants.js";
 import { boundedChildTimeoutMs } from "../hook-budget/childProcessBudget.js";
 import {
   ABSOLUTE_FILE,
+  ACCOUNT_POST_CHANGE_VERBS,
+  ACCOUNT_POST_FILE_OPTIONS,
+  ACCOUNT_POST_GROUPS,
+  ACCOUNT_POST_VALUE_OPTIONS,
   API_FILE_FIELD,
   API_SENDING_OPTION,
   API_VALUE_OPTIONS,
@@ -25,7 +29,9 @@ import {
   COMMIT_MUTATION,
   COMMIT_REPOSITORY,
   GRAPHQL_MUTATION_CALL,
+  HEREDOC_WRITING_PROGRAMS,
   HOME_PREFIX,
+  OUTPUT_REDIRECTION,
   CURRENT_BRANCH_SUBSTITUTION,
   GIT_REMOTE_SETTING,
   GIT_REPOSITORY_OPTION,
@@ -34,16 +40,19 @@ import {
   PUBLISHING_GROUPS,
   PUBLISHING_VERBS,
   PUSH_VALUE_OPTIONS,
+  SHELL_ASSIGNMENT,
   SHELL_COMPUTED_WORD,
   SHELL_REDIRECTION,
   SHORT_BODY_FILE_OPTION,
+  STANDARD_INPUT_FILES,
+  VARIABLE_SETTING_PROGRAMS,
 } from "./constants.js";
 import { locateCommands, wordsFromProgram } from "./locatedCommands.js";
 import { readPublishedFile, toFilePath } from "./publishedFiles.js";
 import { normalizeProgramName } from "./shellCommands.js";
 import { resolveShellPath } from "./shellPath.js";
 import { isShellToolCall } from "./shellTool.js";
-import type { BrainLeakGateDeps, HookInput, LocatedCommand } from "./types.js";
+import type { BrainLeakGateDeps, EarlierStep, HookInput, LocatedCommand } from "./types.js";
 
 const PUSH_ADVICE = "`muggle brain check --push` has no time limit. Once it passes, the same push goes through for an hour.";
 const POST_ADVICE =
@@ -79,9 +88,15 @@ function isApiPost(words: readonly string[]): boolean {
   return isSending && !isGraphqlRead;
 }
 
+const findPostGroup = (hostWords: readonly string[]): number =>
+  hostWords.findIndex((word, index) => index > 0 && (word === "api" || PUBLISHING_GROUPS.includes(word)));
+
+/** Whether a post is a gist or a snippet. */
+const isAccountPost = (hostWords: readonly string[]): boolean => ACCOUNT_POST_GROUPS.includes(hostWords[findPostGroup(hostWords)]);
+
 /** Whether a `gh` or `glab` command publishes text. */
 function isPost(hostWords: readonly string[]): boolean {
-  const groupAt = hostWords.findIndex((word, index) => index > 0 && (word === "api" || PUBLISHING_GROUPS.includes(word)));
+  const groupAt = findPostGroup(hostWords);
   if (groupAt < 0) return false;
   const after = hostWords.slice(groupAt + 1);
   return hostWords[groupAt] === "api" ? isApiPost(after) : after.some((word) => PUBLISHING_VERBS.includes(word));
@@ -122,8 +137,9 @@ function readApiTarget(apiWords: readonly string[], host: string): LeakTarget | 
 }
 
 function findPostTargets(command: LocatedCommand, hostWords: readonly string[], deps: BrainLeakGateDeps): LeakTarget[] {
+  if (isAccountPost(hostWords)) return [{}];
   const assigned = (name: string): string | undefined =>
-    [...command.earlierWords.flat(), ...command.words].filter((word) => word.startsWith(`${name}=`)).at(-1)?.slice(name.length + 1);
+    [...command.earlierSteps.flatMap(({ words }) => words), ...command.words].filter((word) => word.startsWith(`${name}=`)).at(-1)?.slice(name.length + 1);
   const isGithub = normalizeProgramName(hostWords[0]) === "gh";
   const host = (isGithub ? assigned("GH_HOST") : assigned("GITLAB_HOST")) ?? (isGithub ? GITHUB_HOST : GITLAB_HOST);
   const apiAt = hostWords.indexOf("api");
@@ -139,8 +155,16 @@ function findPostTargets(command: LocatedCommand, hostWords: readonly string[], 
   return subjectUrl === undefined ? readOwnRepositories(command.directory, deps) : [parseRepository(subjectUrl, host)];
 }
 
+/** The files a gist or snippet command names. */
+function listAccountPostFiles(hostWords: readonly string[]): string[] {
+  const [verb, ...operands] = readOperands(hostWords.slice(findPostGroup(hostWords) + 1), ACCOUNT_POST_VALUE_OPTIONS);
+  const added = readOption(hostWords, ACCOUNT_POST_FILE_OPTIONS);
+  return [...operands.slice(ACCOUNT_POST_CHANGE_VERBS.includes(verb) ? 1 : 0), ...(added === undefined ? [] : [added])];
+}
+
 /** The body files a post names, standard input left out. */
 function listBodyFiles(hostWords: readonly string[]): string[] {
+  if (isAccountPost(hostWords)) return listAccountPostFiles(hostWords);
   const isApi = hostWords[1] === "api";
   const files = hostWords.flatMap((word, index) => {
     if (BODY_FILE_OPTION.test(word)) return word.includes("=") ? word.slice(word.indexOf("=") + 1) : (hostWords[index + 1] ?? []);
@@ -148,21 +172,30 @@ function listBodyFiles(hostWords: readonly string[]): string[] {
     if (word === SHORT_BODY_FILE_OPTION) return hostWords[index + 1] ?? [];
     return word.startsWith(SHORT_BODY_FILE_OPTION) ? word.slice(SHORT_BODY_FILE_OPTION.length) : [];
   });
-  return files.filter((file) => file !== "-");
+  return files.filter((file) => !STANDARD_INPUT_FILES.includes(file));
+}
+
+/** The files a command writes by redirection or as `tee`, as they are written. */
+function listWrittenFiles(words: readonly string[]): string[] {
+  const redirected = words.flatMap((word, index) =>
+    OUTPUT_REDIRECTION.test(word) ? (word.replace(OUTPUT_REDIRECTION, "") || words[index + 1] || []) : [],
+  );
+  const teeWords = wordsFromProgram(words, ["tee"]);
+  return teeWords ? [...redirected, ...readOperands(teeWords.slice(1), [])] : redirected;
 }
 
 /** The first body file a post names that cannot be read now, when the call does not show its text either. */
-function findUnreadBodyFile(command: LocatedCommand, hostWords: readonly string[], script: string, deps: BrainLeakGateDeps): string | undefined {
+function findUnreadBodyFile(command: LocatedCommand, hostWords: readonly string[], deps: BrainLeakGateDeps): string | undefined {
   const { directory } = command;
-  // A heredoc's text is in the call itself.
-  const isTextShown = script.includes("<<");
-  const isWrittenEarlier = (file: string): boolean =>
-    command.earlierWords.some((words) => words.some((word, index) => word === `>${file}` || (word === file && /^\d*>/.test(words[index - 1] ?? ""))));
+  const toPath = (file: string): string => toFilePath(file, directory ?? "", deps.homeDirectory);
   return listBodyFiles(hostWords).find((file) => {
     const isPlaced = directory !== undefined || ABSOLUTE_FILE.test(file);
     // `<(…)` arrives as its opening sign.
     if (SHELL_COMPUTED_WORD.test(file.replace(HOME_PREFIX, "")) || file.startsWith("<") || !isPlaced) return true;
-    return !isTextShown && (isWrittenEarlier(file) || !existsSync(toFilePath(file, directory ?? "", deps.homeDirectory)));
+    const writers = command.earlierSteps.filter(({ words }) => listWrittenFiles(words).some((written) => toPath(written) === toPath(file)));
+    if (writers.length === 0) return !existsSync(toPath(file));
+    // What `cat` or `tee` writes from a heredoc is in the call itself.
+    return !writers.every(({ words, isFedByHeredoc }) => isFedByHeredoc && wordsFromProgram(words, HEREDOC_WRITING_PROGRAMS) !== undefined);
   });
 }
 
@@ -199,7 +232,7 @@ function readPost(command: LocatedCommand, hostWords: readonly string[], script:
   }
   const committed = findCommitTargets(command, hostWords, deps);
   if (committed.length > 0) contents.targets = committed;
-  const unread = findUnreadBodyFile(command, hostWords, script, deps);
+  const unread = findUnreadBodyFile(command, hostWords, deps);
   return unread === undefined
     ? contents
     : { ...contents, unreadReason: `${unread} cannot be read before this command runs. Write it in one command, then post it in the next, naming it by its full path.` };
@@ -242,16 +275,24 @@ const changesCommits = (words: readonly string[]): boolean => {
   return subcommand !== undefined && !COMMIT_KEEPING_GIT_COMMANDS.includes(subcommand);
 };
 
+/** The words of a command that set variables for what runs after it. */
+function listKeptAssignments({ words }: EarlierStep): string[] {
+  const settingWords = wordsFromProgram(words, VARIABLE_SETTING_PROGRAMS);
+  const isSetting = settingWords !== undefined || words[0]?.startsWith("$env:") || words.every((word) => SHELL_ASSIGNMENT.test(word));
+  return isSetting ? words : [];
+}
+
 /** Whether a push is told to use another repository, or other remotes, than its directory's own. */
-function overridesRepository(words: readonly string[], gitWords: readonly string[]): boolean {
+function overridesRepository({ words, earlierSteps }: LocatedCommand, gitWords: readonly string[]): boolean {
   const options = gitWords.slice(0, gitWords.indexOf("push"));
-  return words.some((word) => GIT_REPOSITORY_VARIABLE.test(word)) || options.some((word) => GIT_REPOSITORY_OPTION.test(word) || GIT_REMOTE_SETTING.test(word));
+  const assignments = [...earlierSteps.flatMap(listKeptAssignments), ...words];
+  return assignments.some((word) => GIT_REPOSITORY_VARIABLE.test(word)) || options.some((word) => GIT_REPOSITORY_OPTION.test(word) || GIT_REMOTE_SETTING.test(word));
 }
 
 function readPush(command: LocatedCommand, gitWords: readonly string[], deps: BrainLeakGateDeps): PushContents | undefined {
   const push = parsePush(gitWords, command.directory ?? "");
   if (!push) return undefined;
-  if (overridesRepository(command.words, gitWords)) {
+  if (overridesRepository(command, gitWords)) {
     return { targets: [], texts: [], unreadReason: "This push overrides Git's repository or remote settings. Run it as `git -C <repository> push`." };
   }
   if (command.directory === undefined) return { targets: [], texts: [], unreadReason: "Where this push runs cannot be told. Run it on its own, as `git -C <repository> push`." };
@@ -260,7 +301,7 @@ function readPush(command: LocatedCommand, gitWords: readonly string[], deps: Br
     if ([push.request.cwd, push.request.remote ?? "", ...(push.request.revisions ?? [])].some((word) => SHELL_COMPUTED_WORD.test(word))) {
       throw new Error("This push names its remote or branch through the shell. Write the names out.");
     }
-    const isStale = command.earlierWords.some(changesCommits);
+    const isStale = command.earlierSteps.some(({ words }) => changesCommits(words));
     // What the remote is called still holds; the commits do not exist yet.
     plan = locatePush(isStale ? { ...push.request, revisions: [], refs: [] } : push.request, deps);
     if (isStale) throw new Error("This push publishes commits the same command makes, which cannot be read yet. Push in a command of its own.");
@@ -287,7 +328,8 @@ export function findBrainLeak(input: HookInput, deps: BrainLeakGateDeps): string
     const refusal = describeLeakCheck(check);
     if (refusal === undefined) continue;
     const isUnsure = check.outcome === LeakOutcome.Unchecked || (check.outcome === LeakOutcome.Refused && check.target.visibility === RepositoryVisibility.Unknown);
-    return isUnsure ? `${refusal}\n${isPosting ? POST_ADVICE : PUSH_ADVICE}` : refusal;
+    if (!isUnsure || (isPosting && isAccountPost(hostWords))) return refusal;
+    return `${refusal}\n${isPosting ? POST_ADVICE : PUSH_ADVICE}`;
   }
   return undefined;
 }

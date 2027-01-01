@@ -298,7 +298,27 @@ var TASTE_CHECK_GATE_SUBCOMMAND = "taste-check-gate";
 var TASTE_CHECK_DELIVER_SUBCOMMAND = "taste-check-deliver";
 var TASTE_CHECK_GATE_TIMEOUT_MS = 8e3;
 var CODE_HOST_PROGRAMS = ["gh", "glab"];
-var PUBLISHING_GROUPS = ["pr", "mr", "issue", "release"];
+var PUBLISHING_GROUPS = ["pr", "mr", "issue", "release", "gist", "snippet"];
+var ACCOUNT_POST_GROUPS = ["gist", "snippet"];
+var ACCOUNT_POST_VALUE_OPTIONS = [
+  "-a",
+  "--add",
+  "-d",
+  "--desc",
+  "--description",
+  "-f",
+  "--filename",
+  "-r",
+  "--remove",
+  "-t",
+  "--title",
+  "-v",
+  "--visibility",
+  "-R",
+  "--repo"
+];
+var ACCOUNT_POST_FILE_OPTIONS = ["-a", "--add"];
+var ACCOUNT_POST_CHANGE_VERBS = ["edit", "update"];
 var PUBLISHING_VERBS = [
   "create",
   "new",
@@ -366,7 +386,11 @@ var GRAPHQL_MUTATION_CALL = /(\w+)\s*\((?:\s|\\n)*input\s*:/g;
 var API_FILE_FIELD = /^(?:-F|--field=)?[^=\s]+=@(.+)$/;
 var HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/;
 var ABSOLUTE_FILE = /^(?:[\\/]|[A-Za-z]:[\\/]|(?:~|\$HOME|\$\{HOME\})[\\/])/;
-var GIT_REPOSITORY_VARIABLE = /^GIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE|CONFIG\w*)=/;
+var GIT_REPOSITORY_VARIABLE = /^(?:\$env:)?GIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE|CONFIG\w*)(?:=|$)/i;
+var VARIABLE_SETTING_PROGRAMS = ["export", "declare", "typeset", "readonly"];
+var HEREDOC_WRITING_PROGRAMS = ["cat", "tee"];
+var OUTPUT_REDIRECTION = /^\d*>+/;
+var STANDARD_INPUT_FILES = ["-", "/dev/stdin"];
 var GIT_REPOSITORY_OPTION = /^--(?:git-dir|work-tree|namespace|bare)(?:=|$)/;
 var GIT_REMOTE_SETTING = /^(?:-c|--config-env=)?(?:remote|branch|push|url|include|includeif|core\.worktree)\b.*=/i;
 
@@ -890,6 +914,7 @@ var ShellScriptReader = class _ShellScriptReader {
   commandStart = 0;
   operator = "";
   pendingHeredocs = [];
+  isFedByHeredoc = false;
   /**
    * Read up to `closer` at this reader's own nesting level, or to the end of the script.
    * @returns the index just past the closer.
@@ -998,6 +1023,7 @@ var ShellScriptReader = class _ShellScriptReader {
     if (!opener || delimiter === void 0) return false;
     this.endWord();
     this.pendingHeredocs.push({ delimiter, isIndented: opener[1] === "-", readerWords: this.words });
+    this.isFedByHeredoc = true;
     this.index += opener[0].length;
     return true;
   }
@@ -1040,12 +1066,13 @@ var ShellScriptReader = class _ShellScriptReader {
     this.endWord();
     if (this.words.some((word) => !COMMAND_GROUP_WORDS.includes(word))) {
       this.commands.push(this.words);
-      this.recordStep(this.words, this.commandStart);
+      this.recordStep(this.words, this.commandStart, this.isFedByHeredoc);
     }
     this.words = [];
+    this.isFedByHeredoc = false;
   }
-  recordStep(words, startIndex) {
-    this.steps.push({ words, operator: this.operator, startIndex });
+  recordStep(words, startIndex, isFedByHeredoc = false) {
+    this.steps.push({ words, operator: this.operator, startIndex, ...isFedByHeredoc ? { isFedByHeredoc: true } : {} });
     this.operator = "";
   }
 };
@@ -5777,20 +5804,26 @@ function checkSlotLeak(cwd, contents, deps, sessionsPath) {
 }
 
 // src/guardrails/locatedCommands.ts
-function locateCommands(script, directory) {
+function locateCommands(script, directory, outerSteps = []) {
   const steps = splitShellSteps(script);
   const stepKeys = new Set(steps.map(({ words }) => words.join("\0")));
   const own = steps.map(({ words }, index) => {
     const stepDirectory = directoryAtStep(steps, index, directory, isExistingDirectory);
-    return { words, earlierWords: steps.slice(0, index).map((step) => step.words), ...stepDirectory === void 0 ? {} : { directory: stepDirectory } };
+    return { words, earlierSteps: [...outerSteps, ...steps.slice(0, index)], ...stepDirectory === void 0 ? {} : { directory: stepDirectory } };
   });
   const isInPlace = directory !== void 0 && !mentionsDirectoryMove(script);
-  const nested = splitShellCommands(script).filter((words) => !stepKeys.has(words.join("\0"))).map((words) => ({ words, earlierWords: [], ...isInPlace ? { directory } : {} }));
+  const findStepsBefore = (words) => {
+    const around = steps.findIndex((step) => words.every((word) => step.words.some((stepWord) => stepWord.includes(word))));
+    return [...outerSteps, ...steps.slice(0, around < 0 ? void 0 : around)];
+  };
+  const nested = splitShellCommands(script).filter((words) => !stepKeys.has(words.join("\0"))).map((words) => ({ words, earlierSteps: findStepsBefore(words), ...isInPlace ? { directory } : {} }));
   return [...own, ...nested].flatMap((command) => {
     const program = command.words.findIndex((word) => !COMMAND_PREFIX_WORDS.includes(word) && !SHELL_ASSIGNMENT.test(word));
     const programWords = command.words.slice(Math.max(program, 0));
     const inline = programWords[0] === "eval" ? programWords.slice(1).join(" ") : inlineShellScript(programWords);
-    return inline === void 0 ? [command] : [command, ...locateCommands(inline, command.directory)];
+    if (inline === void 0) return [command];
+    const ownVariables = { words: command.words.filter((word, index) => index < program && SHELL_ASSIGNMENT.test(word)) };
+    return [command, ...locateCommands(inline, command.directory, [...command.earlierSteps, ownVariables])];
   });
 }
 function wordsFromProgram(words, programs) {
@@ -5869,8 +5902,10 @@ function isApiPost(words) {
   const isGraphqlRead = readOperands(words, API_VALUE_OPTIONS)[0] === "graphql" && !words.some((word) => /mutation|[$`@]|^--input/i.test(word));
   return isSending && !isGraphqlRead;
 }
+var findPostGroup = (hostWords) => hostWords.findIndex((word, index) => index > 0 && (word === "api" || PUBLISHING_GROUPS.includes(word)));
+var isAccountPost = (hostWords) => ACCOUNT_POST_GROUPS.includes(hostWords[findPostGroup(hostWords)]);
 function isPost(hostWords) {
-  const groupAt = hostWords.findIndex((word, index) => index > 0 && (word === "api" || PUBLISHING_GROUPS.includes(word)));
+  const groupAt = findPostGroup(hostWords);
   if (groupAt < 0) return false;
   const after = hostWords.slice(groupAt + 1);
   return hostWords[groupAt] === "api" ? isApiPost(after) : after.some((word) => PUBLISHING_VERBS.includes(word));
@@ -5903,7 +5938,8 @@ function readApiTarget(apiWords, host2) {
   }
 }
 function findPostTargets(command, hostWords, deps) {
-  const assigned = (name) => [...command.earlierWords.flat(), ...command.words].filter((word) => word.startsWith(`${name}=`)).at(-1)?.slice(name.length + 1);
+  if (isAccountPost(hostWords)) return [{}];
+  const assigned = (name) => [...command.earlierSteps.flatMap(({ words }) => words), ...command.words].filter((word) => word.startsWith(`${name}=`)).at(-1)?.slice(name.length + 1);
   const isGithub = normalizeProgramName(hostWords[0]) === "gh";
   const host2 = (isGithub ? assigned("GH_HOST") : assigned("GITLAB_HOST")) ?? (isGithub ? GITHUB_HOST : GITLAB_HOST);
   const apiAt = hostWords.indexOf("api");
@@ -5916,7 +5952,13 @@ function findPostTargets(command, hostWords, deps) {
   const subjectUrl = hostWords.map((word) => /^(https?:\/\/[^/\s]+\/\S+?)\/(?:-\/)?(?:pull|issues|merge_requests|releases)\/\S+$/.exec(word)?.[1]).find((url) => url !== void 0);
   return subjectUrl === void 0 ? readOwnRepositories(command.directory, deps) : [parseRepository(subjectUrl, host2)];
 }
+function listAccountPostFiles(hostWords) {
+  const [verb, ...operands] = readOperands(hostWords.slice(findPostGroup(hostWords) + 1), ACCOUNT_POST_VALUE_OPTIONS);
+  const added = readOption(hostWords, ACCOUNT_POST_FILE_OPTIONS);
+  return [...operands.slice(ACCOUNT_POST_CHANGE_VERBS.includes(verb) ? 1 : 0), ...added === void 0 ? [] : [added]];
+}
 function listBodyFiles(hostWords) {
+  if (isAccountPost(hostWords)) return listAccountPostFiles(hostWords);
   const isApi = hostWords[1] === "api";
   const files = hostWords.flatMap((word, index) => {
     if (BODY_FILE_OPTION.test(word)) return word.includes("=") ? word.slice(word.indexOf("=") + 1) : hostWords[index + 1] ?? [];
@@ -5924,16 +5966,24 @@ function listBodyFiles(hostWords) {
     if (word === SHORT_BODY_FILE_OPTION) return hostWords[index + 1] ?? [];
     return word.startsWith(SHORT_BODY_FILE_OPTION) ? word.slice(SHORT_BODY_FILE_OPTION.length) : [];
   });
-  return files.filter((file) => file !== "-");
+  return files.filter((file) => !STANDARD_INPUT_FILES.includes(file));
 }
-function findUnreadBodyFile(command, hostWords, script, deps) {
+function listWrittenFiles(words) {
+  const redirected = words.flatMap(
+    (word, index) => OUTPUT_REDIRECTION.test(word) ? word.replace(OUTPUT_REDIRECTION, "") || words[index + 1] || [] : []
+  );
+  const teeWords = wordsFromProgram(words, ["tee"]);
+  return teeWords ? [...redirected, ...readOperands(teeWords.slice(1), [])] : redirected;
+}
+function findUnreadBodyFile(command, hostWords, deps) {
   const { directory } = command;
-  const isTextShown = script.includes("<<");
-  const isWrittenEarlier = (file) => command.earlierWords.some((words) => words.some((word, index) => word === `>${file}` || word === file && /^\d*>/.test(words[index - 1] ?? "")));
+  const toPath = (file) => toFilePath(file, directory ?? "", deps.homeDirectory);
   return listBodyFiles(hostWords).find((file) => {
     const isPlaced = directory !== void 0 || ABSOLUTE_FILE.test(file);
     if (SHELL_COMPUTED_WORD.test(file.replace(HOME_PREFIX, "")) || file.startsWith("<") || !isPlaced) return true;
-    return !isTextShown && (isWrittenEarlier(file) || !existsSync(toFilePath(file, directory ?? "", deps.homeDirectory)));
+    const writers = command.earlierSteps.filter(({ words }) => listWrittenFiles(words).some((written) => toPath(written) === toPath(file)));
+    if (writers.length === 0) return !existsSync(toPath(file));
+    return !writers.every(({ words, isFedByHeredoc }) => isFedByHeredoc && wordsFromProgram(words, HEREDOC_WRITING_PROGRAMS) !== void 0);
   });
 }
 function findCommitTargets({ directory }, hostWords, deps) {
@@ -5963,7 +6013,7 @@ function readPost(command, hostWords, script, all, deps) {
   }
   const committed = findCommitTargets(command, hostWords, deps);
   if (committed.length > 0) contents.targets = committed;
-  const unread = findUnreadBodyFile(command, hostWords, script, deps);
+  const unread = findUnreadBodyFile(command, hostWords, deps);
   return unread === void 0 ? contents : { ...contents, unreadReason: `${unread} cannot be read before this command runs. Write it in one command, then post it in the next, naming it by its full path.` };
 }
 function parsePush(gitWords, directory) {
@@ -5994,14 +6044,20 @@ var changesCommits = (words) => {
   const subcommand = gitWords && readOperands(gitWords.slice(1), GIT_VALUE_OPTIONS)[0];
   return subcommand !== void 0 && !COMMIT_KEEPING_GIT_COMMANDS.includes(subcommand);
 };
-function overridesRepository(words, gitWords) {
+function listKeptAssignments({ words }) {
+  const settingWords = wordsFromProgram(words, VARIABLE_SETTING_PROGRAMS);
+  const isSetting = settingWords !== void 0 || words[0]?.startsWith("$env:") || words.every((word) => SHELL_ASSIGNMENT.test(word));
+  return isSetting ? words : [];
+}
+function overridesRepository({ words, earlierSteps }, gitWords) {
   const options = gitWords.slice(0, gitWords.indexOf("push"));
-  return words.some((word) => GIT_REPOSITORY_VARIABLE.test(word)) || options.some((word) => GIT_REPOSITORY_OPTION.test(word) || GIT_REMOTE_SETTING.test(word));
+  const assignments = [...earlierSteps.flatMap(listKeptAssignments), ...words];
+  return assignments.some((word) => GIT_REPOSITORY_VARIABLE.test(word)) || options.some((word) => GIT_REPOSITORY_OPTION.test(word) || GIT_REMOTE_SETTING.test(word));
 }
 function readPush(command, gitWords, deps) {
   const push = parsePush(gitWords, command.directory ?? "");
   if (!push) return void 0;
-  if (overridesRepository(command.words, gitWords)) {
+  if (overridesRepository(command, gitWords)) {
     return { targets: [], texts: [], unreadReason: "This push overrides Git's repository or remote settings. Run it as `git -C <repository> push`." };
   }
   if (command.directory === void 0) return { targets: [], texts: [], unreadReason: "Where this push runs cannot be told. Run it on its own, as `git -C <repository> push`." };
@@ -6010,7 +6066,7 @@ function readPush(command, gitWords, deps) {
     if ([push.request.cwd, push.request.remote ?? "", ...push.request.revisions ?? []].some((word) => SHELL_COMPUTED_WORD.test(word))) {
       throw new Error("This push names its remote or branch through the shell. Write the names out.");
     }
-    const isStale = command.earlierWords.some(changesCommits);
+    const isStale = command.earlierSteps.some(({ words }) => changesCommits(words));
     plan = locatePush(isStale ? { ...push.request, revisions: [], refs: [] } : push.request, deps);
     if (isStale) throw new Error("This push publishes commits the same command makes, which cannot be read yet. Push in a command of its own.");
     const contents = hasPushPass(plan, deps) ? readPushNames(plan) : readPlannedPush(plan, deps);
@@ -6034,8 +6090,9 @@ function findBrainLeak(input2, deps) {
     const refusal = describeLeakCheck(check);
     if (refusal === void 0) continue;
     const isUnsure = check.outcome === "unchecked" /* Unchecked */ || check.outcome === "refused" /* Refused */ && check.target.visibility === "unknown" /* Unknown */;
-    return isUnsure ? `${refusal}
-${isPosting ? POST_ADVICE : PUSH_ADVICE}` : refusal;
+    if (!isUnsure || isPosting && isAccountPost(hostWords)) return refusal;
+    return `${refusal}
+${isPosting ? POST_ADVICE : PUSH_ADVICE}`;
   }
   return void 0;
 }

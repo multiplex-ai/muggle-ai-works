@@ -22,6 +22,7 @@ guardrail_read_payload
 
 firing_subcommands=()
 for gate_script in "$@"; do
+  guardrail_gate_may_fire "$gate_script" || continue
   GUARDRAIL_SUBCOMMAND=""
   unset -f guardrail_shell_verdict
   . "$guardrail_script_dir/$gate_script" || continue

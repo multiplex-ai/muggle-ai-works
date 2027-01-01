@@ -22,6 +22,7 @@ guardrail_script_dir="${BASH_SOURCE[0]%/*}"
 GUARDRAIL_SUBCOMMAND="build-after-design-gate"
 
 guardrail_wants() {
+  guardrail_has_muggle_do_dir || return 1
   guardrail_payload_field session_id || return 1
   local session_id="$GUARDRAIL_FIELD_VALUE"
   [[ -n $session_id ]] || return 1

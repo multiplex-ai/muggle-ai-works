@@ -133,6 +133,26 @@ a {
   color: var(--offline);
 }
 
+.health {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.health-at-limit,
+.health-slacking,
+.health-needs-you {
+  color: var(--warning);
+}
+
+.health-working {
+  color: var(--busy);
+}
+
+.health-reason {
+  display: block;
+  color: var(--muted);
+}
+
 .warning {
   color: var(--warning);
 }

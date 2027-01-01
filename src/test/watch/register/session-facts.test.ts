@@ -5,7 +5,7 @@ import { readClaudeJobActivity } from "../../../watch/claude-jobs.js";
 import { readLastTurnAtMs } from "../../../watch/claude-transcripts.js";
 import { TRANSCRIPT_TAIL_BYTES } from "../../../watch/constants.js";
 import { buildSessionEntry, processTreeMemoryBytes } from "../../../watch/register/session-facts.js";
-import { ClaudeJobState, ClaudeSessionKind, ClaudeTurnStatus, WatcherLiveness, WorkSessionAgent, type ProcessTableEntry } from "../../../watch/types.js";
+import { ClaudeJobState, ClaudeProcessStatus, ClaudeSessionKind, ClaudeTurnStatus, WatcherLiveness, WorkSessionAgent, type ProcessTableEntry } from "../../../watch/types.js";
 import { makeTempDir } from "../fixtures.js";
 
 const TURN_AT = "2026-12-29T05:39:07.450Z";
@@ -124,5 +124,10 @@ describe("buildSessionEntry", () => {
     const codexEntry = buildSessionEntry({ agent: WorkSessionAgent.Codex, sessionId: "c1" }, { watchers: [], isKeptDown: false });
     expect(codexEntry.isInMemory).toBeUndefined();
     expect(codexEntry.isRemoteControlLinked).toBeUndefined();
+  });
+
+  it("reads a finished turn with a background command still running as between turns", () => {
+    const entry = buildSessionEntry({ ...session, pid: 10, turnStatus: ClaudeTurnStatus.Busy, processStatus: ClaudeProcessStatus.Shell }, { watchers: [], isKeptDown: false });
+    expect([entry.turnStatus, entry.backgroundTaskCount]).toEqual([ClaudeTurnStatus.Idle, 1]);
   });
 });

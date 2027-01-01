@@ -1,3 +1,5 @@
+import { SessionHealth } from "./types.js";
+
 /** The register of every session, in the watch dir. */
 export const SESSION_REGISTER_FILE = "register.json";
 
@@ -18,3 +20,20 @@ export const NEAR_LIMIT_PERCENT = 85;
 
 /** Two readings whose resets differ by no more than this describe the same window. */
 export const USAGE_WINDOW_RESET_TOLERANCE_MS = 5 * 60_000;
+
+/** How long a session with work left and nothing running sits before it counts as slacking. */
+export const SLACKING_AFTER_MS = 10 * 60_000;
+
+/** The order the list shows health states in: what needs action first. */
+export const HEALTH_DISPLAY_ORDER: readonly SessionHealth[] = [
+  SessionHealth.AtLimit,
+  SessionHealth.Slacking,
+  SessionHealth.NeedsYou,
+  SessionHealth.Working,
+  SessionHealth.Watching,
+  SessionHealth.Unknown,
+  SessionHealth.Finished,
+];
+
+/** Characters of a session's name the list shows. */
+export const LIST_NAME_COLUMN_WIDTH = 32;

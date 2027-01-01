@@ -3,9 +3,11 @@ import { dirname, join } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PAGE_FILES } from "../../../watch/control-plane/constants.js";
-import { readControlPlaneOverview } from "../../../watch/control-plane/control-plane-service.js";
+import { readControlPlaneOverview, readSessionRows } from "../../../watch/control-plane/control-plane-service.js";
 import { appendWatchEvents, writeWatchSnapshot } from "../../../watch/ledger.js";
-import { ClaudeProcessStatus, WatchEventKind } from "../../../watch/types.js";
+import { writeRegister } from "../../../watch/register/register-store.js";
+import { SessionHealth } from "../../../watch/register/types.js";
+import { ClaudeProcessStatus, WatchEventKind, WorkSessionAgent } from "../../../watch/types.js";
 import { fixtureDeps, fixtureSession, fixtureSnapshot } from "./control-plane-fixtures.js";
 
 const PAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "scripts", "muggle-watch", "control-plane");
@@ -94,6 +96,25 @@ describe("control plane panels", () => {
     expect(html).toMatch(/data-session="busy-ses" disabled/);
     expect(html).not.toContain("<img");
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  });
+
+  it("render each session's health with its reason, and a dash before the register knows it", () => {
+    const fixture = fixtureDeps();
+    createdDirs.push(fixture.root);
+    const sessions = [fixtureSession("idle-session-01"), fixtureSession("busy-session-01")];
+    writeRegister(fixture.paths.watchDir, {
+      entries: [
+        { agent: WorkSessionAgent.Claude, sessionId: "idle-session-01", watchers: [], isParked: false, health: SessionHealth.Slacking, healthReason: 'work left "quoted"' },
+      ],
+      dismissedAtTurnMs: {},
+      accountUsage: [],
+    });
+    const rows = readSessionRows(fixture.deps, fixtureSnapshot(sessions));
+    expect(rows.map((row) => [row.health, row.healthReason])).toEqual([[SessionHealth.Slacking, 'work left "quoted"'], [undefined, undefined]]);
+    const html = render.renderSessionsPanel(rows);
+    expect(html).toContain('<th scope="col">Health</th>');
+    expect(html).toContain("health-slacking");
+    expect(html).toContain("work left &quot;quoted&quot;");
   });
 
   it("render pull requests with arm under owner only where an owner is known", () => {

@@ -18,6 +18,8 @@ import { isPidAlive } from "../../claude-sessions.js";
 import { runWithServiceGuard } from "../../isolation/isolation-runtime.js";
 import { appendWatchEvents, writeWatchSnapshot } from "../../ledger.js";
 import { watchPathsFor } from "../../paths.js";
+import { writeRegister } from "../../register/register-store.js";
+import type { SessionRegister } from "../../register/types.js";
 import { WatchEventSource, type WatchPaths, type WatchSnapshot } from "../../types.js";
 import { MS_PER_MINUTE } from "../constants.js";
 import { readControlPlaneState } from "../control-plane-state.js";
@@ -36,6 +38,7 @@ import {
   FIXTURE_PREFERENCES_FILE_NAME,
   FIXTURE_PULL_REQUESTS,
   FIXTURE_SCHEDULER_FILE_NAME,
+  FIXTURE_SESSION_HEALTH,
   FIXTURE_SESSIONS,
 } from "./constants.js";
 import type { FixtureSchedulerState } from "./types.js";
@@ -94,6 +97,21 @@ export function fixtureSnapshot(): WatchSnapshot {
   };
 }
 
+function fixtureRegister(): SessionRegister {
+  return {
+    entries: FIXTURE_SESSION_HEALTH.map(({ session, health, healthReason }) => ({
+      agent: session.agent,
+      sessionId: session.sessionId,
+      watchers: [],
+      isParked: false,
+      health: health,
+      healthReason: healthReason,
+    })),
+    dismissedAtTurnMs: {},
+    accountUsage: [],
+  };
+}
+
 function fixtureLockState(): ILockState {
   return {
     holders: [],
@@ -147,6 +165,7 @@ export function seedFixtureHome(fixtureDir: string): WatchPaths {
         mkdirSync(dir, { recursive: true });
       }
       writeWatchSnapshot(paths.watchDir, fixtureSnapshot());
+      writeRegister(paths.watchDir, fixtureRegister());
       appendWatchEvents(
         paths.watchDir,
         FIXTURE_EVENTS.map((event) => ({

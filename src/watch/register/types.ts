@@ -32,8 +32,8 @@ export interface SessionWatcher {
   isHeardByService: boolean;
 }
 
-/** One session in the register. A field is unset where its harness does not record the fact. */
-export interface SessionRegisterEntry {
+/** What is known of one session. A field is unset where its harness does not record the fact. */
+export interface SessionFactsEntry {
   agent: WorkSessionAgent;
   sessionId: string;
   shortId?: string;
@@ -61,8 +61,18 @@ export interface SessionRegisterEntry {
   loadedVersion?: string;
   /** Kept down by the user with no process running. */
   isParked: boolean;
+}
+
+/** One session in the register: its facts and what they add up to. */
+export interface SessionRegisterEntry extends SessionFactsEntry {
   health: SessionHealth;
   healthReason: string;
+}
+
+/** A session's health and the evidence behind it. */
+export interface SessionHealthJudgment {
+  health: SessionHealth;
+  reason: string;
 }
 
 /** The register file's shape. */
@@ -97,6 +107,7 @@ export interface RegisterObservation {
   assessments: WatchSlotAssessment[];
   keptDownSessions: KeptDownSession[];
   previous: SessionRegister;
+  nowMs: number;
 }
 
 /** One usage limit of an account: how much is used and when it resets. */

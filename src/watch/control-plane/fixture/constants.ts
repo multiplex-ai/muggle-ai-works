@@ -1,5 +1,6 @@
 import { MS_PER_MINUTE } from "../constants.js";
 import { PullRequestArmAction, type PullRequestArmDecision } from "../../capabilities/types.js";
+import { SessionHealth } from "../../register/types.js";
 import {
   ClaudeProcessStatus,
   ClaudeSessionKind,
@@ -94,6 +95,14 @@ export const FIXTURE_OFFLINE_SESSION: WorkSession = {
 
 /** Every session of the fixture's last pass, in panel order. */
 export const FIXTURE_SESSIONS: readonly WorkSession[] = [FIXTURE_IDLE_SESSION, FIXTURE_BUSY_SESSION, FIXTURE_TURNED_BUSY_SESSION, FIXTURE_OFFLINE_SESSION];
+
+/** The health the fixture's register gives each session: one in each state the page marks differently. */
+export const FIXTURE_SESSION_HEALTH: ReadonlyArray<{ session: WorkSession; health: SessionHealth; healthReason: string }> = [
+  { session: FIXTURE_IDLE_SESSION, health: SessionHealth.Slacking, healthReason: "work left, nothing running for 47m" },
+  { session: FIXTURE_BUSY_SESSION, health: SessionHealth.Working, healthReason: "turn in flight" },
+  { session: FIXTURE_TURNED_BUSY_SESSION, health: SessionHealth.NeedsYou, healthReason: "it says it is blocked on you" },
+  { session: FIXTURE_OFFLINE_SESSION, health: SessionHealth.Finished, healthReason: "it says its work is done" },
+];
 
 /** Unwatched pull requests the fixture's last arm pass listed: one armable under its owner, one with no owner, one stale. */
 export const FIXTURE_PULL_REQUESTS: readonly PullRequestArmDecision[] = [

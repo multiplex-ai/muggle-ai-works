@@ -2,6 +2,7 @@ import type { IPreferences, PreferenceKey, PreferenceValue } from "../../../pack
 import type { IsolationAudit, IsolationRoot } from "../../service-isolation/types.js";
 import type { CapabilityState, PullRequestArmAction, WatchCapability } from "../capabilities/types.js";
 import type { LocalE2eSnapshot } from "../local-e2e/types.js";
+import type { SessionHealth } from "../register/types.js";
 import type {
   CommandRunner,
   ServiceLoopLauncher,
@@ -43,6 +44,9 @@ export interface SessionRow {
   isTitleMatching?: boolean;
   lastRestartAt?: string;
   isKeptDown: boolean;
+  /** Unset until a pass has recorded the session in the register. */
+  health?: SessionHealth;
+  healthReason?: string;
 }
 
 /** Whether a pull request is watched by a slot or only listed by the arm pass. */

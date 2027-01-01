@@ -444,6 +444,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
     assessments: assessments,
     keptDownSessions: keptDownSessions,
     previous: { ...previousRegister, accountUsage: accountUsage },
+    nowMs: deps.nowMs,
   });
   const capabilityEvents: WatchEvent[] = [];
 

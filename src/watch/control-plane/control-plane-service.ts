@@ -13,6 +13,7 @@ import { createParticipantSessionResolver } from "../local-e2e/participant-sessi
 import { observeLocalE2e } from "../local-e2e/local-e2e-monitor.js";
 import { readLocalE2eSources } from "../local-e2e/local-e2e-sources.js";
 import type { LocalE2eSnapshot } from "../local-e2e/types.js";
+import { readRegister } from "../register/register-store.js";
 import { executeReloadFanOut } from "../reload-plugins.js";
 import { restartDecisionOf, restartEventsOf } from "../restart-plan.js";
 import { createSessionNamePinner } from "../session-name-pinner.js";
@@ -108,11 +109,12 @@ function latestRestartAt(restartRecords: Array<Record<string, string[]> | undefi
   return restarts[restarts.length - 1];
 }
 
-/** The sessions panel, from the last tick's snapshot and the ledger. */
+/** The sessions panel, from the last tick's snapshot, the ledger and the register. */
 export function readSessionRows(deps: ControlPlaneDeps, snapshot: WatchSnapshot | null): SessionRow[] {
   const keepDownList = readKeepDownList(deps.paths.watchDir);
   const state = readWatchLedgerState(deps.paths.watchDir);
   const titleBySessionId = new Map((snapshot?.alignTitles?.titles ?? []).map((title) => [title.sessionId, title]));
+  const registerEntryBySessionId = new Map(readRegister(deps.paths.watchDir).entries.map((entry) => [entry.sessionId, entry]));
   const restartRecords = [
     state.remoteControlRestartsBySession,
     state.mcpRecoverRestartsBySession,
@@ -124,6 +126,7 @@ export function readSessionRows(deps: ControlPlaneDeps, snapshot: WatchSnapshot 
     .map((session) => {
       const title = titleBySessionId.get(session.sessionId);
       const lastRestartAt = latestRestartAt(restartRecords, session.sessionId);
+      const registerEntry = registerEntryBySessionId.get(session.sessionId);
       return {
         sessionId: session.sessionId,
         ...(session.shortId === undefined ? {} : { shortId: session.shortId }),
@@ -134,6 +137,7 @@ export function readSessionRows(deps: ControlPlaneDeps, snapshot: WatchSnapshot 
         ...(title === undefined ? {} : { isTitleMatching: title.isMatching }),
         ...(lastRestartAt === undefined ? {} : { lastRestartAt: lastRestartAt }),
         isKeptDown: isKeptDown(keepDownList, session),
+        ...(registerEntry === undefined ? {} : { health: registerEntry.health, healthReason: registerEntry.healthReason }),
       };
     });
 }

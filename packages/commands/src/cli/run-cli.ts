@@ -51,6 +51,7 @@ import {
   watchRegisterCommand,
   watchReleaseCommand,
   watchReloadPluginsCommand,
+  watchSessionsCommand,
   watchStatusCommand,
   watchTickCommand,
   watchUiCommand,
@@ -421,6 +422,14 @@ function createProgram (): Command {
     .command("release <session>")
     .description("Take a session off the keep-down list")
     .action(watchReleaseCommand);
+
+  watch
+    .command("sessions")
+    .description("List every Claude and Codex session with its health, what needs action first")
+    .option("--all", "List finished and not-started sessions too")
+    .option("--json", "Print the whole register as JSON")
+    .option("--dismiss <session>", "Hide one session until its next turn")
+    .action(watchSessionsCommand);
 
   const usageTap = watch
     .command("usage-tap")

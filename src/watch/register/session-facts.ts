@@ -1,6 +1,6 @@
 import { hasLiveProcess } from "../session-liveness.js";
-import { WorkSessionAgent, type ClaudeJobActivity, type ProcessTableEntry, type WorkSession } from "../types.js";
-import { SessionHealth, type SessionRegisterEntry, type SessionWatcher, type TranscriptFacts } from "./types.js";
+import { ClaudeProcessStatus, ClaudeTurnStatus, WorkSessionAgent, type ClaudeJobActivity, type ProcessTableEntry, type WorkSession } from "../types.js";
+import type { SessionFactsEntry, SessionWatcher, TranscriptFacts } from "./types.js";
 
 /**
  * Memory held by a process and everything under it.
@@ -22,10 +22,7 @@ export function processTreeMemoryBytes(table: ProcessTableEntry[], rootPid: numb
   return totalBytes;
 }
 
-/**
- * One register entry from everything the tick knows about a session. Its
- * health starts unknown; the health rule judges the finished entry.
- */
+/** One session's facts, joined from everything the tick knows about it. */
 export function buildSessionEntry(
   session: WorkSession,
   facts: {
@@ -36,9 +33,11 @@ export function buildSessionEntry(
     memoryBytes?: number;
     isKeptDown: boolean;
   },
-): SessionRegisterEntry {
+): SessionFactsEntry {
   const { activity, transcript } = facts;
   const isClaude = session.agent === WorkSessionAgent.Claude;
+  // The listing calls a finished turn with a background command still running busy; only the registry tells them apart.
+  const isTurnOverWithWorkRunning = session.processStatus === ClaudeProcessStatus.Shell;
   const isInMemory = isClaude ? hasLiveProcess(session) : undefined;
   return {
     agent: session.agent,
@@ -51,8 +50,8 @@ export function buildSessionEntry(
     lastTurnAtMs: transcript?.lastTurnAtMs,
     isInMemory: isInMemory,
     memoryBytes: facts.memoryBytes,
-    turnStatus: session.turnStatus,
-    backgroundTaskCount: activity?.backgroundTaskCount,
+    turnStatus: isTurnOverWithWorkRunning ? ClaudeTurnStatus.Idle : session.turnStatus,
+    backgroundTaskCount: isTurnOverWithWorkRunning ? Math.max(1, activity?.backgroundTaskCount ?? 0) : activity?.backgroundTaskCount,
     isSelfWaking: activity?.isSelfWaking,
     isRemoteControlLinked: isClaude ? session.remoteControlSessionId !== undefined : undefined,
     watchers: facts.watchers,
@@ -62,7 +61,5 @@ export function buildSessionEntry(
     nextStep: activity?.nextStep,
     loadedVersion: session.loadedVersion,
     isParked: facts.isKeptDown && isInMemory === false,
-    health: SessionHealth.Unknown,
-    healthReason: "",
   };
 }

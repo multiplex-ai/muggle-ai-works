@@ -38,6 +38,7 @@ describe("observeRegister", () => {
       assessments: [assessment],
       keptDownSessions: [],
       previous: emptyRegister,
+      nowMs: Date.parse(TURN_AT),
     });
     const entryById = new Map(register.entries.map((entry) => [entry.sessionId, entry]));
     expect(entryById.get("live-session-1")).toMatchObject({ isInMemory: true, memoryBytes: 50, lastTurnAtMs: Date.parse(TURN_AT) });
@@ -58,6 +59,7 @@ describe("observeRegister", () => {
       assessments: [],
       keptDownSessions: [],
       previous: emptyRegister,
+      nowMs: Date.parse(TURN_AT),
     });
     expect(register.entries).toEqual([]);
   });

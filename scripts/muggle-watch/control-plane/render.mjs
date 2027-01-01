@@ -84,6 +84,7 @@ export function renderSessionsPanel(sessions) {
       return (
         `<tr><th scope="row">${escapeHtml(session.name ?? "(unnamed)")}</th><td><code>${shortId(session.shortId ?? session.sessionId)}</code></td>` +
         `<td><span class="activity activity-${escapeHtml(session.activity)}">${escapeHtml(session.activity)}</span></td>` +
+        `<td>${session.health === undefined ? "?" : `<span class="health health-${escapeHtml(session.health)}">${escapeHtml(session.health)}</span> <span class="health-reason">${escapeHtml(session.healthReason)}</span>`}</td>` +
         `<td>${session.isRemoteControlLinked ? "yes" : "no"}</td>` +
         `<td>${session.isTitleMatching === undefined ? "?" : session.isTitleMatching ? "yes" : "no"}</td>` +
         `<td>${escapeHtml(session.lastRestartAt ?? "")}</td>` +
@@ -95,7 +96,7 @@ export function renderSessionsPanel(sessions) {
   return section(
     "sessions",
     "Sessions",
-    `<table><thead><tr><th scope="col">Name</th><th scope="col">Id</th><th scope="col">State</th><th scope="col">RC linked</th>` +
+    `<table><thead><tr><th scope="col">Name</th><th scope="col">Id</th><th scope="col">State</th><th scope="col">Health</th><th scope="col">RC linked</th>` +
       `<th scope="col">Title matches</th><th scope="col">Last restart</th><th scope="col">Restart</th><th scope="col">Keep down</th></tr></thead><tbody>${rows}</tbody></table>`,
   );
 }

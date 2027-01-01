@@ -1157,6 +1157,8 @@ describe("decision-channels rule", () => {
       expect(fallbackBullet).toMatch(/closing message/);
       expect(readSkillFile("do/open-prs/forward.md")).toContain("**Decision fallback:** `<id> — asked on the PR instead of the ticket because <reason>`");
       expect(fallbackBullet).toContain("`owner-linear-api-key`");
+      expect(fallbackBullet).toMatch(/`owner-linear-api-key` owner request once, posted with `--channel pr`/);
+      expect(readSkillFile("_shared/decisions/owner-requests.md")).toMatch(/owner-linear-api-key[^\n]*`muggle decision post --channel pr`/);
     });
 
     it("answers in the decision's thread, and a top-level bare reply only when it was the sole open ticket decision", () => {
@@ -1167,6 +1169,10 @@ describe("decision-channels rule", () => {
       expect(answers).toMatch(/`\/muggle <id> <n>` anywhere on the issue/);
       expect(answers).toMatch(/first eligible answer wins/i);
       expect(answers).toMatch(/one receipt reply/);
+      expect(answers).toMatch(/counting every PR's decisions there/);
+      expect(answers).toMatch(/another PR's open decision on the issue carries the same id, when only a reply in its thread does/);
+      expect(answers).toMatch(/not among the issue's first 100 comments, only replies in its thread count/);
+      expect(answers).toMatch(/Any member of the Linear workspace can answer on the ticket; a comment Linear names no user for/);
     });
 
     it("needs LINEAR_API_KEY where the watch loop runs, and reports read errors as warnings", () => {

@@ -59,8 +59,6 @@ export function createFakeSystem(machine: IFakeMachine = {}): IFakeSystem {
         return machine.arm64Sysctl === undefined ? fail : succeed(`${machine.arm64Sysctl}\n`);
       case "xcode-select":
         return machine.selectedDirectory === undefined ? fail : succeed(`${machine.selectedDirectory}\n`);
-      case "mdfind":
-        return succeed(xcodes.map((xcode) => `${xcode.appPath}\n`).join(""));
       case "plutil": {
         const xcode = xcodes.find((candidate) => args.includes(`${candidate.appPath}/Contents/Info.plist`));
         const values: Record<string, string | undefined> = {

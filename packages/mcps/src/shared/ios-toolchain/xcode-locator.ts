@@ -5,7 +5,6 @@ import * as path from "node:path";
 import { compareAppleVersions } from "./apple-version.js";
 import {
   COMMAND_LINE_TOOLS_DIRECTORY,
-  MDFIND_EXECUTABLE,
   MINIMUM_XCODE_VERSION,
   PLUTIL_EXECUTABLE,
   SYSTEM_APPLICATIONS_DIRECTORY,
@@ -33,18 +32,14 @@ function toAppPath(developerDirectory: string): string {
     : developerDirectory;
 }
 
-async function listXcodeApps(system: IIosToolchainSystem): Promise<string[]> {
-  const installedApps = [SYSTEM_APPLICATIONS_DIRECTORY, path.posix.join(system.homeDirectory, "Applications")].flatMap((directory) =>
+/** Applications folders only: a disk-wide search would let a download pose as Xcode and be run. */
+function listXcodeApps(system: IIosToolchainSystem): string[] {
+  return [SYSTEM_APPLICATIONS_DIRECTORY, path.posix.join(system.homeDirectory, "Applications")].flatMap((directory) =>
     system
       .listDirectory(directory)
       .filter((name) => XCODE_APP_NAME_PATTERN.test(name))
       .map((name) => path.posix.join(directory, name)),
   );
-  const spotlight = await system.runCommand({
-    command: MDFIND_EXECUTABLE,
-    args: [`kMDItemCFBundleIdentifier == '${XCODE_BUNDLE_IDENTIFIER}'`],
-  });
-  return [...installedApps, ...spotlight.stdout.split("\n").filter(Boolean)];
 }
 
 async function readInfoValue(system: IIosToolchainSystem, appPath: string, key: string): Promise<string | undefined> {
@@ -87,7 +82,7 @@ async function inspectXcodeApp(
 export async function findXcode(system: IIosToolchainSystem, macOsVersion: string): Promise<IXcodeSearch> {
   const selectedDirectory = await readSelectedDirectory(system);
   const selectedAppPath = toAppPath(selectedDirectory);
-  const appPaths = new Set(await listXcodeApps(system));
+  const appPaths = new Set(listXcodeApps(system));
   if (selectedAppPath.endsWith(".app")) {
     appPaths.add(selectedAppPath);
   }

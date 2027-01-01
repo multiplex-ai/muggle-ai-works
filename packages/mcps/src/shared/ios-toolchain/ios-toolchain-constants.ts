@@ -17,7 +17,6 @@ export const DEVELOPER_DIR_ENV_VAR = "DEVELOPER_DIR";
 export const SW_VERS_EXECUTABLE = "/usr/bin/sw_vers";
 export const SYSCTL_EXECUTABLE = "/usr/sbin/sysctl";
 export const XCODE_SELECT_EXECUTABLE = "/usr/bin/xcode-select";
-export const MDFIND_EXECUTABLE = "/usr/bin/mdfind";
 export const PLUTIL_EXECUTABLE = "/usr/bin/plutil";
 
 export const IOS_RUNTIME_IDENTIFIER_PREFIX = "com.apple.CoreSimulator.SimRuntime.iOS-";

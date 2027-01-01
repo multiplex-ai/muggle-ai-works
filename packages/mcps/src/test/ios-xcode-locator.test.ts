@@ -62,9 +62,21 @@ describe("findXcode", () => {
     expect((await findXcode(system, MACOS_VERSION)).install?.version).toBe("26.3");
   });
 
-  it("finds an Xcode outside the usual folders, with spaces in its path", async () => {
-    const system = createFakeSystem({ xcodes: [{ appPath: "/Volumes/Dev Tools/Xcode.app", version: "26.3" }] });
-    expect((await findXcode(system, MACOS_VERSION)).install?.appPath).toBe("/Volumes/Dev Tools/Xcode.app");
+  it("uses an Xcode outside the applications folders only when the system selects it", async () => {
+    const xcodes = [{ appPath: "/Volumes/Dev Tools/Xcode.app", version: "99.0" }];
+    const selectedDirectory = "/Volumes/Dev Tools/Xcode.app/Contents/Developer";
+    expect(await findXcode(createFakeSystem({ xcodes: xcodes }), MACOS_VERSION)).toEqual({
+      rejected: [],
+      isCommandLineToolsSelected: false,
+    });
+    const selected = await findXcode(createFakeSystem({ xcodes: xcodes, selectedDirectory: selectedDirectory }), MACOS_VERSION);
+    expect(selected.install?.developerDirectory).toBe(selectedDirectory);
+  });
+
+  it("never searches the whole disk, where a download could pose as Xcode", async () => {
+    const system = createFakeSystem();
+    await findXcode(system, MACOS_VERSION);
+    expect(system.commands.map(({ command }) => command)).toEqual(["/usr/bin/xcode-select"]);
   });
 
   it.each([

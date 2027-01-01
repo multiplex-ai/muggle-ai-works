@@ -6,6 +6,7 @@
 import { formatBrainMap } from "../../brain/map/brainMap.js";
 import { BrainEditors, BrainKind } from "../../brain/setting/types.js";
 import { connectBrain, inspectPlace } from "../../brain/setup/connectBrain.js";
+import { findUnacceptedWarning } from "../../brain/setup/publishing.js";
 import { createDefaultSetupDeps } from "../../brain/setup/setupDeps.js";
 import { buildSetupPlan, isBrainAnswered } from "../../brain/setup/setupPlan.js";
 import {
@@ -84,11 +85,12 @@ async function askAndConnect(
       print(kind === BrainKind.Git ? "That is a folder. Enter an https or ssh Git URL." : "That is a Git URL. Enter a folder.");
       continue;
     }
-    if (inspected.warning) {
-      print(inspected.warning);
+    const warning = findUnacceptedWarning(inspected, inspected.isForThisRepositoryOnly, deps);
+    if (warning) {
+      print(warning);
       if (!(await askYesNo(prompter, "Use it anyway?", print))) continue;
     }
-    const request: ConnectRequest = { place: place, shouldCreate: shouldCreate };
+    const request: ConnectRequest = { place: place, shouldCreate: shouldCreate, isPublicationAccepted: warning !== undefined };
     if (kind === BrainKind.Folder) {
       request.editors = (await askYesNo(prompter, plan.editorsQuestion, print)) ? BrainEditors.Shared : BrainEditors.OnlyMe;
     }

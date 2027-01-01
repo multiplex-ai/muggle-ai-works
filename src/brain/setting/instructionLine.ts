@@ -1,7 +1,8 @@
-import { readFileSync, statSync } from "fs";
-import { join } from "path";
+import { lstatSync, readFileSync, readlinkSync } from "fs";
+import { dirname, join, resolve } from "path";
 import { CODE_FENCE } from "../map/constants.js";
 import { INSTRUCTION_FILE_NAMES, INSTRUCTION_LINE, MAX_INSTRUCTION_FILE_BYTES, MAX_PLACE_LENGTH, PLACE_START, WRAPPED_PLACE } from "./constants.js";
+import { isInsideWorkingTree } from "./workingTree.js";
 
 // A value with spaces reads as prose unless it starts the way a path does.
 const isPlaceLike = (value: string): boolean => PLACE_START.test(value) || (/[\\/]/.test(value) && !/\s/.test(value));
@@ -23,10 +24,15 @@ export function findNamedPlace(instructions: string): string | undefined {
   return undefined;
 }
 
-function readInstructionFile(filePath: string): string {
+function readInstructionFile(workingTreeRoot: string, fileName: string): string {
   try {
-    // The repository chose what this file is: a link to a device would never finish reading.
-    const stats = statSync(filePath);
+    let filePath = join(workingTreeRoot, fileName);
+    // The repository chose what this file is: a link is followed only to a file of its own, never to a device or host.
+    if (lstatSync(filePath).isSymbolicLink()) {
+      filePath = resolve(dirname(filePath), readlinkSync(filePath));
+      if (!isInsideWorkingTree(workingTreeRoot, filePath)) return "";
+    }
+    const stats = lstatSync(filePath);
     return stats.isFile() && stats.size <= MAX_INSTRUCTION_FILE_BYTES ? readFileSync(filePath, "utf8") : "";
   } catch {
     return "";
@@ -36,7 +42,7 @@ function readInstructionFile(filePath: string): string {
 /** The place a repository's own instruction files name. */
 export function readInstructionPlace(workingTreeRoot: string): string | undefined {
   for (const fileName of INSTRUCTION_FILE_NAMES) {
-    const place = findNamedPlace(readInstructionFile(join(workingTreeRoot, fileName)));
+    const place = findNamedPlace(readInstructionFile(workingTreeRoot, fileName));
     if (place !== undefined) return place;
   }
   return undefined;

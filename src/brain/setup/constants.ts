@@ -78,6 +78,7 @@ export const ACCESS_PROBLEM_MESSAGES: Readonly<Record<AccessProblem, string>> = 
   [AccessProblem.NotInRepository]: "Run this inside the repository the choice is for.",
   [AccessProblem.NotAMap]: "The map file cannot be read, or has no table with Section and Path columns.",
   [AccessProblem.MapLeavesBrain]: "The map names a place outside the knowledge base: {place}",
+  [AccessProblem.PublicationNotAccepted]: "{place} Nothing was saved. Once the user has read this and agreed, add --allow-public.",
   [AccessProblem.ConflictingOptions]: "Give one place or --none, at most one of --shared and --only-me, and --map only for a place that exists.",
 };
 

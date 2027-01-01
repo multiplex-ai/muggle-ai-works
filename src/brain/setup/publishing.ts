@@ -1,10 +1,13 @@
 import { defaultSkipProbes } from "../../e2e-skip/probes.js";
+import { readBrainSetting } from "../setting/brainStore.js";
 import { findMainWorkingTreeRoot, readOriginUrl, repositoryKeyOfRemote, resolveRepositoryKey } from "../setting/repositoryKey.js";
+import { isSamePlace } from "../setting/resolveBrain.js";
+import type { BrainConnection, BrainLocation } from "../setting/types.js";
 import { checkPublishTarget } from "../visibility/repositoryVisibility.js";
 import { RepositoryVisibility } from "../visibility/types.js";
 import { canonicalPath } from "./access.js";
 import { PUBLIC_REPOSITORY_WARNING, UNCHECKED_REPOSITORY_WARNING } from "./constants.js";
-import type { SetupDeps } from "./types.js";
+import type { InspectedPlace, PublishingRisk, SetupDeps } from "./types.js";
 
 /** Whether a folder, existing or not, is in the repository containing `cwd`, in any of its working trees, links followed. */
 export function isInCurrentRepository(folder: string, cwd: string): boolean {
@@ -12,16 +15,42 @@ export function isInCurrentRepository(folder: string, cwd: string): boolean {
   return mainRoot !== undefined && mainRoot === findMainWorkingTreeRoot(cwd);
 }
 
-/** What to tell the user before keeping knowledge in a folder whose repository is public or may be; undefined when there is nothing to. */
-export function warnAboutPublishing(folder: string, deps: SetupDeps): string | undefined {
+/** The risk of writing to the repository a key names; undefined when its host says it is not public. */
+export function findRepositoryPublishingRisk(repositoryKey: string | undefined, displayName: string, deps: SetupDeps): PublishingRisk | undefined {
+  const target = checkPublishTarget(repositoryKey ?? "", deps);
+  if (!target.isTreatedAsPublic) return undefined;
+  const isKnownPublic = target.visibility === RepositoryVisibility.Public;
+  const message = isKnownPublic ? PUBLIC_REPOSITORY_WARNING : UNCHECKED_REPOSITORY_WARNING;
+  return { isKnownPublic: isKnownPublic, warning: message.replace("{repository}", () => displayName) };
+}
+
+/** The risk of writing to a folder, existing or not, from the repository it is in. */
+export function findFolderPublishingRisk(folder: string, deps: SetupDeps): PublishingRisk | undefined {
   const directory = canonicalPath(folder);
   const mainRoot = findMainWorkingTreeRoot(directory);
   if (mainRoot === undefined) return undefined;
   const originUrl = readOriginUrl(directory);
   // A repository that was never connected to a host is published nowhere.
   if (!originUrl && defaultSkipProbes.runGit(["remote"], mainRoot)?.trim() === "") return undefined;
-  const target = checkPublishTarget((originUrl && repositoryKeyOfRemote(originUrl)) || "", deps);
-  if (!target.isTreatedAsPublic) return undefined;
-  const message = target.visibility === RepositoryVisibility.Public ? PUBLIC_REPOSITORY_WARNING : UNCHECKED_REPOSITORY_WARNING;
-  return message.replace("{repository}", () => resolveRepositoryKey(directory) ?? mainRoot);
+  const repositoryKey = originUrl ? repositoryKeyOfRemote(originUrl) : undefined;
+  return findRepositoryPublishingRisk(repositoryKey, repositoryKey ?? mainRoot, deps);
+}
+
+/** This place as already saved for the same use: this repository alone, or every one. */
+export function findSavedForSameUse(place: BrainLocation, isForThisRepository: boolean, deps: SetupDeps): BrainConnection | undefined {
+  const setting = readBrainSetting(deps.dataDir);
+  const repositoryKey = resolveRepositoryKey(deps.cwd);
+  const saved = isForThisRepository ? (repositoryKey === undefined ? undefined : setting.repositories[repositoryKey]) : setting.default;
+  const context = { baseDirectory: deps.cwd, homeDirectory: deps.homeDirectory, platform: process.platform };
+  return isSamePlace(saved, place, context) ? saved : undefined;
+}
+
+/**
+ * The warning the user must accept before a place is saved. One already saved for the same use asks again only when its
+ * host says it is public and that was never accepted.
+ */
+export function findUnacceptedWarning({ place, publishingRisk }: InspectedPlace, isForThisRepository: boolean, deps: SetupDeps): string | undefined {
+  if (!publishingRisk) return undefined;
+  const saved = findSavedForSameUse(place, isForThisRepository, deps);
+  return saved && (saved.isPublicAccepted || !publishingRisk.isKnownPublic) ? undefined : publishingRisk.warning;
 }

@@ -19,7 +19,7 @@ export function toConnectRequest(options: ConnectOptions, cwd: string): ConnectR
   const isConflicting =
     (options.place !== undefined) === (options.none ?? false) ||
     (options.shared && options.onlyMe) ||
-    (options.none && (options.create || options.shared || options.onlyMe || options.map !== undefined)) ||
+    (options.none && (options.create || options.shared || options.onlyMe || options.allowPublic || options.map !== undefined)) ||
     (options.create && options.map !== undefined);
   if (isConflicting) return refuse(AccessProblem.ConflictingOptions);
   const mapText = options.map === undefined ? undefined : readMapFile(resolve(cwd, options.map));
@@ -29,6 +29,7 @@ export function toConnectRequest(options: ConnectOptions, cwd: string): ConnectR
     isNone: options.none ?? false,
     isForThisRepository: options.thisRepo ?? false,
     shouldCreate: options.create ?? false,
+    isPublicationAccepted: options.allowPublic ?? false,
     ...(options.shared ? { editors: BrainEditors.Shared } : options.onlyMe ? { editors: BrainEditors.OnlyMe } : {}),
     ...(mapText === undefined ? {} : { approvedMapText: mapText }),
   };

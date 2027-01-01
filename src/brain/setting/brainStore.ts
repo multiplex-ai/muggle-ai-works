@@ -50,6 +50,7 @@ function toBrainChoice(candidate: unknown): BrainChoice | undefined {
     name: typeof fields.name === "string" && fields.name.trim() ? fields.name : brain.name,
     mapPath: (typeof fields.mapPath === "string" ? normalizeBrainPath(fields.mapPath) : undefined) ?? brain.mapPath,
     editors: Object.values(BrainEditors).find((editors) => editors === fields.editors) ?? brain.editors,
+    ...(fields.isPublicAccepted === true ? { isPublicAccepted: true } : {}),
   };
 }
 

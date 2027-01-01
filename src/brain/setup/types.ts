@@ -68,6 +68,7 @@ export enum AccessProblem {
   NotAMap = "not-a-map",
   MapLeavesBrain = "map-leaves-brain",
   ConflictingOptions = "conflicting-options",
+  PublicationNotAccepted = "publication-not-accepted",
 }
 
 /** A failed folder check. */
@@ -102,6 +103,8 @@ export interface ConnectRequest {
   editors?: BrainEditors;
   /** The map page the user approved, written as it is. */
   approvedMapText?: string;
+  /** The user was shown the place's publishing warning and accepted it. */
+  isPublicationAccepted?: boolean;
 }
 
 /** The flags of `muggle brain connect`. */
@@ -112,6 +115,7 @@ export interface ConnectOptions {
   create?: boolean;
   shared?: boolean;
   onlyMe?: boolean;
+  allowPublic?: boolean;
   /** File holding the map the user approved. */
   map?: string;
 }
@@ -127,6 +131,8 @@ export interface ConnectRefusal {
   outcome: ConnectOutcome.Refused;
   problem: AccessProblem;
   message: string;
+  /** What the user must be told before accepting the place, when that is all that is missing. */
+  warning?: string;
 }
 
 /** A saved choice. */
@@ -139,8 +145,6 @@ export interface ConnectSuccess {
   isPushUnverified: boolean;
   /** Saved for the current repository rather than as the default. */
   isForThisRepositoryOnly: boolean;
-  /** What the user must be told about this place. */
-  warning?: string;
   mapOutcome?: MapOutcome;
   /** Present for a folder without a map, with the outline it was drafted from; written only once approved. */
   draftMap?: BrainMap;
@@ -151,14 +155,22 @@ export interface ConnectSuccess {
 
 export type ConnectResult = ConnectSuccess | ConnectRefusal;
 
+/** A place whose repository is public, or may be. */
+export interface PublishingRisk {
+  /** Its host said so, rather than not answering. */
+  isKnownPublic: boolean;
+  /** What the user must be told before accepting it. */
+  warning: string;
+}
+
 /** A place that passed its checks. */
 export interface InspectedPlace {
   place: BrainLocation;
   isPushUnverified: boolean;
   /** Part of the current repository, so it is saved for that repository alone. */
   isForThisRepositoryOnly: boolean;
-  /** What the user must be told before accepting it. */
-  warning?: string;
+  /** Absent when nothing written there would be published. */
+  publishingRisk?: PublishingRisk;
 }
 
 /** The edges setup acts through. */

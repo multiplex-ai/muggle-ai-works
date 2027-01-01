@@ -91,6 +91,17 @@ describe("askBrainSetup", () => {
     expect(existsSync(join(machine.deps.cwd, "fresh"))).toBe(false);
   });
 
+  it("asks about a public Git URL once, and not again to add the map", async () => {
+    machine.answers["repos/acme/other --jq .visibility"] = "public";
+    await run("2", "https://github.com/acme/other", "y");
+    await run("2", "https://github.com/acme/other");
+    expect(storedDefault()).toMatchObject({ location: "https://github.com/acme/other" });
+    machine.put("web/wiki/x.md");
+    machine.answers["repos/acme/web --jq .visibility"] = "public";
+    await run("1", "./wiki", "y", "n", "y");
+    expect(existsSync(join(machine.deps.cwd, "wiki", BRAIN_MAP_FILE_NAME))).toBe(true);
+  });
+
   it("creates a brain", async () => {
     await run("3", "'../fresh'", "n");
     expect(storedDefault()).toMatchObject({ location: join(machine.root, "fresh"), editors: BrainEditors.OnlyMe });

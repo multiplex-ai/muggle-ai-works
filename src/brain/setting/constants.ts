@@ -52,6 +52,9 @@ export const DRIVE_PREFIX = /^[A-Za-z]:/;
 /** A Windows device path, such as `\\.\pipe\x`. */
 export const DEVICE_PATH = /^[\\/]{2}[?.][\\/]/;
 
+/** Start of a network or device path, on any system. */
+export const NETWORK_PATH_START = /^[\\/]{2}/;
+
 /** SSH-over-HTTPS hosts, and the host each one stands for. */
 export const HOST_ALIASES: Readonly<Record<string, string>> = {
   "ssh.github.com": "github.com",

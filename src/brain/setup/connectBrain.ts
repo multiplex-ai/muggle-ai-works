@@ -18,7 +18,7 @@ import { askPushPermission, canonicalPath, checkFolderAccess, holdsPath } from "
 import { ACCESS_PROBLEM_MESSAGES } from "./constants.js";
 import { draftBrainMap } from "./draftMap.js";
 import { gatherEvidence } from "./evidence.js";
-import { isInCurrentRepository, warnAboutPublishing } from "./publishing.js";
+import { findFolderPublishingRisk, findRepositoryPublishingRisk, findSavedForSameUse, findUnacceptedWarning, isInCurrentRepository } from "./publishing.js";
 import {
   AccessProblem,
   ConnectOutcome,
@@ -53,8 +53,10 @@ function isInLinkedWorktree(folder: string, cwd: string): boolean {
 
 function isEvidenceOf({ brain }: SetupEvidence, place: BrainLocation, deps: SetupDeps): boolean {
   if (brain.kind !== place.kind) return false;
-  if (brain.kind === BrainKind.Folder) return canonicalPath(brain.location) === canonicalPath(place.location);
-  return parseBrainLocation(brain.location, contextOf(deps))?.identity === place.identity;
+  // The evidence is compared as text: a repository may have named it, and following it could contact a host it chose.
+  const evidenceIdentity = parseBrainLocation(brain.location, contextOf(deps))?.identity;
+  if (evidenceIdentity === undefined || evidenceIdentity === place.identity) return evidenceIdentity !== undefined;
+  return place.kind === BrainKind.Folder && evidenceIdentity === parseBrainLocation(canonicalPath(place.location), contextOf(deps))?.identity;
 }
 
 /** Reads a typed place and checks it can be used, leaving it as it was. A folder about to be created is not checked for access. */
@@ -65,13 +67,12 @@ export function inspectPlace(writtenPlace: string, shouldCreate: boolean, deps: 
     if (!deps.canReadRemote(place.location)) return refuse(AccessProblem.RemoteNotReadable, place.location);
     const permission = askPushPermission(place.identity, deps);
     if (permission === PushPermission.Denied) return refuse(AccessProblem.NoPushPermission, place.location);
-    const isOwnDocs = gatherEvidence(deps).some((evidence) => evidence.isForThisRepositoryOnly && isEvidenceOf(evidence, place, deps));
-    const warning = isOwnDocs ? warnAboutPublishing(deps.cwd, deps) : undefined;
+    const publishingRisk = findRepositoryPublishingRisk(place.identity, place.identity, deps);
     return {
       place: place,
       isPushUnverified: permission === PushPermission.Unknown,
-      isForThisRepositoryOnly: isOwnDocs,
-      ...(warning ? { warning: warning } : {}),
+      isForThisRepositoryOnly: place.identity === resolveRepositoryKey(deps.cwd),
+      ...(publishingRisk ? { publishingRisk: publishingRisk } : {}),
     };
   }
   if (isInLinkedWorktree(place.location, deps.cwd)) return refuse(AccessProblem.InLinkedWorktree, place.location);
@@ -81,12 +82,12 @@ export function inspectPlace(writtenPlace: string, shouldCreate: boolean, deps: 
     const folderProblem = checkFolderAccess(place.location, deps.homeDirectory);
     if (folderProblem) return refuse(folderProblem.problem, place.location, folderProblem.leftBehindPath);
   }
-  const warning = warnAboutPublishing(place.location, deps);
+  const publishingRisk = findFolderPublishingRisk(place.location, deps);
   return {
     place: place,
     isPushUnverified: false,
     isForThisRepositoryOnly: isInCurrentRepository(place.location, deps.cwd),
-    ...(warning ? { warning: warning } : {}),
+    ...(publishingRisk ? { publishingRisk: publishingRisk } : {}),
   };
 }
 
@@ -163,11 +164,20 @@ export function connectBrain(request: ConnectRequest, deps: SetupDeps): ConnectR
 
   const inspected = inspectPlace(request.place ?? "", request.shouldCreate ?? false, deps);
   if ("outcome" in inspected) return inspected;
-  const evidence = gatherEvidence(deps).filter((candidate) => isEvidenceOf(candidate, inspected.place, deps));
-  // A folder of one repository must not quietly collect every other repository's designs.
+  // One repository must not quietly collect every other repository's designs.
   const isForThisRepositoryOnly = request.isForThisRepository || inspected.isForThisRepositoryOnly;
+  const warning = request.isPublicationAccepted ? undefined : findUnacceptedWarning(inspected, isForThisRepositoryOnly, deps);
+  if (warning) return { ...refuse(AccessProblem.PublicationNotAccepted, warning), warning: warning };
+
+  const evidence = gatherEvidence(deps).filter((candidate) => isEvidenceOf(candidate, inspected.place, deps));
   const brain = describeBrain(inspected.place, evidence, deps);
   if (request.editors) brain.editors = request.editors;
+  // Kept while the host cannot be asked; a repository found not to be public must be accepted again if that changes.
+  const isPublicAccepted =
+    inspected.publishingRisk?.isKnownPublic ||
+    (inspected.publishingRisk && findSavedForSameUse(inspected.place, isForThisRepositoryOnly, deps)?.isPublicAccepted);
+  if (isPublicAccepted) brain.isPublicAccepted = true;
+  else delete brain.isPublicAccepted;
   const mapRefusal = request.approvedMapText === undefined ? undefined : checkApprovedMap(request.approvedMapText, brain);
   if (mapRefusal) return mapRefusal;
 
@@ -197,7 +207,6 @@ export function connectBrain(request: ConnectRequest, deps: SetupDeps): ConnectR
     resolution: resolveHere(),
     isPushUnverified: inspected.isPushUnverified,
     isForThisRepositoryOnly: isForThisRepositoryOnly,
-    ...(inspected.warning ? { warning: inspected.warning } : {}),
     ...(mapOutcome ? { mapOutcome: mapOutcome } : {}),
     ...draftForFolder(brain),
     ...(instructionLine ? { instructionLine: instructionLine } : {}),

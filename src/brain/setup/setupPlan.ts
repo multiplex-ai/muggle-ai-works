@@ -10,7 +10,7 @@ import {
   SETUP_QUESTION,
 } from "./constants.js";
 import { gatherEvidence } from "./evidence.js";
-import { warnAboutPublishing } from "./publishing.js";
+import { findFolderPublishingRisk } from "./publishing.js";
 import { SetupChoice, type SetupDeps, type SetupEvidence, type SetupPlan } from "./types.js";
 
 /** Whether the user has answered the setup question for this repository or for all, "not now" included. */
@@ -21,7 +21,7 @@ export function isBrainAnswered(deps: Pick<SetupDeps, "cwd" | "dataDir">): boole
 }
 
 function withPublicWarning(evidence: SetupEvidence, deps: SetupDeps): SetupEvidence {
-  const warning = evidence.isForThisRepositoryOnly ? warnAboutPublishing(deps.cwd, deps) : undefined;
+  const warning = evidence.isForThisRepositoryOnly ? findFolderPublishingRisk(deps.cwd, deps)?.warning : undefined;
   return warning ? { ...evidence, warning: warning } : evidence;
 }
 

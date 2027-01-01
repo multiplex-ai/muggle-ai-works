@@ -5,6 +5,7 @@ import {
   DRIVE_PREFIX,
   GIT_LOCATION_SCHEME,
   MAX_PLACE_LENGTH,
+  NETWORK_PATH_START,
   SAFE_HOST,
   SAFE_LOGIN,
   SAFE_REPOSITORY_SEGMENT,
@@ -14,6 +15,9 @@ import {
 } from "./constants.js";
 import { repositoryKeyOfRemote } from "./repositoryKey.js";
 import { BrainKind, type BrainLocation, type LocationContext } from "./types.js";
+
+/** Whether a written path names another machine or a device. */
+export const isNetworkPath = (path: string): boolean => NETWORK_PATH_START.test(path.trim());
 
 function trimSlashes(path: string): string {
   let start = 0;

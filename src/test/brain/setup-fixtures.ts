@@ -24,7 +24,10 @@ export function createSetupMachine(origin = "git@github.com:acme/web.git"): Setu
   mkdirSync(join(root, "home"));
   const commands: string[] = [];
   const remotesRead: string[] = [];
-  const answers: Record<string, string> = {};
+  const answers: Record<string, string> = {
+    "repos/acme/handbook --jq .visibility": "private",
+    "repos/stranger/handbook --jq .visibility": "private",
+  };
   const git = (args: string[], cwd = repo): void => {
     execFileSync("git", args, { cwd: cwd, stdio: "ignore", windowsHide: true });
   };

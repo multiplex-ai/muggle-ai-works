@@ -8,9 +8,9 @@ import { outlineKnowledgeBase } from "../map/outline.js";
 import { BrainSection } from "../map/types.js";
 import { describeNewBrain } from "../setting/brainStore.js";
 import { readInstructionPlace } from "../setting/instructionLine.js";
-import { parseBrainLocation, parseGitLocation } from "../setting/location.js";
+import { isNetworkPath, parseBrainLocation, parseGitLocation } from "../setting/location.js";
 import { findMainWorkingTreeRoot, findWorkingTreeRoot, readOriginUrl, resolveRepositoryKey } from "../setting/repositoryKey.js";
-import { isInsideWorkingTree } from "../setting/resolveBrain.js";
+import { isInsideWorkingTree } from "../setting/workingTree.js";
 import { BrainKind, type BrainConnection, type BrainLocation } from "../setting/types.js";
 import {
   CHANGE_REQUEST_URL,
@@ -118,9 +118,14 @@ export function gatherEvidence(deps: SetupDeps): SetupEvidence[] {
           platform: process.platform,
         });
   // Judged by its path alone: a folder elsewhere was named by the repository, not by the user, and is not opened.
-  const isOwnFolder = named?.kind === BrainKind.Folder && mainRoot !== undefined && isInsideWorkingTree(mainRoot, named.location);
+  const isOwnPlace =
+    named?.kind === BrainKind.Git
+      ? named.identity === resolveRepositoryKey(deps.cwd)
+      : named !== undefined && mainRoot !== undefined && isInsideWorkingTree(mainRoot, named.location);
+  // Suggesting a network path would invite a sign-in to a host the repository chose.
+  const isSuggested = named !== undefined && (isOwnPlace || !(isNetworkPath(namedPlace ?? "") || isNetworkPath(named.location)));
   return [
-    ...(named ? [toEvidence(EvidenceSource.RepositoryInstructions, describeNewBrain(named), isOwnFolder)] : []),
+    ...(isSuggested ? [toEvidence(EvidenceSource.RepositoryInstructions, describeNewBrain(named), isOwnPlace)] : []),
     ...findEarlierDesigns(deps, originUrl),
     ...findOwnDocs(deps, originUrl),
   ];

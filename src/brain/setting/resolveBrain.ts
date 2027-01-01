@@ -1,8 +1,6 @@
-import { lstatSync, statSync } from "fs";
+import { statSync } from "fs";
 import { homedir } from "os";
-import { isAbsolute, join, relative, sep } from "path";
 import { getDataDir } from "../../../packages/mcps/src/shared/data-dir.js";
-import { isUnsafePathSegment } from "../map/brainPath.js";
 import { describeNewBrain, readBrainSetting } from "./brainStore.js";
 import { readInstructionPlace } from "./instructionLine.js";
 import { parseBrainLocation } from "./location.js";
@@ -19,24 +17,7 @@ import {
   type LocationContext,
   type ResolveBrainRequest,
 } from "./types.js";
-
-/** Whether a folder, existing or not, is in a working tree by its path, with no link or git directory on the way. */
-export function isInsideWorkingTree(workingTreeRoot: string, folder: string): boolean {
-  const relativePath = relative(workingTreeRoot, folder);
-  if (isAbsolute(relativePath)) return false;
-  let component = workingTreeRoot;
-  for (const segment of relativePath.split(sep).filter(Boolean)) {
-    if (isUnsafePathSegment(segment)) return false;
-    component = join(component, segment);
-    try {
-      // A link checked into the repository could lead anywhere.
-      if (lstatSync(component).isSymbolicLink()) return false;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
-    }
-  }
-  return true;
-}
+import { isInsideWorkingTree } from "./workingTree.js";
 
 function isReachable(brain: BrainConnection, workingTreeRoot: string | undefined): boolean {
   // A git brain's reachability is known only once it is fetched.
@@ -49,7 +30,8 @@ function isReachable(brain: BrainConnection, workingTreeRoot: string | undefined
   }
 }
 
-const isSamePlace = (choice: BrainChoice | undefined, place: BrainLocation, context: LocationContext): choice is BrainConnection =>
+/** Whether a stored choice is this place. */
+export const isSamePlace = (choice: BrainChoice | undefined, place: BrainLocation, context: LocationContext): choice is BrainConnection =>
   choice !== undefined &&
   choice.kind === place.kind &&
   parseBrainLocation(choice.location, context)?.identity === place.identity;

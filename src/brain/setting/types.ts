@@ -25,6 +25,8 @@ export interface BrainConnection {
   /** Paths relative to the brain's root, used for what the map does not state. */
   sections: Partial<Record<BrainSection, string>>;
   editors: BrainEditors;
+  /** The user accepted this place while its host said it was public. */
+  isPublicAccepted?: boolean;
 }
 
 /** A stored choice: a brain, or none on purpose. */

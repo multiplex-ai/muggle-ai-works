@@ -173,12 +173,13 @@ describe("connectBrain", () => {
     });
     expect(connect({ place: "../handbook", approvedMapText: "# Just a page" })).toMatchObject({ problem: AccessProblem.NotAMap });
     expect(readdirSync(join(machine.root, "handbook")).sort()).toEqual(["link", "x.md"]);
-    expect(existsSync(machine.deps.dataDir)).toBe(false);
+    expect(readBrainSetting(machine.deps.dataDir)).toEqual({ repositories: {} });
     expect(connected({ place: "../handbook", approvedMapText: mapOf("not/yet/there") }).mapOutcome).toBe(MapOutcome.Written);
   });
 
   it("keeps the repository's own docs folder to that repository, never the default", () => {
     machine.put("web/docs/x.md");
+    machine.answers["repos/acme/web --jq .visibility"] = "private";
     const result = connected({ place: "https://github.com/acme/web" });
     expect(result.isForThisRepositoryOnly).toBe(true);
     const setting = readBrainSetting(machine.deps.dataDir);
@@ -226,12 +227,13 @@ describe("connectBrain", () => {
     expect(machine.remotesRead).toEqual([place, place, place]);
 
     machine.answers["projects/acme%2Fteam%2Fhandbook"] = JSON.stringify({
+      visibility: "private",
       permissions: { project_access: { access_level: 20 }, group_access: { access_level: 30 } },
     });
     expect(connected({ place: "https://gitlab.com/acme/team/handbook" }).isPushUnverified).toBe(false);
-    machine.answers["projects/acme%2Fteam%2Fhandbook"] = JSON.stringify({ permissions: { project_access: null, group_access: null } });
+    machine.answers["projects/acme%2Fteam%2Fhandbook"] = JSON.stringify({ visibility: "private", permissions: { project_access: null, group_access: null } });
     expect(connected({ place: "https://gitlab.com/acme/team/handbook" }).isPushUnverified).toBe(true);
-    machine.answers["projects/acme%2Fteam%2Fhandbook"] = JSON.stringify({ permissions: { project_access: { access_level: 20 }, group_access: null } });
+    machine.answers["projects/acme%2Fteam%2Fhandbook"] = JSON.stringify({ visibility: "private", permissions: { project_access: { access_level: 20 }, group_access: null } });
     expect(connect({ place: "https://gitlab.com/acme/team/handbook" })).toMatchObject({ problem: AccessProblem.NoPushPermission });
   });
 
@@ -274,11 +276,20 @@ describe("connectBrain", () => {
   });
 });
 
-describe("connecting a folder inside a working tree", () => {
+describe("connecting a place inside a repository", () => {
   const connected = (request: ConnectRequest, deps = machine.deps): Extract<ConnectResult, { outcome: ConnectOutcome.Connected }> => {
     const result = connectBrain(request, deps);
     if (result.outcome !== ConnectOutcome.Connected) throw new Error(JSON.stringify(result));
     return result;
+  };
+  const warningOf = (request: ConnectRequest): string | undefined => {
+    const result = connectBrain(request, machine.deps);
+    return result.outcome === ConnectOutcome.Refused && result.problem === AccessProblem.PublicationNotAccepted ? result.warning : undefined;
+  };
+  const answerVisibility = (repository: string, visibility: string | undefined): void => {
+    const query = `repos/${repository} --jq .visibility`;
+    if (visibility === undefined) delete machine.answers[query];
+    else machine.answers[query] = visibility;
   };
   const cloneOther = (origin?: string): void => {
     machine.put("other/notes/x.md");
@@ -292,17 +303,27 @@ describe("connecting a folder inside a working tree", () => {
     { place: "." },
     { place: "../link" },
     { place: "fresh/brain", shouldCreate: true },
-  ])("keeps $place to this repository, with the warning", (request) => {
-    machine.put("web/docs/x.md");
+    { place: "git@github.com:acme/web.git" },
+  ])("keeps $place to this repository, once publishing is accepted", (request) => {
+    if (request.place === "docs") machine.put("web/docs/x.md");
     machine.put("web/wiki/brain/x.md");
     symlinkSync(join(machine.deps.cwd, "wiki"), join(machine.root, "link"), "junction");
-    machine.answers["repos/acme/web --jq .visibility"] = "public";
-    const result = connected(request);
-    expect(result.isForThisRepositoryOnly).toBe(true);
-    expect(result.warning).toContain("github.com/acme/web) is public");
+    answerVisibility("acme/web", "public");
+    expect(warningOf(request)).toContain("github.com/acme/web) is public");
+    expect(readBrainSetting(machine.deps.dataDir)).toEqual({ repositories: {} });
+    expect(existsSync(join(machine.deps.cwd, "fresh"))).toBe(false);
+
+    expect(connected({ ...request, isPublicationAccepted: true }).isForThisRepositoryOnly).toBe(true);
     const setting = readBrainSetting(machine.deps.dataDir);
     expect(setting.default).toBeUndefined();
     expect(Object.keys(setting.repositories)).toEqual(["github.com/acme/web"]);
+  });
+
+  it("names the flag in the refusal, and writes no map before acceptance", () => {
+    cloneOther("git@github.com:acme/other.git");
+    const result = connectBrain({ place: "../other/notes", approvedMapText: "| Section | Path |\n|---|---|\n| Facts | facts |\n" }, machine.deps);
+    expect(result).toMatchObject({ problem: AccessProblem.PublicationNotAccepted, message: expect.stringContaining("--allow-public") });
+    expect(readdirSync(join(machine.root, "other", "notes"))).toEqual(["x.md"]);
   });
 
   it("recognizes the main checkout from a linked worktree", () => {
@@ -310,33 +331,71 @@ describe("connecting a folder inside a working tree", () => {
     const linked = join(machine.root, "linked");
     machine.git(["worktree", "add", "-q", "-b", "feature", linked]);
     machine.put("web/docs/x.md");
+    answerVisibility("acme/web", "private");
     expect(connected({ place: "../web/docs" }, { ...machine.deps, cwd: linked }).isForThisRepositoryOnly).toBe(true);
   });
 
-  it("keeps the chosen scope inside another repository, warning unless it is known not to be public", () => {
+  it.each(["../other/notes", "https://github.com/acme/other"])("keeps the chosen scope for %s, asking unless it is known not to be public", (place) => {
     cloneOther("git@github.com:acme/other.git");
-    const request = { place: "../other/notes" };
-    expect(connected(request)).toMatchObject({ isForThisRepositoryOnly: false, warning: expect.stringContaining("could not be checked") });
+    expect(warningOf({ place: place })).toContain("could not be checked");
+    answerVisibility("acme/other", "public");
+    expect(warningOf({ place: place })).toContain("github.com/acme/other) is public");
+    answerVisibility("acme/other", "private");
+    expect(connected({ place: place }).isForThisRepositoryOnly).toBe(false);
     expect(readBrainSetting(machine.deps.dataDir).default).toBeDefined();
-    machine.answers["repos/acme/other --jq .visibility"] = "public";
-    expect(connected(request).warning).toContain("github.com/acme/other) is public");
-    expect(connected({ place: "../other/new", shouldCreate: true }).warning).toContain("is public");
-    machine.answers["repos/acme/other --jq .visibility"] = "private";
-    expect(connected(request).warning).toBeUndefined();
   });
 
-  it("warns for a repository published under another remote name, and not for one with no remote", () => {
+  it("asks about a Git host it cannot check", () => {
+    expect(warningOf({ place: "https://git.example.com/acme/other" })).toContain("git.example.com/acme/other) is public could not be checked");
+  });
+
+  it("asks for a repository published under another remote name, and not for one with no remote or a plain folder", () => {
     cloneOther();
-    expect(connected({ place: "../other/notes" }).warning).toBeUndefined();
+    connected({ place: "../other/notes" });
     machine.git(["remote", "add", "upstream", "git@github.com:acme/other.git"], join(machine.root, "other"));
-    expect(connected({ place: "../other/notes" }).warning).toContain("could not be checked");
+    expect(warningOf({ place: "../other/new", shouldCreate: true })).toContain("could not be checked");
+    machine.put("handbook/x.md");
+    connected({ place: "../handbook" });
   });
 
-  it("returns the warning for this repository's own URL too, and none for a plain folder", () => {
-    machine.put("web/docs/x.md");
-    machine.put("handbook/x.md");
-    expect(connected({ place: "git@github.com:acme/web.git" }).warning).toContain("could not be checked");
-    expect(connected({ place: "../handbook" }).warning).toBeUndefined();
+  it("asks again about a saved place only when it is public and that was never accepted", () => {
+    const request = { place: "https://github.com/acme/other" };
+    answerVisibility("acme/other", "private");
+    connected(request);
+    answerVisibility("acme/other", undefined);
+    connected(request);
+    answerVisibility("acme/other", "public");
+    expect(warningOf(request)).toContain("is public");
+    connected({ ...request, isPublicationAccepted: true });
+    connected(request);
+    answerVisibility("acme/other", undefined);
+    connected(request);
+    answerVisibility("acme/other", "public");
+    connected(request);
+    answerVisibility("acme/other", "private");
+    connected(request);
+    answerVisibility("acme/other", "public");
+    expect(warningOf(request)).toContain("is public");
+  });
+
+  it("does not take accepting an unchecked place as accepting a public one", () => {
+    const request = { place: "https://github.com/acme/other" };
+    connected({ ...request, isPublicationAccepted: true });
+    connected(request);
+    answerVisibility("acme/other", "public");
+    expect(warningOf(request)).toContain("is public");
+  });
+
+  it("asks again when a place accepted for one repository would become the default for all", () => {
+    const request = { place: "https://github.com/acme/other" };
+    answerVisibility("acme/other", "public");
+    connected({ ...request, isForThisRepository: true, isPublicationAccepted: true });
+    connected({ ...request, isForThisRepository: true });
+    expect(warningOf(request)).toContain("is public");
+    answerVisibility("acme/other", undefined);
+    connected({ ...request, isPublicationAccepted: true });
+    answerVisibility("acme/other", "public");
+    expect(warningOf(request)).toContain("is public");
   });
 });
 
@@ -370,11 +429,12 @@ describe("canReadRemote", () => {
 describe("toConnectRequest", () => {
   it("reads the flags, and the approved map's file", () => {
     const mapFile = machine.put("web/map.md", "| Section | Path |\n|---|---|\n| Facts | facts |\n");
-    expect(toConnectRequest({ place: "../handbook", thisRepo: true, onlyMe: true, map: "map.md" }, machine.deps.cwd)).toEqual({
+    expect(toConnectRequest({ place: "../handbook", thisRepo: true, onlyMe: true, allowPublic: true, map: "map.md" }, machine.deps.cwd)).toEqual({
       place: "../handbook",
       isNone: false,
       isForThisRepository: true,
       shouldCreate: false,
+      isPublicationAccepted: true,
       editors: BrainEditors.OnlyMe,
       approvedMapText: readFileSync(mapFile, "utf8"),
     });
@@ -386,6 +446,7 @@ describe("toConnectRequest", () => {
     { place: "x", shared: true, onlyMe: true },
     { place: "x", none: true },
     { none: true, create: true },
+    { none: true, allowPublic: true },
     { place: "x", create: true, map: "map.md" },
     {},
   ])("refuses options that contradict each other: %j", (options) => {

@@ -36,3 +36,6 @@ export const TASTE_DISCIPLINE_RENAME_TOOL_NAME = "muggle-local-taste-discipline-
 
 /** Name of the local tool that deletes a custom taste discipline and its preferences. */
 export const TASTE_DISCIPLINE_DELETE_TOOL_NAME = "muggle-local-taste-discipline-delete";
+
+/** Opens Studio's iOS run view on a run executing on a Mac pool host. */
+export const IOS_RUN_VIEW_OPEN_TOOL_NAME = "muggle-local-ios-run-view-open";

@@ -15,6 +15,11 @@ import { getLogger } from "../../../shared/logger.js";
 import type { ToolProgressReporter } from "../../../shared/types.js";
 import { TEST_CASE_LIMIT_GUIDANCE } from "../../../shared/test-case-limit-constants.js";
 import { readRunView, renderRunViewText, RunViewError } from "../../local/services/run-view/index.js";
+import {
+  IOS_RUN_VIEW_OUTCOME_MESSAGES,
+  IosRunViewOpenOutcomeEnum,
+  openIosRunViewAsync,
+} from "../../local/services/ios-run-view/index.js";
 import { EventName, Outcome, ToolSurface, track } from "@muggleai/telemetry";
 import type { IMcpToolResult, ILocalMcpTool } from "../../local/types/index.js";
 import {
@@ -52,6 +57,7 @@ import {
   TasteDisciplineListInputSchema,
   TasteDisciplineRenameInputSchema,
   GmailGrantAccessTokenInputSchema,
+  IosRunViewOpenInputSchema,
   FailureEventType,
   WorkflowEventType,
 } from "../../local/contracts/index.js";
@@ -80,6 +86,7 @@ import { MUGGLE_HOME_DISPLAY_DIR } from "../../../shared/cwd-keyed-cache-constan
 import {
   EXECUTE_TEST_GENERATION_TOOL_NAME,
   GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME,
+  IOS_RUN_VIEW_OPEN_TOOL_NAME,
   TASTE_APPLICATION_RECORD_TOOL_NAME,
   TASTE_COMPARISON_RECORD_TOOL_NAME,
   TASTE_DISCIPLINE_CREATE_TOOL_NAME,
@@ -766,6 +773,29 @@ const cancelExecutionTool: ILocalMcpTool = {
   },
 };
 
+const iosRunViewOpenTool: ILocalMcpTool = {
+  name: IOS_RUN_VIEW_OPEN_TOOL_NAME,
+  description:
+    "Open Muggle AI Studio's iOS run view: the simulator screen streaming live from the Mac pool host, each step as it happens, and the verdict at the end. Pass the runId of a run created with liveView on; omit it to open the view's start panel (pick a zipped build, enter a task, start). Studio stays open after the call; poll muggle-remote-ios-run-get for the verdict.",
+  inputSchema: IosRunViewOpenInputSchema,
+  execute: async (ctx) => {
+    const logger = createChildLogger(ctx.correlationId);
+    logger.info(`Executing ${IOS_RUN_VIEW_OPEN_TOOL_NAME}`);
+
+    const input = IosRunViewOpenInputSchema.parse(ctx.input);
+    const opened = await openIosRunViewAsync({
+      runId: input.runId,
+      projectId: input.projectId,
+      requestedShowUi: input.showUi,
+    });
+    return {
+      content: IOS_RUN_VIEW_OUTCOME_MESSAGES[opened.outcome],
+      isError:
+        opened.outcome === IosRunViewOpenOutcomeEnum.StudioMissing ||
+        opened.outcome === IosRunViewOpenOutcomeEnum.StudioTooOld,
+    };
+  },
+};
 
 const preferencesSetTool: ILocalMcpTool = {
   name: "muggle-local-preferences-set",
@@ -1529,6 +1559,7 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   executeTestGenerationTool,
   executeReplayTool,
   cancelExecutionTool,
+  iosRunViewOpenTool,
   // Preferences tools
   preferencesSetTool,
   preferencesResetTool,

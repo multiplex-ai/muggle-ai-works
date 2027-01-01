@@ -53,6 +53,12 @@ export const ROOTED_PATH = /^(?:[\\/~]|[A-Za-z]:)/;
 // eslint-disable-next-line no-control-regex
 export const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
 
+/** Characters some file systems ignore in a name. */
+export const IGNORABLE_CHARACTERS = /\p{Default_Ignorable_Code_Point}/gu;
+
+/** A git directory's name, or the short name Windows gives it. */
+export const GIT_DIRECTORY_NAME = /^(?:\.git|git~\d+)$/;
+
 /** Folders holding installed packages, never written knowledge. */
 export const DEPENDENCY_FOLDER_NAMES: ReadonlySet<string> = new Set([
   "node_modules", "bower_components", "vendor", "venv", "site-packages", "__pycache__",

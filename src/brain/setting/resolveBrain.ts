@@ -2,7 +2,7 @@ import { lstatSync, statSync } from "fs";
 import { homedir } from "os";
 import { isAbsolute, join, relative, sep } from "path";
 import { getDataDir } from "../../../packages/mcps/src/shared/data-dir.js";
-import { DOT_GIT } from "../../git-dir/constants.js";
+import { isUnsafePathSegment } from "../map/brainPath.js";
 import { describeNewBrain, readBrainSetting } from "./brainStore.js";
 import { readInstructionPlace } from "./instructionLine.js";
 import { parseBrainLocation } from "./location.js";
@@ -25,7 +25,7 @@ function isInsideWorkingTree(workingTreeRoot: string, folder: string): boolean {
   if (isAbsolute(relativePath)) return false;
   let component = workingTreeRoot;
   for (const segment of relativePath.split(sep).filter(Boolean)) {
-    if (segment === ".." || segment.toLowerCase() === DOT_GIT) return false;
+    if (isUnsafePathSegment(segment)) return false;
     component = join(component, segment);
     try {
       // A link checked into the repository could lead anywhere.
@@ -48,7 +48,13 @@ function isReachable(brain: BrainConnection, workingTreeRoot: string | undefined
   }
 }
 
-function findUsedBrain(
+const isSamePlace = (choice: BrainChoice | undefined, place: BrainLocation, context: LocationContext): choice is BrainConnection =>
+  choice !== undefined &&
+  choice.kind === place.kind &&
+  parseBrainLocation(choice.location, context)?.identity === place.identity;
+
+/** The saved details of a place, this repository's own first. Having them is no reason to open it. */
+export function findSavedDetails(
   setting: BrainSetting,
   repositoryKey: string | undefined,
   place: BrainLocation,
@@ -56,8 +62,7 @@ function findUsedBrain(
 ): BrainConnection | undefined {
   const ownChoice = repositoryKey === undefined ? undefined : setting.repositories[repositoryKey];
   return [ownChoice, setting.default, ...Object.values(setting.repositories)].find(
-    (choice): choice is BrainConnection =>
-      choice !== undefined && choice.kind === place.kind && parseBrainLocation(choice.location, context)?.identity === place.identity,
+    (choice): choice is BrainConnection => isSamePlace(choice, place, context),
   );
 }
 
@@ -72,6 +77,7 @@ export function resolveBrain(request: ResolveBrainRequest): BrainResolution {
   const workingTreeRoot = findWorkingTreeRoot(request.cwd);
   const repositoryKey = resolveRepositoryKey(request.cwd);
   const setting = readBrainSetting(request.dataDir ?? getDataDir());
+  const ownChoice = repositoryKey === undefined ? undefined : setting.repositories[repositoryKey];
   const context: LocationContext = {
     baseDirectory: workingTreeRoot ?? request.cwd,
     homeDirectory: request.homeDirectory ?? homedir(),
@@ -86,17 +92,16 @@ export function resolveBrain(request: ResolveBrainRequest): BrainResolution {
   const fromInstructions = (rule: BrainRule, namedPlace: string): BrainResolution => {
     const place = parseBrainLocation(namedPlace, context);
     if (!place) return { status: BrainResolutionStatus.Unconfirmed, rule: rule, namedPlace: namedPlace };
-    const usedBrain = findUsedBrain(setting, repositoryKey, place, context);
-    if (usedBrain) return toResolution(rule, usedBrain);
-    const candidate = describeNewBrain(place);
-    return belongsToRepository(place, repositoryKey, workingTreeRoot)
+    const candidate = findSavedDetails(setting, repositoryKey, place, context) ?? describeNewBrain(place);
+    // A brain saved for another repository is not trusted here: this one could be using its name to have it read.
+    const isTrusted = isSamePlace(ownChoice ?? setting.default, place, context) || belongsToRepository(place, repositoryKey, workingTreeRoot);
+    return isTrusted
       ? toResolution(rule, candidate)
       : { status: BrainResolutionStatus.Unconfirmed, rule: rule, namedPlace: namedPlace, candidate: candidate };
   };
   const fromSetting = (rule: BrainRule, choice: BrainChoice): BrainResolution =>
     choice.kind === BrainKind.None ? { status: BrainResolutionStatus.None, rule: rule } : toResolution(rule, choice);
 
-  const ownChoice = repositoryKey === undefined ? undefined : setting.repositories[repositoryKey];
   const ownResolution = ownChoice && fromSetting(BrainRule.PersonalRepository, ownChoice);
   // The user's own answer for this repository also settles a location they never confirmed.
   const unlessDeclined = (named: BrainResolution): BrainResolution =>

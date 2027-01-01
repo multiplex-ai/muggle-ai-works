@@ -4,6 +4,7 @@ import {
   DEVICE_PATH,
   DRIVE_PREFIX,
   GIT_LOCATION_SCHEME,
+  MAX_PLACE_LENGTH,
   SAFE_HOST,
   SAFE_LOGIN,
   SAFE_REPOSITORY_SEGMENT,
@@ -14,8 +15,16 @@ import {
 import { repositoryKeyOfRemote } from "./repositoryKey.js";
 import { BrainKind, type BrainLocation, type LocationContext } from "./types.js";
 
+function trimSlashes(path: string): string {
+  let start = 0;
+  let end = path.length;
+  while (start < end && path[start] === "/") start += 1;
+  while (end > start && path[end - 1] === "/") end -= 1;
+  return path.slice(start, end);
+}
+
 function toGitLocation(prefix: string, writtenPath: string): BrainLocation | undefined {
-  const path = writtenPath.replace(/^\/+|\/+$/g, "");
+  const path = trimSlashes(writtenPath);
   const segments = path.split("/");
   if (!segments.every((segment) => SAFE_REPOSITORY_SEGMENT.test(segment))) return undefined;
   const location = `${prefix}${path}`;
@@ -26,6 +35,7 @@ function toGitLocation(prefix: string, writtenPath: string): BrainLocation | und
 
 /** Reads a git URL, dropping any credentials in it. */
 export function parseGitLocation(place: string): BrainLocation | undefined {
+  if (place.length > MAX_PLACE_LENGTH) return undefined;
   const text = place.trim();
   if (CONTROL_CHARACTER.test(text)) return undefined;
   if (!GIT_LOCATION_SCHEME.test(text)) {
@@ -57,8 +67,7 @@ function parseFolderLocation(text: string, context: LocationContext): BrainLocat
     if (!/^~(?:[\\/]|$)/.test(text)) return undefined;
     folder = paths.join(context.homeDirectory, text.slice(1));
   }
-  const resolved = paths.resolve(context.baseDirectory, folder);
-  const location = resolved === paths.parse(resolved).root ? resolved : resolved.replace(isWindows ? /[\\/]+$/ : /\/+$/, "");
+  const location = paths.resolve(context.baseDirectory, folder);
   return { kind: BrainKind.Folder, location: location, identity: isWindows ? location.toLowerCase() : location };
 }
 
@@ -67,6 +76,7 @@ function parseFolderLocation(text: string, context: LocationContext): BrainLocat
  * @returns undefined when it is of no supported kind.
  */
 export function parseBrainLocation(place: string, context: LocationContext): BrainLocation | undefined {
+  if (place.length > MAX_PLACE_LENGTH) return undefined;
   const text = place.trim();
   if (!text || text.startsWith("-") || CONTROL_CHARACTER.test(text)) return undefined;
   return parseGitLocation(text) ?? parseFolderLocation(text, context);

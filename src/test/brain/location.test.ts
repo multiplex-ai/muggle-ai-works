@@ -40,12 +40,24 @@ describe("parseBrainLocation", () => {
     "git@github.com:../handbook",
     "sam:s3cret@github.com:acme/handbook",
     "https://github.com/acme/handbook/tree/main/docs",
+    "https://github.com/acme/%2e%2e",
+    "https://github.com/acme%2Fhandbook/x",
+    "git@github.com:acme/hand%62ook.git",
     "/srv/hand\nbook",
     "C:\\handbook",
     "\\\\server\\share",
     "~root/handbook",
   ])("refuses %j", (place) => {
     expect(parseBrainLocation(place, posix)).toBeUndefined();
+  });
+
+  it("reads a hostile, very long place without slowing down", () => {
+    const startedAt = Date.now();
+    for (const filler of ["/", "a", " ", "@", ":"]) {
+      for (const place of [`git@github.com:acme/${filler.repeat(200_000)}x`, `/${filler.repeat(200_000)}x`]) parseBrainLocation(place, posix);
+    }
+    expect(parseBrainLocation(`/${"a".repeat(200_000)}`, posix)).toBeUndefined();
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
   });
 
   it("expands only the home folder, never a variable or a command", () => {

@@ -6,7 +6,7 @@ export enum RepositoryVisibility {
   Private = "private",
   /** Visible to an organization's or an instance's members only. */
   Internal = "internal",
-  /** The host did not say: treat as public when publishing, and never as a reason to drop protection. */
+  /** The host did not say: it is neither public nor private. */
   Unknown = "unknown",
 }
 
@@ -15,6 +15,13 @@ export interface VisibilityDeps {
   dataDir: string;
   nowMs: () => number;
   runCommand: CommandRunner;
+}
+
+/** Who can see the place something is about to be published, asked just now. */
+export interface PublishTarget {
+  visibility: RepositoryVisibility;
+  /** True unless the host just said otherwise. */
+  isTreatedAsPublic: boolean;
 }
 
 /** One host lookup. */

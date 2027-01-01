@@ -5,10 +5,11 @@ import { DOT_GIT } from "../../git-dir/constants.js";
 import { locateGitDir, readRemoteUrl } from "../../git-dir/gitDir.js";
 import { repoKeyOfRemoteUrl } from "../../guardrails/changeIdentity.js";
 import { CHANGE_REPO_REMOTE } from "../../guardrails/constants.js";
-import { HOST_ALIASES, OWNER_FIRST_HOSTS, SCHEMELESS_REMOTE } from "./constants.js";
+import { HOST_ALIASES, MAX_PLACE_LENGTH, OWNER_FIRST_HOSTS, SCHEMELESS_REMOTE } from "./constants.js";
 
 /** The key of a remote, the same for its SSH and HTTPS forms: `github.com/acme/web`. */
 export function repositoryKeyOfRemote(remoteUrl: string): string | undefined {
+  if (remoteUrl.length > MAX_PLACE_LENGTH) return undefined;
   // Rewritten to the one schemeless form the shared reader accepts, which also drops a password in the login.
   const key = repoKeyOfRemoteUrl(remoteUrl.trim().replace(SCHEMELESS_REMOTE, "git@$1:$2"));
   if (!key) return undefined;
@@ -43,14 +44,24 @@ function canonicalPath(path: string): string {
   }
 }
 
-/** The key a repository's choices are stored under: its origin, else its main working tree; undefined outside one. */
-export function resolveRepositoryKey(cwd: string): string | undefined {
+/** The URL of the repository's origin, as git would use it. */
+export function readOriginUrl(cwd: string): string | undefined {
+  const writtenUrl = readRemoteUrl(cwd, CHANGE_REPO_REMOTE, defaultSkipProbes.readTextFile);
+  return writtenUrl ?? (defaultSkipProbes.runGit(["remote", "get-url", CHANGE_REPO_REMOTE], cwd)?.trim() || undefined);
+}
+
+/** The root of the repository's main working tree, or of the repository itself when it is bare. */
+export function findMainWorkingTreeRoot(cwd: string): string | undefined {
   const location = locateGitDir(cwd, defaultSkipProbes.readTextFile);
   if (!location) return undefined;
-  const writtenUrl = readRemoteUrl(cwd, CHANGE_REPO_REMOTE, defaultSkipProbes.readTextFile);
-  const remoteUrl = writtenUrl ?? defaultSkipProbes.runGit(["remote", "get-url", CHANGE_REPO_REMOTE], cwd);
-  const remoteKey = remoteUrl ? repositoryKeyOfRemote(remoteUrl) : undefined;
-  if (remoteKey) return remoteKey;
   const commonDir = canonicalPath(location.commonDir);
   return basename(commonDir) === DOT_GIT ? dirname(commonDir) : commonDir;
+}
+
+/** The key a repository's choices are stored under: its origin, else its main working tree; undefined outside one. */
+export function resolveRepositoryKey(cwd: string): string | undefined {
+  const mainRoot = findMainWorkingTreeRoot(cwd);
+  if (mainRoot === undefined) return undefined;
+  const originUrl = readOriginUrl(cwd);
+  return (originUrl ? repositoryKeyOfRemote(originUrl) : undefined) ?? mainRoot;
 }

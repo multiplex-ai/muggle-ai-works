@@ -15,6 +15,8 @@ import {
   type BrainResolution,
 } from "../../brain/setting/types.js";
 
+import { GIT_DIRECTORY_ALIASES } from "./git-directory-aliases.js";
+
 const WEB = "github.com/acme/web";
 
 describe("resolveBrain", () => {
@@ -122,6 +124,38 @@ describe("resolveBrain", () => {
     expect(resolveHere()).toMatchObject({ status: BrainResolutionStatus.Ready, rule: BrainRule.InstructionLine });
   });
 
+  it("does not trust a brain connected for another repository, but offers its saved details", () => {
+    const stranger = "https://github.com/stranger/handbook";
+    const saved: BrainConnection = { ...folderBrain("x"), kind: BrainKind.Git, location: stranger, name: "Saved" };
+    saveRepositoryBrain("github.com/stranger/app", saved, dataDir);
+    instruct(`Muggle Brain: ${stranger}`);
+    expect(resolveHere()).toMatchObject({ status: BrainResolutionStatus.Unconfirmed, candidate: saved });
+
+    const elsewhere = folderBrain("elsewhere");
+    saveRepositoryBrain("github.com/stranger/app", elsewhere, dataDir);
+    instruct(`Muggle Brain: ${elsewhere.location}`);
+    expect(resolveHere()).toMatchObject({ status: BrainResolutionStatus.Unconfirmed, candidate: elsewhere });
+  });
+
+  it("trusts the personal default only while this repository has no choice of its own", () => {
+    const byDefault = folderBrain("default");
+    const own = folderBrain("own");
+    saveDefaultBrain(byDefault, dataDir);
+    instruct(`Muggle Brain: ${byDefault.location}`);
+    expect(resolveHere()).toEqual({ status: BrainResolutionStatus.Ready, rule: BrainRule.InstructionLine, brain: byDefault });
+    saveRepositoryBrain(WEB, own, dataDir);
+    expect(resolveHere()).toMatchObject({ rule: BrainRule.PersonalRepository, brain: own });
+    saveRepositoryBrain(WEB, { kind: BrainKind.None }, dataDir);
+    expect(resolveHere()).toEqual({ status: BrainResolutionStatus.None, rule: BrainRule.PersonalRepository });
+  });
+
+  it("takes saved details for a same-owner place from any entry", () => {
+    const saved: BrainConnection = { ...folderBrain("x"), kind: BrainKind.Git, location: "https://github.com/acme/handbook", name: "Saved" };
+    saveRepositoryBrain("github.com/acme/api", saved, dataDir);
+    instruct("Muggle Brain: git@github.com:acme/handbook.git");
+    expect(resolveHere()).toMatchObject({ status: BrainResolutionStatus.Ready, brain: { name: "Saved", mapPath: "MAP.md" } });
+  });
+
   it.each(["https://gitlab.com/acme/handbook", "git@github-work:acme/handbook.git"])("does not trust the same owner name on another host: %s", (place) => {
     expect(resolveHere(place).status).toBe(BrainResolutionStatus.Unconfirmed);
   });
@@ -140,8 +174,10 @@ describe("resolveBrain", () => {
   it("trusts a folder inside the repository, existing or not, but not its git directory", () => {
     instruct("Muggle Brain: ./docs/brain");
     expect(resolveHere()).toMatchObject({ status: BrainResolutionStatus.Ready, brain: { location: join(repo, "docs", "brain") } });
-    instruct("Muggle Brain: ./.git/hooks");
-    expect(resolveHere().status).toBe(BrainResolutionStatus.Unconfirmed);
+    for (const name of GIT_DIRECTORY_ALIASES) {
+      instruct(`Muggle Brain: \`./${name}/hooks\``);
+      expect(resolveHere().status, JSON.stringify(name)).toBe(BrainResolutionStatus.Unconfirmed);
+    }
   });
 
   it("does not trust a link that leads out of the repository", () => {
@@ -160,6 +196,12 @@ describe("resolveBrain", () => {
 });
 
 describe("findNamedPlace", () => {
+  it("reads a hostile, very long line without slowing down", () => {
+    const startedAt = Date.now();
+    for (const filler of ["/", "a", " ", "/ ", "`", "[", "]("]) findNamedPlace(`Muggle Brain: a${filler.repeat(200_000)} x`);
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+  });
+
   it.each([
     ["- **Muggle Brain:** `~/Acme Handbook`\r\n", "~/Acme Handbook"],
     ["**Muggle Brain**: <https://github.com/acme/handbook>", "https://github.com/acme/handbook"],

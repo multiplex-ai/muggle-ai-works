@@ -19,8 +19,11 @@ export const INSTRUCTION_LINE = /^\s*(?:[-*+]\s+)?(?:\*\*|__)?Muggle Brain(?:\*\
 /** A value wrapped in backticks, in angle brackets, or as a Markdown link. */
 export const WRAPPED_PLACE = /^(?:`([^`]+)`|<([^>]+)>|\[[^\]]*\]\(([^)]+)\))/;
 
-/** An unwrapped value that reads as a location rather than as prose. */
-export const PLACE_SHAPE = /^(?:[\\/]|(?:~|\.{1,2})[\\/]|[A-Za-z]:[\\/]|\S*[\\/]\S*$)/;
+/** Start of an unwrapped value that reads as a location rather than as prose. */
+export const PLACE_START = /^(?:[\\/]|(?:~|\.{1,2})[\\/]|[A-Za-z]:[\\/])/;
+
+/** Longest location read; anything longer is refused before it is matched. */
+export const MAX_PLACE_LENGTH = 4_096;
 
 /** A remote with no scheme, `[user@]host:path`, with its host and path. */
 export const SCHEMELESS_REMOTE = /^(?:[^@\s/]+@)?([^@:\s/\\]{2,}):(?!\/\/)\/*(.+)$/;
@@ -37,8 +40,8 @@ export const SAFE_HOST = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
 /** A login name that cannot be taken for a command-line option. */
 export const SAFE_LOGIN = /^[A-Za-z0-9_][\w.-]*$/;
 
-/** One part of a repository's path. */
-export const SAFE_REPOSITORY_SEGMENT = /^(?!-)(?!\.{1,2}$)[^\s\\:?#]+$/;
+/** One part of a repository's path; a percent-encoded one could read differently to git or the host. */
+export const SAFE_REPOSITORY_SEGMENT = /^(?!-)(?!\.{1,2}$)[^\s\\:?#%]+$/;
 
 /** A scheme, a remote helper or a host before any folder separator. */
 export const SCHEME_LIKE_PREFIX = /^[^\\/]{2,}:/;

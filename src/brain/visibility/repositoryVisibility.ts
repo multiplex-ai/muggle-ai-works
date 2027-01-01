@@ -12,10 +12,9 @@ import {
   VISIBILITY_MEMORY_FILE_NAME,
   VISIBILITY_MEMORY_MS,
 } from "./constants.js";
-import { RepositoryVisibility, type RememberedVisibility, type VisibilityDeps, type VisibilityQuery } from "./types.js";
+import { RepositoryVisibility, type PublishTarget, type RememberedVisibility, type VisibilityDeps, type VisibilityQuery } from "./types.js";
 
-/** Whether the host said this repository is not public; unknown is false. */
-export function isKnownNotPublic(
+function isKnownNotPublic(
   visibility: RepositoryVisibility,
 ): visibility is RepositoryVisibility.Private | RepositoryVisibility.Internal {
   return visibility === RepositoryVisibility.Private || visibility === RepositoryVisibility.Internal;
@@ -44,7 +43,9 @@ function buildQuery(repositoryKey: string): VisibilityQuery | undefined {
   return undefined;
 }
 
-function askHost(query: VisibilityQuery, deps: VisibilityDeps): RepositoryVisibility {
+function askHost(repositoryKey: string, deps: VisibilityDeps): RepositoryVisibility {
+  const query = buildQuery(repositoryKey);
+  if (!query) return RepositoryVisibility.Unknown;
   const timeoutMs = boundedChildTimeoutMs(VISIBILITY_LOOKUP_TIMEOUT_MS);
   if (timeoutMs === null) return RepositoryVisibility.Unknown;
   try {
@@ -80,22 +81,26 @@ export function createDefaultVisibilityDeps(): VisibilityDeps {
   return { dataDir: getDataDir(), nowMs: Date.now, runCommand: defaultCommandRunner };
 }
 
-/** Who can see the repository a key names; every kind of failure is {@link RepositoryVisibility.Unknown}. */
-export function lookUpVisibility(repositoryKey: string, deps: VisibilityDeps = createDefaultVisibilityDeps()): RepositoryVisibility {
-  const query = buildQuery(repositoryKey);
-  if (!query) return RepositoryVisibility.Unknown;
+/** Who can see a repository about to receive text. Always asked fresh, because it may have been made public a moment ago. */
+export function checkPublishTarget(repositoryKey: string, deps: VisibilityDeps = createDefaultVisibilityDeps()): PublishTarget {
+  const visibility = askHost(repositoryKey, deps);
+  return { visibility: visibility, isTreatedAsPublic: !isKnownNotPublic(visibility) };
+}
+
+/** Whether a brain's contents must be kept out of public places: always, unless its host says it is public. */
+export function mustProtectBrain(brainRepositoryKey: string, deps: VisibilityDeps = createDefaultVisibilityDeps()): boolean {
   const memoryPath = join(deps.dataDir, VISIBILITY_MEMORY_FILE_NAME);
   const memory = readMemory(memoryPath, deps.nowMs());
-  const remembered = memory[repositoryKey];
-  if (remembered) return remembered.visibility;
-  const visibility = askHost(query, deps);
+  // A stale answer here only protects a brain for up to an hour longer than needed.
+  if (Object.hasOwn(memory, brainRepositoryKey)) return true;
+  const visibility = askHost(brainRepositoryKey, deps);
   // Public is not remembered: a brain made private must be protected at once.
   if (isKnownNotPublic(visibility)) {
     try {
-      writeJsonAtomically(memoryPath, { ...memory, [repositoryKey]: { visibility: visibility, checkedAtMs: deps.nowMs() } });
+      writeJsonAtomically(memoryPath, { ...memory, [brainRepositoryKey]: { visibility: visibility, checkedAtMs: deps.nowMs() } });
     } catch {
       // Remembering only saves a lookup.
     }
   }
-  return visibility;
+  return visibility !== RepositoryVisibility.Public;
 }

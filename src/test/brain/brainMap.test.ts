@@ -8,8 +8,30 @@ import { BRAIN_MAP_FILE_NAME, MAX_HEADINGS_PER_FOLDER, MAX_OUTLINE_FOLDERS } fro
 import { outlineKnowledgeBase } from "../../brain/map/outline.js";
 import { layOutStarter } from "../../brain/map/starter.js";
 import { BrainSection, StarterOutcome, type BrainMap } from "../../brain/map/types.js";
+import { GIT_DIRECTORY_ALIASES } from "./git-directory-aliases.js";
 
 describe("the brain map", () => {
+  it.each(GIT_DIRECTORY_ALIASES)("refuses a path through the git directory alias %j", (name) => {
+    expect(normalizeBrainPath(`${name}/hooks`)).toBeUndefined();
+    expect(normalizeBrainPath(`docs/${name}/hooks`)).toBeUndefined();
+  });
+
+  it("refuses names Windows reads as a parent folder, and keeps ordinary ones", () => {
+    expect(normalizeBrainPath(".. /x")).toBeUndefined();
+    expect(normalizeBrainPath(".../x")).toBeUndefined();
+    expect(normalizeBrainPath("git/.github/digit~1")).toBe("git/.github/digit~1");
+  });
+
+  it("reads hostile, very long lines without slowing down", () => {
+    const startedAt = Date.now();
+    const table = "| Section | Path |\n|---|---|\n";
+    for (const filler of ["-", "|", " ", "#", "\\", "`", "*", "[", "]("]) {
+      const long = filler.repeat(200_000);
+      parseBrainMap(`# a${long}x\n# a ${long}x\n${table}| ${long}x | ${long}x |\n${long}x\n## How documents are written\n- a${long}x\n${long}x`);
+    }
+    expect(Date.now() - startedAt).toBeLessThan(3_000);
+  });
+
   const map: BrainMap = {
     name: "Acme handbook",
     places: [

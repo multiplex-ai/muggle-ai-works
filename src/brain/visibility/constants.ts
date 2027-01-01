@@ -1,7 +1,7 @@
 /** File in the Muggle home directory holding remembered answers. */
 export const VISIBILITY_MEMORY_FILE_NAME = "brain-visibility.json";
 
-/** How long a not-public answer is remembered. */
+/** How long a brain is remembered as not public. */
 export const VISIBILITY_MEMORY_MS = 60 * 60_000;
 
 /** Longest one host lookup may take, cut further inside a hook. */

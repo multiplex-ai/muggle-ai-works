@@ -423,7 +423,7 @@ function createProgram (): Command {
 
   decision
     .command("post")
-    .description("Ask a decision in the owner's channel (chat, the PR, or the spec document) and record it open in the slot")
+    .description("Ask a decision in the owner's channel (chat, the PR, the spec document, or the Linear issue) and record it open in the slot")
     .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
     .requiredOption("--repo <owner/repo>", "The PR's repository")
     .requiredOption("--pr <n>", "The PR number")
@@ -438,13 +438,13 @@ function createProgram (): Command {
     .option("--default <n>", "The option taken when nobody answers")
     .option("--default-after <duration>", "How long to wait before taking the default, e.g. 24h")
     .requiredOption("--blocks <directive>", "The directive dispatched once answered")
-    .option("--channel <chat|pr|spec>", "Ask there instead of in the channel the preferences resolve to")
+    .option("--channel <chat|pr|spec|ticket>", "Ask there instead of in the channel the preferences resolve to; ticket is the Linear issue the slot records, refused when it cannot be used")
     .option("--fallback-reason <text>", "With --channel pr: why an open spec decision is re-posted on the PR")
     .action((flags) => decisionPostCommand(flags));
 
   decision
     .command("read")
-    .description("Read the answers on the PR and in spec blocks, settle answered or defaulted decisions, and post their receipts")
+    .description("Read the answers on the PR, in spec blocks and on the Linear issue, settle answered or defaulted decisions, and post their receipts")
     .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
     .requiredOption("--repo <owner/repo>", "The PR's repository")
     .requiredOption("--pr <n>", "The PR number")

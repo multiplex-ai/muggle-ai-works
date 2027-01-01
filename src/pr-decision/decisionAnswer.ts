@@ -63,7 +63,8 @@ export function parseReplyAnswer(body: string): ReplyAnswer | null {
   return optionMatch ? { decisionId: null, choice: Number(optionMatch[1]), otherText: "" } : null;
 }
 
-function isOptionOf(record: DecisionRecord, choice: number): boolean {
+/** Whether `choice` names one of the decision's options, counted from 1. */
+export function isOptionOf(record: DecisionRecord, choice: number): boolean {
   return Number.isInteger(choice) && choice >= 1 && choice <= record.options.length;
 }
 
@@ -79,8 +80,8 @@ function tickedAnswer(record: DecisionRecord, decisionComment: GithubIssueCommen
   };
 }
 
-// An id-qualified reply answers only the decision it names, in any channel. A bare reply answers a PR-comment
-// decision and never a spec block, whose answer is its ticked box or a reply naming its id.
+// An id-qualified reply answers only the decision it names, in any channel, so a PR reply can answer a ticket decision.
+// A bare reply answers a PR-comment decision and never a spec block or a ticket decision, which read their own.
 function isReplyForRecord(reply: ReplyAnswer, record: DecisionRecord, decisionId: string): boolean {
   if (reply.decisionId !== null) return reply.decisionId === decisionId;
   return record.channel === DecisionChannel.PullRequest;
@@ -117,7 +118,11 @@ function newestAnswer(candidates: Array<DecisionAnswer | null>): DecisionAnswer 
   );
 }
 
-function settleDecisionRecord(record: DecisionRecord, newest: DecisionAnswer | null, nowEpochSeconds: number): DecisionRecord {
+/**
+ * The record settled by `newest` when there is one, else defaulted once its default's deadline has passed, else
+ * unchanged.
+ */
+export function settleDecisionRecord(record: DecisionRecord, newest: DecisionAnswer | null, nowEpochSeconds: number): DecisionRecord {
   if (newest) {
     return {
       ...record,
@@ -142,6 +147,16 @@ function settleDecisionRecord(record: DecisionRecord, newest: DecisionAnswer | n
     answeredBy: null,
     answeredAtEpochSeconds: nowEpochSeconds,
   };
+}
+
+/** The newest eligible PR reply naming `decisionId`, or bare where its channel lets one answer; null when none has. */
+export function newestReplyAnswer(
+  record: DecisionRecord,
+  decisionId: string,
+  comments: GithubIssueComment[],
+  eligibility: AnswerEligibility,
+): DecisionAnswer | null {
+  return newestAnswer(replyAnswers(record, decisionId, comments, eligibility));
 }
 
 /**

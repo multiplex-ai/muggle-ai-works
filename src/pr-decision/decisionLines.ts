@@ -14,6 +14,11 @@ export function renderOptionLines(options: string[]): string[] {
   return options.map((option, index) => `- [ ] ${index + 1}. ${asSingleLine(option)}`);
 }
 
+/** One numbered line per option, with no checkbox: `2. Waive the failure`. */
+export function renderNumberedOptionLines(options: string[]): string[] {
+  return options.map((option, index) => `${index + 1}. ${asSingleLine(option)}`);
+}
+
 /** The line naming what the decision blocks: `Blocks: e2e-decision`. */
 export function renderBlocksLine(blocks: string): string {
   return `Blocks: ${asSingleLine(blocks)}`;
@@ -34,6 +39,11 @@ export function renderDefaultLine(
   return `Default: ${defaultOption} — ${asSingleLine(defaultText)} ${deadline}`;
 }
 
+/** How a decision's receipt opens: `Decision <id>: chose `. */
+export function renderReceiptOpening(decisionId: string): string {
+  return `Decision ${decisionId}: chose `;
+}
+
 /** The fallback note, `_Asked here because <reason>._`, as a list of none or one line. */
 export function renderFallbackLines(fallbackReason: string | null): string[] {
   return fallbackReason === null ? [] : [`_Asked here because ${asSingleLine(fallbackReason)}._`];
@@ -43,14 +53,18 @@ export function renderFallbackLines(fallbackReason: string | null): string[] {
 type DecisionBodySpec = Pick<DecisionCommentSpec, "question" | "options" | "defaultOption" | "defaultAfterEpochSeconds" | "blocks">;
 
 /**
- * The lines the PR comment, the spec block and the chat question share: the bold question, one checkbox per option,
- * what it blocks, and the default.
+ * The lines every rendering of a decision shares: the bold question, one line per option, what it blocks, and the
+ * default.
+ * @param renderOptions - Renders the option lines; checkboxes unless the channel cannot tick them.
  */
-export function renderDecisionBodyLines(spec: DecisionBodySpec): string[] {
+export function renderDecisionBodyLines(
+  spec: DecisionBodySpec,
+  renderOptions: (options: string[]) => string[] = renderOptionLines,
+): string[] {
   return [
     `**${asSingleLine(spec.question)}**`,
     "",
-    ...renderOptionLines(spec.options),
+    ...renderOptions(spec.options),
     "",
     renderBlocksLine(spec.blocks),
     renderDefaultLine(spec.options, spec.defaultOption, spec.defaultAfterEpochSeconds),

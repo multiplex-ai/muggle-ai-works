@@ -756,6 +756,16 @@ export interface SpecDecisionPost {
   documentPath: string;
 }
 
+/**
+ * A Linear issue decision `muggle decision post` printed this turn.
+ *
+ * Output shape: `{ decisionId: "e2e-repair", issueIdentifier: "ENG-123" }`
+ */
+export interface TicketDecisionPost {
+  decisionId: string;
+  issueIdentifier: string;
+}
+
 /** What the question gate judges a turn end on. */
 export interface QuestionGateEvidence {
   isSlotActive: boolean;

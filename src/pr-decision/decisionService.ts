@@ -11,7 +11,7 @@ import {
   REPO_SLUG_PATTERN,
 } from "./constants.js";
 import { isChatReachable } from "./chatReachability.js";
-import { resolveDecisionRecord, resolveDocumentDecisionRecord } from "./decisionAnswer.js";
+import { newestReplyAnswer, resolveDecisionRecord, resolveDocumentDecisionRecord, settleDecisionRecord } from "./decisionAnswer.js";
 import { joinFallbackReasons, resolveDecisionChannel } from "./decisionChannel.js";
 import { parseDecisionComment, parseDecisionMarker, renderDecisionComment } from "./decisionComment.js";
 import {
@@ -23,13 +23,14 @@ import {
 } from "./decisionDocument.js";
 import { isRepoRelativePath, readWorkingTreeDocument, writeWorkingTreeDocument } from "./decisionDocumentStore.js";
 import { issueCommentUrl, listIssueComments, postIssueComment, readPrHead, readRepoFileAtRevision } from "./decisionGithub.js";
-import { renderChatDecisionLines } from "./decisionLines.js";
-import { readLinearIssue } from "./decisionLinear.js";
+import { renderChatDecisionLines, renderReceiptOpening } from "./decisionLines.js";
+import { listLinearComments, postLinearComment, readLinearIssue } from "./decisionLinear.js";
 import { resolveChannelPreference } from "./decisionPreferences.js";
 import { readDecisionSlotState } from "./decisionSlotState.js";
 import { selectPrWorkingTree } from "./decisionWorkingTree.js";
 import { lastSeenPrKey, readDecisionRecords, writeDecisionRecord } from "./decisionStore.js";
-import { isMuggleSignedBody, signLoopBody } from "./postSignature.js";
+import { hasTicketReceipt, renderTicketDecisionComment, resolveTicketDecisionRecord, ticketDecisionAnswer } from "./decisionTicket.js";
+import { isMuggleSignedBody, signLoopBody, signTicketBody } from "./postSignature.js";
 import {
   DecisionChannel,
   DecisionState,
@@ -44,6 +45,7 @@ import {
   type DecisionRecord,
   type DecisionSlotState,
   type GithubIssueComment,
+  type LinearComment,
   type LinearFailure,
   type LinearIssue,
   type PrHead,
@@ -79,7 +81,12 @@ function validatePostRequest(request: DecisionPostRequest): void {
   }
 }
 
-function openRecord(fields: Omit<DecisionRecord, "state" | "choice" | "choiceText" | "answeredBy" | "answeredAtEpochSeconds">): DecisionRecord {
+type SettledFieldName = "state" | "choice" | "choiceText" | "answeredBy" | "answeredAtEpochSeconds";
+type TicketFieldName = "ticketIssueId" | "ticketIdentifier" | "ticketCommentId" | "ticketUrl";
+
+function openRecord(
+  fields: Omit<DecisionRecord, SettledFieldName | TicketFieldName> & Partial<Pick<DecisionRecord, TicketFieldName>>,
+): DecisionRecord {
   return {
     state: DecisionState.Open,
     question: fields.question,
@@ -96,6 +103,10 @@ function openRecord(fields: Omit<DecisionRecord, "state" | "choice" | "choiceTex
     documentPath: fields.documentPath,
     fallbackFrom: fields.fallbackFrom,
     fallbackReason: fields.fallbackReason,
+    ticketIssueId: fields.ticketIssueId ?? null,
+    ticketIdentifier: fields.ticketIdentifier ?? null,
+    ticketCommentId: fields.ticketCommentId ?? null,
+    ticketUrl: fields.ticketUrl ?? null,
   };
 }
 
@@ -112,10 +123,14 @@ function findPostedDecisionComment(
 
 function existingOutcome(pr: PrCoordinates, decisionId: string, record: DecisionRecord): DecisionPostOutcome {
   const isOnPullRequest = record.channel === DecisionChannel.PullRequest;
+  const { ticketIdentifier, ticketCommentId, ticketUrl } = record;
+  const isOnTicket =
+    record.channel === DecisionChannel.Ticket && ticketIdentifier !== null && ticketCommentId !== null && ticketUrl !== null;
   return {
     decisionId: decisionId,
     channel: record.channel,
     posted: isOnPullRequest ? { commentId: record.commentId, url: issueCommentUrl(pr, record.commentId) } : null,
+    postedOnTicket: isOnTicket ? { issueIdentifier: ticketIdentifier, commentId: ticketCommentId, url: ticketUrl } : null,
     documentPath: record.documentPath,
     fallbackFrom: record.fallbackFrom,
     isExisting: true,
@@ -140,6 +155,8 @@ interface PostTarget {
   resolved: ResolvedDecisionChannel;
   /** The PR's head, read only when the spec document had to be looked up. */
   head: PrHead | null;
+  /** The Linear issue the decision is asked on, found only when it resolved to the ticket. */
+  ticketIssue: LinearIssue | null;
 }
 
 function lookUpTicketIssue(slotState: DecisionSlotState, deps: DecisionDeps): LinearIssue | LinearFailure | null {
@@ -166,6 +183,7 @@ function resolvePostTarget(
         fallbackReason: isFallback ? joinFallbackReasons([existing.fallbackReason, request.fallbackReason]) : null,
       },
       head: null,
+      ticketIssue: null,
     };
   }
   const isSpecPinned = request.channelOverride === DecisionChannel.SpecDocument;
@@ -216,7 +234,8 @@ function resolvePostTarget(
   if (isSpecPinned && resolved.channel !== DecisionChannel.SpecDocument) {
     throw new DecisionRequestError(`--channel spec cannot be used: ${resolved.fallbackReason ?? "no spec document"}`);
   }
-  return { resolved: resolved, head: head };
+  const foundIssue = ticketIssue !== null && !("failure" in ticketIssue) ? ticketIssue : null;
+  return { resolved: resolved, head: head, ticketIssue: resolved.channel === DecisionChannel.Ticket ? foundIssue : null };
 }
 
 function postToPullRequest(
@@ -240,6 +259,7 @@ function postToPullRequest(
     decisionId: request.decisionId,
     channel: DecisionChannel.PullRequest,
     posted: { commentId: commentId, url: url },
+    postedOnTicket: null,
     documentPath: null,
     fallbackFrom: resolved.fallbackFrom,
     isExisting: isExisting,
@@ -328,7 +348,68 @@ function postToDocument(
     decisionId: request.decisionId,
     channel: DecisionChannel.SpecDocument,
     posted: null,
+    postedOnTicket: null,
     documentPath: documentPath,
+    fallbackFrom: resolved.fallbackFrom,
+    isExisting: false,
+    warnings: [],
+    chatQuestionLines: [],
+  };
+}
+
+// A comment Linear will not take moves the decision to the PR, noted, as an unavailable spec document does.
+function postToTicket(
+  request: DecisionPostRequest,
+  resolved: ResolvedDecisionChannel,
+  issue: LinearIssue,
+  pr: PrCoordinates,
+  deps: DecisionDeps,
+): DecisionPostOutcome {
+  const record = openRecord({
+    question: request.question,
+    options: request.options,
+    defaultOption: request.defaultOption,
+    defaultAfterEpochSeconds: request.defaultAfterSeconds === null ? null : deps.nowEpochSeconds() + request.defaultAfterSeconds,
+    commentId: NO_DECISION_COMMENT_ID,
+    blocks: request.blocks,
+    channel: DecisionChannel.Ticket,
+    documentPath: null,
+    fallbackFrom: resolved.fallbackFrom,
+    fallbackReason: resolved.fallbackReason,
+  });
+  const posted =
+    deps.runLinear === null
+      ? { failure: LINEAR_KEY_MISSING_REASON }
+      : postLinearComment(issue.issueId, renderTicketDecisionComment(record, request.decisionId), null, deps.runLinear);
+  if ("failure" in posted) {
+    if (request.channelOverride === DecisionChannel.Ticket) {
+      throw new DecisionRequestError(`--channel ticket cannot be used: ${posted.failure}`);
+    }
+    return postToPullRequest(
+      request,
+      {
+        channel: DecisionChannel.PullRequest,
+        documentPath: null,
+        fallbackFrom: resolved.fallbackFrom ?? DecisionChannel.Ticket,
+        fallbackReason: joinFallbackReasons([resolved.fallbackReason, posted.failure]),
+      },
+      pr,
+      deps,
+    );
+  }
+  writeDecisionRecord(request.slotPath, lastSeenPrKey(request.repo, request.prNumber), request.decisionId, {
+    ...record,
+    ticketIssueId: issue.issueId,
+    ticketIdentifier: issue.identifier,
+    ticketCommentId: posted.commentId,
+    ticketUrl: posted.url,
+  });
+  return {
+    decisionId: request.decisionId,
+    channel: DecisionChannel.Ticket,
+    posted: null,
+    postedOnTicket: { issueIdentifier: issue.identifier, commentId: posted.commentId, url: posted.url },
+    documentPath: null,
     fallbackFrom: resolved.fallbackFrom,
     isExisting: false,
     warnings: [],
@@ -366,15 +447,16 @@ function removeSpecBlock(
 /**
  * Asks a decision where the owner's `decisionChannel` and `decisionDocument` preferences send it, or where
  * `--channel` names (a named chat still falls back when nobody can answer there): in chat (no record), as a comment
- * on the PR, or as a block in the spec document of the working tree on the PR's repo and head branch (which the
- * caller must push). Every post but chat records the decision open in the slot's `last_seen.json`.
+ * on the PR, as a block in the spec document of the working tree on the PR's repo and head branch (which the caller
+ * must push), or as a comment on the Linear issue the slot's ticket names. Every post but chat records the decision
+ * open in the slot's `last_seen.json`.
  *
  * Idempotent per decision id: an id the slot already records, or whose comment is already on the PR, is returned as
  * it stands whatever the current preferences. The one re-post is `--channel pr` with `--fallback-reason` for an open
  * spec decision whose push failed; it removes the spec block from the working tree, or warns where it is left when
  * no checkout holds it, and replaces the record.
  * @throws {DecisionRequestError} When the request is malformed, or the PR, its head branch, the spec document at the
- *   head, or the working-tree copy cannot be read or written.
+ *   head, or the working-tree copy cannot be read or written, or `--channel ticket` names a ticket Linear cannot take.
  */
 export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): DecisionPostOutcome {
   validatePostRequest(request);
@@ -394,6 +476,7 @@ export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): 
       decisionId: request.decisionId,
       channel: DecisionChannel.Chat,
       posted: null,
+      postedOnTicket: null,
       documentPath: null,
       fallbackFrom: null,
       isExisting: false,
@@ -409,18 +492,20 @@ export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): 
   const outcome =
     target.resolved.channel === DecisionChannel.SpecDocument
       ? postToDocument(request, target, slotState, pr, deps)
-      : postToPullRequest(request, target.resolved, pr, deps);
+      : target.ticketIssue !== null
+        ? postToTicket(request, target.resolved, target.ticketIssue, pr, deps)
+        : postToPullRequest(request, target.resolved, pr, deps);
   return removalWarning === null ? outcome : { ...outcome, warnings: [removalWarning, ...outcome.warnings] };
 }
 
 /** The receipt posted under a settled decision: `Decision <id>: chose <n> — <option text>. Resuming.` */
 export function renderDecisionReceipt(decisionId: string, record: DecisionRecord): string {
   const chosen = record.choice === null ? OTHER_CHOICE_LABEL : String(record.choice);
-  return `Decision ${decisionId}: chose ${chosen} — ${record.choiceText ?? ""}. Resuming.`;
+  return `${renderReceiptOpening(decisionId)}${chosen} — ${record.choiceText ?? ""}. Resuming.`;
 }
 
 function hasPostedReceipt(comments: GithubIssueComment[], decisionId: string): boolean {
-  const receiptOpening = `Decision ${decisionId}: chose `;
+  const receiptOpening = renderReceiptOpening(decisionId);
   return comments.some((comment) => isMuggleSignedBody(comment.body) && comment.body.startsWith(receiptOpening));
 }
 
@@ -511,13 +596,89 @@ function documentReadContext(
   };
 }
 
+interface TicketReadContext {
+  prKey: string;
+  /** Every decision the PR records, which the open ticket decisions on an issue are counted from. */
+  records: Record<string, DecisionRecord>;
+  /** Each issue's comments as this read listed them, or why Linear could not, by Linear issue id. */
+  commentsByIssueId: Map<string, LinearComment[] | LinearFailure>;
+  /** The PR's comments, where `/muggle <id> <n>` replies to a ticket decision are read; empty when none could be listed. */
+  prComments: GithubIssueComment[];
+  eligibility: AnswerEligibility;
+  warnings: string[];
+}
+
+function openTicketDecisionIds(records: Record<string, DecisionRecord>, ticketIssueId: string): string[] {
+  return Object.entries(records)
+    .filter(
+      ([, record]) =>
+        record.state === DecisionState.Open && record.channel === DecisionChannel.Ticket && record.ticketIssueId === ticketIssueId,
+    )
+    .map(([decisionId]) => decisionId);
+}
+
+// The issue is read by Linear's id, so a move to another team, which changes the identifier, loses no answer. The
+// first answer on the issue wins; with none there, a `/muggle <id> <n>` PR reply or the due default settles it. The
+// receipt goes in the decision's thread before the record is written, so a failed post leaves it open for the next read.
+function settleTicketDecision(
+  decisionId: string,
+  record: DecisionRecord,
+  request: DecisionReadRequest,
+  context: TicketReadContext,
+  deps: DecisionDeps,
+): DecisionReadout {
+  const unchanged = { decisionId: decisionId, record: record };
+  const { ticketIssueId, ticketCommentId } = record;
+  const issueName = record.ticketIdentifier ?? ticketIssueId;
+  if (ticketIssueId === null || ticketCommentId === null) {
+    context.warnings.push(`decision ${decisionId} names no Linear comment; it stays open`);
+    return unchanged;
+  }
+  const runLinear = deps.runLinear;
+  if (runLinear === null) {
+    context.warnings.push(`could not read decision ${decisionId} on ${issueName}: ${LINEAR_KEY_MISSING_REASON}; it stays open`);
+    return unchanged;
+  }
+  const listed = context.commentsByIssueId.get(ticketIssueId) ?? listLinearComments(ticketIssueId, runLinear);
+  context.commentsByIssueId.set(ticketIssueId, listed);
+  if ("failure" in listed) {
+    context.warnings.push(`${listed.failure}; decision ${decisionId} on ${issueName} stays open`);
+    return unchanged;
+  }
+  const resolution = resolveTicketDecisionRecord(record, decisionId, listed, openTicketDecisionIds(context.records, ticketIssueId));
+  const nowEpochSeconds = deps.nowEpochSeconds();
+  const answer =
+    resolution.answer === null
+      ? newestReplyAnswer(record, decisionId, context.prComments, context.eligibility)
+      : ticketDecisionAnswer(resolution.answer, listed, nowEpochSeconds);
+  if (answer === null && resolution.isAmbiguous) {
+    context.warnings.push(
+      `a top-level \`/muggle\` reply on ${issueName} could answer decision ${decisionId} or another open one, so it answers ` +
+        `none: reply in the decision's thread, or name it with \`/muggle ${decisionId} <n>\``,
+    );
+  }
+  const resolved = settleDecisionRecord(record, answer, nowEpochSeconds);
+  if (resolved.state === DecisionState.Open) return { decisionId: decisionId, record: resolved };
+  const receiptBody = signTicketBody(renderDecisionReceipt(decisionId, resolved));
+  const isReceiptPosted =
+    hasTicketReceipt(listed, ticketCommentId, decisionId) ||
+    !("failure" in postLinearComment(ticketIssueId, receiptBody, ticketCommentId, runLinear));
+  if (!isReceiptPosted) {
+    context.warnings.push(`could not post the receipt for decision ${decisionId} on ${issueName}; it stays open until the next read`);
+    return unchanged;
+  }
+  writeDecisionRecord(request.slotPath, context.prKey, decisionId, resolved);
+  return { decisionId: decisionId, record: resolved };
+}
+
 /**
  * Reads the answers to a slot's decisions and records each one answered or defaulted. A PR-comment decision is read
  * from the PR's comments and gets a receipt, posted before its record is written so a failed post leaves it open for
  * the next read. A spec-document decision is read from its block at the PR's head commit, and marked settled in the
- * working tree's copy, which the agent commits. A decision this read cannot settle is a warning, never a failure, so
- * the ones it did settle are still dispatched; the read fails only for an unknown id or a PR none of whose answers
- * could be read.
+ * working tree's copy, which the agent commits. A ticket decision is read from its Linear issue's comments and gets a
+ * receipt in its thread. A decision this read cannot settle, or a top-level reply on an issue that cannot say which
+ * decision it answers, is a warning, never a failure, so the ones it did settle are still dispatched; the read fails
+ * only for an unknown id or a PR none of whose answers could be read.
  */
 export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps): DecisionReadOutcome {
   const pr: PrCoordinates = { repo: request.repo, prNumber: request.prNumber };
@@ -530,15 +691,25 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
   const isAnyOpenOn = (channel: DecisionChannel): boolean =>
     decisionIds.some((decisionId) => records[decisionId]?.state === DecisionState.Open && records[decisionId].channel === channel);
   const isAnySpecOpen = isAnyOpenOn(DecisionChannel.SpecDocument);
-  const isAnyCommentRead = isAnyOpenOn(DecisionChannel.PullRequest) || isAnySpecOpen;
+  const isAnyTicketOpen = isAnyOpenOn(DecisionChannel.Ticket);
+  const isAnyCommentRead = isAnyOpenOn(DecisionChannel.PullRequest) || isAnySpecOpen || isAnyTicketOpen;
   const comments = isAnyCommentRead ? listIssueComments(pr, deps.runGh) : [];
   const head = isAnySpecOpen ? readPrHead(pr, deps.runGh) : null;
-  const isPrUnreadable = comments === null && (!isAnySpecOpen || head === null);
+  // A ticket decision's answers are on its issue, so the PR's comments failing leaves them readable.
+  const isPrUnreadable = comments === null && !isAnyTicketOpen && (!isAnySpecOpen || head === null);
   const providerProblems = isPrUnreadable ? failures : warnings;
   if (comments === null) providerProblems.push(`could not read the comments of ${prKey}`);
   if (isAnySpecOpen && head === null) providerProblems.push(`could not read the head branch of ${prKey}; its spec decisions stay open`);
   const eligibility = { prAuthorLogin: isAnyCommentRead && comments !== null ? readPrAuthorLogin(pr, deps.runGh) : null };
   const documentContext = documentReadContext(request, pr, head, comments ?? [], eligibility, warnings);
+  const ticketContext: TicketReadContext = {
+    prKey: prKey,
+    records: records,
+    commentsByIssueId: new Map<string, LinearComment[] | LinearFailure>(),
+    prComments: comments ?? [],
+    eligibility: eligibility,
+    warnings: warnings,
+  };
   for (const decisionId of decisionIds) {
     const record = records[decisionId];
     if (!record) {
@@ -551,6 +722,10 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
     }
     if (record.channel === DecisionChannel.SpecDocument) {
       readouts.push(settleDocumentDecision(decisionId, record, request, documentContext, deps));
+      continue;
+    }
+    if (record.channel === DecisionChannel.Ticket) {
+      readouts.push(settleTicketDecision(decisionId, record, request, ticketContext, deps));
       continue;
     }
     if (comments === null) {
@@ -579,11 +754,16 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
 /**
  * `muggle decision post`'s first output line, with ` fallback-from=<channel>` when a fallback applied:
  * `DECISION-POSTED id=<id> channel=pr comment=<n> url=<url>`, `DECISION-POSTED id=<id> channel=spec doc=<path>
- * push=required`, or `DECISION-CHAT id=<id>`, which the question to ask follows on the lines under it.
+ * push=required`, `DECISION-POSTED id=<id> channel=ticket issue=<identifier> url=<comment url>`, or
+ * `DECISION-CHAT id=<id>`, which the question to ask follows on the lines under it.
  */
 export function formatDecisionPostedLine(outcome: DecisionPostOutcome): string {
   const fallbackSuffix = outcome.fallbackFrom === null ? "" : ` fallback-from=${outcome.fallbackFrom}`;
   if (outcome.channel === DecisionChannel.Chat) return `DECISION-CHAT id=${outcome.decisionId}${fallbackSuffix}`;
+  if (outcome.postedOnTicket !== null) {
+    const { issueIdentifier, url } = outcome.postedOnTicket;
+    return `DECISION-POSTED id=${outcome.decisionId} channel=${outcome.channel} issue=${issueIdentifier} url=${url}${fallbackSuffix}`;
+  }
   if (outcome.channel === DecisionChannel.SpecDocument || outcome.posted === null) {
     return `DECISION-POSTED id=${outcome.decisionId} channel=${outcome.channel} doc=${outcome.documentPath ?? ""} push=required${fallbackSuffix}`;
   }
@@ -593,7 +773,7 @@ export function formatDecisionPostedLine(outcome: DecisionPostOutcome): string {
 
 /**
  * `muggle decision read`'s line for one decision:
- * `DECISION id=<id> state=<state> choice=<n|other|none> blocks=<directive> channel=<chat|pr|spec>`.
+ * `DECISION id=<id> state=<state> choice=<n|other|none> blocks=<directive> channel=<chat|pr|spec|ticket>`.
  */
 export function formatDecisionReadLine(readout: DecisionReadout): string {
   const { record } = readout;

@@ -10,10 +10,12 @@ import {
   decisionCommentIdsPostedThisTurn,
   hasOpenDecisionAmong,
   hasOpenSpecDecisionAmong,
+  hasOpenTicketDecisionAmong,
   isChatDecisionThisTurn,
   isDecisionCarriedThisTurn,
   questionGateDecision,
   specDecisionsPostedThisTurn,
+  ticketDecisionsPostedThisTurn,
 } from "../../guardrails/questionGate.js";
 import { QuestionGateAction } from "../../guardrails/types.js";
 
@@ -199,6 +201,22 @@ describe("decisions posted this turn beyond PR comments", () => {
     expect(isDecisionCarriedThisTurn([], [prompt, chatResult].join("\n"), true)).toBe(true);
     expect(isDecisionCarriedThisTurn([], [prompt, chatResult].join("\n"), false)).toBe(false);
     expect(isDecisionCarriedThisTurn([slotPath], prompt, true)).toBe(false);
+  });
+
+  it("lets the turn end on a ticket decision posted this turn that a slot records open on that issue", () => {
+    const ticketLine = "DECISION-POSTED id=e2e channel=ticket issue=ENG-123 url=https://linear.app/acme/issue/ENG-123/x#comment-c1";
+    const ticketResult = toolResult(`${ticketLine} fallback-from=chat`);
+    const ticketRecord = { state: "open", commentId: 0, question: "q", options: ["a"], blocks: "fix-ci", channel: "ticket", ticketIdentifier: "ENG-123" };
+    const slotPath = writeSlot(createSessionsDir(), "s", {
+      "last_seen.json": JSON.stringify({ "o/r#7": { decisions: { e2e: ticketRecord, done: { ...ticketRecord, state: "answered" } } } }),
+    });
+    expect(ticketDecisionsPostedThisTurn([prompt, ticketResult].join("\n"))).toEqual([{ decisionId: "e2e", issueIdentifier: "ENG-123" }]);
+    expect(ticketDecisionsPostedThisTurn([ticketResult, prompt].join("\n"))).toEqual([]);
+    expect(hasOpenTicketDecisionAmong([slotPath], [{ decisionId: "e2e", issueIdentifier: "ENG-123" }])).toBe(true);
+    expect(hasOpenTicketDecisionAmong([slotPath], [{ decisionId: "e2e", issueIdentifier: "ENG-999" }])).toBe(false);
+    expect(hasOpenTicketDecisionAmong([slotPath], [{ decisionId: "done", issueIdentifier: "ENG-123" }])).toBe(false);
+    expect(isDecisionCarriedThisTurn([slotPath], [prompt, ticketResult].join("\n"), false)).toBe(true);
+    expect(isDecisionCarriedThisTurn([slotPath], [prompt, toolResult(`See ${ticketLine}`)].join("\n"), false)).toBe(false);
   });
 });
 

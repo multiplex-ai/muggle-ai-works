@@ -22,7 +22,7 @@ export enum DecisionChannel {
  * Output shape: `{ state: "open", question: "Ship with E2E failing?", options: ["Repair", "Waive"], defaultOption: 1,
  * defaultAfterEpochSeconds: 1764700000, commentId: 6809364360, choice: null, choiceText: null, answeredBy: null,
  * answeredAtEpochSeconds: null, blocks: "e2e-decision", channel: "pr", documentPath: null, fallbackFrom: null,
- * fallbackReason: null }`
+ * fallbackReason: null, ticketIssueId: null, ticketIdentifier: null, ticketCommentId: null, ticketUrl: null }`
  */
 export interface DecisionRecord {
   state: DecisionState;
@@ -32,7 +32,7 @@ export interface DecisionRecord {
   defaultOption: number | null;
   /** When the default is taken, or null when it never is automatically. */
   defaultAfterEpochSeconds: number | null;
-  /** The decision comment's id, or `NO_DECISION_COMMENT_ID` for a decision asked in the spec document. */
+  /** The decision comment's id, or `NO_DECISION_COMMENT_ID` for a decision asked in the spec document or on the ticket. */
   commentId: number;
   /** The 1-based option chosen, or null while open or for a free-text `other` answer. */
   choice: number | null;
@@ -51,6 +51,14 @@ export interface DecisionRecord {
   fallbackFrom: DecisionChannel | null;
   /** Why the decision was asked away from `fallbackFrom`, or null when it was not. */
   fallbackReason: string | null;
+  /** Linear's id of the issue the decision is asked on, which outlives a change of identifier; null off the ticket. */
+  ticketIssueId: string | null;
+  /** The issue's identifier when the decision was posted, e.g. `ENG-123`; null off the ticket. */
+  ticketIdentifier: string | null;
+  /** The Linear comment carrying the decision, whose thread its answer and receipt go in; null off the ticket. */
+  ticketCommentId: string | null;
+  /** The link to that Linear comment; null off the ticket. */
+  ticketUrl: string | null;
 }
 
 /** What a decision comment renders: the decision, the slot it belongs to, and its default. */
@@ -252,6 +260,8 @@ export interface DecisionPostOutcome {
   channel: DecisionChannel;
   /** The decision comment, or null when the decision is not asked on the pull request. */
   posted: PostedDecisionComment | null;
+  /** The Linear comment carrying the decision, or null when it is not asked on the ticket. */
+  postedOnTicket: PostedTicketComment | null;
   documentPath: string | null;
   fallbackFrom: DecisionChannel | null;
   /** Whether the decision was already recorded or posted, and is returned as it stands. */
@@ -266,6 +276,32 @@ export interface DecisionPostOutcome {
 export interface PostedDecisionComment {
   commentId: number;
   url: string;
+}
+
+/** A decision comment on a Linear issue: the issue's identifier, the comment's id and its link. */
+export interface PostedTicketComment {
+  issueIdentifier: string;
+  commentId: string;
+  url: string;
+}
+
+/** An answer read from a Linear issue: a 1-based option, or the free text of an `other` reply. */
+export interface TicketAnswer {
+  /** The 1-based option chosen, or null for a free-text `other` answer. */
+  choice: number | null;
+  /** The chosen option's text, or the free text of an `other` answer. */
+  choiceText: string | null;
+  /** The Linear name of the comment's author. */
+  answeredBy: string;
+  answerCommentId: string;
+}
+
+/** What a ticket decision's comments say: its answer, and whether a top-level reply could be for it or another. */
+export interface TicketResolution {
+  /** The first eligible answer, or null when none has come. */
+  answer: TicketAnswer | null;
+  /** A bare top-level `/muggle` reply came while several ticket decisions were open on the issue, so it answers none. */
+  isAmbiguous: boolean;
 }
 
 /** One decision as `muggle decision read` reports it. */

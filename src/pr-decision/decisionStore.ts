@@ -43,6 +43,10 @@ function toDecisionRecord(candidate: unknown): DecisionRecord | null {
     documentPath: nullableString(fields.documentPath),
     fallbackFrom: nullableChannel(fields.fallbackFrom),
     fallbackReason: nullableString(fields.fallbackReason),
+    ticketIssueId: nullableString(fields.ticketIssueId),
+    ticketIdentifier: nullableString(fields.ticketIdentifier),
+    ticketCommentId: nullableString(fields.ticketCommentId),
+    ticketUrl: nullableString(fields.ticketUrl),
   };
 }
 

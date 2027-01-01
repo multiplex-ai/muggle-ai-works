@@ -15,7 +15,7 @@ export interface DecisionPostFlags {
   defaultAfter?: string;
   /** The directive dispatched once answered. */
   blocks: string;
-  /** `chat`, `pr` or `spec`: ask there instead of in the channel the preferences resolve to. */
+  /** `chat`, `pr`, `spec` or `ticket`: ask there instead of in the channel the preferences resolve to. */
   channel?: string;
   /** Why an open spec decision is re-posted under `--channel pr`, e.g. after its push failed. */
   fallbackReason?: string;

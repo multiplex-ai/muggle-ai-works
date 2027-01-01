@@ -6,7 +6,14 @@ import type { DecisionPostFlags } from "../../cli/decision-types.js";
 import { PreferenceKey } from "../../../packages/mcps/src/shared/preferences-types.js";
 import { readDecisionRecords } from "../../pr-decision/decisionStore.js";
 import { DecisionChannel, DecisionState, type DecisionDeps } from "../../pr-decision/types.js";
-import { createFakeLinear } from "./fakeLinear.js";
+import { LINEAR_KEY_MISSING_REASON } from "../../pr-decision/constants.js";
+import {
+  createFakeLinear,
+  FAKE_LINEAR_ISSUE_ID,
+  FAKE_LINEAR_ISSUE_URL,
+  type FakeLinear,
+  type FakeLinearCommentNode,
+} from "./fakeLinear.js";
 import {
   createFakeCheckout,
   createFakePullRequest,
@@ -124,6 +131,10 @@ describe("muggle decision", () => {
         documentPath: null,
         fallbackFrom: null,
         fallbackReason: null,
+        ticketIssueId: null,
+        ticketIdentifier: null,
+        ticketCommentId: null,
+        ticketUrl: null,
       });
     });
 
@@ -329,6 +340,190 @@ describe("muggle decision", () => {
         deps.runLinear = fakeLinear.runner;
         decisionPostCommand(postFlags(), deps);
         expect(fakeLinear.requests).toEqual([]);
+      });
+
+      describe("on the issue", () => {
+        let fakeLinear: FakeLinear;
+        const decisionCommentId = "comment-1";
+        const ticketPostedLine = `DECISION-POSTED id=e2e-repair channel=ticket issue=ENG-123 url=${FAKE_LINEAR_ISSUE_URL}#comment-comment-1`;
+        const openLine = "DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=ticket";
+        const createdRequests = (): { query: string; variables: Record<string, unknown> }[] =>
+          fakeLinear.requests.filter((request) => request.query.startsWith("mutation DecisionComment"));
+        const receipts = (): FakeLinearCommentNode[] =>
+          fakeLinear.comments.filter((comment) => comment.body.startsWith("Decision e2e-repair: chose "));
+        const linearReply = (body: string, overrides: Partial<FakeLinearCommentNode> = {}): void => {
+          fakeLinear.comments.push({
+            id: `reply-${fakeLinear.comments.length}`,
+            body: body,
+            createdAt: new Date(Date.UTC(2026, 11, 2, 19, fakeLinear.comments.length)).toISOString(),
+            parent: { id: decisionCommentId },
+            user: { name: "Stan" },
+            botActor: null,
+            ...overrides,
+          });
+        };
+        const postOnTicket = (overrides: Partial<DecisionPostFlags> = {}): void => {
+          decisionPostCommand(postFlags(overrides), deps);
+          stdoutSpy.mockClear();
+          stderrSpy.mockClear();
+        };
+
+        beforeEach(() => {
+          recordTicket();
+          preferences[PreferenceKey.DecisionDocument] = "ticket";
+          fakeLinear = createFakeLinear();
+          deps.runLinear = fakeLinear.runner;
+        });
+
+        it("posts one comment on the slot's issue, records it, and prints the ticket line", () => {
+          decisionPostCommand(postFlags(), deps);
+          expect(stdoutLines()).toEqual([ticketPostedLine]);
+          expect(fakeLinear.requests[0].variables).toEqual({ id: "ENG-123" });
+          expect(createdRequests()).toHaveLength(1);
+          expect(createdRequests()[0].variables.input).toMatchObject({ issueId: FAKE_LINEAR_ISSUE_ID });
+          expect(fakeLinear.comments[0].body).toContain("Decision `e2e-repair`");
+          expect(pullRequest.postedBodies).toEqual([]);
+          expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+            state: DecisionState.Open,
+            commentId: 0,
+            channel: DecisionChannel.Ticket,
+            ticketIssueId: FAKE_LINEAR_ISSUE_ID,
+            ticketIdentifier: "ENG-123",
+            ticketCommentId: decisionCommentId,
+            ticketUrl: `${FAKE_LINEAR_ISSUE_URL}#comment-comment-1`,
+          });
+        });
+
+        it("prints the same line for a second post of the id, posting nothing", () => {
+          decisionPostCommand(postFlags(), deps);
+          decisionPostCommand(postFlags(), deps);
+          expect(stdoutLines()).toEqual([ticketPostedLine, ticketPostedLine]);
+          expect(createdRequests()).toHaveLength(1);
+        });
+
+        it("asks on the pull request, noted, when Linear refuses the comment, and refuses --channel ticket then", () => {
+          fakeLinear.isCommentRefused = true;
+          decisionPostCommand(postFlags({ channel: "ticket" }), deps);
+          expect(stderrText()).toContain("--channel ticket cannot be used: Linear refused the comment");
+          expect(pullRequest.postedBodies).toEqual([]);
+          decisionPostCommand(postFlags(), deps);
+          expect(stdoutLines()).toEqual([`DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=ticket`]);
+          expect(pullRequest.postedBodies[0]).toContain("_Asked here because Linear refused the comment._");
+        });
+
+        it("records a threaded reply's answer, posts one receipt in the thread, and posts none on the next read", () => {
+          postOnTicket();
+          linearReply("/muggle 2");
+          decisionReadCommand(readFlags, deps);
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual([
+            "DECISION id=e2e-repair state=answered choice=2 blocks=e2e-decision channel=ticket",
+            "DECISION id=e2e-repair state=answered choice=2 blocks=e2e-decision channel=ticket",
+          ]);
+          expect(receipts()).toHaveLength(1);
+          expect(receipts()[0].parent).toEqual({ id: decisionCommentId });
+          expect(receipts()[0].body).toContain("Decision e2e-repair: chose 2 — Ship with [E2E FAILING]. Resuming.");
+          expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+            state: DecisionState.Answered,
+            choice: 2,
+            answeredBy: "Stan",
+          });
+        });
+
+        it("keeps the first answer when a later one arrives, and posts no second receipt", () => {
+          postOnTicket();
+          linearReply("/muggle 2");
+          decisionReadCommand(readFlags, deps);
+          linearReply("/muggle 1");
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()[1]).toBe("DECISION id=e2e-repair state=answered choice=2 blocks=e2e-decision channel=ticket");
+          expect(receipts()).toHaveLength(1);
+        });
+
+        it("posts no second receipt when the thread already holds one", () => {
+          postOnTicket();
+          linearReply("/muggle 2");
+          decisionReadCommand(readFlags, deps);
+          const lastSeenPath = join(slotPath, "last_seen.json");
+          const lastSeen = JSON.parse(readFileSync(lastSeenPath, "utf-8"));
+          lastSeen[PR_KEY].decisions["e2e-repair"].state = "open";
+          writeFileSync(lastSeenPath, JSON.stringify(lastSeen));
+          decisionReadCommand(readFlags, deps);
+          expect(receipts()).toHaveLength(1);
+        });
+
+        it("takes a top-level reply for the one open ticket decision, and for neither of two, warning to reply in the thread", () => {
+          postOnTicket();
+          linearReply("/muggle 2", { parent: null });
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=answered choice=2 blocks=e2e-decision channel=ticket"]);
+
+          slotPath = createSlotDirectory("fix-login");
+          recordTicket();
+          fakeLinear = createFakeLinear();
+          deps.runLinear = fakeLinear.runner;
+          postOnTicket();
+          postOnTicket({ id: "fix-ci" });
+          linearReply("/muggle 2", { parent: null });
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual([
+            "DECISION id=e2e-repair state=open choice=none blocks=e2e-decision channel=ticket",
+            "DECISION id=fix-ci state=open choice=none blocks=e2e-decision channel=ticket",
+          ]);
+          expect(stderrText()).toContain("reply in the decision's thread");
+          expect(process.exitCode).toBeUndefined();
+        });
+
+        it("ignores a signed comment and a bot's comment", () => {
+          postOnTicket();
+          linearReply("/muggle 1\n\n🤖 _Posted by `/muggle-do` · [Muggle Works](https://github.com/multiplex-ai/muggle-ai-works)_");
+          linearReply("/muggle 1", { botActor: { id: "bot" } });
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual([openLine]);
+        });
+
+        it("reads the issue by its id after the identifier changed", () => {
+          postOnTicket();
+          if (fakeLinear.issue) fakeLinear.issue.identifier = "OPS-45";
+          linearReply("/muggle 1");
+          fakeLinear.requests = [];
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=ticket"]);
+          expect(fakeLinear.requests[0].variables).toEqual({ id: FAKE_LINEAR_ISSUE_ID });
+        });
+
+        it("keeps the decision open, warning with Linear's error and exiting 0, when Linear fails", () => {
+          postOnTicket();
+          fakeLinear.refusalMessage = "HTTP 503";
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual([openLine]);
+          expect(stderrText()).toContain("HTTP 503");
+          expect(process.exitCode).toBeUndefined();
+        });
+
+        it("keeps the decision open, warning that the key is missing, when no Linear key is set where it is read", () => {
+          postOnTicket();
+          deps.runLinear = null;
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual([openLine]);
+          expect(stderrText()).toContain(LINEAR_KEY_MISSING_REASON);
+          expect(process.exitCode).toBeUndefined();
+        });
+
+        it("settles from a reply naming the decision on the PR, with the receipt in the issue thread", () => {
+          postOnTicket();
+          pullRequest.comments.push({
+            id: 1001,
+            body: "/muggle e2e-repair 1",
+            created_at: "2026-12-01T11:00:00Z",
+            author_association: "OWNER",
+            user: { login: "owner", type: "User" },
+          });
+          decisionReadCommand(readFlags, deps);
+          expect(stdoutLines()).toEqual(["DECISION id=e2e-repair state=answered choice=1 blocks=e2e-decision channel=ticket"]);
+          expect(receipts()).toHaveLength(1);
+          expect(pullRequest.postedBodies).toEqual([]);
+        });
       });
     });
 

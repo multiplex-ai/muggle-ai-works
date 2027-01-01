@@ -59,9 +59,9 @@ function parseChannel(channelFlag: string | undefined): DecisionChannel | null {
 }
 
 /**
- * `muggle decision post` — ask a decision in the owner's channel: prints `DECISION-POSTED` for a PR comment or a
- * spec-document block (recorded open in the slot), or `DECISION-CHAT` with the question to ask in chat on the lines
- * under it.
+ * `muggle decision post` — ask a decision in the owner's channel: prints `DECISION-POSTED` for a PR comment, a
+ * spec-document block or a Linear issue comment (recorded open in the slot), or `DECISION-CHAT` with the question to
+ * ask in chat on the lines under it.
  */
 export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
   try {
@@ -90,9 +90,9 @@ export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps
 }
 
 /**
- * `muggle decision read` — settle a slot's decisions from the PR's answers and spec blocks; prints one `DECISION` line
- * each. A decision it could not settle this time is a stderr line with exit 0; exit 1 only for an unknown id or a PR
- * none of whose answers could be read.
+ * `muggle decision read` — settle a slot's decisions from the PR's answers, spec blocks and Linear issue threads;
+ * prints one `DECISION` line each. A decision it could not settle this time is a stderr line with exit 0; exit 1 only
+ * for an unknown id or a PR none of whose answers could be read.
  */
 export function decisionReadCommand(flags: DecisionReadFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
   try {

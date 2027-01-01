@@ -199,6 +199,38 @@ guardrail_has_stored_taste() {
   [[ -f $GUARDRAIL_HOME/.muggle-ai/taste/profile.json ]]
 }
 
+# Whether the user's home holds muggle-do's directory, where its session slots and chat ledgers live. A native
+# Windows HOME is tested with forward slashes, which name the same directory.
+guardrail_has_muggle_do_dir() {
+  guardrail_resolve_home
+  [[ -d ${GUARDRAIL_HOME//\\//}/.muggle-ai/muggle-do ]]
+}
+
+# Whether gate script $1 could fire on this event, decided before the dispatcher reads it. Each gate named here opens
+# its guardrail_wants with the check it is paired with, so a gate whose check fails would answer no anyway; skipping it
+# spares reading and parsing a gate the session cannot trigger, which is most of an irrelevant turn end's work. A gate
+# not named is always read. src/test/guardrails/gate-prerequisites.test.ts holds each pairing to its gate's first check.
+guardrail_gate_may_fire() {
+  case $1 in
+    guardrail-e2e-gate.sh | guardrail-terminal-gate.sh | guardrail-watch-gate.sh | guardrail-build-followthrough-gate.sh | \
+      guardrail-walkthrough-gate.sh | guardrail-stage-gate.sh | guardrail-debug-path-gate.sh)
+      guardrail_load_state
+      ;;
+    guardrail-watch-follow-through-gate.sh | guardrail-build-after-design-gate.sh | guardrail-comment-reply-gate.sh)
+      guardrail_has_muggle_do_dir
+      ;;
+    guardrail-capability-claim.sh)
+      guardrail_is_muggle_work_marked
+      ;;
+    guardrail-taste-check.sh)
+      guardrail_has_stored_taste
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+}
+
 # Loads this session's guardrail state once per process; returns 1 when the session has none.
 guardrail_load_state() {
   if [[ -z $GUARDRAIL_STATE_LOADED ]]; then

@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileS
 import { tmpdir } from "os";
 import { join } from "path";
 import { performance } from "perf_hooks";
+import { HOOK_COMMAND_SCRIPTS } from "../../../guardrails/constants.js";
 import {
   CASE_INSENSITIVE_IF_RULE_TOOLS,
   HOOK_IF_RULE,
@@ -15,16 +16,17 @@ import {
   REGEXP_SYNTAX_CHARACTERS,
   RUNTIME_GIT_REPOSITORY_PLACEHOLDER,
   SHIMMED_PROGRAMS,
+  SOURCED_SCRIPT_TRACE,
 } from "./constants.js";
 import {
   HooksManifestFile,
+  HookShellOstype,
   PlatformFamily,
   type FiringBatch,
   type FiringPair,
   type HookCommand,
   type HookEvent,
   type HookGroup,
-  type HookShellOstype,
   type HookSlot,
   type HookSlotCap,
   type HooksManifest,
@@ -365,4 +367,26 @@ export function measureSlotFootprint(
     spawnedPrograms: spawnedPrograms,
     unshimmedPrograms: unshimmedPrograms,
   };
+}
+
+/**
+ * Fires every command of a slot once with the slot's no-op payload, sourced into Git Bash's shell so one xtrace
+ * follows the whole run, and lists the gate scripts each command read: the names in its `set --` list it sourced.
+ *
+ * Output shape: `["guardrail-reaped-work-gate.sh", "guardrail-question-gate.sh", "guardrail-reaped-work-gate.sh"]`
+ */
+export function gateScriptsReadOnNoop(manifest: HooksManifest, cap: HookSlotCap): string[] {
+  const home = createInstalledUserHome();
+  const payload = hookPayloadJson(cap.noopPayload, home);
+  return commandsForSlot(manifest, cap.slot, cap.noopPayload).flatMap((command) => {
+    const gateScripts = (command.command.match(HOOK_COMMAND_SCRIPTS)?.[1] ?? "").split(/\s+/).slice(1);
+    const { stderr } = runBash(
+      `OSTYPE='${HookShellOstype.GitBash}'; set -x; ${command.command}`,
+      { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PLUGIN_ROOT: toBashPathArg(PLUGIN_ROOT) },
+      payload,
+    );
+    return [...stderr.matchAll(SOURCED_SCRIPT_TRACE)]
+      .map((trace) => trace[1].split("/").pop() ?? "")
+      .filter((scriptName) => gateScripts.includes(scriptName));
+  });
 }

@@ -57,6 +57,17 @@ export const MAX_TOTAL_HOOK_COMMANDS = 18;
 /** Programs whose cold start dwarfs a hook's real work; none may run when the event is irrelevant. */
 export const NOOP_FORBIDDEN_PROGRAMS = ["node", "gh", "python", "python3"];
 
+/**
+ * Ratchet ceiling on gate scripts one Stop firing reads when nothing is owed, across its synchronous command and its
+ * asyncRewake companion. Reading and parsing a gate is a turn end's in-shell cost, so guardrail_gate_may_fire skips
+ * each gate whose opening check cannot pass; only gates with no such check are read: the reaped-work gate, which
+ * searches the transcript, and the question gate.
+ */
+export const STOP_NOOP_GATE_READ_CEILING = 4;
+
+/** An xtrace line for a `.` command, capturing the script it sourced. */
+export const SOURCED_SCRIPT_TRACE = /^\++ \. (\S+)$/gm;
+
 /** Programs the spawn-counting harness shims; a hook reaching for anything else fails the suite. */
 export const SHIMMED_PROGRAMS = [
   "bash", "sh", "cat", "grep", "egrep", "sed", "head", "tail", "awk", "cut", "tr", "wc", "sort", "uniq",
@@ -173,8 +184,8 @@ export const HOT_PATH_SLOT_CAPS: HookSlotCap[] = [
     slot: { event: HookEvent.Stop },
     // The synchronous gates, and their asyncRewake companion, which nothing waits on.
     maxCommands: 2,
-    // The capability-claim gate tails the transcript until it has nudged once: bash cannot seek. Both the synchronous
-    // run and its companion pre-filter it.
+    // The reaped-work gate tails the transcript: bash cannot seek. Both the synchronous run and its companion
+    // pre-filter it.
     maxNoopSpawns: 2,
     noopPayload: { session_id: NOOP_SESSION_ID, stop_hook_active: false, transcript_path: NOOP_TRANSCRIPT_PLACEHOLDER },
   },

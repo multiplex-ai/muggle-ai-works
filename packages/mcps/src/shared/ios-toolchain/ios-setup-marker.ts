@@ -26,6 +26,11 @@ export function readIosSetupMarkerStatus(
   return fingerprint === computePinsFingerprint(pins) ? IosSetupMarkerStatus.Current : IosSetupMarkerStatus.Stale;
 }
 
+/** Call before setup changes anything, so an interrupted run never reads as finished. */
+export function clearIosSetupMarker(system: IIosToolchainSystem): void {
+  system.removeFile(getIosToolchainPaths(system.dataDirectory).setupMarkerFile);
+}
+
 /** Call only after setup's proof passes. */
 export function writeIosSetupMarker(system: IIosToolchainSystem, pins: IIosToolchainPins = IOS_TOOLCHAIN_PINS): void {
   const marker: IIosSetupMarker = { pinsFingerprint: computePinsFingerprint(pins), completedAt: new Date().toISOString() };

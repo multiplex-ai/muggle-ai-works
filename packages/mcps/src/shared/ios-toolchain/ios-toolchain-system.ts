@@ -60,5 +60,6 @@ export function createIosToolchainSystem(): IIosToolchainSystem {
     listDirectory: listDirectory,
     readTextFile: readTextFile,
     writeTextFile: writeTextFile,
+    removeFile: (filePath) => fs.rmSync(filePath, { force: true }),
   };
 }

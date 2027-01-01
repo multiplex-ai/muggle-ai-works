@@ -2,9 +2,8 @@
 
 import { compareAppleVersions } from "./apple-version.js";
 import { readIosSetupMarkerStatus } from "./ios-setup-marker.js";
+import { findTemplateSimulator, listIosRuntimes, runXcodeProgram } from "./ios-simulators.js";
 import {
-  DEVELOPER_DIR_ENV_VAR,
-  IOS_RUNTIME_IDENTIFIER_PREFIX,
   MINIMUM_MACOS_VERSION,
   SW_VERS_EXECUTABLE,
   SYSCTL_EXECUTABLE,
@@ -17,10 +16,8 @@ import {
   IosSetupMarkerStatus,
   IosSetupRequirement,
   IosUnsupportedReason,
-  type IIosToolchainCommandResult,
   type IIosToolchainPins,
   type IIosToolchainSystem,
-  type ISimulatorRuntimeList,
   type IXcodeInstall,
   type IosMachineReport,
 } from "./ios-toolchain-types.js";
@@ -41,18 +38,6 @@ async function readMacOsVersion(system: IIosToolchainSystem): Promise<string | u
   return result.exitCode === 0 && /^\d+(\.\d+)*$/.test(version) ? version : undefined;
 }
 
-function hasIosRuntime(simctl: IIosToolchainCommandResult): boolean {
-  if (simctl.exitCode !== 0) {
-    return false;
-  }
-  try {
-    const list = JSON.parse(simctl.stdout) as ISimulatorRuntimeList;
-    return list.runtimes.some((runtime) => runtime.isAvailable && runtime.identifier.startsWith(IOS_RUNTIME_IDENTIFIER_PREFIX));
-  } catch {
-    return false;
-  }
-}
-
 async function findMissingXcodeRequirements(
   system: IIosToolchainSystem,
   xcode: IXcodeInstall | undefined,
@@ -65,21 +50,15 @@ async function findMissingXcodeRequirements(
       IosSetupRequirement.SimulatorRuntime,
     ];
   }
-  const runXcodeProgram = (program: string, args: string[]): Promise<IIosToolchainCommandResult> =>
-    system.runCommand({
-      command: `${xcode.developerDirectory}/usr/bin/${program}`,
-      args: args,
-      env: { [DEVELOPER_DIR_ENV_VAR]: xcode.developerDirectory },
-    });
   const [licence, firstLaunch, runtimes] = await Promise.all([
-    runXcodeProgram("xcodebuild", ["-license", "check"]),
-    runXcodeProgram("xcodebuild", ["-checkFirstLaunchStatus"]),
-    runXcodeProgram("simctl", ["list", "runtimes", "-j"]),
+    runXcodeProgram(system, xcode, "xcodebuild", ["-license", "check"]),
+    runXcodeProgram(system, xcode, "xcodebuild", ["-checkFirstLaunchStatus"]),
+    listIosRuntimes(system, xcode),
   ]);
   return [
     ...(licence.exitCode === 0 ? [] : [IosSetupRequirement.XcodeLicence]),
     ...(firstLaunch.exitCode === 0 ? [] : [IosSetupRequirement.XcodeFirstLaunch]),
-    ...(hasIosRuntime(runtimes) ? [] : [IosSetupRequirement.SimulatorRuntime]),
+    ...(runtimes.length > 0 ? [] : [IosSetupRequirement.SimulatorRuntime]),
   ];
 }
 
@@ -104,15 +83,23 @@ export async function readIosMachineState(
   const xcodeSearch = await findXcode(system, macOsVersion);
   const paths = getIosToolchainPaths(system.dataDirectory, pins);
   const markerStatus = readIosSetupMarkerStatus(system, pins);
+  const templateSimulatorUdid = xcodeSearch.install && (await findTemplateSimulator(system, xcodeSearch.install));
   const isDriverInstalled = [paths.companionExecutable, paths.pythonExecutable, paths.clientExecutable].every(system.pathExists);
   const missing = [
     ...(await findMissingXcodeRequirements(system, xcodeSearch.install)),
     ...(isDriverInstalled ? [] : [IosSetupRequirement.Driver]),
+    ...(templateSimulatorUdid === undefined ? [IosSetupRequirement.TemplateSimulator] : []),
     ...(markerStatus === IosSetupMarkerStatus.Current ? [] : [IosSetupRequirement.SetupProof]),
   ];
 
-  if (xcodeSearch.install && missing.length === 0) {
-    return { state: IosMachineState.Ready, macOsVersion: macOsVersion, xcode: xcodeSearch.install, paths: paths };
+  if (xcodeSearch.install && templateSimulatorUdid !== undefined && missing.length === 0) {
+    return {
+      state: IosMachineState.Ready,
+      macOsVersion: macOsVersion,
+      xcode: xcodeSearch.install,
+      templateSimulatorUdid: templateSimulatorUdid,
+      paths: paths,
+    };
   }
   return {
     state: IosMachineState.NeedsSetup,

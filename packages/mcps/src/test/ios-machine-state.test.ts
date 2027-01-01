@@ -72,6 +72,7 @@ describe("readIosMachineState", () => {
     expect(await readIosMachineState(system)).toMatchObject({
       state: IosMachineState.Ready,
       xcode: { version: "26.3" },
+      templateSimulatorUdid: "TEMPLATE-UDID",
       paths: getIosToolchainPaths(system.dataDirectory),
     });
     expect(system.files).toEqual(filesBefore);
@@ -90,6 +91,8 @@ describe("readIosMachineState", () => {
       { simctlOutput: '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.watchOS-26-0","isAvailable":true}]}' },
     ],
     [IosSetupRequirement.SimulatorRuntime, { simctlOutput: "not json" }],
+    [IosSetupRequirement.TemplateSimulator, { devicesOutput: '{"devices":{}}' }],
+    [IosSetupRequirement.TemplateSimulator, { devicesOutput: "not json" }],
   ])("names %s as the only thing missing for %j", async (requirement, machine) => {
     expect(await readIosMachineState(createPreparedSystem(machine))).toMatchObject({
       state: IosMachineState.NeedsSetup,

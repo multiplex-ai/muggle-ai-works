@@ -25,6 +25,8 @@ export enum IosSetupRequirement {
   XcodeFirstLaunch = "xcode-first-launch",
   SimulatorRuntime = "simulator-runtime",
   Driver = "driver",
+  /** The simulator every run clones. */
+  TemplateSimulator = "template-simulator",
   /** Setup has finished with the current pins. */
   SetupProof = "setup-proof",
 }
@@ -64,20 +66,24 @@ export interface IIosToolchainPins {
   clientDependencies: readonly IPinnedDownload[];
 }
 
+/** Where each tool sits inside one toolchain directory. */
+export interface IIosToolchainLayout {
+  /** The one folder Studio is given: it holds both `idb` and `idb_companion`. */
+  driverDirectory: string;
+  companionExecutable: string;
+  /** A script that runs the client in the private Python. */
+  clientExecutable: string;
+  /** Created by unpacking the Python archive into the toolchain directory. */
+  pythonDirectory: string;
+  pythonExecutable: string;
+}
+
 /** Where Muggle keeps its iOS tools. */
-export interface IIosToolchainPaths {
+export interface IIosToolchainPaths extends IIosToolchainLayout {
   rootDirectory: string;
   setupMarkerFile: string;
   /** Holds one pin set, so a refresh never overwrites tools that work. */
   toolchainDirectory: string;
-  downloadsDirectory: string;
-  companionDirectory: string;
-  companionExecutable: string;
-  /** Created by unpacking the Python archive into the toolchain directory. */
-  pythonDirectory: string;
-  pythonExecutable: string;
-  /** Created by installing the client into the private Python. */
-  clientExecutable: string;
 }
 
 /** The record written once setup's proof passes. */
@@ -128,6 +134,7 @@ export interface IIosReadyReport {
   state: IosMachineState.Ready;
   macOsVersion: string;
   xcode: IXcodeInstall;
+  templateSimulatorUdid: string;
   paths: IIosToolchainPaths;
 }
 
@@ -149,7 +156,25 @@ export interface IIosToolchainCommandResult {
 
 /** The fields read from `simctl list runtimes -j`. */
 export interface ISimulatorRuntimeList {
-  runtimes: { identifier: string; isAvailable: boolean }[];
+  runtimes: ISimulatorRuntime[];
+}
+
+export interface ISimulatorRuntime {
+  identifier: string;
+  isAvailable: boolean;
+  version: string;
+  supportedDeviceTypes?: ISimulatorDeviceType[];
+}
+
+export interface ISimulatorDeviceType {
+  name: string;
+  identifier: string;
+  productFamily: string;
+}
+
+/** The fields read from `simctl list devices -j`, keyed by runtime identifier. */
+export interface ISimulatorDeviceList {
+  devices: Record<string, { name: string; udid: string; isAvailable: boolean }[]>;
 }
 
 /** The machine as the iOS checks see it, injected so tests run on any OS. */
@@ -168,4 +193,6 @@ export interface IIosToolchainSystem {
   readTextFile: (filePath: string) => string | null;
   /** Creates missing parent directories. */
   writeTextFile: (filePath: string, contents: string) => void;
+  /** Does nothing when the file is absent. */
+  removeFile: (filePath: string) => void;
 }

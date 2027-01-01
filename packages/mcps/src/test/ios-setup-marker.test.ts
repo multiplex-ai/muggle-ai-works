@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  clearIosSetupMarker,
   computePinsFingerprint,
   getIosToolchainPaths,
   IOS_TOOLCHAIN_PINS,
@@ -39,6 +40,8 @@ describe("iOS setup marker", () => {
     expect(readIosSetupMarkerStatus(system)).toBe(IosSetupMarkerStatus.Missing);
     writeIosSetupMarker(system);
     expect(readIosSetupMarkerStatus(system)).toBe(IosSetupMarkerStatus.Current);
+    clearIosSetupMarker(system);
+    expect(readIosSetupMarkerStatus(system)).toBe(IosSetupMarkerStatus.Missing);
   });
 
   it.each(changedPins)("goes stale and moves to a new toolchain folder when the %s changes", (_label, pins) => {

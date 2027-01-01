@@ -19,6 +19,12 @@ export const SYSCTL_EXECUTABLE = "/usr/sbin/sysctl";
 export const XCODE_SELECT_EXECUTABLE = "/usr/bin/xcode-select";
 export const PLUTIL_EXECUTABLE = "/usr/bin/plutil";
 
+/** Names the simulator every run clones, so it is found again without storing its identifier. */
+export const IOS_TEMPLATE_SIMULATOR_NAME = "Muggle iOS Template";
+export const IPHONE_PRODUCT_FAMILY = "iPhone";
+/** A numbered model without a suffix, such as "iPhone 17". */
+export const PLAIN_IPHONE_NAME_PATTERN = /^iPhone (\d+)$/;
+
 export const IOS_RUNTIME_IDENTIFIER_PREFIX = "com.apple.CoreSimulator.SimRuntime.iOS-";
 
 export const IOS_TOOLCHAIN_COMMAND_TIMEOUT_MS = 30_000;

@@ -1,5 +1,7 @@
+export * from "./apple-version.js";
 export * from "./ios-machine-state.js";
 export * from "./ios-setup-marker.js";
+export * from "./ios-simulators.js";
 export * from "./ios-toolchain-constants.js";
 export * from "./ios-toolchain-paths.js";
 export * from "./ios-toolchain-pins.js";

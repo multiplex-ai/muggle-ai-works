@@ -6,16 +6,26 @@
 import type { IStackNeed } from "../../../shared/service-stack/service-stack-types.js";
 import type { RunStopReasonEnum } from "../services/execution-stop-types.js";
 import type { IRunUserHandover } from "../services/studio-user-handover-types.js";
+import type { LocalRunStatus } from "./enums.js";
+import type { IIosLocalRunAppResult, IosLocalRunInconclusiveReasonEnum } from "./ios-local-run-types.js";
 
 /**
  * Run result status.
  */
-export type RunResultStatus = "pending" | "running" | "passed" | "failed" | "cancelled";
+export type RunResultStatus = `${LocalRunStatus}`;
 
 /**
  * Run result type.
  */
 export type RunResultType = "generation" | "replay";
+
+/** What a local run drove. */
+export enum RunSubstrateEnum {
+  /** A web app in Studio's browser. */
+  Web = "web",
+  /** An iOS app in a simulator on this Mac. */
+  Ios = "ios",
+}
 
 /**
  * The studio build a run spawned, as its packaged release manifest states.
@@ -59,28 +69,17 @@ export interface ILocalExecutionContext {
   studioBuild?: IStudioBuild;
 }
 
-/**
- * Run result record persisted under run-results/.
- */
-export interface IRunResult {
+/** Local execution context of an iOS run, which has no URLs. */
+export type IosLocalExecutionContext = Omit<ILocalExecutionContext, "originalUrl" | "productionUrl">;
+
+/** Fields every stored run carries, whatever it drove. */
+export interface IRunResultBase {
   /** Unique run ID (UUID, aligned with cloud IWorkflowRunData.id). */
   id: string;
   /** Run type. */
   runType: RunResultType;
   /** Run status. */
   status: RunResultStatus;
-  /** Cloud test case ID. */
-  cloudTestCaseId: string;
-  /** Cloud project ID. */
-  projectId: string;
-  /** Cloud use case ID. */
-  useCaseId: string;
-  /** Local URL used for testing. */
-  localUrl: string;
-  /** Cloud production URL for the same test. */
-  productionUrl: string;
-  /** Local execution context details. */
-  localExecutionContext: ILocalExecutionContext;
   /** Associated test script ID (if generated). */
   testScriptId?: string;
   /** Dashboard URL for the cloud-published run, from the studio result. */
@@ -103,13 +102,62 @@ export interface IRunResult {
   createdAt: string;
   /** Updated timestamp. */
   updatedAt: string;
-  /** Studio returned result (populated by electron-app after execution). */
-  studioReturnedResult?: unknown;
   /** The run's latest handover to the person at the computer, kept current as Studio reports it. */
   userHandover?: IRunUserHandover;
   /** Why the run's cloud record could not be created, so the run will not appear on the dashboard; absent when it was. */
   dashboardRecordFailure?: string;
 }
+
+/** A stored web run. */
+export interface IWebRunResult extends IRunResultBase {
+  /** Absent from every web record written so far. */
+  substrate?: RunSubstrateEnum.Web;
+  /** Cloud test case ID. */
+  cloudTestCaseId: string;
+  /** Cloud project ID. */
+  projectId: string;
+  /** Cloud use case ID. */
+  useCaseId: string;
+  /** Local URL used for testing. */
+  localUrl: string;
+  /** Cloud production URL for the same test. */
+  productionUrl: string;
+  /** Local execution context details. */
+  localExecutionContext: ILocalExecutionContext;
+  /** Studio returned result (populated by electron-app after execution). */
+  studioReturnedResult?: unknown;
+}
+
+/** A stored run of an iOS app on this Mac, which may have no cloud test case and never has a URL. */
+export interface IIosRunResult extends IRunResultBase {
+  substrate: RunSubstrateEnum.Ios;
+  /** Cloud test case ID, when the run was made for one. */
+  cloudTestCaseId?: string;
+  /** Cloud project ID, when the run was charged to one. */
+  projectId?: string;
+  /** Cloud use case ID, when the run was made for one. */
+  useCaseId?: string;
+  localUrl?: undefined;
+  productionUrl?: undefined;
+  localExecutionContext: IosLocalExecutionContext;
+  /** Short name of the run, for people. */
+  title: string;
+  /** Absolute path of the simulator `.app` bundle the run drove. */
+  appPath: string;
+  /** Why the run judged nothing; set exactly when the status is inconclusive. */
+  inconclusiveReason?: IosLocalRunInconclusiveReasonEnum;
+  /** The result Studio wrote; absent while running and when Studio left none. */
+  studioReturnedResult?: IIosLocalRunAppResult;
+}
+
+/**
+ * Run result record persisted under run-results/.
+ */
+export type IRunResult = IWebRunResult | IIosRunResult;
+
+/** What a finished iOS run adds to its record. */
+export type IosRunOutcomeUpdates = Pick<IIosRunResult, "status"> &
+  Partial<Pick<IIosRunResult, "executionTimeMs" | "inconclusiveReason" | "stopReason" | "studioReturnedResult">>;
 
 /**
  * Test script status for persisted test-scripts/*.json records.

@@ -1,0 +1,83 @@
+{
+  "runJob": {
+    "kind": "run",
+    "runId": "0b0d6c1e-6a53-4c0e-9a51-2f5b8c1f7a10",
+    "resultFilePath": "/Users/dev/.muggle-ai/temp/0b0d6c1e-6a53-4c0e-9a51-2f5b8c1f7a10_ios_result.json",
+    "toolPaths": {
+      "xcodePath": "/Applications/Xcode 26.app",
+      "driverDir": "/Users/dev/.muggle-ai/ios/driver/1.8.0"
+    },
+    "templateSimulatorUdid": "6F3C2A53-51B5-4C38-9D0B-0F6A7D2E9B11",
+    "appPath": "/Users/dev/shop/build/Shop.app",
+    "title": "Sign in",
+    "task": "Sign in with the test account and confirm the home screen appears.",
+    "caps": {
+      "maxSteps": 40,
+      "stepTimeoutMs": 90000,
+      "runTimeoutMs": 900000
+    },
+    "permissions": [
+      "notifications"
+    ],
+    "secrets": [
+      {
+        "name": "shop_password",
+        "environmentVariableName": "MUGGLE_SAFE_SHOP_PASSWORD"
+      }
+    ]
+  },
+  "proofJob": {
+    "kind": "proof",
+    "runId": "0b0d6c1e-6a53-4c0e-9a51-2f5b8c1f7a10",
+    "resultFilePath": "/Users/dev/.muggle-ai/temp/0b0d6c1e-6a53-4c0e-9a51-2f5b8c1f7a10_ios_result.json",
+    "toolPaths": {
+      "xcodePath": "/Applications/Xcode 26.app",
+      "driverDir": "/Users/dev/.muggle-ai/ios/driver/1.8.0"
+    },
+    "templateSimulatorUdid": "6F3C2A53-51B5-4C38-9D0B-0F6A7D2E9B11"
+  },
+  "runResult": {
+    "kind": "run",
+    "runId": "0b0d6c1e-6a53-4c0e-9a51-2f5b8c1f7a10",
+    "status": "passed",
+    "verdict": "passed",
+    "headline": "Signed in",
+    "summary": "The home screen appeared after signing in.",
+    "evidence": "The home screen greets the test account by name.",
+    "modelSource": "muggle-credit",
+    "bundleId": "com.example.shop",
+    "deviceName": "iPhone 17",
+    "steps": [
+      {
+        "stepIndex": 0,
+        "occurredAtMs": 1798700004000,
+        "description": "Open the sign-in form.",
+        "actionName": "tap",
+        "outcome": "success",
+        "screenshotFileName": "step_000.jpg",
+        "tapMarker": {
+          "x": 0.5,
+          "y": 0.82
+        }
+      }
+    ],
+    "finalScreenshotFileName": "step_001.jpg",
+    "startedAtMs": 1798700000000,
+    "finishedAtMs": 1798700009000
+  },
+  "inconclusiveRunResultFields": {
+    "status": "inconclusive",
+    "inconclusiveReason": "insufficient_balance",
+    "verdict": null
+  },
+  "proofResult": {
+    "kind": "proof",
+    "runId": "0b0d6c1e-6a53-4c0e-9a51-2f5b8c1f7a10",
+    "status": "inconclusive",
+    "inconclusiveReason": "harness_fault",
+    "failedStep": "tap",
+    "evidence": "The driver did not answer the tap.",
+    "startedAtMs": 1798700000000,
+    "finishedAtMs": 1798700030000
+  }
+}

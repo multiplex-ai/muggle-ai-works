@@ -194,7 +194,7 @@ export type RecordedRunSummary = z.infer<typeof RecordedRunSummarySchema>;
 export interface IBaselineRunRecord {
   id: string;
   status: string;
-  cloudTestCaseId: string;
+  cloudTestCaseId?: string;
   cloudRunSettingsId?: string;
   viewUrl?: string;
   localExecutionContext?: { servedStack?: Array<{ headSha: string }>; studioBuild?: { commitSha: string } };

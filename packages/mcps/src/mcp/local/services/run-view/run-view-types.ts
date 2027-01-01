@@ -18,6 +18,15 @@ export interface IRunViewStep {
   url: string | null;
 }
 
+/** What the viewer adds for a local iOS run. */
+export interface IRunViewIos {
+  /** The app and device, e.g. `Shop.app (com.example.shop) on iPhone 17`. */
+  appLabel: string;
+
+  /** Why the run judged nothing and what to do next; absent for any other outcome. */
+  inconclusiveSentence?: string;
+}
+
 /**
  * A run as the viewer presents it: what the agent did, beside what it concluded.
  */
@@ -48,4 +57,7 @@ export interface IRunView {
 
   /** How many screenshots the session holds, which exceeds the step count. */
   screenshotCount: number;
+
+  /** Present only for a local iOS run. */
+  ios?: IRunViewIos;
 }

@@ -15,11 +15,15 @@ import * as path from "node:path";
 
 import { getLogger } from "../../../shared/logger.js";
 
-import type {
-  ILocalExecutionContext,
-  IRunResult,
-  IRunResultStorageTestScript,
-  RunResultType,
+import {
+  RunSubstrateEnum,
+  type IIosRunResult,
+  type ILocalExecutionContext,
+  type IosLocalExecutionContext,
+  type IRunResult,
+  type IRunResultStorageTestScript,
+  type IWebRunResult,
+  type RunResultType,
 } from "../types/run-result-storage-types.js";
 
 import { getStorageService } from "./storage-service.js";
@@ -131,11 +135,11 @@ export class RunResultStorageService {
     localUrl: string;
     productionUrl: string;
     localExecutionContext: ILocalExecutionContext;
-  }): IRunResult {
+  }): IWebRunResult {
     const now = new Date().toISOString();
     const id = randomUUID();
 
-    const result: IRunResult = {
+    const result: IWebRunResult = {
       id: id,
       runType: params.runType,
       status: "pending",
@@ -144,6 +148,32 @@ export class RunResultStorageService {
       useCaseId: params.useCaseId,
       localUrl: params.localUrl,
       productionUrl: params.productionUrl,
+      localExecutionContext: params.localExecutionContext,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.saveRunResult(result);
+    return result;
+  }
+
+  /** Creates the record of a local iOS run, which the agent drives as it does a generation. */
+  createIosRunResult(
+    params: Pick<IIosRunResult, "title" | "appPath" | "cloudTestCaseId" | "projectId" | "useCaseId"> & {
+      localExecutionContext: IosLocalExecutionContext;
+    },
+  ): IIosRunResult {
+    const now = new Date().toISOString();
+    const result: IIosRunResult = {
+      id: randomUUID(),
+      runType: "generation",
+      substrate: RunSubstrateEnum.Ios,
+      status: "pending",
+      title: params.title,
+      appPath: params.appPath,
+      ...(params.cloudTestCaseId !== undefined && { cloudTestCaseId: params.cloudTestCaseId }),
+      ...(params.projectId !== undefined && { projectId: params.projectId }),
+      ...(params.useCaseId !== undefined && { useCaseId: params.useCaseId }),
       localExecutionContext: params.localExecutionContext,
       createdAt: now,
       updatedAt: now,
@@ -162,11 +192,11 @@ export class RunResultStorageService {
       return undefined;
     }
 
-    const updated: IRunResult = {
+    const updated = {
       ...result,
       ...updates,
       updatedAt: new Date().toISOString(),
-    };
+    } as IRunResult;
 
     this.saveRunResult(updated);
     return updated;

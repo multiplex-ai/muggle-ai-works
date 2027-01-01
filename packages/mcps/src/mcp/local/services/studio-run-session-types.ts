@@ -6,6 +6,8 @@ export enum StudioCapabilityEnum {
   RunSessionDir = "run-session-dir",
   /** Opens the iOS run view (`ios-viewer` mode), which shows a run executing on a Mac pool host. */
   IosViewer = "ios-viewer",
+  /** Runs an iOS app on this Mac's simulator (`ios-run` mode). */
+  IosRun = "ios-run",
 }
 
 /**

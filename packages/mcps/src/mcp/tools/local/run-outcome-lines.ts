@@ -1,6 +1,8 @@
 import { resolveLlmSourceStatus } from "../../../shared/llm-source/llm-source-service.js";
+import { isIosRunResult } from "../../local/services/ios-run-wording.js";
 import { StudioVerdict } from "../../local/types/enums.js";
 import type { IRunResult } from "../../local/types/run-result-storage-types.js";
+import { formatIosRunOutcomeLines } from "./ios-run-outcome-lines.js";
 import { formatModelSourceCreditStopLine } from "./model-source-credit-stop-line.js";
 import { formatRunCredentialLine } from "./run-credential-line.js";
 import { OUT_OF_BALANCE_TOP_UP_LINE } from "./studio-verdict-line-constants.js";
@@ -19,6 +21,9 @@ import { formatStudioVerdictLine, resolveStudioVerdictStatus } from "./studio-ve
 export function formatRunOutcomeLines(storedRunResult: IRunResult | undefined): string[] {
   if (storedRunResult === undefined) {
     return [];
+  }
+  if (isIosRunResult(storedRunResult)) {
+    return formatIosRunOutcomeLines(storedRunResult);
   }
   const { studioReturnedResult } = storedRunResult;
   const isOutOfBalance = resolveStudioVerdictStatus(studioReturnedResult) === StudioVerdict.InsufficientBalance;

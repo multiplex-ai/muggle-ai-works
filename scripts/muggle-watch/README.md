@@ -10,6 +10,7 @@ A standing per-user scheduled job that runs `muggle watch tick` every few minute
 - **Keeps sessions on Remote Control.** With `remoteControlAtStartup` on in Claude's settings, a live background session is off when its `~/.claude/sessions/<pid>.json` entry has no Remote Control link, or its process started before the current claude.ai login took effect, so its link serves another account. Such a session is respawned once its turn is over (registry status `idle` or `shell`), sharing the 3-per-tick cap with the reload. That keeps the same session id, so there is no duplicate in the agent view, and nothing is typed into it. Background commands carry over to the restarted process, PR watch loops included, so they keep reporting to that session. Each restart opens a new Remote Control session, so a session already on is never restarted. A restarted session gets 30 minutes to link, and one still off after 2 restarts in a day is left alone. Terminal sessions that are off are listed for `/remote-control`.
 - **Keeps each session's Muggle MCP server connected.** Claude never reconnects a stdio MCP server whose process died, and a session only finds its Muggle tools gone when its next turn starts. A live Claude session whose transcript lists `plugin:muggle:muggle`, whose process has run past a 2-minute connect grace, and that has had no muggle MCP server process under it on two ticks in a row is respawned once its turn is over. That reuses the reload's restart path, workspace check and name pin, and shares its 3-per-tick cap, so the session comes back with its servers started afresh and nothing typed into it. A session still without one after 2 restarts in a day, and every terminal session, is listed for `/mcp`.
 - **Continues sessions a usage limit cut off.** Claude never retries a turn a usage limit ended: the session stays stopped on the limit notice. A background session whose last turn is that notice is resumed in place with one continue prompt once the notice's own reset time has passed and Claude's usage cache shows no window still exhausted. A running session is stopped first, between turns only, and a copy Claude starts instead is removed. Each notice is continued once, a session at most twice a day, sharing the per-tick cap with owner wakes; a notice older than 8 days is left alone, and terminal sessions are listed to continue by hand.
+- **Keeps a register of every session.** `register.json` holds one entry per Claude and Codex session, running or not: its account, last turn, memory, Remote Control link, PR watchers, recorded next step, where its history is, and one health state with the reason for it. `muggle watch sessions` prints it, what needs action first. It holds no chat text, and a session leaves only when its history is deleted or you dismiss it.
 - **Records and alerts.** Results go to `status.json` (last snapshot, with open-PR and Remote Control coverage), `state.json` (active findings, recovery attempts, reload progress, the login last seen, Remote Control and Muggle MCP restarts) and `events.jsonl` (raise/clear/resume/respawn/close-out history) under `~/.muggle-ai/watch/`. New alerts raise one desktop notification per tick.
 - **Captures chat choices, only when `tasteChatCapture` is `always`.** After the watch pass, silently and within 120 seconds: reads what is new in `~/.claude/projects/*/*.jsonl` since the opt-in, keeps what the user typed or picked, screens it, and sends a settled burst (10 minutes quiet, or 2 hours old) to `claude -p --model haiku` with no tools or saved session. At most 3 calls a tick and 24 a day (shared with review comment collection), none while a cached usage window is at 80% or more; a batch that fails 3 times is skipped. Saving `tasteChatCapture` as anything but `always` deletes the capture state, so a later opt-in reads only from then on. Choices go to `~/.muggle-ai/taste/signals.jsonl`; positions are in `~/.muggle-ai/taste/capture/state.json`.
 - **Collects the user's own review comments, only when `tasteReviewCollection` is `always`.** After chat capture, silently and within 120 seconds: reads, through `gh` and `glab` and never writing, the comments of repositories the session transcripts show a coding agent worked in (origin on github.com, gitlab.com or a host `glab` is signed in to), the last 12 months newest first and then new ones every 6 hours. It keeps only comments of the signed-in account with no bot, app or agent mark, minus quoted lines and code blocks, and has `claude -p --model haiku` drop any it is not sure a person wrote or that state no taste. At most 6 code host calls and 3 model calls a tick; model calls count against chat capture's 24 a day, and stop at 12 while chat capture is on. A rate-limited host is left alone for 15 minutes, doubling to 6 hours. Comments go to `~/.muggle-ai/taste/signals.jsonl`; progress is in `~/.muggle-ai/taste/capture/review-state.json`, deleted when the preference is saved as anything else.
@@ -66,9 +67,30 @@ Each capability has its own preference and runs only on `always`; `ask` and `nev
 | Align claude.ai titles | `watchAlignTitles` | `ask` | When the title claude.ai shows differs from the session's local name, writes the local name as its title and respawns it; 2 attempts a week. Terminal sessions are listed for `/rename`. |
 | Arm open pull requests | `watchArmPullRequests` | `ask` | Arms each open pull request you authored that no slot watches, under the session that opened it (its background job) or first mentions it. Skips `*.stopped` slots and pull requests idle 14 days. One with no owner is a notice, never a guess. |
 | Restart reaped work | `watchRestartReapedWork` | `ask` | When the low-memory reaper killed a session's background work and nothing restarted it, waits for 2 GB free and resumes the session once with a prompt to restart that work. |
+| Nudge idle sessions | `watchNudgeSessions` | `ask` | Resumes a slacking Claude background session in place with one prompt quoting its recorded next step: twice a day, only for the account signed in now, and not while that account is at a usage limit. After two nudges that changed neither the next step nor a watched pull request's commit, it stops and raises one alert. Terminal and Codex sessions are never nudged. |
 | Monitor local E2E | `watchMonitorLocalE2e` | `ask` | Reads the run lock and stack ledger: who holds the local E2E slot, since when, running or idle, and who waits. Flags a holder idle past the product's window (2 minutes after a run, 12 for a lease that never ran). Read only: it never releases, steals or signals anything. |
 
 `muggle watch hold <session>` puts a session on the keep-down list; `muggle watch release <session>` takes it off.
+
+## Session health
+
+Each session has the first state that applies:
+
+| State | Meaning |
+| :--- | :--- |
+| `needs-you` | It waits for an answer or permission, or says it is blocked on you. |
+| `at-limit` | Work left, and its last turn ended on a usage limit or its account has a window used up. |
+| `working` | A turn is in flight, a background command is running, or it set itself a wake-up. |
+| `watching` | It waits on a pull request with a live watcher. |
+| `slacking` | Work left and nothing running for 10 minutes, with or without a process. |
+| `finished` | It says its work is done, or you parked it. |
+| `unknown` | Too little is recorded to judge, as for a Codex session between turns. Nothing acts on it. |
+
+A finished session keeps its process and its memory. `muggle watch park --finished` stops those idle for a day, and `muggle watch park <session>` stops one by name. A session with a turn, a background command, a wake-up, an open pull request or a question for you is refused. History is kept, and the next turn takes the session off the keep-down list.
+
+## Account usage
+
+Codex records its usage in each session's history. Claude Code gives its own only to the status line, so `muggle watch usage-tap on` puts a small script in front of your status line command: it saves the usage percentages and reset times to `~/.muggle-ai/watch/claude-usage.json`, then runs your command unchanged. `muggle watch usage-tap off` puts your command back. An account is marked near its limit from 85% of any window.
 
 ## Isolation
 
@@ -104,6 +126,9 @@ muggle watch ui --fixture --stop
 
 ```sh
 muggle watch status            # last snapshot: sessions and their builds, processes, PR watches, coverage, findings
+muggle watch sessions          # every session with its health, what needs action first (--all, --json, --dismiss <session>)
+muggle watch park <session>    # stop a session you are done with; its history stays (--finished, --dry-run)
+muggle watch usage-tap on      # save your Claude usage from the status line (off restores it)
 muggle watch tick              # one pass now
 muggle watch reload-plugins    # restart every idle session onto the plugins on disk now (--dry-run to preview)
 muggle watch install           # schedule the watch or refresh it in place (--uninstall, --no-wait, --from-init-choice)

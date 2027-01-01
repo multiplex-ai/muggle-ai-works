@@ -490,6 +490,9 @@ muggle stack status                    # Every lease, the line, and tracked serv
 muggle watch install [--uninstall]     # Schedule the watch with the OS scheduler; --uninstall disables it, keeping the ledger
 muggle watch tick                      # Run one watch pass
 muggle watch status                    # Last pass: sessions, processes, PR watches, findings
+muggle watch sessions [--all] [--json]  # Every session with its health, what needs action first; --dismiss <session> hides one
+muggle watch park <session> | --finished  # Stop sessions you are done with to free memory, keeping their history
+muggle watch usage-tap on|off          # Save your Claude usage from the status line, so the watch sees a limit coming
 muggle watch reload-plugins [--dry-run]  # Reload plugins across active Claude sessions
 muggle watch register --slot <dir>     # Opt a PR-watch slot into out-of-session recovery
 muggle watch unregister --slot <dir>   # Withdraw it

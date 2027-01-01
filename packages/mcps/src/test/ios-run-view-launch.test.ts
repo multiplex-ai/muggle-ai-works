@@ -61,19 +61,16 @@ describe("buildIosRunViewSpawnArgs", () => {
       "",
       "",
       "/tmp/auth.json",
-      "--backend-url",
-      "https://relay.example.com",
-      "--ios-run-id",
-      "run-1",
-      "--project-id",
-      "project-1",
+      "--backend-url=https://relay.example.com",
+      "--ios-run-id=run-1",
+      "--project-id=project-1",
     ]);
   });
 
   it("opens the start panel when no run is named", () => {
     expect(
       buildIosRunViewSpawnArgs({ authFilePath: "/tmp/auth.json", backendUrl: "https://b", runId: undefined, projectId: undefined }),
-    ).toEqual(["ios-viewer", "", "", "/tmp/auth.json", "--backend-url", "https://b"]);
+    ).toEqual(["ios-viewer", "", "", "/tmp/auth.json", "--backend-url=https://b"]);
   });
 });
 
@@ -94,7 +91,9 @@ describe("openIosRunViewAsync", () => {
     expect(mockWriteFile).toHaveBeenCalledOnce();
     const [executable, spawnArgs, spawnOptions] = mockSpawn.mock.calls[0];
     expect(executable).toBe(studioPath);
-    expect(spawnArgs).toEqual(expect.arrayContaining(["ios-viewer", "--ios-run-id", "run-1", "https://relay.example.com"]));
+    expect(spawnArgs).toEqual(
+      expect.arrayContaining(["ios-viewer", "--ios-run-id=run-1", "--backend-url=https://relay.example.com"]),
+    );
     expect(spawnOptions).toEqual(expect.objectContaining({ detached: true, stdio: "ignore" }));
   });
 

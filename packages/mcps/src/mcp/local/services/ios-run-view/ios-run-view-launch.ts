@@ -36,12 +36,14 @@ export function buildIosRunViewSpawnArgs(params: {
   runId: string | undefined;
   projectId: string | undefined;
 }): string[] {
-  const spawnArgs = [IOS_VIEWER_RUN_MODE, "", "", params.authFilePath, IOS_VIEWER_BACKEND_URL_FLAG, params.backendUrl];
+  // Each value rides inside its flag: Electron on Windows refuses to start when a URL-shaped argument is
+  // followed by a switch.
+  const spawnArgs = [IOS_VIEWER_RUN_MODE, "", "", params.authFilePath, `${IOS_VIEWER_BACKEND_URL_FLAG}=${params.backendUrl}`];
   if (params.runId) {
-    spawnArgs.push(IOS_RUN_ID_FLAG, params.runId);
+    spawnArgs.push(`${IOS_RUN_ID_FLAG}=${params.runId}`);
   }
   if (params.projectId) {
-    spawnArgs.push(IOS_VIEWER_PROJECT_ID_FLAG, params.projectId);
+    spawnArgs.push(`${IOS_VIEWER_PROJECT_ID_FLAG}=${params.projectId}`);
   }
   return spawnArgs;
 }

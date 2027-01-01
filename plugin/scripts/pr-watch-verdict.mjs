@@ -1,14 +1,96 @@
 import { readFileSync } from 'fs';
-import { homedir } from 'os';
 import { join, dirname } from 'path';
+import { spawnSync } from 'child_process';
+import { homedir } from 'os';
 import { fileURLToPath } from 'url';
 
 // src/pr-watch/cli.ts
+
+// src/pr-watch/types.ts
+var CiRollupBucket = /* @__PURE__ */ ((CiRollupBucket2) => {
+  CiRollupBucket2["Red"] = "red";
+  CiRollupBucket2["Pending"] = "pending";
+  CiRollupBucket2["Green"] = "green";
+  return CiRollupBucket2;
+})(CiRollupBucket || {});
+
+// src/pr-decision/constants.ts
+var REPLY_OPTION_ANSWER = /^\/muggle\s+(\d+)(?:\s|$)/;
+var REPLY_OTHER_ANSWER = /^\/muggle\s+other:\s*(\S[\s\S]*)$/;
+var REPLY_ADDRESSABLE_DECISION_ID_SOURCE = "[A-Za-z][A-Za-z0-9._-]*";
+var REPLY_ID_OPTION_ANSWER = new RegExp(
+  `^/muggle\\s+(?<id>${REPLY_ADDRESSABLE_DECISION_ID_SOURCE})\\s+(?<option>[0-9]+)\\b`
+);
+var REPLY_ID_OTHER_ANSWER = new RegExp(
+  `^/muggle\\s+(?<id>${REPLY_ADDRESSABLE_DECISION_ID_SOURCE})\\s+other:\\s*(?<text>.+)`,
+  "s"
+);
+var POST_SIGNATURE_PREFIX = "\u{1F916} _Posted by ";
+var OTHER_CHOICE_LABEL = "other";
+var LINEAR_KEY_MISSING_REASON = "LINEAR_API_KEY is not set where this agent runs";
+var LINEAR_API_URL = "https://api.linear.app/graphql";
+var LINEAR_API_KEY_ENV = "LINEAR_API_KEY";
+var LINEAR_REQUEST_TIMEOUT_MS = 15e3;
+var LINEAR_CHILD_TIMEOUT_MS = LINEAR_REQUEST_TIMEOUT_MS + 5e3;
+var LINEAR_UNKNOWN_AUTHOR_NAME = "unknown";
+var LINEAR_COMMENTS_QUERY = "query DecisionComments($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body createdAt parent { id } user { name } botActor { id } } } } }";
+var LINEAR_REQUEST_SCRIPT = `
+const chunks = [];
+process.stdin.on("data", (chunk) => chunks.push(chunk));
+process.stdin.on("end", async () => {
+  const print = (response) => process.stdout.write(JSON.stringify(response));
+  try {
+    const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const response = await fetch(${JSON.stringify(LINEAR_API_URL)}, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: process.env[${JSON.stringify(LINEAR_API_KEY_ENV)}] },
+      body: JSON.stringify({ query: payload.query, variables: payload.variables }),
+      signal: AbortSignal.timeout(${LINEAR_REQUEST_TIMEOUT_MS}),
+    });
+    if (!response.ok) return print({ data: null, errorMessage: "HTTP " + response.status });
+    const body = await response.json();
+    const firstError = Array.isArray(body.errors) && body.errors.length > 0 ? body.errors[0] : null;
+    if (firstError) return print({ data: null, errorMessage: String(firstError.message || "GraphQL error") });
+    return print({ data: body.data === undefined ? null : body.data, errorMessage: null });
+  } catch (error) {
+    return print({ data: null, errorMessage: String(error && error.message ? error.message : error) });
+  }
+});
+`;
+
+// src/pr-decision/linearRunner.ts
+function failureResponse(reason, apiKey) {
+  return { data: null, errorMessage: reason.split(apiKey).join("[redacted]").split(/\r?\n/)[0] };
+}
+function createLinearRunner(environment) {
+  const apiKey = environment[LINEAR_API_KEY_ENV];
+  if (apiKey === void 0 || apiKey === "") return null;
+  return (query, variables) => {
+    const child = spawnSync(process.execPath, ["-e", LINEAR_REQUEST_SCRIPT], {
+      input: JSON.stringify({ query, variables }),
+      env: environment,
+      encoding: "utf8",
+      timeout: LINEAR_CHILD_TIMEOUT_MS,
+      windowsHide: true
+    });
+    if (child.error !== void 0) return failureResponse(`Linear request did not run: ${child.error.message}`, apiKey);
+    if (child.status !== 0) return failureResponse(`Linear request exited with status ${child.status}`, apiKey);
+    try {
+      const parsed = JSON.parse(child.stdout);
+      const errorMessage = typeof parsed.errorMessage === "string" ? parsed.errorMessage : null;
+      if (errorMessage !== null) return failureResponse(errorMessage, apiKey);
+      return { data: parsed.data ?? null, errorMessage: null };
+    } catch {
+      return failureResponse("Linear request printed an unreadable answer", apiKey);
+    }
+  };
+}
 
 // src/pr-watch/constants.ts
 var MAX_REBASE_ATTEMPTS_PER_KEY = 2;
 var MAX_CI_FIX_ATTEMPTS_PER_HEAD = 3;
 var REBASE_KEY_SEPARATOR = "..";
+var LAST_SEEN_FILE_NAME = "last_seen.json";
 var USER_PREFERENCES_PATH_SEGMENTS = [".muggle-ai", "preferences.json"];
 var PREFERENCE_DEFAULTS_PATH_SEGMENTS = ["config", "preference-defaults.json"];
 var AUTO_REBASE_PREFERENCE_KEY = "autoRebase";
@@ -19,11 +101,12 @@ var UNBOUNDED_PREFERENCE_VALUE = "never";
 var POSITIVE_INTEGER = /^[1-9]\d*$/;
 var LINE_BREAK = /[\r\n]/;
 var OPEN_DECISION_STATE = "open";
-var SETTLED_DECISION_STATES = ["answered", "defaulted"];
-var OTHER_DECISION_CHOICE = "other";
 var WATERMARK_SAFE_DECISION_ID = /^[A-Za-z0-9._-]+$/;
 var DECISION_COMMENT_SEPARATOR = ":";
 var WATERMARK_SAFE_DOCUMENT_PATH = /^[^,"\r\n]+$/;
+var WATERMARK_SAFE_LINEAR_ID = /^[A-Za-z0-9-]+$/;
+var TICKET_ANSWERED_LINE_PREFIX = "ANSWERED";
+var TICKET_ERROR_LINE_PREFIX = "ERROR";
 var PR_KEY_FLAG = "pr-key";
 var HEAD_FLAG = "head";
 var REBASE_KEY_FLAG = "rebase-key";
@@ -32,11 +115,12 @@ var CI_FLAG = "ci";
 var BODY_REVIEWS_FLAG = "body-reviews";
 var CONVERSATION_COMMENTS_FLAG = "conversation-comments";
 var UNANSWERED_THREADS_FLAG = "unanswered-threads";
+var SLOT_FLAG = "slot";
 var STATE_LIST_SEPARATOR = ",";
 var THREAD_COMMENT_REVIEW_SEPARATOR = ":";
 var REBASE_DUE_YES = "yes";
 var USAGE_EXIT_CODE = 2;
-var PR_WATCH_VERDICT_USAGE = "usage: pr-watch-verdict.mjs arm-floors --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> [--body-reviews <ids>] [--conversation-comments <ids>] [--unanswered-threads <comment:review,...>] < last_seen.json\n       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> --rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json\n       pr-watch-verdict.mjs post-merge-watch --pr-key <owner/repo#n> < last_seen.json";
+var PR_WATCH_VERDICT_USAGE = "usage: pr-watch-verdict.mjs arm-floors --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> [--body-reviews <ids>] [--conversation-comments <ids>] [--unanswered-threads <comment:review,...>] < last_seen.json\n       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> --rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json\n       pr-watch-verdict.mjs ticket-answers --slot <dir> --pr-key <owner/repo#n>";
 
 // src/pr-watch/attempts.ts
 function recordedCount(counts, key) {
@@ -93,6 +177,21 @@ function isForwardStagesInFlight(lastSeenEntry) {
   return lastSeenEntry.forward_stages_in_flight === true;
 }
 
+// src/pr-decision/types.ts
+var DecisionState = /* @__PURE__ */ ((DecisionState2) => {
+  DecisionState2["Open"] = "open";
+  DecisionState2["Answered"] = "answered";
+  DecisionState2["Defaulted"] = "defaulted";
+  return DecisionState2;
+})(DecisionState || {});
+var DecisionChannel = /* @__PURE__ */ ((DecisionChannel2) => {
+  DecisionChannel2["Chat"] = "chat";
+  DecisionChannel2["PullRequest"] = "pr";
+  DecisionChannel2["SpecDocument"] = "spec";
+  DecisionChannel2["Ticket"] = "ticket";
+  return DecisionChannel2;
+})(DecisionChannel || {});
+
 // src/pr-watch/openDecisions.ts
 function openDecisionRecords(lastSeenEntry) {
   const decisions = lastSeenEntry.decisions;
@@ -121,11 +220,25 @@ function resolveOpenDocumentDecisions(lastSeenEntry) {
   }
   return openDocumentDecisions;
 }
+function resolveOpenTicketDecisions(lastSeenEntry) {
+  const openTicketDecisions = [];
+  for (const [decisionId, decision] of openDecisionRecords(lastSeenEntry)) {
+    if (decision.channel !== "ticket" /* Ticket */) continue;
+    const { ticketIssueId, ticketCommentId } = decision;
+    if (typeof ticketIssueId !== "string" || !WATERMARK_SAFE_LINEAR_ID.test(ticketIssueId)) continue;
+    if (typeof ticketCommentId !== "string" || ticketCommentId === "") continue;
+    openTicketDecisions.push({ decisionId, ticketIssueId });
+  }
+  return openTicketDecisions;
+}
 function formatOpenDecisions(openDecisions) {
   return openDecisions.map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.commentId}`).join(STATE_LIST_SEPARATOR);
 }
 function formatOpenDocumentDecisions(openDocumentDecisions) {
   return openDocumentDecisions.map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.documentPath}`).join(STATE_LIST_SEPARATOR);
+}
+function formatOpenTicketDecisions(openTicketDecisions) {
+  return openTicketDecisions.map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.ticketIssueId}`).join(STATE_LIST_SEPARATOR);
 }
 
 // src/pr-watch/unhandledFeedback.ts
@@ -190,8 +303,16 @@ function resolveArmFloorEvidence(lastSeenEntry, headSha, rebaseKey, maxCatchUpRe
     unhandledFeedback: resolveUnhandledFeedback(lastSeenEntry, feedbackObservation),
     isForwardHold: isForwardStagesInFlight(lastSeenEntry),
     openDecisions: resolveOpenDecisions(lastSeenEntry),
-    openDocumentDecisions: resolveOpenDocumentDecisions(lastSeenEntry)
+    openDocumentDecisions: resolveOpenDocumentDecisions(lastSeenEntry),
+    openTicketDecisions: resolveOpenTicketDecisions(lastSeenEntry)
   };
+}
+function readSlotText(filePath) {
+  try {
+    return readFileSync(filePath, "utf-8");
+  } catch {
+    return "";
+  }
 }
 function readJsonRecord(filePath) {
   try {
@@ -203,44 +324,206 @@ function readJsonRecord(filePath) {
 function asRecord(candidate) {
   return candidate !== null && typeof candidate === "object" && !Array.isArray(candidate) ? candidate : {};
 }
-function lastSeenEntryFor(lastSeenJson, prKey) {
+function lastSeenEntryFor(lastSeenJson2, prKey) {
   try {
-    return asRecord(asRecord(JSON.parse(lastSeenJson))[prKey]);
+    return asRecord(asRecord(JSON.parse(lastSeenJson2))[prKey]);
   } catch {
     return {};
   }
 }
 
-// src/pr-watch/types.ts
-var CiRollupBucket = /* @__PURE__ */ ((CiRollupBucket2) => {
-  CiRollupBucket2["Red"] = "red";
-  CiRollupBucket2["Pending"] = "pending";
-  CiRollupBucket2["Green"] = "green";
-  return CiRollupBucket2;
-})(CiRollupBucket || {});
-
-// src/pr-watch/buildDecisionWatch.ts
-function isWatchExpired(expiresAt, nowEpochSeconds) {
-  if (expiresAt === null) return false;
-  const expiresAtMs = typeof expiresAt === "string" ? Date.parse(expiresAt) : Number.NaN;
-  return Number.isNaN(expiresAtMs) || nowEpochSeconds * 1e3 >= expiresAtMs;
+// src/pr-decision/decisionLinear.ts
+function listLinearComments(issueId, runLinear) {
+  const response = runLinear(LINEAR_COMMENTS_QUERY, { id: issueId });
+  if (response.errorMessage !== null) return { failure: `Linear could not list the comments: ${response.errorMessage}` };
+  const nodes = response.data?.issue?.comments?.nodes;
+  if (!Array.isArray(nodes)) return { failure: "Linear could not list the comments: unexpected response" };
+  return nodes.filter((node) => typeof node.id === "string" && typeof node.body === "string").map((node) => ({
+    commentId: node.id,
+    body: node.body,
+    createdAt: typeof node.createdAt === "string" ? node.createdAt : "",
+    parentId: typeof node.parent?.id === "string" ? node.parent.id : null,
+    authorName: typeof node.user?.name === "string" ? node.user.name : LINEAR_UNKNOWN_AUTHOR_NAME,
+    isBot: node.botActor !== null && node.botActor !== void 0
+  }));
 }
-function resolvePostMergeWatch(lastSeenEntry, nowEpochSeconds) {
-  const watch = asRecord(lastSeenEntry.build_decision_watch);
-  const listedDecisionIds = Array.isArray(watch.decisions) ? watch.decisions : [];
-  const decisionIds = listedDecisionIds.filter(
-    (decisionId) => typeof decisionId === "string" && WATERMARK_SAFE_DECISION_ID.test(decisionId)
-  );
-  if (decisionIds.length === 0) return { state: "none" /* None */ };
-  const decisions = asRecord(lastSeenEntry.decisions);
-  for (const decisionId of decisionIds) {
-    const decision = asRecord(decisions[decisionId]);
-    if (typeof decision.state !== "string" || !SETTLED_DECISION_STATES.includes(decision.state)) continue;
-    const choice = typeof decision.choice === "number" ? String(decision.choice) : OTHER_DECISION_CHOICE;
-    return { state: "settle" /* Settle */, decisionId, choice };
+
+// src/pr-decision/decisionStore.ts
+function nullableNumber(candidate) {
+  return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : null;
+}
+function nullableString(candidate) {
+  return typeof candidate === "string" ? candidate : null;
+}
+function nullableChannel(candidate) {
+  return Object.values(DecisionChannel).find((channel) => channel === candidate) ?? null;
+}
+function toDecisionRecord(candidate) {
+  const fields = asRecord(candidate);
+  const state = Object.values(DecisionState).find((decisionState) => decisionState === fields.state);
+  const commentId = nullableNumber(fields.commentId);
+  if (!state || commentId === null) return null;
+  return {
+    state,
+    question: nullableString(fields.question) ?? "",
+    options: Array.isArray(fields.options) ? fields.options.filter((option) => typeof option === "string") : [],
+    defaultOption: nullableNumber(fields.defaultOption),
+    defaultAfterEpochSeconds: nullableNumber(fields.defaultAfterEpochSeconds),
+    commentId,
+    choice: nullableNumber(fields.choice),
+    choiceText: nullableString(fields.choiceText),
+    answeredBy: nullableString(fields.answeredBy),
+    answeredAtEpochSeconds: nullableNumber(fields.answeredAtEpochSeconds),
+    blocks: nullableString(fields.blocks) ?? "",
+    channel: nullableChannel(fields.channel) ?? "pr" /* PullRequest */,
+    documentPath: nullableString(fields.documentPath),
+    fallbackFrom: nullableChannel(fields.fallbackFrom),
+    fallbackReason: nullableString(fields.fallbackReason),
+    ticketIssueId: nullableString(fields.ticketIssueId),
+    ticketIdentifier: nullableString(fields.ticketIdentifier),
+    ticketCommentId: nullableString(fields.ticketCommentId),
+    ticketUrl: nullableString(fields.ticketUrl)
+  };
+}
+function decisionRecordsIn(prEntry) {
+  const records = {};
+  for (const [decisionId, candidate] of Object.entries(asRecord(asRecord(prEntry).decisions))) {
+    const record = toDecisionRecord(candidate);
+    if (record) records[decisionId] = record;
   }
-  if (isWatchExpired(watch.expires_at, nowEpochSeconds)) return { state: "expired" /* Expired */ };
-  return { state: "polling" /* Polling */ };
+  return records;
+}
+
+// src/comment-body/constants.ts
+var QUOTE_LINE = /^ *>/;
+
+// src/comment-body/commentBody.ts
+function withoutQuotedLines(body) {
+  return body.split(/\r?\n/).filter((line) => !QUOTE_LINE.test(line)).join("\n");
+}
+function mcpToolNamePattern(hyphenatedSource) {
+  return new RegExp(hyphenatedSource.replaceAll("-", "[-_]"), "i");
+}
+mcpToolNamePattern("muggle-local-telemetry-skill-emit");
+mcpToolNamePattern("muggle-local-(execute-test-generation|execute-replay)");
+mcpToolNamePattern(
+  "muggle-(local-execute-(test-generation|replay)|remote-workflow-start-test-script-replay)"
+);
+mcpToolNamePattern("muggle-local-telemetry-event-emit");
+mcpToolNamePattern("muggle-remote-user-feedback-create");
+var LOOP_REPLY_MARKER = "<!-- muggle-do:bot -->";
+
+// src/pr-decision/postSignature.ts
+function isMuggleSignedBody(body) {
+  return body.includes(LOOP_REPLY_MARKER) || body.includes(POST_SIGNATURE_PREFIX);
+}
+
+// src/pr-decision/decisionAnswer.ts
+function parseReplyAnswer(body) {
+  const trimmedBody = withoutQuotedLines(body).trim();
+  const idOtherMatch = REPLY_ID_OTHER_ANSWER.exec(trimmedBody);
+  if (idOtherMatch?.groups) {
+    return { decisionId: idOtherMatch.groups.id, choice: null, otherText: idOtherMatch.groups.text.trim() };
+  }
+  const idOptionMatch = REPLY_ID_OPTION_ANSWER.exec(trimmedBody);
+  if (idOptionMatch?.groups) {
+    return { decisionId: idOptionMatch.groups.id, choice: Number(idOptionMatch.groups.option), otherText: "" };
+  }
+  const otherMatch = REPLY_OTHER_ANSWER.exec(trimmedBody);
+  if (otherMatch) return { decisionId: null, choice: null, otherText: otherMatch[1].trim() };
+  const optionMatch = REPLY_OPTION_ANSWER.exec(trimmedBody);
+  return optionMatch ? { decisionId: null, choice: Number(optionMatch[1]), otherText: "" } : null;
+}
+function isOptionOf(record, choice) {
+  return Number.isInteger(choice) && choice >= 1 && choice <= record.options.length;
+}
+
+// src/pr-decision/decisionTicket.ts
+function createdAtMs(comment) {
+  const epochMs = Date.parse(comment.createdAt);
+  return Number.isNaN(epochMs) ? 0 : epochMs;
+}
+function isEligibleTicketComment(comment, decisionComment) {
+  if (comment.isBot || isMuggleSignedBody(comment.body)) return false;
+  return decisionComment === void 0 || createdAtMs(comment) > createdAtMs(decisionComment);
+}
+function decisionsOpenAt(reply, issueDecisions, comments) {
+  const replyMs = createdAtMs(reply);
+  return issueDecisions.filter((issueDecision) => {
+    const decisionComment = comments.find((comment) => comment.commentId === issueDecision.ticketCommentId);
+    const isPostedBefore = decisionComment === void 0 || createdAtMs(decisionComment) < replyMs;
+    const settledAt = issueDecision.settledAtEpochSeconds;
+    return isPostedBefore && (settledAt === null || (settledAt + 1) * 1e3 > replyMs);
+  }).map((issueDecision) => issueDecision.decisionId);
+}
+function resolveTicketDecisionRecord(record, decisionId, comments, issueDecisions) {
+  const ticketCommentId = record.ticketCommentId;
+  if (record.state !== "open" /* Open */ || ticketCommentId === null) return { answer: null, isAmbiguous: false };
+  const decisionComment = comments.find((comment) => comment.commentId === ticketCommentId);
+  let isAmbiguous = false;
+  const byCreation = [...comments].sort((first, second) => createdAtMs(first) - createdAtMs(second));
+  for (const comment of byCreation) {
+    if (comment.commentId === ticketCommentId || !isEligibleTicketComment(comment, decisionComment)) continue;
+    const reply = parseReplyAnswer(comment.body);
+    if (reply === null || reply.choice !== null && !isOptionOf(record, reply.choice)) continue;
+    const isTopLevelBare = reply.decisionId === null && comment.parentId === null;
+    if (isTopLevelBare) {
+      const openAtReply = decisionsOpenAt(comment, issueDecisions, comments);
+      if (!openAtReply.includes(decisionId)) continue;
+      if (openAtReply.length > 1) {
+        isAmbiguous = true;
+        continue;
+      }
+    }
+    const isForDecision = reply.decisionId === null ? isTopLevelBare || comment.parentId === ticketCommentId : reply.decisionId === decisionId;
+    if (!isForDecision) continue;
+    const answer = {
+      choice: reply.choice,
+      choiceText: reply.choice === null ? reply.otherText : record.options[reply.choice - 1],
+      answeredBy: comment.authorName,
+      answerCommentId: comment.commentId
+    };
+    return { answer, isAmbiguous };
+  }
+  return { answer: null, isAmbiguous };
+}
+function ticketDecisionsOnIssue(records, ticketIssueId) {
+  return Object.entries(records).flatMap(
+    ([decisionId, record]) => record.channel === "ticket" /* Ticket */ && record.ticketIssueId === ticketIssueId && record.ticketCommentId !== null ? [
+      {
+        decisionId,
+        ticketCommentId: record.ticketCommentId,
+        settledAtEpochSeconds: record.state === "open" /* Open */ ? null : record.answeredAtEpochSeconds
+      }
+    ] : []
+  );
+}
+
+// src/pr-watch/ticketAnswers.ts
+function resolveTicketAnswerLines(lastSeenEntry, resolveLinearRunner) {
+  const openTicketDecisions = resolveOpenTicketDecisions(lastSeenEntry);
+  if (openTicketDecisions.length === 0) return [];
+  const runLinear = resolveLinearRunner();
+  if (runLinear === null) return [`${TICKET_ERROR_LINE_PREFIX} ${LINEAR_KEY_MISSING_REASON}`];
+  const records = decisionRecordsIn(lastSeenEntry);
+  const commentsByIssueId = /* @__PURE__ */ new Map();
+  const answerLines = [];
+  for (const { decisionId, ticketIssueId } of openTicketDecisions) {
+    const record = records[decisionId];
+    if (record === void 0) continue;
+    const listed = commentsByIssueId.get(ticketIssueId);
+    if (listed !== void 0 && !Array.isArray(listed)) continue;
+    const comments = listed ?? listLinearComments(ticketIssueId, runLinear);
+    commentsByIssueId.set(ticketIssueId, comments);
+    if (!Array.isArray(comments)) {
+      answerLines.push(`${TICKET_ERROR_LINE_PREFIX} ${comments.failure}`);
+      continue;
+    }
+    const { answer } = resolveTicketDecisionRecord(record, decisionId, comments, ticketDecisionsOnIssue(records, ticketIssueId));
+    if (answer === null) continue;
+    answerLines.push(`${TICKET_ANSWERED_LINE_PREFIX} id=${decisionId} choice=${answer.choice ?? OTHER_CHOICE_LABEL}`);
+  }
+  return answerLines;
 }
 
 // src/pr-watch/tickVerdict.ts
@@ -286,12 +569,12 @@ ${PR_WATCH_VERDICT_USAGE}
 `,
   exitCode: USAGE_EXIT_CODE
 });
-function runPrWatchVerdictCommand(commandLine, lastSeenJson, resolvePreferences, nowEpochSeconds = Math.floor(Date.now() / 1e3)) {
-  const [subcommand, ...flagTokens] = commandLine;
+function runPrWatchVerdictCommand(commandLine2, lastSeenJson2, resolvePreferences, nowEpochSeconds = Math.floor(Date.now() / 1e3), resolveLinearRunner = () => createLinearRunner(process.env)) {
+  const [subcommand, ...flagTokens] = commandLine2;
   const flags = parseVerdictArguments(flagTokens);
   const prKey = flags[PR_KEY_FLAG];
   if (!prKey) return usageFailure(`--${PR_KEY_FLAG} is required`);
-  const lastSeenEntry = lastSeenEntryFor(lastSeenJson, prKey);
+  const lastSeenEntry = lastSeenEntryFor(lastSeenJson2, prKey);
   const headSha = flags[HEAD_FLAG] ?? "";
   const rebaseKey = flags[REBASE_KEY_FLAG] ?? "";
   if (subcommand === "arm-floors" /* ArmFloors */) {
@@ -315,6 +598,7 @@ CONVERSATION_FLOOR_CEILING=${unhandledFeedback.conversationFloorCeiling ?? ""}
 FORWARD_HOLD=${evidence.isForwardHold ? 1 : 0}
 OPEN_DECISIONS=${formatOpenDecisions(evidence.openDecisions)}
 OPEN_DOC_DECISIONS=${formatOpenDocumentDecisions(evidence.openDocumentDecisions)}
+OPEN_TICKET_DECISIONS=${formatOpenTicketDecisions(evidence.openTicketDecisions)}
 `,
       stderr: "",
       exitCode: 0
@@ -336,16 +620,13 @@ OPEN_DOC_DECISIONS=${formatOpenDocumentDecisions(evidence.openDocumentDecisions)
     return { stdout: `FORWARD_HOLD=${isForwardStagesInFlight(lastSeenEntry) ? 1 : 0}
 `, stderr: "", exitCode: 0 };
   }
-  if (subcommand === "post-merge-watch" /* PostMergeWatch */) {
-    const postMergeWatch = resolvePostMergeWatch(lastSeenEntry, nowEpochSeconds);
-    return {
-      stdout: `POST_MERGE_WATCH=${postMergeWatch.state}
-BUILD_DECISION=${postMergeWatch.decisionId ?? ""}
-BUILD_DECISION_CHOICE=${postMergeWatch.choice ?? ""}
-`,
-      stderr: "",
-      exitCode: 0
-    };
+  if (subcommand === "ticket-answers" /* TicketAnswers */) {
+    const slotPath = flags[SLOT_FLAG];
+    if (!slotPath) return usageFailure(`--${SLOT_FLAG} is required`);
+    const slotEntry = lastSeenEntryFor(readSlotText(join(slotPath, LAST_SEEN_FILE_NAME)), prKey);
+    const answerLines = resolveTicketAnswerLines(slotEntry, resolveLinearRunner);
+    return { stdout: answerLines.map((line) => `${line}
+`).join(""), stderr: "", exitCode: 0 };
   }
   return usageFailure(`unknown subcommand ${subcommand ?? "(none)"}`);
 }
@@ -389,7 +670,9 @@ function readLastSeenFromStdin() {
     return "";
   }
 }
-var outcome = runPrWatchVerdictCommand(process.argv.slice(2), readLastSeenFromStdin(), () => resolveWatchPreferences());
+var commandLine = process.argv.slice(2);
+var lastSeenJson = commandLine[0] === "ticket-answers" /* TicketAnswers */ ? "" : readLastSeenFromStdin();
+var outcome = runPrWatchVerdictCommand(commandLine, lastSeenJson, () => resolveWatchPreferences());
 process.stderr.write(outcome.stderr);
 process.stdout.write(outcome.stdout);
 process.exitCode = outcome.exitCode;

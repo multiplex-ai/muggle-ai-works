@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "child_process";
-import { readFileSync } from "fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
 import { fileURLToPath } from "url";
 import { USAGE_EXIT_CODE } from "../../pr-watch/constants.js";
 import { parseVerdictArguments, runPrWatchVerdictCommand } from "../../pr-watch/verdictCommand.js";
@@ -46,7 +48,7 @@ describe("runPrWatchVerdictCommand", () => {
       stdout:
         "REBASE_ATTEMPTED=1\nCI_SETTLED=0\nBLOCKED_CIDIGEST=\nCI_RETRY_AT=\nREBASE_BUDGET_EXHAUSTED=0\n" +
         "UNHANDLED_REVIEW_IDS=\nUNHANDLED_CONVERSATION_IDS=\nREVIEW_FLOOR_CEILING=\nCOMMENT_FLOOR_CEILING=\nCONVERSATION_FLOOR_CEILING=\n" +
-        "FORWARD_HOLD=0\nOPEN_DECISIONS=\nOPEN_DOC_DECISIONS=\n",
+        "FORWARD_HOLD=0\nOPEN_DECISIONS=\nOPEN_DOC_DECISIONS=\nOPEN_TICKET_DECISIONS=\n",
       stderr: "",
       exitCode: 0,
     });
@@ -109,6 +111,38 @@ describe("runPrWatchVerdictCommand", () => {
     );
     expect(outcome.stdout).toContain(
       "FORWARD_HOLD=1\nOPEN_DECISIONS=e2e-repair:6809364360,rebase-budget:6809364411\nOPEN_DOC_DECISIONS=spec-q:docs/specs/retry.md\n",
+    );
+  });
+
+  it("arm-floors lists only the open ticket decisions the loop can poll", () => {
+    const ticketRecord = (overrides: object): object => ({
+      state: "open",
+      commentId: 0,
+      channel: "ticket",
+      ticketIssueId: "8d1f0c2e-3a4b-4c5d-9e6f-7a8b9c0d1e2f",
+      ticketCommentId: "comment-1",
+      ...overrides,
+    });
+    const outcome = runPrWatchVerdictCommand(
+      ["arm-floors", "--pr-key", "o/r#7", "--head", "h1", "--rebase-key", "h1..b1"],
+      lastSeen({
+        decisions: {
+          "ticket-b": ticketRecord({ ticketIssueId: "0a1b2c3d-0000-4000-8000-000000000002", ticketCommentId: "comment-2" }),
+          "ticket-a": ticketRecord({}),
+          "ticket-done": ticketRecord({ state: "answered" }),
+          "ticket-unposted": ticketRecord({ ticketCommentId: null }),
+          "ticket-no-issue": ticketRecord({ ticketIssueId: null }),
+          "ticket-odd-issue": ticketRecord({ ticketIssueId: "a,b" }),
+          "ticket id": ticketRecord({}),
+          "pr-q": { state: "open", commentId: 500 },
+          "spec-q": { state: "open", commentId: 0, channel: "spec", documentPath: "docs/specs/retry.md" },
+        },
+      }),
+      preferences,
+    );
+    expect(outcome.stdout).toContain(
+      "OPEN_DECISIONS=pr-q:500\nOPEN_DOC_DECISIONS=spec-q:docs/specs/retry.md\n" +
+        "OPEN_TICKET_DECISIONS=ticket-a:8d1f0c2e-3a4b-4c5d-9e6f-7a8b9c0d1e2f,ticket-b:0a1b2c3d-0000-4000-8000-000000000002\n",
     );
   });
 
@@ -191,6 +225,25 @@ describe("the shipped pr-watch-verdict.mjs", () => {
     expect(run.stdout).toBe("FORWARD_HOLD=0\n");
   });
 
+  it("ticket-answers prints why, never the key, and exits 0 when LINEAR_API_KEY is not set", () => {
+    const slot = mkdtempSync(join(tmpdir(), "ticket-answers-slot-"));
+    writeFileSync(
+      join(slot, "last_seen.json"),
+      lastSeen({
+        decisions: {
+          d1: { state: "open", commentId: 0, channel: "ticket", ticketIssueId: "issue-1", ticketCommentId: "comment-1", options: ["a", "b"] },
+        },
+      }),
+    );
+    const run = spawnSync(process.execPath, [SHIPPED_BUNDLE, "ticket-answers", "--slot", slot, "--pr-key", "o/r#7"], {
+      env: { ...process.env, LINEAR_API_KEY: "" },
+      encoding: "utf-8",
+      windowsHide: true,
+    });
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe("ERROR LINEAR_API_KEY is not set where this agent runs\n");
+  });
+
   it("treats empty stdin as nothing recorded", () => {
     const run = spawnSync(
       process.execPath,
@@ -200,7 +253,7 @@ describe("the shipped pr-watch-verdict.mjs", () => {
     expect(run.stdout).toBe(
       "REBASE_ATTEMPTED=0\nCI_SETTLED=0\nBLOCKED_CIDIGEST=\nCI_RETRY_AT=\nREBASE_BUDGET_EXHAUSTED=0\n" +
         "UNHANDLED_REVIEW_IDS=\nUNHANDLED_CONVERSATION_IDS=\nREVIEW_FLOOR_CEILING=\nCOMMENT_FLOOR_CEILING=\nCONVERSATION_FLOOR_CEILING=\n" +
-        "FORWARD_HOLD=0\nOPEN_DECISIONS=\nOPEN_DOC_DECISIONS=\n",
+        "FORWARD_HOLD=0\nOPEN_DECISIONS=\nOPEN_DOC_DECISIONS=\nOPEN_TICKET_DECISIONS=\n",
     );
   });
 });

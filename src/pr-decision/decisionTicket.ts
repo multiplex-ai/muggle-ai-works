@@ -3,6 +3,7 @@ import { isOptionOf, parseReplyAnswer } from "./decisionAnswer.js";
 import { renderDecisionBodyLines, renderFallbackLines, renderNumberedOptionLines, renderReceiptOpening } from "./decisionLines.js";
 import { isMuggleSignedBody, signTicketBody } from "./postSignature.js";
 import {
+  DecisionChannel,
   DecisionState,
   type DecisionAnswer,
   type DecisionRecord,
@@ -98,6 +99,21 @@ export function resolveTicketDecisionRecord(
     return { answer: answer, isAmbiguous: isAmbiguous };
   }
   return { answer: null, isAmbiguous: isAmbiguous };
+}
+
+/** Every ticket decision `records` holds on the Linear issue `ticketIssueId`, open or settled, as the resolver weighs them. */
+export function ticketDecisionsOnIssue(records: Record<string, DecisionRecord>, ticketIssueId: string): TicketIssueDecision[] {
+  return Object.entries(records).flatMap(([decisionId, record]) =>
+    record.channel === DecisionChannel.Ticket && record.ticketIssueId === ticketIssueId && record.ticketCommentId !== null
+      ? [
+          {
+            decisionId: decisionId,
+            ticketCommentId: record.ticketCommentId,
+            settledAtEpochSeconds: record.state === DecisionState.Open ? null : record.answeredAtEpochSeconds,
+          },
+        ]
+      : [],
+  );
 }
 
 /** A ticket answer as a record settles it, dated by the comment that gave it, else by `nowEpochSeconds`. */

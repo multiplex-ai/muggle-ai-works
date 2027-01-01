@@ -5,8 +5,9 @@ import {
   STATE_LIST_SEPARATOR,
   WATERMARK_SAFE_DECISION_ID,
   WATERMARK_SAFE_DOCUMENT_PATH,
+  WATERMARK_SAFE_LINEAR_ID,
 } from "./constants.js";
-import type { LastSeenDecision, LastSeenPrEntry, OpenDecision, OpenDocumentDecision } from "./types.js";
+import type { LastSeenDecision, LastSeenPrEntry, OpenDecision, OpenDocumentDecision, OpenTicketDecision } from "./types.js";
 
 // The open records whose id a watermark line can carry, in decision-id order; a malformed entry is skipped.
 function openDecisionRecords(lastSeenEntry: LastSeenPrEntry): Array<[string, LastSeenDecision]> {
@@ -56,6 +57,23 @@ export function resolveOpenDocumentDecisions(lastSeenEntry: LastSeenPrEntry): Op
 }
 
 /**
+ * The decisions `last_seen.json` records as open on a Linear issue, in decision-id order. A record with no posted
+ * comment is left out, as is an issue id that could break the watermark's quoted `<id>:<issueId>,...` list;
+ * `muggle decision read` still reads those each tick.
+ */
+export function resolveOpenTicketDecisions(lastSeenEntry: LastSeenPrEntry): OpenTicketDecision[] {
+  const openTicketDecisions: OpenTicketDecision[] = [];
+  for (const [decisionId, decision] of openDecisionRecords(lastSeenEntry)) {
+    if (decision.channel !== DecisionChannel.Ticket) continue;
+    const { ticketIssueId, ticketCommentId } = decision;
+    if (typeof ticketIssueId !== "string" || !WATERMARK_SAFE_LINEAR_ID.test(ticketIssueId)) continue;
+    if (typeof ticketCommentId !== "string" || ticketCommentId === "") continue;
+    openTicketDecisions.push({ decisionId: decisionId, ticketIssueId: ticketIssueId });
+  }
+  return openTicketDecisions;
+}
+
+/**
  * The open decisions as the watermark's `DECISIONS` value.
  *
  * Output shape: `"e2e-repair:6809364360,rebase-budget:6809364411"`.
@@ -74,5 +92,16 @@ export function formatOpenDecisions(openDecisions: OpenDecision[]): string {
 export function formatOpenDocumentDecisions(openDocumentDecisions: OpenDocumentDecision[]): string {
   return openDocumentDecisions
     .map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.documentPath}`)
+    .join(STATE_LIST_SEPARATOR);
+}
+
+/**
+ * The open ticket decisions as the watermark's `TICKET_DECISIONS` value.
+ *
+ * Output shape: `"e2e-repair:8d1f0c2e-3a4b-4c5d-9e6f-7a8b9c0d1e2f"`.
+ */
+export function formatOpenTicketDecisions(openTicketDecisions: OpenTicketDecision[]): string {
+  return openTicketDecisions
+    .map((decision) => `${decision.decisionId}${DECISION_COMMENT_SEPARATOR}${decision.ticketIssueId}`)
     .join(STATE_LIST_SEPARATOR);
 }

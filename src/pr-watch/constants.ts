@@ -94,11 +94,23 @@ export const OTHER_DECISION_CHOICE = "other";
 /** A decision id the watermark's `<id>:<commentId>` list can carry without a separator inside it. */
 export const WATERMARK_SAFE_DECISION_ID = /^[A-Za-z0-9._-]+$/;
 
-/** Joins a decision id to its comment id in `OPEN_DECISIONS` and the watermark's `DECISIONS`, and to its document path in `DOC_DECISIONS`. */
+/**
+ * Joins a decision id to its comment id in `OPEN_DECISIONS` and the watermark's `DECISIONS`, to its document path in
+ * `DOC_DECISIONS`, and to its Linear issue id in `TICKET_DECISIONS`.
+ */
 export const DECISION_COMMENT_SEPARATOR = ":";
 
 /** A repo-relative document path the watermark's quoted, comma-joined `DOC_DECISIONS` list can carry intact. */
 export const WATERMARK_SAFE_DOCUMENT_PATH = /^[^,"\r\n]+$/;
+
+/** A Linear issue id the watermark's quoted, comma-joined `TICKET_DECISIONS` list can carry intact. */
+export const WATERMARK_SAFE_LINEAR_ID = /^[A-Za-z0-9-]+$/;
+
+/** The first word of a `ticket-answers` line naming a decision its issue answered. */
+export const TICKET_ANSWERED_LINE_PREFIX = "ANSWERED";
+
+/** The first word of a `ticket-answers` line saying why Linear could not be read; it never carries the key. */
+export const TICKET_ERROR_LINE_PREFIX = "ERROR";
 
 /** `pr-watch-verdict.mjs` flags, without their leading dashes. */
 export const PR_KEY_FLAG = "pr-key";
@@ -109,6 +121,7 @@ export const CI_FLAG = "ci";
 export const BODY_REVIEWS_FLAG = "body-reviews";
 export const CONVERSATION_COMMENTS_FLAG = "conversation-comments";
 export const UNANSWERED_THREADS_FLAG = "unanswered-threads";
+export const SLOT_FLAG = "slot";
 
 /** Separates the entries of the state projection's id lists. */
 export const STATE_LIST_SEPARATOR = ",";
@@ -128,4 +141,5 @@ export const PR_WATCH_VERDICT_USAGE =
   "       pr-watch-verdict.mjs tick --pr-key <owner/repo#n> --head <sha> --rebase-key <head..base-tip> " +
   "--rebase-due <yes|no> --ci <red|pending|green> < last_seen.json\n" +
   "       pr-watch-verdict.mjs forward-hold --pr-key <owner/repo#n> < last_seen.json\n" +
-  "       pr-watch-verdict.mjs post-merge-watch --pr-key <owner/repo#n> < last_seen.json";
+  "       pr-watch-verdict.mjs post-merge-watch --pr-key <owner/repo#n> < last_seen.json\n" +
+  "       pr-watch-verdict.mjs ticket-answers --slot <dir> --pr-key <owner/repo#n>";

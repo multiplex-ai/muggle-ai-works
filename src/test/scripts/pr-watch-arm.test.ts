@@ -2010,6 +2010,18 @@ describe.skipIf(!hasBash)("pr-watch ticket decisions", () => {
     expect(readSlotFile(slot, "watch-fetch.log")).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ ERROR could not read last_seen\.json$/m);
   }, 60_000);
 
+  it("wakes on a PR reply naming the ticket decision while Linear holds no answer", () => {
+    const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+    writeFileSync(join(slot, "watch-watermark.env"), TICKET_WATERMARK);
+    writeFileSync(join(slot, "last_seen.json"), JSON.stringify({ "o/n#1": { decisions: { t1: openTicketRecord() } } }));
+    const stubDir = stubGhDir("OPEN", "", 0, slot);
+    writeFileSync(join(stubDir, "state.tsv"), decisionStateLine("", "", "HEAD1", "t1:2:300:501"));
+    stubTicketAnswersNode(stubDir, "");
+    const stdout = runLoopOverSlot(slot, stubDir, NO_LINEAR_KEY_ENV);
+    expect(eventLines(stdout)).toEqual(["EVENT pr=1 decision answered id=t1 choice=2"]);
+    expect(readSlotFile(slot, "watch-reported.env")).toContain('DECISIONS_ANSWERED="t1"\n');
+  }, 60_000);
+
   it("asks nothing while no ticket decision is watched", () => {
     const { stubDir, stdout } = loopOverTicketDecision(CONV_FLOORED_WATERMARK, "ANSWERED id=t1 choice=2\n");
     expect(eventLines(stdout)).toEqual([]);

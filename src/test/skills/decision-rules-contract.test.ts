@@ -1112,6 +1112,12 @@ describe("decision-channels rule", () => {
     expect(readSkillFile("muggle-pr-followup/arm-watcher.md")).toMatch(/spec block[^\n]*one ticked box[^\n]*new head/);
   });
 
+  it("the watcher wakes on a ticket decision's PR reply every poll and its Linear answer", () => {
+    expect(readSkillFile("muggle-pr-followup/arm-watcher.md")).toMatch(
+      /ticket decision: a PR reply `\/muggle <id> <n>` naming it, read on every poll, or an answer on its Linear issue/,
+    );
+  });
+
   it("push-to-branch integrates the remote head and never force-pushes over another author's commit", () => {
     const push = readSkillFile(`_shared/${PUSH_TO_BRANCH_LINK}`);
 

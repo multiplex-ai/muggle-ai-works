@@ -48,15 +48,6 @@ export function claudeUsageLimitResetsAtMs(claudeGlobalConfigFile: string, nowMs
 }
 
 /**
- * Whether the account is at a usage limit that has not reset yet, per the
- * usage Claude last cached in its global config (`cachedUsageUtilization`,
- * what `/usage` shows). False when the cache is absent or unreadable.
- */
-export function isClaudeUsageLimitInForce(claudeGlobalConfigFile: string, nowMs: number): boolean {
-  return claudeUsageLimitResetsAtMs(claudeGlobalConfigFile, nowMs) !== undefined;
-}
-
-/**
  * Whether any cached usage window that has not reset is at `thresholdPercent` or above, or locked, so
  * optional model work can wait. False when the cache is absent or unreadable.
  */

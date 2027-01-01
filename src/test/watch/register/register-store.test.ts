@@ -24,7 +24,7 @@ const everythingPresent = { isTranscriptPresent: () => true, isClaudeListed: tru
 
 describe("mergeRegister", () => {
   it("keeps a session this tick no longer lists, as out of memory with no turn", () => {
-    const previous = { entries: [entryOf("gone", { turnStatus: ClaudeTurnStatus.Busy, memoryBytes: 5, backgroundTaskCount: 1, isRemoteControlLinked: true })], dismissedAtTurnMs: {} };
+    const previous = { entries: [entryOf("gone", { turnStatus: ClaudeTurnStatus.Busy, memoryBytes: 5, backgroundTaskCount: 1, isRemoteControlLinked: true })], dismissedAtTurnMs: {}, accountUsage: [] };
     const merged = mergeRegister(previous, [entryOf("here")], everythingPresent);
     expect(merged.entries.map((entry) => entry.sessionId).sort()).toEqual(["gone", "here"]);
     const gone = merged.entries.find((entry) => entry.sessionId === "gone");
@@ -33,17 +33,17 @@ describe("mergeRegister", () => {
   });
 
   it("leaves Claude entries as they were when Claude could not list its sessions", () => {
-    const previous = { entries: [entryOf("kept")], dismissedAtTurnMs: {} };
+    const previous = { entries: [entryOf("kept")], dismissedAtTurnMs: {}, accountUsage: [] };
     expect(mergeRegister(previous, [], { ...everythingPresent, isClaudeListed: false }).entries).toEqual(previous.entries);
   });
 
   it("drops a session once its transcript is gone", () => {
-    const previous = { entries: [entryOf("gone")], dismissedAtTurnMs: {} };
+    const previous = { entries: [entryOf("gone")], dismissedAtTurnMs: {}, accountUsage: [] };
     expect(mergeRegister(previous, [], { ...everythingPresent, isTranscriptPresent: () => false }).entries).toEqual([]);
   });
 
   it("hides a dismissed session until it takes a new turn", () => {
-    const previous = { entries: [], dismissedAtTurnMs: { quiet: 100 } };
+    const previous = { entries: [], dismissedAtTurnMs: { quiet: 100 }, accountUsage: [] };
     expect(mergeRegister(previous, [entryOf("quiet")], everythingPresent).entries).toEqual([]);
     const returned = mergeRegister(previous, [entryOf("quiet", { lastTurnAtMs: 101 })], everythingPresent);
     expect(returned.entries).toHaveLength(1);
@@ -54,10 +54,10 @@ describe("mergeRegister", () => {
 describe("the register file", () => {
   it("round-trips, reads as empty when missing, and records a dismissal", () => {
     const watchDir = join(makeTempDir("register"), "watch");
-    expect(readRegister(watchDir)).toEqual({ entries: [], dismissedAtTurnMs: {} });
-    writeRegister(watchDir, { entries: [entryOf("aaaa1111-0000")], dismissedAtTurnMs: {} });
+    expect(readRegister(watchDir)).toEqual({ entries: [], dismissedAtTurnMs: {}, accountUsage: [] });
+    writeRegister(watchDir, { entries: [entryOf("aaaa1111-0000")], dismissedAtTurnMs: {}, accountUsage: [] });
     expect(dismissSession(watchDir, "nope1234")).toBe(false);
     expect(dismissSession(watchDir, "aaaa1111")).toBe(true);
-    expect(readRegister(watchDir)).toEqual({ entries: [], dismissedAtTurnMs: { "aaaa1111-0000": 100 } });
+    expect(readRegister(watchDir)).toEqual({ entries: [], dismissedAtTurnMs: { "aaaa1111-0000": 100 }, accountUsage: [] });
   });
 });

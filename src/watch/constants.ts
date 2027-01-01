@@ -332,6 +332,9 @@ export const CODEX_ROLLOUT_PREFIX = "rollout-";
 export const CODEX_TURN_STARTED_EVENT = "task_started";
 export const CODEX_TURN_COMPLETE_EVENT = "task_complete";
 
+/** Rollout lines worth parsing from its tail: a turn opening or closing, or a usage reading. */
+export const CODEX_TAIL_EVENT_PATTERN = /"(?:task_started|task_complete|rate_limits)"/;
+
 /** The postinstall log in the muggle data dir, one block per install. */
 export const MUGGLE_INSTALL_LOG_FILE = "postinstall.log";
 

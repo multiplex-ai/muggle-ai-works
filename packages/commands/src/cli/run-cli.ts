@@ -55,6 +55,8 @@ import {
   watchTickCommand,
   watchUiCommand,
   watchUnregisterCommand,
+  watchUsageTapOffCommand,
+  watchUsageTapOnCommand,
 } from "../handlers/index.js";
 
 /**
@@ -419,6 +421,12 @@ function createProgram (): Command {
     .command("release <session>")
     .description("Take a session off the keep-down list")
     .action(watchReleaseCommand);
+
+  const usageTap = watch
+    .command("usage-tap")
+    .description("Save your Claude usage from the status line, so the watch sees a limit coming");
+  usageTap.command("on").description("Start saving it; your own status line still runs").action(watchUsageTapOnCommand);
+  usageTap.command("off").description("Stop saving it and restore your status line command").action(watchUsageTapOffCommand);
 
   watch
     .command("audit")

@@ -6,10 +6,13 @@ import {
   CODEX_ROLLOUT_DAY_DIRS_SCANNED,
   CODEX_ROLLOUT_PREFIX,
   CODEX_ROLLOUT_TAIL_BYTES,
+  CODEX_TAIL_EVENT_PATTERN,
   CODEX_TURN_COMPLETE_EVENT,
   CODEX_TURN_STARTED_EVENT,
 } from "./constants.js";
 import { cwdFromSessionHead, optionalString, readFileHead, readFileTailLines } from "./field-parsers.js";
+import { parseUsageWindows } from "./register/account-usage.js";
+import type { UsageWindow } from "./register/types.js";
 import { ClaudeTurnStatus, WorkSessionAgent, type CodexSessionRecord, type WorkSession } from "./types.js";
 
 // A continued session\'s file is named for the session first and its own segment second.
@@ -64,20 +67,29 @@ function readRolloutMeta(rolloutPath: string): RolloutMeta {
   }
 }
 
-function readTurnStatus(rolloutPath: string): ClaudeTurnStatus | undefined {
+interface RolloutTail {
+  turnStatus?: ClaudeTurnStatus;
+  usageWindows?: UsageWindow[];
+}
+
+// Newest first: the turn the session is on, and the account usage it last recorded.
+function readRolloutTail(rolloutPath: string): RolloutTail {
+  const tail: RolloutTail = {};
   const lines = readFileTailLines(rolloutPath, CODEX_ROLLOUT_TAIL_BYTES) ?? [];
-  for (let index = lines.length - 1; index >= 0; index--) {
-    if (!lines[index].includes(CODEX_TURN_STARTED_EVENT) && !lines[index].includes(CODEX_TURN_COMPLETE_EVENT)) continue;
+  for (let index = lines.length - 1; index >= 0 && (tail.turnStatus === undefined || tail.usageWindows === undefined); index--) {
+    if (!CODEX_TAIL_EVENT_PATTERN.test(lines[index])) continue;
     try {
-      const entry = JSON.parse(lines[index]) as { type?: unknown; payload?: { type?: unknown } };
+      const entry = JSON.parse(lines[index]) as { type?: unknown; payload?: { type?: unknown; rate_limits?: unknown } };
       if (entry.type !== "event_msg") continue;
-      if (entry.payload?.type === CODEX_TURN_STARTED_EVENT) return ClaudeTurnStatus.Busy;
-      if (entry.payload?.type === CODEX_TURN_COMPLETE_EVENT) return ClaudeTurnStatus.Idle;
+      if (entry.payload?.type === CODEX_TURN_STARTED_EVENT) tail.turnStatus ??= ClaudeTurnStatus.Busy;
+      if (entry.payload?.type === CODEX_TURN_COMPLETE_EVENT) tail.turnStatus ??= ClaudeTurnStatus.Idle;
+      const usageWindows = parseUsageWindows(entry.payload?.rate_limits, "used_percent");
+      if (usageWindows.length > 0) tail.usageWindows ??= usageWindows;
     } catch {
       continue;
     }
   }
-  return undefined;
+  return tail;
 }
 
 /**
@@ -116,7 +128,7 @@ export function listCodexSessions(sessionsDir: string, nowMs: number): CodexSess
         cwd: meta.cwd,
         accountId: meta.accountId,
         lastActivityAtMs: lastActivityAtMs,
-        turnStatus: readTurnStatus(rolloutPath),
+        ...readRolloutTail(rolloutPath),
         rolloutPath: rolloutPath,
         rolloutBytes: rolloutBytes,
       });

@@ -31,6 +31,7 @@ import {
   unregisterWatchSlot,
 } from "../../watch/watch-service.js";
 import { BYTES_PER_GB } from "../../memory-wait/constants.js";
+import { CLAUDE_USAGE_FILE } from "../../watch/register/constants.js";
 import { readRegister } from "../../watch/register/register-store.js";
 import { makeTempDir, makeWatchPaths, openPrEntry, scriptedRunner, succeeded, writeSlot } from "./fixtures.js";
 
@@ -1003,6 +1004,18 @@ describe("runWatchTick usage-limit continues", () => {
     expect(held.limitResumes?.decisions[0]).toMatchObject({ action: LimitResumeAction.Wait, reason: "the account is still at a usage limit" });
 
     for (const machine of [notReset, accountLimited]) expect(respawnCallsOrResumes(machine.runner)).toEqual([]);
+  });
+
+  it("waits while the status line's usage shows the signed-in account at its limit", () => {
+    const { deps, runner, paths, projectCwd } = buildMachine();
+    writeLimitStoppedTranscript(paths, "idle-bg", projectCwd, NOW_MS - HOUR_MS);
+    writeFileSync(paths.claudeGlobalConfigFile, JSON.stringify({ oauthAccount: { accountUuid: "a1" } }));
+    mkdirSync(paths.watchDir, { recursive: true });
+    writeFileSync(join(paths.watchDir, CLAUDE_USAGE_FILE), JSON.stringify({ rate_limits: { seven_day: { used_percentage: 100, resets_at: (NOW_MS + HOUR_MS) / 1000 } } }));
+    const held = runWatchTick({ ...deps, isLimitResumeEnabled: true });
+    expect(held.limitResumes?.decisions[0]).toMatchObject({ action: LimitResumeAction.Wait, reason: "the account is still at a usage limit" });
+    expect(respawnCallsOrResumes(runner)).toEqual([]);
+    expect(readRegister(paths.watchDir).accountUsage).toMatchObject([{ accountId: "a1", windows: [{ usedPercent: 100 }] }]);
   });
 
   it("leaves terminal sessions and turns in flight alone, and does nothing with the pass switched off", () => {

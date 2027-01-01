@@ -16,7 +16,7 @@ function writeClaudeHome(sessionIds: string[]) {
   return paths;
 }
 
-const emptyRegister = { entries: [], dismissedAtTurnMs: {} };
+const emptyRegister = { entries: [], dismissedAtTurnMs: {}, accountUsage: [] };
 const liveSession: WorkSession = { agent: WorkSessionAgent.Claude, sessionId: "live-session-1", shortId: "live-ses", pid: 10, turnStatus: ClaudeTurnStatus.Idle };
 
 describe("observeRegister", () => {

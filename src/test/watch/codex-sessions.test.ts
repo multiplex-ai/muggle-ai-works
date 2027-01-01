@@ -70,4 +70,14 @@ describe("listCodexSessions", () => {
     expect(statusById.get(SESSION_A)).toBe(ClaudeTurnStatus.Busy);
     expect(statusById.get(SESSION_B)).toBe(ClaudeTurnStatus.Idle);
   });
+
+  it("reads the account usage the session last recorded", () => {
+    const sessionsDir = makeTempDir("codex");
+    const usageEvent = (usedPercent: number): unknown => ({
+      type: "event_msg",
+      payload: { type: "token_count", rate_limits: { limit_id: "codex", primary: { used_percent: usedPercent, window_minutes: 10080, resets_at: 1_799_199_495 }, secondary: null } },
+    });
+    writeRollout(sessionsDir, "2026/12/28", SESSION_A, 60_000, [metaOf(SESSION_A), usageEvent(12), usageEvent(49), turnEvent("task_complete")]);
+    expect(listCodexSessions(sessionsDir, NOW_MS)[0].usageWindows).toEqual([{ name: "primary", usedPercent: 49, resetsAtMs: 1_799_199_495_000 }]);
+  });
 });

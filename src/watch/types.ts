@@ -8,6 +8,7 @@ import type {
   TitleAlignReport,
 } from "./capabilities/types.js";
 import type { LocalE2eLedgerState, LocalE2eSnapshot } from "./local-e2e/types.js";
+import type { UsageWindow } from "./register/types.js";
 
 import type { ProviderPrState } from "../guardrails/types.js";
 import type { WatchQosHost } from "../watch-qos/types.js";
@@ -416,6 +417,8 @@ export interface CodexSessionRecord extends WorkSession {
   rolloutBytes: number;
   lastActivityAtMs: number;
   accountId?: string;
+  /** The account's usage as the session last recorded it. */
+  usageWindows?: UsageWindow[];
 }
 
 /** What the watch reads of one background job record. */

@@ -1,6 +1,7 @@
 import type { KeptDownSession } from "../capabilities/types.js";
 import type {
   ClaudeJobState,
+  ClaudeLoginRecord,
   ClaudeTurnStatus,
   CodexSessionRecord,
   ProcessTableEntry,
@@ -69,6 +70,7 @@ export interface SessionRegister {
   entries: SessionRegisterEntry[];
   /** Dismissed sessions and the last turn each had then; a later turn brings one back. */
   dismissedAtTurnMs: Record<string, number>;
+  accountUsage: AccountUsage[];
 }
 
 /** What a merge needs to know about the tick that observed the sessions. */
@@ -95,4 +97,38 @@ export interface RegisterObservation {
   assessments: WatchSlotAssessment[];
   keptDownSessions: KeptDownSession[];
   previous: SessionRegister;
+}
+
+/** One usage limit of an account: how much is used and when it resets. */
+export interface UsageWindow {
+  name: string;
+  usedPercent: number;
+  resetsAtMs: number;
+}
+
+/** How much of one account's limits is used. */
+export interface AccountUsage {
+  agent: WorkSessionAgent;
+  accountId?: string;
+  windows: UsageWindow[];
+  readAtMs: number;
+}
+
+/** Where account usage is read from, and the last tick's readings. */
+export interface AccountUsageSources {
+  claudeUsageFile: string;
+  claudeLogin: ClaudeLoginRecord | undefined;
+  codexRecords: CodexSessionRecord[];
+  previous: AccountUsage[];
+  nowMs: number;
+}
+
+/** What installing or removing the usage tap did. */
+export enum UsageTapOutcome {
+  Installed = "installed",
+  AlreadyInstalled = "already-installed",
+  Removed = "removed",
+  NotInstalled = "not-installed",
+  /** Claude's settings are not in a shape the tap can edit safely; nothing was changed. */
+  SettingsUnreadable = "settings-unreadable",
 }

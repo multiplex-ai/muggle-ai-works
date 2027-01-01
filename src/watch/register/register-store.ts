@@ -10,9 +10,9 @@ import type { RegisterMergeContext, SessionRegister, SessionRegisterEntry } from
 export function readRegister(watchDir: string): SessionRegister {
   try {
     const parsed = JSON.parse(readFileSync(join(watchDir, SESSION_REGISTER_FILE), "utf-8")) as Partial<SessionRegister>;
-    return { entries: Array.isArray(parsed.entries) ? parsed.entries : [], dismissedAtTurnMs: parsed.dismissedAtTurnMs ?? {} };
+    return { entries: Array.isArray(parsed.entries) ? parsed.entries : [], dismissedAtTurnMs: parsed.dismissedAtTurnMs ?? {}, accountUsage: parsed.accountUsage ?? [] };
   } catch {
-    return { entries: [], dismissedAtTurnMs: {} };
+    return { entries: [], dismissedAtTurnMs: {}, accountUsage: [] };
   }
 }
 
@@ -56,7 +56,7 @@ export function mergeRegister(previous: SessionRegister, observed: SessionRegist
     delete dismissedAtTurnMs[entry.sessionId];
     return true;
   });
-  return { entries: entries, dismissedAtTurnMs: dismissedAtTurnMs };
+  return { ...previous, entries: entries, dismissedAtTurnMs: dismissedAtTurnMs };
 }
 
 /** Hide a session from the register until its next turn; returns false when none matches. */
@@ -65,6 +65,7 @@ export function dismissSession(watchDir: string, sessionRef: string): boolean {
   const dismissed = register.entries.find((entry) => isSessionReferenced(sessionRef, entry));
   if (dismissed === undefined) return false;
   writeRegister(watchDir, {
+    ...register,
     entries: register.entries.filter((entry) => entry !== dismissed),
     dismissedAtTurnMs: { ...register.dismissedAtTurnMs, [dismissed.sessionId]: dismissed.lastTurnAtMs ?? 0 },
   });

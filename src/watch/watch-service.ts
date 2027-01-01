@@ -1,5 +1,5 @@
 import { freemem } from "os";
-import { resolve } from "path";
+import { join, resolve } from "path";
 import { isRemoteControlAtStartup, readClaudeLogin } from "./claude-account.js";
 import { isSessionRunning, readClaudeSessions, waitForSessionExit } from "./claude-sessions.js";
 import { activeCodexSessionsOf, listCodexSessions } from "./codex-sessions.js";
@@ -32,6 +32,9 @@ import { readMugglePluginUpdatedAtMs } from "./plugins-updated.js";
 import { fetchPrLiveStatuses, isTerminalPrState } from "./pr-status.js";
 import { readProcessTable } from "./process-table.js";
 import { executeWatcherRecoveries, findRunningOwner, isSlotCloseOutDue, planWatcherRecoveries } from "./recovery.js";
+import { limitResetsAtMs, readAccountUsage } from "./register/account-usage.js";
+import { CLAUDE_USAGE_FILE } from "./register/constants.js";
+import type { AccountUsage } from "./register/types.js";
 import { observeRegister } from "./register/observe-register.js";
 import { readRegister, writeRegister } from "./register/register-store.js";
 import { advancePendingReload, executeReloadFanOut, planReloadFanOut } from "./reload-plugins.js";
@@ -44,7 +47,7 @@ import { createSessionNamePinner } from "./session-name-pinner.js";
 import { hasLiveProcess } from "./session-liveness.js";
 import { partitionByTerminalCache, updateTerminalCache } from "./terminal-pr-cache.js";
 import { classifyTrackedProcesses } from "./tracked-processes.js";
-import { claudeUsageLimitResetsAtMs, isClaudeUsageLimitInForce } from "./usage-limit.js";
+import { claudeUsageLimitResetsAtMs } from "./usage-limit.js";
 import {
   closeOutWatchSlot,
   isPrPollingDisabled,
@@ -81,6 +84,7 @@ import {
   ReloadAction,
   WatcherRecoveryOutcome,
   WatchEventKind,
+  WorkSessionAgent,
   WatchEventSource,
   type ClaudeLoginRecord,
   type CodexSessionRecord,
@@ -287,6 +291,7 @@ function resumeDepsOf(deps: WatchTickDeps, claudeSessions: WorkSession[] | null)
 function runLimitResumePass(
   claudeSessions: WorkSession[],
   attemptsBySession: Record<string, LimitResumeAttempt[]>,
+  isUsageLimitInForce: boolean,
   maxContinues: number,
   deps: WatchTickDeps,
 ): { report: LimitResumeReport; attemptsBySession: Record<string, LimitResumeAttempt[]>; events: WatchEvent[] } {
@@ -300,11 +305,21 @@ function runLimitResumePass(
     limitStopsBySessionId,
     attemptsBySession,
     deps.nowMs,
-    isClaudeUsageLimitInForce(deps.paths.claudeGlobalConfigFile, deps.nowMs),
+    isUsageLimitInForce,
     maxContinues,
   );
   const executed = executeLimitResumes(planned, attemptsBySession, resumeDepsOf(deps, claudeSessions));
   return { report: { decisions: executed.decisions }, attemptsBySession: executed.attemptsBySession, events: executed.events };
+}
+
+// Claude's own cache and the status line can each be missing or stale; the later reset wins.
+function claudeLimitResetsAtMs(deps: WatchTickDeps, claudeLogin: ClaudeLoginRecord | undefined, accountUsage: AccountUsage[]): number | undefined {
+  const signedInUsage = accountUsage.find((usage) => usage.agent === WorkSessionAgent.Claude && usage.accountId === claudeLogin?.accountUuid);
+  const resetTimesMs = [
+    claudeUsageLimitResetsAtMs(deps.paths.claudeGlobalConfigFile, deps.nowMs),
+    signedInUsage === undefined ? undefined : limitResetsAtMs(signedInUsage),
+  ].filter((resetsAtMs) => resetsAtMs !== undefined);
+  return resetTimesMs.length === 0 ? undefined : Math.max(...resetTimesMs);
 }
 
 /** When every live session's plugins should date from, per the install log and Claude's plugin record. */
@@ -410,6 +425,17 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   const closeOut = closeOutTerminalSlots(allAssessments, deps, at);
   const assessments = allAssessments.filter((assessment) => !closeOut.closedOutSlugs.includes(assessment.slug));
   const findings = deriveWatchFindings(assessments, processes ?? [], isPollingDisabled);
+  const observedLogin = readClaudeLogin(deps.paths.claudeGlobalConfigFile, deps.paths.claudeCredentialsFile);
+  const claudeLogin = advanceClaudeLogin(state.claudeLogin, observedLogin, deps.nowMs);
+  const previousRegister = readRegister(deps.paths.watchDir);
+  const accountUsage = readAccountUsage({
+    claudeUsageFile: join(deps.paths.watchDir, CLAUDE_USAGE_FILE),
+    claudeLogin: claudeLogin,
+    codexRecords: codexRecords,
+    previous: previousRegister.accountUsage,
+    nowMs: deps.nowMs,
+  });
+  const usageLimitResetsAtMs = claudeLimitResetsAtMs(deps, claudeLogin, accountUsage);
   const register = observeRegister({
     paths: deps.paths,
     claudeSessions: claudeSessions,
@@ -417,7 +443,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
     processTable: processTable,
     assessments: assessments,
     keptDownSessions: keptDownSessions,
-    previous: readRegister(deps.paths.watchDir),
+    previous: { ...previousRegister, accountUsage: accountUsage },
   });
   const capabilityEvents: WatchEvent[] = [];
 
@@ -461,7 +487,6 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   let recoveryAttemptsByOwner = state.recoveryAttemptsByOwner;
   if (deps.isRecoveryEnabled) {
     const sessionsById = new Map(runningSessions.map((session) => [session.sessionId, session]));
-    const usageLimitResetsAtMs = claudeUsageLimitResetsAtMs(deps.paths.claudeGlobalConfigFile, deps.nowMs);
     const planned = planWatcherRecoveries(
       assessments,
       recoveryAttemptsByOwner,
@@ -507,6 +532,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
     const pass = runLimitResumePass(
       claudeSessions.filter((session) => !restartedSessionIds.has(session.sessionId)),
       limitResumeAttemptsBySession,
+      usageLimitResetsAtMs !== undefined,
       Math.max(0, MAX_RESUMES_PER_TICK - restartedSessionIds.size),
       deps,
     );
@@ -552,8 +578,6 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
     respawnsThisTick += mcpRecover.respawnedSessionIds.length + mcpRecover.failedSessionIds.length;
   }
 
-  const observedLogin = readClaudeLogin(deps.paths.claudeGlobalConfigFile, deps.paths.claudeCredentialsFile);
-  const claudeLogin = advanceClaudeLogin(state.claudeLogin, observedLogin, deps.nowMs);
   let remoteControlRestartsBySession = state.remoteControlRestartsBySession ?? {};
   let remoteControl: ReconnectReport | undefined;
   const memoryShortfall = memoryShortfallOf(freeMemoryBytes);

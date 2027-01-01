@@ -1,10 +1,9 @@
+import { randomUUID } from "crypto";
 import { extname } from "path";
 import { boundedChildTimeoutMs } from "../../hook-budget/childProcessBudget.js";
 import { repositoryKeyOfRemote } from "../setting/repositoryKey.js";
 import { PROSE_EXTENSIONS, PUSH_READ_TIMEOUT_MS } from "./constants.js";
 import { TextKind, type LeakDeps, type LeakTarget, type PublishedText, type PushContents, type PushRequest } from "./types.js";
-
-const COMMIT_FORMAT = "--format=%x00%h%n%B%x00";
 
 /** Git's answer, or undefined when it has none. */
 function askGit(args: string[], cwd: string, deps: LeakDeps): string | undefined {
@@ -29,14 +28,19 @@ const toTarget = (url: string): LeakTarget => {
   return repositoryKey === undefined ? {} : { repositoryKey: repositoryKey };
 };
 
-/** Where a remote pushes, and the name its known branches are kept under. */
+/** Where a remote pushes, and its name when its known branches tell what those places hold already. */
 function locateRemote(writtenRemote: string, cwd: string, deps: LeakDeps): { targets: LeakTarget[]; name?: string } {
   const names = askGit(["remote"], cwd, deps)?.split(/\r?\n/) ?? [];
-  const pushTargets = (name: string): LeakTarget[] =>
-    (askGit(["remote", "get-url", "--push", "--all", "--", name], cwd, deps) ?? "").split(/\r?\n/).filter(Boolean).map(toTarget);
-  if (names.includes(writtenRemote)) return { targets: pushTargets(writtenRemote), name: writtenRemote };
+  const fetchKey = (name: string): string | undefined => toTarget(askGit(["remote", "get-url", "--", name], cwd, deps) ?? "").repositoryKey;
+  if (names.includes(writtenRemote)) {
+    const targets = (askGit(["remote", "get-url", "--push", "--all", "--", writtenRemote], cwd, deps) ?? "").split(/\r?\n/).filter(Boolean).map(toTarget);
+    // A remote may push elsewhere than it fetches from, and its known branches say nothing of that place.
+    const key = fetchKey(writtenRemote);
+    const isSamePlace = key !== undefined && targets.every(({ repositoryKey }) => repositoryKey === key);
+    return { targets: targets, ...(isSamePlace ? { name: writtenRemote } : {}) };
+  }
   const target = toTarget(writtenRemote);
-  const name = names.find((candidate) => target.repositoryKey !== undefined && pushTargets(candidate).some((known) => known.repositoryKey === target.repositoryKey));
+  const name = names.find((candidate) => target.repositoryKey !== undefined && fetchKey(candidate) === target.repositoryKey);
   return { targets: [target], ...(name === undefined ? {} : { name: name }) };
 }
 
@@ -50,7 +54,8 @@ function readPatch(patch: string, commit: string): PublishedText[] {
   let prefixLength = 0;
   const finishFile = (): void => {
     const kind = PROSE_EXTENSIONS.has(extname(path).toLowerCase()) ? TextKind.Prose : TextKind.Code;
-    if (added.length > 0) texts.push({ label: `${path} (commit ${commit})`, text: added.join("\n"), kind: kind });
+    // Text in a two-byte encoding holds a zero byte beside each plain letter.
+    if (added.length > 0) texts.push({ label: `${path} (commit ${commit})`, text: added.join("\n").replaceAll("\0", ""), kind: kind });
     added = [];
   };
   for (const line of patch.split("\n")) {
@@ -62,10 +67,10 @@ function readPatch(patch: string, commit: string): PublishedText[] {
     } else if (prefixLength > 0) {
       if (line.slice(0, prefixLength).includes("+")) added.push(line.slice(prefixLength));
     } else {
-      const name = /^(?:\+\+\+ "?b\/|(?:rename|copy) to "?)(.+?)"?\t?$/.exec(line.replace(/\r$/, ""));
-      if (!name) continue;
-      path = name[1];
-      paths.push(path);
+      // The summary before the patches names every file, empty ones included; a deleted file's name is not published.
+      const listed = /^:+\d{6} [^\t]* (?!D+\t)[A-Z]+\d*\t(?:.*\t)?"?(.+?)"?$/.exec(line);
+      if (listed) paths.push(listed[1]);
+      path = /^\+\+\+ "?b\/(.+?)"?\t?$/.exec(line)?.[1] ?? path;
     }
   }
   finishFile();
@@ -87,12 +92,16 @@ export function readPushContents(request: PushRequest, deps: LeakDeps): PushCont
     if (!commit) throw new Error(`Git knows no commit named ${revision}.`);
     return commit;
   });
+  // Nothing in a commit can hold this, so none can pass for the start of another.
+  const marker = `muggle-commit-${randomUUID()}`;
   const timeoutMs = boundedChildTimeoutMs(PUSH_READ_TIMEOUT_MS);
   // Each commit is read, not the sum: a line added and removed again is published all the same.
   const log = timeoutMs === null ? null : deps.runGit(
     [
       "-c", "core.quotePath=false", "log", "--encoding=UTF-8", "--no-show-signature", "--no-color", "--no-ext-diff", "--no-textconv", "--no-notes", "--no-relative",
-      "--src-prefix=a/", "--dst-prefix=b/", "--patch", "--cc", "--unified=0", COMMIT_FORMAT,
+      // A repository's attributes can otherwise hide a file's lines as binary.
+      "--text", "--raw",
+      "--src-prefix=a/", "--dst-prefix=b/", "--patch", "--cc", "--unified=0", `--format=${marker}%n%h%n%B%n${marker}`,
       ...commits, ...(remoteName === undefined ? [] : ["--not", `--remotes=${remoteName}`]), "--",
     ],
     { cwd: cwd, timeoutMs: timeoutMs },
@@ -103,7 +112,7 @@ export function readPushContents(request: PushRequest, deps: LeakDeps): PushCont
   const branch = askGit(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd, deps);
   const names = [...revisions.filter((revision) => revision !== "HEAD"), ...(branch && revisions.includes("HEAD") ? [branch] : [])];
   const texts: PublishedText[] = [{ label: "the branch name", text: names.join("\n"), kind: TextKind.Code }];
-  const [, ...parts] = log.stdout.toString("utf8").split("\0");
+  const [, ...parts] = log.stdout.toString("utf8").split(`${marker}\n`);
   for (let index = 0; index < parts.length; index += 2) {
     const [commit, ...message] = parts[index].split("\n");
     texts.push({ label: `the message of commit ${commit}`, text: message.join("\n"), kind: TextKind.Prose }, ...readPatch(parts[index + 1] ?? "", commit));

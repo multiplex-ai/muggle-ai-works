@@ -47,7 +47,8 @@ async function askYesNo(prompter: BrainPrompter, question: string, print: PrintL
   }
 }
 
-function printConnected(result: ConnectSuccess, print: PrintLine): void {
+/** Says what was connected, for how much of the user's work, and how to share it. */
+export function printConnected(result: ConnectSuccess, print: PrintLine): void {
   if (!result.brain) return;
   print(`Connected${result.isForThisRepositoryOnly ? " for this repository only" : ""}: ${result.brain.location}`);
   if (result.isPushUnverified) print("It can be read, but whether you can push to it could not be checked.");

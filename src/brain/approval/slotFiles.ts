@@ -16,7 +16,7 @@ import {
   REJECTED_VALUE,
 } from "./constants.js";
 import { ApprovalError } from "./errors.js";
-import { ApprovalProblem, DesignStage, type ApprovalDeps, type ApprovalRecord, type FiledDesign } from "./types.js";
+import { ApprovalProblem, DesignStage, type ApprovalDeps, type ApprovalRecord, type FiledDesign, type SlotPlace } from "./types.js";
 
 /** Replaces a slot file in one step. */
 export function writeSlotText(filePath: string, text: string): void {
@@ -60,10 +60,15 @@ export function writeApprovalRecord(slotPath: string, record: ApprovalRecord): v
 // The last line wins, as it does for the slot's other recorded answers.
 const findDesignLine = (lines: string[]): number => lines.map((line) => DESIGN_LINE.test(line)).lastIndexOf(true);
 
+/** The value of the slot's `Design:` line; undefined when there is none. */
+export function readDesignValue(slotPath: string): string | undefined {
+  const lines = readSlotText(statePath(slotPath)).split(/\r?\n/);
+  return DESIGN_LINE.exec(lines[findDesignLine(lines)] ?? "")?.[2];
+}
+
 /** What the slot's `Design:` line says. */
 export function readDesignStage(slotPath: string): DesignStage {
-  const lines = readSlotText(statePath(slotPath)).split(/\r?\n/);
-  const value = DESIGN_LINE.exec(lines[findDesignLine(lines)] ?? "")?.[2];
+  const value = readDesignValue(slotPath);
   if (value === undefined) return DesignStage.Unrecorded;
   if (value.startsWith(PENDING_IN_BRAIN_VALUE)) return DesignStage.PendingInBrain;
   if (value.startsWith(APPROVED_IN_BRAIN_VALUE)) return DesignStage.ApprovedInBrain;
@@ -85,16 +90,25 @@ export function writeDesignLine(slotPath: string, value: string): void {
 }
 
 /**
- * Looks up the brain of the repository the slot works in.
+ * Where the slot works, and the brain location it recorded.
  * @throws {ApprovalError} When the slot names no working tree that exists.
  */
-export function resolveSlotBrain(slotPath: string, deps: ApprovalDeps): BrainResolution {
+export function readSlotPlace(slotPath: string): SlotPlace {
   const stateText = readSlotText(statePath(slotPath));
   const workingTree = slotWorkingTrees(stateText).find((path) => existsSync(path));
   if (workingTree === undefined) {
     throw new ApprovalError(ApprovalProblem.NoWorkingTree, `${statePath(slotPath)} names no working tree that exists.`);
   }
   const namedPlace = BRAIN_LINE.exec(stateText)?.[1];
+  return { workingTree: workingTree, ...(namedPlace === undefined ? {} : { namedPlace: namedPlace }) };
+}
+
+/**
+ * Looks up the brain of the repository the slot works in.
+ * @throws {ApprovalError} When the slot names no working tree that exists.
+ */
+export function resolveSlotBrain(slotPath: string, deps: ApprovalDeps): BrainResolution {
+  const { workingTree, namedPlace } = readSlotPlace(slotPath);
   return resolveBrain({
     cwd: workingTree,
     dataDir: deps.dataDir,

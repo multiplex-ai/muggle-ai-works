@@ -54,6 +54,22 @@ describe("only the customer approves a folder design", () => {
     expect(doRunner).toMatch(/start no `muggle brain wait`, and never approve it yourself/);
   });
 
+  it("shows a changed document again before taking the user's word for it", () => {
+    for (const section of [approval, folderBrain]) expect(section).toMatch(/`muggle brain show --slot [^`]+ --json`[\s\S]*--seen <version>/);
+    expect(approval).toMatch(/Never pass a version the user was not shown/);
+  });
+
+  it("accepts a public place only on the user's own yes", () => {
+    expect(findIt).toMatch(/add `--allow-public` only after they say yes to it in this session/);
+    expect(findIt).toMatch(/Never pass it on your own/);
+  });
+
+  it("names what recording the shipped design reads", () => {
+    expect(designPr).toMatch(/head the decisions `## Decisions`/);
+    expect(designPr).toMatch(/`Replaces: <brain document>` line/);
+    expect(designPr).toMatch(/`Brain design: <home path>` line/);
+  });
+
   it("offers no box where a tick cannot be traced to a person", () => {
     expect(approval).toMatch(/folder other people can edit has no box/);
   });

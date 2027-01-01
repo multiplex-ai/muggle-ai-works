@@ -170,13 +170,19 @@ describe("where it is published", () => {
     expect(check(mention).outcome).toBe(LeakOutcome.Clear);
   });
 
-  it("treats a folder the public repository publishes as public, unless git ignores it", () => {
+  it("treats a folder the public repository publishes as public, unless it holds something git does not track", () => {
     const folder = join(cwd, "docs", "brain");
     mkdirSync(folder, { recursive: true });
     connectFolder(folder);
     rememberWording(folder, sentence, dataDir);
+    expect(check(sentence).outcome).toBe(LeakOutcome.Refused);
+    writeFiles(folder, { "a.md": "A\n" });
+    commitAll(cwd);
+    writeFiles(folder, { ".DS_Store": "x" });
     expect(check(sentence).outcome).toBe(LeakOutcome.Clear);
-    writeFiles(cwd, { ".gitignore": "docs/brain/\n" });
+    writeFiles(folder, { "draft.md": "B\n" });
+    expect(check(sentence).outcome).toBe(LeakOutcome.Refused);
+    writeFiles(cwd, { ".gitignore": "draft.md\n" });
     expect(check(sentence).outcome).toBe(LeakOutcome.Refused);
   });
 
@@ -252,6 +258,31 @@ describe("a push", () => {
     writeFiles(cwd, { "b.md": `${sentence}\n` });
     commitAll(cwd);
     expect(kindsIn(push())).toEqual([LeakKind.Quote]);
+  });
+
+  it("is not blinded by attributes, a zero byte, or a file with no lines", () => {
+    writeFiles(cwd, { ".gitattributes": "*.md -diff\n*.ts binary\n", "b.md": `${sentence}\n` });
+    commitAll(cwd);
+    expect(kindsIn(push())).toEqual([LeakKind.Quote]);
+    git(cwd, "reset", "--quiet", "--hard", "origin/main");
+    writeFiles(cwd, { "a.bin": "x\0y\0z\n", "z.ts": "// acme/handbook\n", "wide.ts": Buffer.from("// acme/handbook\n", "utf16le") });
+    commitAll(cwd);
+    expect(kindsIn(push())).toEqual([LeakKind.Location, LeakKind.Location]);
+    git(cwd, "reset", "--quiet", "--hard", "origin/main");
+    writeFiles(cwd, { "acme/handbook.git/empty": "" });
+    commitAll(cwd);
+    expect(kindsIn(push())).toEqual([LeakKind.Location]);
+    git(cwd, "update-ref", "refs/remotes/origin/main", "HEAD");
+    git(cwd, "rm", "--quiet", "acme/handbook.git/empty");
+    git(cwd, "commit", "--quiet", "-m", "Remove");
+    expect(push()).toEqual({ outcome: LeakOutcome.Clear });
+  });
+
+  it("reads everything when a remote pushes elsewhere than it fetches from", () => {
+    git(cwd, "config", "remote.origin.pushurl", "https://github.com/acme/site.git");
+    expect(kindsIn(push())).toEqual([LeakKind.Location, LeakKind.Quote]);
+    expect(kindsIn(push({ remote: "https://github.com/acme/site" }))).toEqual([LeakKind.Location, LeakKind.Quote]);
+    expect(push({ remote: "https://github.com/acme/web" })).toEqual({ outcome: LeakOutcome.Clear });
   });
 
   it("finds the target from the branch's push remote, a name or a URL", () => {

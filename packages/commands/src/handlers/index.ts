@@ -5,6 +5,22 @@
  * through this package surface to establish package boundaries first.
  */
 
+export {
+  brainApprove,
+  brainCheck,
+  brainConnect,
+  brainFind,
+  brainPropose,
+  brainRead,
+  brainRecord,
+  brainReject,
+  brainResolve,
+  brainSetup,
+  brainShow,
+  brainSubmit,
+  brainWait,
+  runBrainCommand,
+} from "../../../../src/cli/brain/brain-command.js";
 export { buildPrSectionCommand } from "../../../../src/cli/build-pr-section.js";
 export { checkoutFreshnessCommand } from "../../../../src/cli/checkout-freshness.js";
 export { ciInstallCommand } from "../../../../src/cli/ci-install.js";

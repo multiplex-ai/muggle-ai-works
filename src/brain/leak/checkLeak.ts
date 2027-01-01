@@ -95,9 +95,15 @@ function findBrainRepository(brain: BrainConnection, deps: LeakDeps): string | u
   const root = findWorkingTreeRoot(brain.location);
   if (root === undefined) return undefined;
   const timeoutMs = boundedChildTimeoutMs(GIT_LOCAL_TIMEOUT_MS);
-  const ignored = timeoutMs === null ? null : deps.runGit(["check-ignore", "--quiet", "--", brain.location], { cwd: root, timeoutMs: timeoutMs });
-  // Only a plain "not ignored" says the repository publishes the folder.
-  return ignored?.exitCode === 1 ? resolveRepositoryKey(root) : undefined;
+  if (timeoutMs === null) return undefined;
+  const listFiles = (...options: string[]): string[] | undefined => {
+    const listed = deps.runGit(["ls-files", "-z", ...options, "--", "."], { cwd: brain.location, timeoutMs: timeoutMs });
+    return listed?.exitCode === 0 ? listed.stdout.toString("utf8").split("\0").filter(Boolean) : undefined;
+  };
+  const tracked = listFiles();
+  // Ignored files are listed too: a folder the repository holds only part of is not published.
+  const untracked = listFiles("--others")?.filter((path) => !path.split("/").some((segment) => segment.startsWith(".")));
+  return tracked?.length && untracked?.length === 0 ? resolveRepositoryKey(root) : undefined;
 }
 
 /** The first target that may not learn of the brain; undefined when all may. */

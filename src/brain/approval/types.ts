@@ -73,6 +73,13 @@ export enum DesignStage {
   Other = "other",
 }
 
+/** Where a slot works. */
+export interface SlotPlace {
+  workingTree: string;
+  /** The brain's location as the slot recorded it. */
+  namedPlace?: string;
+}
+
 /** What submitting did. */
 export interface SubmitResult {
   /** Absolute, to tell the user where to look. */

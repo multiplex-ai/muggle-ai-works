@@ -7,6 +7,20 @@ import { Command } from "commander";
 import { getLogger } from "@muggleai/mcp";
 import { EVAL_RECORD_FLAG } from "../../../../src/server/eval-recording/constants.js";
 import {
+  brainApprove,
+  brainCheck,
+  brainConnect,
+  brainFind,
+  brainPropose,
+  brainRead,
+  brainRecord,
+  brainReject,
+  brainResolve,
+  brainSetup,
+  brainShow,
+  brainSubmit,
+  brainWait,
+  runBrainCommand,
   buildPrSectionCommand,
   checkoutFreshnessCommand,
   ciInstallCommand,
@@ -508,6 +522,105 @@ function createProgram (): Command {
     .requiredOption("--pr <n>", "The PR number")
     .option("--id <decisionId>", "Read only this decision")
     .action((flags) => decisionReadCommand(flags));
+
+  const brain = program
+    .command("brain")
+    .description("Your own knowledge base: past decisions and designs, read before work and written back once you approve");
+
+  brain
+    .command("setup")
+    .description("Choose where project knowledge is kept")
+    .option("--json", "Emit the question and what suggests an answer as JSON instead of prompting")
+    .action((flags) => runBrainCommand(brainSetup(flags)));
+
+  brain
+    .command("connect [place]")
+    .description("Check a folder or Git URL and save it as the knowledge base")
+    .option("--this-repo", "Use it for the current repository only")
+    .option("--none", "Use no knowledge base")
+    .option("--create", "Create a new folder there with a starter layout")
+    .option("--shared", "Other people can edit the folder, so a tick in a document is no approval")
+    .option("--only-me", "Only you can edit the folder")
+    .option("--map <file>", "Add this map page, approved by the user")
+    .option("--allow-public", "The user saw the warning that others can read this place, and accepts it")
+    .option("--json", "Emit the result as JSON")
+    .action((place, flags) => runBrainCommand(brainConnect(place, flags)));
+
+  brain
+    .command("resolve")
+    .description("Print the knowledge base for the current repository, and which rule chose it")
+    .option("--named <place>", "A location the repository's instructions name in prose")
+    .option("--json", "Emit the answer as JSON")
+    .action((flags) => runBrainCommand(brainResolve(flags)));
+
+  brain
+    .command("find <words...>")
+    .description("Search the knowledge base")
+    .action((words) => runBrainCommand(brainFind(words)));
+
+  brain
+    .command("read <doc>")
+    .description("Print one document")
+    .action((path) => runBrainCommand(brainRead(path)));
+
+  brain
+    .command("submit")
+    .description("File a slot's design in a folder knowledge base for approval")
+    .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
+    .action((flags) => runBrainCommand(brainSubmit(flags)));
+
+  brain
+    .command("show")
+    .description("Print a filed design as it reads now, with its version")
+    .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
+    .option("--json", "Emit the design as JSON")
+    .action((flags) => runBrainCommand(brainShow(flags)));
+
+  brain
+    .command("wait")
+    .description("Wait for the approval box. Exits 0 when ticked, 10 when the knowledge base is back, 11 when the wait expired, 12 when already settled")
+    .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
+    .action((flags) => runBrainCommand(brainWait(flags)));
+
+  brain
+    .command("approve")
+    .description("Record the customer's approval of a design")
+    .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
+    .requiredOption("--by <tick|session>", "How the customer approved it")
+    .option("--seen <version>", "With --by session: the version of the text the user was shown")
+    .action((flags) => runBrainCommand(brainApprove(flags)));
+
+  brain
+    .command("reject")
+    .description("Record that the customer rejected a design")
+    .requiredOption("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
+    .action((flags) => runBrainCommand(brainReject(flags)));
+
+  brain
+    .command("propose")
+    .description("Save a decision for the user to approve, or list what waits. Writes nothing to the knowledge base")
+    .option("--slot <dir>", "The slot dir under ~/.muggle-ai/muggle-do/sessions, absolute")
+    .option("--title <text>", "The decision, one line")
+    .option("--file <draft>", "File giving the decision and its reason")
+    .option("--implemented", "Save what the slot's approved design still owes: its implemented mark and decisions")
+    .option("--list", "List the waiting proposals")
+    .action((flags) => runBrainCommand(brainPropose(flags)));
+
+  brain
+    .command("record")
+    .description("Write what was approved")
+    .option("--slot <dir>", "Record the slot's approved design as implemented, with its decisions")
+    .option("--worktree <path>", "A worktree of a Git knowledge base to write in; nothing is committed")
+    .option("--approved <id>", "Write one proposal the user approved")
+    .action((flags) => runBrainCommand(brainRecord(flags)));
+
+  brain
+    .command("check")
+    .description("Check that publishing does not give a private knowledge base away")
+    .option("--repo <owner/repo>", "The repository to publish to; alone, prints who can see it")
+    .option("--text <file>", "With --repo: the text to publish")
+    .option("--push", "Check the commits this branch would push")
+    .action((flags) => runBrainCommand(brainCheck(flags)));
 
   const gmail = program
     .command("gmail")

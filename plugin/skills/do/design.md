@@ -28,7 +28,7 @@ Finalize the change's design before any code. Stage 3 never edits a file until `
 
 The design is approved by merging a PR that carries it, never by a prompt. This stage makes no question-tool call.
 
-1. **Write the spec** to `~/.muggle-ai/muggle-do/sessions/<slug>/design.md`, using superpowers' design step to reach it and the user's [artifact taste](../_shared/artifact-taste.md) in its decisions. Sections: approach, what changes where (components and files), decisions with the alternative each one rejected, what is out of scope. With a brain connected, add what it relied on and which earlier decision it replaces, if any. Every decision is made and stated — no open options handed back.
+1. **Write the spec** to `~/.muggle-ai/muggle-do/sessions/<slug>/design.md`, using superpowers' design step to reach it and the user's [artifact taste](../_shared/artifact-taste.md) in its decisions. Sections: approach, what changes where (components and files), decisions with the alternative each one rejected, what is out of scope. With a brain connected, head the decisions `## Decisions`, which is what gets recorded once the change ships, and add what it relied on and a `Replaces: <brain document>` line for an earlier decision it replaces, if any. Every decision is made and stated — no open options handed back.
 2. **Place it.** With a Git brain, the doc's home is that repository, at the path its map gives designs, and the design doc is the PR's only file. Otherwise it is the location the project's agent instructions (`CLAUDE.md`, `AGENTS.md`) name for design docs — which may be another repo — else `docs/designs/<slug>.md` in the change's repo. Create a worktree of the home repo from `origin/<default branch>` per [`../_shared/use-worktrees.md`](../_shared/use-worktrees.md), on branch `<Branch from state.md>-design`, copy the spec to the home path, and commit it as `docs(design): <goal>`.
 3. **Open the PR.** Push per [`../_shared/vcs/common/push-to-branch.md`](../_shared/vcs/common/push-to-branch.md), then create it with the provider recipe of [`open-prs/forward.md`](open-prs/forward.md) Stage 5.5 Step 5 — ready for review, never a draft. Title `[DESIGN] <goal>`. Body, signed per [`../_shared/vcs/post-signature.md`](../_shared/vcs/post-signature.md): `## Goal`, `## Decisions` (one line per decision), and the line `Merging this PR approves the design and starts the build. Closing it unmerged rejects the design.`
 4. **Settle its walkthrough.** A design doc has no app surface. From the design worktree: `echo "MUGGLE_E2E_SKIP: NOT_APPLICABLE: design document only — merging it approves the design"`.
@@ -37,7 +37,7 @@ The design is approved by merging a PR that carries it, never by a prompt. This 
    muggle decision post --slot <abs design slot> --repo <owner/repo> --pr <n> --id preflight-<item>      --question "<question> (merging this PR without answering takes the default)"      --option "<choice 1> — <what picking it does>" --option "<choice 2> — <what picking it does>" ... --default <n> --blocks preflight
    ```
    Act on the line `post` prints per [decision channels](../_shared/decision-channels.md). Then arm its watch per [`../muggle-pr-followup/arm-watcher.md`](../muggle-pr-followup/arm-watcher.md).
-6. **Record** `Design: pending — design PR <url>` in the build slot's `state.md`, with its `Spec document:` line set to the repo-relative home path when the home repo is the change's PR repo, else `none`, and notify the user with a push notification where the host has one: `Design PR open for <slug> — merge it to start the build`.
+6. **Record** `Design: pending — design PR <url>` in the build slot's `state.md`, with its `Spec document:` line set to the repo-relative home path when the home repo is the change's PR repo, else `none`, and with a Git brain a `Brain design: <home path>` line, and notify the user with a push notification where the host has one: `Design PR open for <slug> — merge it to start the build`.
 
 ## Folder brain
 
@@ -51,8 +51,9 @@ No PR, no design slot and no PR watcher. Who may approve, and how: [`../_shared/
 | What happens | Do |
 | :----------- | :- |
 | The wait reports the box ticked | `muggle brain approve --slot <abs build slot> --by tick` |
-| The user approves in a session | `muggle brain approve --slot <abs build slot> --by session` |
+| The user approves in a session | `muggle brain approve --slot <abs build slot> --by session`. Refused because the document changed → `muggle brain show --slot <abs build slot> --json`, show the user the `text`, and after their yes add `--seen <version>` |
 | The user asks for changes | Edit the document, then submit it again, which clears the box |
+| The wait reports `settled` | Nothing: it was approved or rejected another way |
 | The user rejects it | `muggle brain reject --slot <abs build slot>`, which records `Design: rejected`; no build runs |
 | The brain is back, or the user confirmed it | Resolve it again and update `Brain:`. A folder → step 2. A Git brain → [Design PR](#design-pr) step 2 |
 | The wait expires | Say the design still waits, and stop |

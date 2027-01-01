@@ -452,9 +452,12 @@ while :; do
     # A decision asked on the Linear issue is answered in its thread there, which
     # no PR poll sees, so the bundle reads the issue; it records nothing, leaving
     # that to the tick. A failed read is logged and polled again later: a key
-    # missing where this loop runs must neither end the watch nor wake it.
+    # missing where this loop runs must neither end the watch nor wake it. A
+    # missing last_seen.json goes in empty, so the bundle says it could not read it.
     if [ -n "$watermark_ticket_decisions" ]; then
         if [ $((ticket_poll_iteration % TICKET_POLL_EVERY_ITERATIONS)) -eq 0 ]; then
+            ticket_last_seen_file="$last_seen_file"
+            [ -f "$ticket_last_seen_file" ] || ticket_last_seen_file=/dev/null
             while IFS= read -r ticket_line; do
                 ticket_line="${ticket_line%$'\r'}"
                 case "$ticket_line" in
@@ -469,7 +472,7 @@ while :; do
                         ;;
                     "ERROR "*) echo "$(date -u +%FT%TZ) ${ticket_line}" >> "${slot}/watch-fetch.log" ;;
                 esac
-            done < <(node "$verdict_script" ticket-answers --slot "$slot" --pr-key "${repo}#${pr_number}" 2>/dev/null)
+            done < <(node "$verdict_script" ticket-answers --pr-key "${repo}#${pr_number}" < "$ticket_last_seen_file" 2>/dev/null)
         fi
         ticket_poll_iteration=$((ticket_poll_iteration + 1))
     fi

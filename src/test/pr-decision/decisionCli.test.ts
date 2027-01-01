@@ -309,7 +309,10 @@ describe("muggle decision", () => {
         recordTicket();
         preferences[PreferenceKey.DecisionDocument] = "ticket";
         decisionPostCommand(postFlags(), deps);
-        expect(stdoutLines()).toEqual([`DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=ticket`]);
+        expect(stdoutLines()).toEqual([
+          `DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=ticket`,
+          "**Decision fallback:** e2e-repair — asked on the PR instead of the ticket because LINEAR_API_KEY is not set where this agent runs",
+        ]);
         expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
           channel: DecisionChannel.PullRequest,
           fallbackFrom: DecisionChannel.Ticket,
@@ -320,6 +323,9 @@ describe("muggle decision", () => {
       it("asks on the pull request, noted, when the slot records no ticket", () => {
         preferences[PreferenceKey.DecisionDocument] = "ticket";
         decisionPostCommand(postFlags(), deps);
+        expect(stdoutLines()[1]).toBe(
+          "**Decision fallback:** e2e-repair — asked on the PR instead of the ticket because no ticket is recorded for this work",
+        );
         expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
           channel: DecisionChannel.PullRequest,
           fallbackFrom: DecisionChannel.Ticket,
@@ -407,7 +413,10 @@ describe("muggle decision", () => {
           expect(stderrText()).toContain("--channel ticket cannot be used: Linear refused the comment");
           expect(pullRequest.postedBodies).toEqual([]);
           decisionPostCommand(postFlags(), deps);
-          expect(stdoutLines()).toEqual([`DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=ticket`]);
+          expect(stdoutLines()).toEqual([
+            `DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=ticket`,
+            "**Decision fallback:** e2e-repair — asked on the PR instead of the ticket because Linear refused the comment",
+          ]);
           expect(pullRequest.postedBodies[0]).toContain("_Asked here because Linear refused the comment._");
         });
 

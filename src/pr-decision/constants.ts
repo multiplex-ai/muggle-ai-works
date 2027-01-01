@@ -130,6 +130,9 @@ export const NO_TICKET_REASON = "no ticket is recorded for this work";
 /** Why a decision meant for the ticket is asked on the pull request when no Linear key is available. */
 export const LINEAR_KEY_MISSING_REASON = "LINEAR_API_KEY is not set where this agent runs";
 
+/** The closing-report label `muggle decision post` prints for a decision that fell back from the ticket to the pull request. */
+export const DECISION_FALLBACK_REPORT_LABEL = "**Decision fallback:**";
+
 /** What joins the chat fallback's reason to the document fallback's when both applied. */
 export const FALLBACK_REASON_JOINER = ", and ";
 

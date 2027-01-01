@@ -265,6 +265,8 @@ export interface DecisionPostOutcome {
   postedOnTicket: PostedTicketComment | null;
   documentPath: string | null;
   fallbackFrom: DecisionChannel | null;
+  /** Why the decision is not on its preferred channel, or null when no fallback applied. */
+  fallbackReason: string | null;
   /** Whether the decision was already recorded or posted, and is returned as it stands. */
   isExisting: boolean;
   /** What the post could not do that the caller must, such as removing a replaced spec block by hand. */

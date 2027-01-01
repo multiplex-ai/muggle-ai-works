@@ -3,6 +3,7 @@ import { PreferenceKey, PreferenceValue } from "../../packages/mcps/src/shared/p
 import { readPrAuthorLogin } from "../pr-walkthrough/gh.js";
 import type { PrCoordinates } from "../pr-walkthrough/types.js";
 import {
+  DECISION_FALLBACK_REPORT_LABEL,
   LINEAR_COMMENTS_PAGE_SIZE,
   LINEAR_KEY_MISSING_REASON,
   NO_CHOICE_LABEL,
@@ -140,6 +141,7 @@ function existingOutcome(pr: PrCoordinates, decisionId: string, record: Decision
     postedOnTicket: isOnTicket ? { issueIdentifier: ticketIdentifier, commentId: ticketCommentId, url: ticketUrl } : null,
     documentPath: record.documentPath,
     fallbackFrom: record.fallbackFrom,
+    fallbackReason: record.fallbackReason,
     isExisting: true,
     warnings: [],
     chatQuestionLines: [],
@@ -269,6 +271,7 @@ function postToPullRequest(
     postedOnTicket: null,
     documentPath: null,
     fallbackFrom: resolved.fallbackFrom,
+    fallbackReason: resolved.fallbackReason,
     isExisting: isExisting,
     warnings: [],
     chatQuestionLines: [],
@@ -358,6 +361,7 @@ function postToDocument(
     postedOnTicket: null,
     documentPath: documentPath,
     fallbackFrom: resolved.fallbackFrom,
+    fallbackReason: resolved.fallbackReason,
     isExisting: false,
     warnings: [],
     chatQuestionLines: [],
@@ -423,6 +427,7 @@ function postToTicket(
     postedOnTicket: { issueIdentifier: issue.identifier, commentId: posted.commentId, url: posted.url },
     documentPath: null,
     fallbackFrom: resolved.fallbackFrom,
+    fallbackReason: resolved.fallbackReason,
     isExisting: false,
     warnings: [],
     chatQuestionLines: [],
@@ -491,6 +496,7 @@ export function postDecision(request: DecisionPostRequest, deps: DecisionDeps): 
       postedOnTicket: null,
       documentPath: null,
       fallbackFrom: null,
+      fallbackReason: null,
       isExisting: false,
       warnings: [],
       chatQuestionLines: renderChatDecisionLines({
@@ -787,6 +793,17 @@ export function formatDecisionPostedLine(outcome: DecisionPostOutcome): string {
   }
   const { commentId, url } = outcome.posted;
   return `DECISION-POSTED id=${outcome.decisionId} channel=${outcome.channel} comment=${commentId} url=${url}${fallbackSuffix}`;
+}
+
+/**
+ * The closing-report line for a decision asked on the pull request because the ticket could not take it, or null
+ * when no ticket fallback applied. Output shape:
+ * `**Decision fallback:** <id> — asked on the PR instead of the ticket because LINEAR_API_KEY is not set where this agent runs`.
+ */
+export function formatDecisionFallbackReportLine(outcome: DecisionPostOutcome): string | null {
+  if (outcome.fallbackFrom !== DecisionChannel.Ticket || outcome.channel !== DecisionChannel.PullRequest) return null;
+  const reasonClause = outcome.fallbackReason === null ? "" : ` because ${outcome.fallbackReason}`;
+  return `${DECISION_FALLBACK_REPORT_LABEL} ${outcome.decisionId} — asked on the PR instead of the ticket${reasonClause}`;
 }
 
 /**

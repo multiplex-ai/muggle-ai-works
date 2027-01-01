@@ -122,6 +122,10 @@ Invoke [`open-prs/update.md`](open-prs/update.md) (pass the PR URL + slug + exis
 
 Invoke [`per-comment-replies.md`](per-comment-replies.md) with the actionable reviews (`gitlab`: discussions), the actionable conversation comments, and the new SHA. One reply per comment, in its own thread, describing what was done for it; a conversation comment, which has no thread, gets one signed top-level comment that names it. The reply is the whole of it — neither provider's threads get resolved by the loop.
 After the replies, record each addressed comment as a taste signal: `muggle-local-taste-signal-append` with `kind: "ReviewComment"`, the `discipline` of what the comment is about ([`taste-signal-discipline.md`](../_shared/taste-signal-discipline.md)), the comment's text, `classification` from Step 2, `sourceRef` the comment's web URL (`github`: `html_url`; `gitlab`: `<MR URL>#note_<note id>`), by which a comment counts once, and the session's Muggle Test `projectId` when known. A failed append never blocks the round.
+With a brain connected (`state.md`'s `Brain:` is not `none`), two more things:
+- Before posting, each reply passes the [brain check](../_shared/vcs/common/push-to-branch.md#brain-check).
+- After the replies, a comment that settled a question worth remembering past this change becomes a proposed decision: `muggle brain propose --slot <slot> --title "<decision>" --file <draft>`, the draft giving the decision and its reason. A proposal stays on this machine until the user approves it; write nothing to the brain here. Skip this on a PR in the brain itself, where the document under review already carries the answer. A failed propose never blocks the round.
+
 (The resolve-reminder runs once per round in Step 5.5 below — not only after a push — so a round that pushed nothing still nudges addressed-but-unresolved threads.)
 
 ### Step 5 — Update session state

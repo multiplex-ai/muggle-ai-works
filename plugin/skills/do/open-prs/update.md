@@ -33,6 +33,8 @@ Resolve the provider once per [`../../_shared/vcs/detect-vcs.md`](../../_shared/
 
 2. **Append new SHA** to `last_seen.json[<key>].pushed_shas` (the resolve-reminder stage uses this to recognize threads addressed by the loop). Set `last_seen.last_pushed_sha` to the new SHA too. Both are whole-file rewrites (Read → change field → Write) per [`../../_shared/session-state-writes.md`](../../_shared/session-state-writes.md) — never the Edit tool.
 
+   Any title, body or comment that Steps 3–6 write passes the [brain check](../../_shared/vcs/common/push-to-branch.md#brain-check) first.
+
 3. **Refresh title if state changed.** Compare the new state against the current PR title prefix:
    - E2E now passing, current title has `[E2E FAILING]` → strip the prefix per [`../../_shared/vcs/github/pr-edit.md`](../../_shared/vcs/github/pr-edit.md).
    - E2E now failing, current title has no `[E2E FAILING]` → add the prefix.

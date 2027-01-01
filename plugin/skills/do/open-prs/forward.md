@@ -52,7 +52,10 @@ Per repo:
    - `## Changes` — summary of what changed in this repo, and any gap in that content: a stub, a placeholder, a finding the user never supplied. The gap is named here, never a reason to hold the PR back.
    - `## Validation` — one line naming the strategy: `local-e2e — results in the walkthrough comment`, `unit-only`, or `skip — <reason>`. Stage 7 adds a report's **Deliverables** tables below it.
    - The walkthrough does **not** go in the body. It settles the PR's designated walkthrough comment in Stage 7, so a rerun updates one comment instead of rewriting the description.
+   - With a brain connected, nothing from it goes in: no `Relied on` line, no name, link or quote, no design PR link. Write the title and body in your own words.
    - **Signature** — write the assembled body to a file and sign it with `--command /muggle-do --mode editable` per [`../../_shared/vcs/post-signature.md`](../../_shared/vcs/post-signature.md). `editable` is the mode a description carries so later refreshes replace it instead of stacking.
+
+   Then run the title and signed body through the [brain check](../../_shared/vcs/common/push-to-branch.md#brain-check).
 
 5. **Create:** resolve the provider per [`../../_shared/vcs/detect-vcs.md`](../../_shared/vcs/detect-vcs.md).
    - `github` → `gh pr create --title "<Step 3 title>" --body-file <signed-file> --head <branch>`, passing Step 3's title, prefix included, and the file signed in Step 4. Capture the PR URL and number.

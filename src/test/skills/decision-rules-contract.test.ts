@@ -1154,7 +1154,10 @@ describe("decision-channels rule", () => {
 
       expect(fallbackBullet).toMatch(/follow `channel=pr`/);
       expect(fallbackBullet).toContain("`**Decision fallback:** <id> — asked on the PR instead of the ticket because <fallbackReason>`");
-      expect(fallbackBullet).toMatch(/closing message/);
+      expect(fallbackBullet).toMatch(/`post` prints the report line/);
+      expect(fallbackBullet).toMatch(/copy it verbatim into the closing message/);
+      expect(fallbackBullet).toMatch(/audit trail's `Missing:` line/);
+      expect(readSkillFile("do/audit-trail.md")).toMatch(/moved from the ticket to the PR goes on `Missing:` as the `\*\*Decision fallback:\*\*` line `post` printed/);
       expect(readSkillFile("do/open-prs/forward.md")).toContain("**Decision fallback:** `<id> — asked on the PR instead of the ticket because <reason>`");
       expect(fallbackBullet).toContain("`owner-linear-api-key`");
       expect(fallbackBullet).toMatch(/`owner-linear-api-key` owner request once, posted with `--channel pr`/);

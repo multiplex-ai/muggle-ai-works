@@ -48,4 +48,5 @@ Missing: nothing
 - Links, not ids. An id appears only beside its link.
 - Every section prints. An empty one says why: `none — <reason>`. A section with nothing to show still names the gap on the `Missing` line, such as no test changed, no PR opened, or a run with no link.
 - `Regression` prints for bug fixes only. A bug fix with no regression test or case says so under `Missing`.
+- A decision `muggle decision post` moved from the ticket to the PR goes on `Missing:` as the `**Decision fallback:**` line `post` printed.
 - Results are the recorded ones, never inferred. A run that never happened is `not run`, not a pass.

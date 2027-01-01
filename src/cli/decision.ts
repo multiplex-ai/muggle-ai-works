@@ -4,6 +4,7 @@ import { resolvePreferenceValue } from "../pr-watch/watchPreferences.js";
 import { parseDurationSeconds, resolveSlotPath } from "../pr-decision/decisionFlags.js";
 import {
   DecisionRequestError,
+  formatDecisionFallbackReportLine,
   formatDecisionPostedLine,
   formatDecisionReadLine,
   postDecision,
@@ -82,7 +83,9 @@ export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps
       },
       deps,
     );
-    process.stdout.write(`${[formatDecisionPostedLine(outcome), ...outcome.chatQuestionLines].join("\n")}\n`);
+    const fallbackReportLine = formatDecisionFallbackReportLine(outcome);
+    const reportLines = fallbackReportLine === null ? [] : [fallbackReportLine];
+    process.stdout.write(`${[formatDecisionPostedLine(outcome), ...reportLines, ...outcome.chatQuestionLines].join("\n")}\n`);
     for (const warning of outcome.warnings) warnWith(warning);
   } catch (error) {
     failWith(error instanceof Error ? error.message : String(error));

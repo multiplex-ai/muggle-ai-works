@@ -16,7 +16,7 @@ import {
 import { tooLarge } from "./documentText.js";
 import { BrainDocumentError } from "./errors.js";
 import { hashText } from "./hash.js";
-import { BrainDocumentProblem, type QuoteQuery } from "./types.js";
+import { BrainDocumentProblem, type QuoteQuery, type QuoteSource } from "./types.js";
 
 const splitWords = (text: string): string[] =>
   text.replace(MARKDOWN_LINK_TARGET, "]").normalize("NFKC").toLowerCase().replace(/’/g, "'").match(QUOTE_WORD) ?? [];
@@ -84,22 +84,27 @@ export function rememberWording(location: string, text: string, dataDir: string 
 }
 
 /**
- * The passages of `text` that repeat ten or more words in a row from a brain's seen documents.
- * @throws When the text is too large to compare, or the record exists and cannot be read, so a caller never takes that for a clean text.
+ * A search for passages repeating ten or more words in a row from a brain's seen documents, reading its record once.
+ * @throws When the record exists and cannot be read, so a caller never takes that for a clean text. The search throws on a text too large to compare.
  */
-export function findQuotes(query: QuoteQuery): string[] {
-  if (query.text.length > MAX_DOCUMENT_BYTES) throw tooLarge("The text to check");
-  const stored = readQuotesFile(quotesPath(query.location, query.dataDir ?? getDataDir()));
-  if (!stored) return [];
-  const seen = new Set(stored.hashes);
-  const exempt = new Set(hashRuns(splitWords((query.exemptText ?? "").slice(0, MAX_DOCUMENT_BYTES)), stored.salt));
-  const words = splitWords(query.text);
-  const passages: { start: number; end: number }[] = [];
-  hashRuns(words, stored.salt).forEach((hash, start) => {
-    if (!seen.has(hash) || exempt.has(hash)) return;
-    const last = passages[passages.length - 1];
-    if (last && start <= last.end) last.end = start + QUOTE_WORD_COUNT;
-    else passages.push({ start: start, end: start + QUOTE_WORD_COUNT });
-  });
-  return passages.map((passage) => words.slice(passage.start, passage.end).join(" "));
+export function createQuoteFinder(source: QuoteSource): (text: string) => string[] {
+  const stored = readQuotesFile(quotesPath(source.location, source.dataDir ?? getDataDir()));
+  const seen = new Set(stored?.hashes);
+  const exempt = new Set(stored ? hashRuns(splitWords((source.exemptText ?? "").slice(0, MAX_DOCUMENT_BYTES)), stored.salt) : []);
+  return (text) => {
+    if (text.length > MAX_DOCUMENT_BYTES) throw tooLarge("The text to check");
+    if (!stored) return [];
+    const words = splitWords(text);
+    const passages: { start: number; end: number }[] = [];
+    hashRuns(words, stored.salt).forEach((hash, start) => {
+      if (!seen.has(hash) || exempt.has(hash)) return;
+      const last = passages[passages.length - 1];
+      if (last && start <= last.end) last.end = start + QUOTE_WORD_COUNT;
+      else passages.push({ start: start, end: start + QUOTE_WORD_COUNT });
+    });
+    return passages.map((passage) => words.slice(passage.start, passage.end).join(" "));
+  };
 }
+
+/** One search by {@link createQuoteFinder}. */
+export const findQuotes = (query: QuoteQuery): string[] => createQuoteFinder(query)(query.text);

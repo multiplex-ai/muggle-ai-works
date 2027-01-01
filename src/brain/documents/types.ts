@@ -123,12 +123,16 @@ export interface BrainSearchResult {
   isIncomplete: boolean;
 }
 
-/** A text to compare with a brain's remembered wording. */
-export interface QuoteQuery {
+/** The wording to look for. */
+export interface QuoteSource {
   /** The brain's location. */
   location: string;
-  text: string;
   /** Wording that is the user's own, never counted as a quote. */
   exemptText?: string;
   dataDir?: string;
+}
+
+/** A text to compare with a brain's remembered wording. */
+export interface QuoteQuery extends QuoteSource {
+  text: string;
 }

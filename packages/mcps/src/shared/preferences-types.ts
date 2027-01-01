@@ -64,7 +64,7 @@ export enum PreferenceKey {
   ChatQuestions = "chatQuestions",
   /** Where a decision posted with `muggle decision post` lands: asked in chat, or written into a document. */
   DecisionChannel = "decisionChannel",
-  /** Which document carries decisions when `decisionChannel` is `document`: the spec, the pull request, or whichever fits. */
+  /** Which document carries decisions when `decisionChannel` is `document`: the spec, the pull request, the ticket, or whichever fits. */
   DecisionDocument = "decisionDocument",
   /** Upload the distilled taste profile: test runs use its product taste, and Code taste is stored with it. */
   TasteProfileUpload = "tasteProfileUpload",
@@ -87,7 +87,7 @@ export enum PreferenceKey {
  *  - `DefaultExecutionMode` uses `Local` / `Remote` / `Ask`.
  *  - `WatcherLifetime` uses `OneDay` / `SevenDays` / `Never`.
  *  - `DecisionChannel` uses `Chat` / `Document`.
- *  - `DecisionDocument` uses `Auto` / `Spec` / `Pr`.
+ *  - `DecisionDocument` uses `Auto` / `Spec` / `Pr` / `Ticket`.
  *  - `MaxCatchUpRebases` uses `TenRebases` / `TwentyRebases` / `FiftyRebases` / `Never`.
  *
  * Per-key validity is enforced via `PREFERENCE_ALLOWED_VALUES` in preferences-constants.ts.
@@ -117,6 +117,8 @@ export enum PreferenceValue {
   Spec = "spec",
   /** For DecisionDocument: the pull request. */
   Pr = "pr",
+  /** For DecisionDocument: a comment on the Linear issue the work came from. */
+  Ticket = "ticket",
   /** For MaxCatchUpRebases: ten catch-up rebases per PR. */
   TenRebases = "10",
   /** For MaxCatchUpRebases: twenty catch-up rebases per PR. */

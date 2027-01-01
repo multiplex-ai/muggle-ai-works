@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { PreferenceValue } from "../../../packages/mcps/src/shared/preferences-types.js";
 import { isChatReachable } from "../../pr-decision/chatReachability.js";
+import { LINEAR_KEY_MISSING_REASON } from "../../pr-decision/constants.js";
 import { resolveDecisionChannel } from "../../pr-decision/decisionChannel.js";
 import { DecisionChannel } from "../../pr-decision/types.js";
+import { FAKE_LINEAR_IDENTIFIER, FAKE_LINEAR_ISSUE_ID, FAKE_LINEAR_ISSUE_URL } from "./fakeLinear.js";
 
 const SPEC_PATH = "docs/specs/fix-login.md";
 
@@ -12,6 +14,7 @@ const attendedChat = {
   specDocumentPath: SPEC_PATH,
   isSpecDocumentAtHead: true,
   isChatReachable: true,
+  ticketIssue: null,
 };
 
 describe("resolveDecisionChannel", () => {
@@ -100,6 +103,82 @@ describe("resolveDecisionChannel", () => {
     expect(resolved.fallbackReason).toBe(
       `no one can answer in chat during this run, and the spec document \`${SPEC_PATH}\` is not on the pull request's head branch`,
     );
+  });
+});
+
+describe("resolveDecisionChannel with a ticket", () => {
+  const ticketIssue = { issueId: FAKE_LINEAR_ISSUE_ID, identifier: FAKE_LINEAR_IDENTIFIER, url: FAKE_LINEAR_ISSUE_URL };
+  const pinnedTicket = {
+    ...attendedChat,
+    preferredChannel: PreferenceValue.Document,
+    preferredDocument: PreferenceValue.Ticket,
+    ticketIssue: null,
+  };
+
+  it("resolves to the ticket when Linear has the issue", () => {
+    expect(resolveDecisionChannel({ ...pinnedTicket, ticketIssue: ticketIssue })).toEqual({
+      channel: DecisionChannel.Ticket,
+      documentPath: null,
+      fallbackFrom: null,
+      fallbackReason: null,
+    });
+  });
+
+  it("resolves to pr, noted, when no ticket is recorded", () => {
+    expect(resolveDecisionChannel(pinnedTicket)).toEqual({
+      channel: DecisionChannel.PullRequest,
+      documentPath: null,
+      fallbackFrom: DecisionChannel.Ticket,
+      fallbackReason: "no ticket is recorded for this work",
+    });
+  });
+
+  it("resolves to pr with Linear's failure as the reason", () => {
+    expect(resolveDecisionChannel({ ...pinnedTicket, ticketIssue: { failure: "Linear has no issue ENG-123" } })).toEqual({
+      channel: DecisionChannel.PullRequest,
+      documentPath: null,
+      fallbackFrom: DecisionChannel.Ticket,
+      fallbackReason: "Linear has no issue ENG-123",
+    });
+  });
+
+  it("names the missing key as the reason", () => {
+    expect(resolveDecisionChannel({ ...pinnedTicket, ticketIssue: { failure: LINEAR_KEY_MISSING_REASON } })).toMatchObject({
+      fallbackFrom: DecisionChannel.Ticket,
+      fallbackReason: "LINEAR_API_KEY is not set where this agent runs",
+    });
+  });
+
+  it("does not look at the ticket under auto, which keeps resolving to the spec", () => {
+    expect(resolveDecisionChannel({ ...attendedChat, preferredChannel: PreferenceValue.Document, ticketIssue: ticketIssue })).toEqual({
+      channel: DecisionChannel.SpecDocument,
+      documentPath: SPEC_PATH,
+      fallbackFrom: null,
+      fallbackReason: null,
+    });
+  });
+
+  it("joins the chat reason and the ticket failure when chat is unreachable", () => {
+    const resolved = resolveDecisionChannel({
+      ...pinnedTicket,
+      preferredChannel: PreferenceValue.Chat,
+      isChatReachable: false,
+      ticketIssue: { failure: "Linear has no issue ENG-123" },
+    });
+    expect(resolved.channel).toBe(DecisionChannel.PullRequest);
+    expect(resolved.fallbackFrom).toBe(DecisionChannel.Chat);
+    expect(resolved.fallbackReason).toBe("no one can answer in chat during this run, and Linear has no issue ENG-123");
+  });
+
+  it("resolves to the ticket with chat unreachable as the noted origin", () => {
+    expect(
+      resolveDecisionChannel({ ...pinnedTicket, preferredChannel: PreferenceValue.Chat, isChatReachable: false, ticketIssue: ticketIssue }),
+    ).toEqual({
+      channel: DecisionChannel.Ticket,
+      documentPath: null,
+      fallbackFrom: DecisionChannel.Chat,
+      fallbackReason: "no one can answer in chat during this run",
+    });
   });
 });
 

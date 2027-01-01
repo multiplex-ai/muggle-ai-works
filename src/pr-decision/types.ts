@@ -13,6 +13,7 @@ export enum DecisionChannel {
   Chat = "chat",
   PullRequest = "pr",
   SpecDocument = "spec",
+  Ticket = "ticket",
 }
 
 /**
@@ -142,9 +143,11 @@ export interface DecisionDeps {
   readPreference: (preferenceKey: PreferenceKey) => string | undefined;
   /** The environment the unattended-run variables are read from. */
   environment: Record<string, string | undefined>;
+  /** Sends a request to Linear, or null when `LINEAR_API_KEY` is not set where this runs. */
+  runLinear: LinearRunner | null;
 }
 
-/** What `resolveDecisionChannel` weighs: the owner's two preferences, the slot's spec document, and who can answer. */
+/** What `resolveDecisionChannel` weighs: the owner's two preferences, the slot's spec document and ticket, and who can answer. */
 export interface DecisionChannelInput {
   preferredChannel: PreferenceValue;
   preferredDocument: PreferenceValue;
@@ -152,6 +155,11 @@ export interface DecisionChannelInput {
   specDocumentPath: string | null;
   isSpecDocumentAtHead: boolean;
   isChatReachable: boolean;
+  /**
+   * The issue the slot's ticket names, or why Linear could not give it; null when the slot records no ticket. Read
+   * only when `preferredDocument` is `ticket`, else null.
+   */
+  ticketIssue: LinearIssue | LinearFailure | null;
 }
 
 /**

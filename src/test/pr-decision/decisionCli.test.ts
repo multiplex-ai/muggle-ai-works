@@ -6,6 +6,7 @@ import type { DecisionPostFlags } from "../../cli/decision-types.js";
 import { PreferenceKey } from "../../../packages/mcps/src/shared/preferences-types.js";
 import { readDecisionRecords } from "../../pr-decision/decisionStore.js";
 import { DecisionChannel, DecisionState, type DecisionDeps } from "../../pr-decision/types.js";
+import { createFakeLinear } from "./fakeLinear.js";
 import {
   createFakeCheckout,
   createFakePullRequest,
@@ -72,6 +73,7 @@ describe("muggle decision", () => {
       nowEpochSeconds: () => nowEpochSeconds,
       readPreference: (preferenceKey) => preferences[preferenceKey],
       environment: environment,
+      runLinear: null,
     };
     stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -285,6 +287,49 @@ describe("muggle decision", () => {
         fallbackReason: reason,
       });
       expect(worktreeSpecText()).toBe(SPEC_TEXT);
+    });
+
+    describe("ticket", () => {
+      const recordTicket = (): void => {
+        writeFileSync(join(slotPath, "state.md"), "# Session state\n\n## Pre-flight answers\n\n- Ticket: ENG-123\n");
+      };
+
+      it("asks on the pull request, noted, when the ticket is preferred and no Linear key is set", () => {
+        recordTicket();
+        preferences[PreferenceKey.DecisionDocument] = "ticket";
+        decisionPostCommand(postFlags(), deps);
+        expect(stdoutLines()).toEqual([`DECISION-POSTED id=e2e-repair channel=pr comment=1000 url=${COMMENT_URL} fallback-from=ticket`]);
+        expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+          channel: DecisionChannel.PullRequest,
+          fallbackFrom: DecisionChannel.Ticket,
+          fallbackReason: "LINEAR_API_KEY is not set where this agent runs",
+        });
+      });
+
+      it("asks on the pull request, noted, when the slot records no ticket", () => {
+        preferences[PreferenceKey.DecisionDocument] = "ticket";
+        decisionPostCommand(postFlags(), deps);
+        expect(readDecisionRecords(slotPath, PR_KEY)["e2e-repair"]).toMatchObject({
+          channel: DecisionChannel.PullRequest,
+          fallbackFrom: DecisionChannel.Ticket,
+          fallbackReason: "no ticket is recorded for this work",
+        });
+      });
+
+      it("refuses --channel ticket when no ticket can be read, posting nothing", () => {
+        decisionPostCommand(postFlags({ channel: "ticket" }), deps);
+        expect(stderrText()).toContain("--channel ticket cannot be used: no ticket is recorded for this work");
+        expect(process.exitCode).toBe(1);
+        expect(pullRequest.postedBodies).toEqual([]);
+      });
+
+      it("makes no Linear request when the decision is not headed for the ticket", () => {
+        recordTicket();
+        const fakeLinear = createFakeLinear();
+        deps.runLinear = fakeLinear.runner;
+        decisionPostCommand(postFlags(), deps);
+        expect(fakeLinear.requests).toEqual([]);
+      });
     });
 
     it("asks in chat when the owner chose chat and someone is there, writing no record", () => {

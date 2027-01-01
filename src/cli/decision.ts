@@ -1,4 +1,5 @@
 import { defaultGhRunner } from "../pr-walkthrough/gh.js";
+import { createLinearRunner } from "../pr-decision/linearRunner.js";
 import { resolvePreferenceValue } from "../pr-watch/watchPreferences.js";
 import { parseDurationSeconds, resolveSlotPath } from "../pr-decision/decisionFlags.js";
 import {
@@ -26,6 +27,7 @@ function defaultDecisionDeps(): DecisionDeps {
     nowEpochSeconds: () => Math.floor(Date.now() / 1000),
     readPreference: (preferenceKey) => resolvePreferenceValue(preferenceKey),
     environment: process.env,
+    runLinear: createLinearRunner(process.env),
   };
 }
 

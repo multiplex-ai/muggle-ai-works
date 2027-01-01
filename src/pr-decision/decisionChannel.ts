@@ -3,6 +3,7 @@ import {
   CHAT_UNREACHABLE_REASON,
   FALLBACK_REASON_JOINER,
   NO_SPEC_DOCUMENT_REASON,
+  NO_TICKET_REASON,
   SPEC_DOCUMENT_OUTSIDE_REPO_REASON,
 } from "./constants.js";
 import { isRepoRelativePath } from "./decisionDocumentStore.js";
@@ -19,9 +20,23 @@ function specUnavailableReason(specDocumentPath: string | null): string {
   return `the spec document \`${specDocumentPath}\` is not on the pull request's head branch`;
 }
 
+function resolveTicketChannel(input: DecisionChannelInput): ResolvedDecisionChannel {
+  const { ticketIssue } = input;
+  if (ticketIssue !== null && !("failure" in ticketIssue)) {
+    return { channel: DecisionChannel.Ticket, documentPath: null, fallbackFrom: null, fallbackReason: null };
+  }
+  return {
+    channel: DecisionChannel.PullRequest,
+    documentPath: null,
+    fallbackFrom: DecisionChannel.Ticket,
+    fallbackReason: ticketIssue === null ? NO_TICKET_REASON : ticketIssue.failure,
+  };
+}
+
 function resolveDocumentChannel(input: DecisionChannelInput): ResolvedDecisionChannel {
   const onPullRequest = { channel: DecisionChannel.PullRequest, documentPath: null, fallbackFrom: null, fallbackReason: null };
   if (input.preferredDocument === PreferenceValue.Pr) return onPullRequest;
+  if (input.preferredDocument === PreferenceValue.Ticket) return resolveTicketChannel(input);
   if (input.specDocumentPath !== null && input.isSpecDocumentAtHead) {
     return { channel: DecisionChannel.SpecDocument, documentPath: input.specDocumentPath, fallbackFrom: null, fallbackReason: null };
   }
@@ -39,6 +54,7 @@ function resolveDocumentChannel(input: DecisionChannelInput): ResolvedDecisionCh
  * Where a decision goes. `chat` asks in chat when someone can answer there, else falls back to the document. The
  * document is the spec when the slot records one that exists at the PR head (under `auto` or `spec`), else the pull
  * request: a fallback noted whenever the slot recorded a spec document, and under `spec` also when it recorded none.
+ * Under `ticket` it is the Linear issue the slot records when Linear gave it, else the pull request, noted with why.
  *
  * Output shape: `{ channel: "spec", documentPath: "docs/specs/x.md", fallbackFrom: "chat", fallbackReason: "no one can answer in chat during this run" }`
  */

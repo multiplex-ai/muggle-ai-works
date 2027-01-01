@@ -47,6 +47,8 @@ When the user asks what their sessions are doing, run `muggle watch sessions` an
 
    When the check runs: capture installed (`muggle --version`) and latest (`npm view @muggleai/works version`). Compare with `sort -V`; flag as out-of-date only when latest is strictly greater.
 
+6. **iOS testing** — run `muggle doctor` and repeat what its `iOS Testing:` line says. It is optional: ready on this Mac → `[pass]`; anything else, not set up included → `[note]`, never a failure. Do not send the user to `muggle-repair` for it; the line names `muggle ios-setup` when that helps.
+
 ## Output
 
 ```
@@ -57,6 +59,7 @@ Electron app   [pass/fail]  version, binary status
 MCP server     [pass/fail]  responsive, auth state
 Authentication [pass/fail]  user, expiry
 CLI version    [pass/warn]  installed → latest
+iOS testing    [pass/note]  what the doctor line says
 
 [All systems operational / Issues found — run muggle-repair to fix.]
 ```

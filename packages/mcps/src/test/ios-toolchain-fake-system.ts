@@ -114,8 +114,5 @@ export function createFakeSystem(machine: IFakeMachine = {}): IFakeSystem {
     writeTextFile: (filePath, contents) => {
       files.set(filePath, contents);
     },
-    removeFile: (filePath) => {
-      files.delete(filePath);
-    },
   };
 }

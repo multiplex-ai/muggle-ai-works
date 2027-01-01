@@ -26,16 +26,18 @@ export function readIosSetupMarkerStatus(
   return fingerprint === computePinsFingerprint(pins) ? IosSetupMarkerStatus.Current : IosSetupMarkerStatus.Stale;
 }
 
-/** Call before setup changes anything, so an interrupted run never reads as finished. */
-export function clearIosSetupMarker(system: IIosToolchainSystem): void {
-  system.removeFile(getIosToolchainPaths(system.dataDirectory).setupMarkerFile);
+function writeMarker(system: IIosToolchainSystem, marker: IIosSetupMarker): void {
+  system.writeTextFile(getIosToolchainPaths(system.dataDirectory).setupMarkerFile, `${JSON.stringify(marker, null, 2)}\n`);
+}
+
+/** Call before setup changes anything: an interrupted run must not read as finished, nor as never set up. */
+export function invalidateIosSetupMarker(system: IIosToolchainSystem): void {
+  if (readIosSetupMarkerStatus(system) !== IosSetupMarkerStatus.Missing) {
+    writeMarker(system, { pinsFingerprint: "", completedAt: new Date().toISOString() });
+  }
 }
 
 /** Call only after setup's proof passes. */
 export function writeIosSetupMarker(system: IIosToolchainSystem, pins: IIosToolchainPins = IOS_TOOLCHAIN_PINS): void {
-  const marker: IIosSetupMarker = { pinsFingerprint: computePinsFingerprint(pins), completedAt: new Date().toISOString() };
-  system.writeTextFile(
-    getIosToolchainPaths(system.dataDirectory, pins).setupMarkerFile,
-    `${JSON.stringify(marker, null, 2)}\n`,
-  );
+  writeMarker(system, { pinsFingerprint: computePinsFingerprint(pins), completedAt: new Date().toISOString() });
 }

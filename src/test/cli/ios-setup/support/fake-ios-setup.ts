@@ -1,9 +1,10 @@
-import * as path from "node:path";
-
 import {
   getIosToolchainPaths,
   IOS_TOOLCHAIN_PINS,
+  IosSetupMarkerStatus,
+  readIosSetupMarkerStatus,
   writeIosSetupMarker,
+  type IIosToolchainPins,
 } from "../../../../../packages/mcps/src/shared/ios-toolchain/index.js";
 import {
   IosLocalRunJobKindEnum,
@@ -53,6 +54,8 @@ export interface IFakeSetup {
   wasMarkedDuringProof: boolean | undefined;
   markDriverInstalled: () => void;
   markComplete: () => void;
+  /** Acts as a release that pins other files. */
+  usePins: (pins: IIosToolchainPins) => void;
 }
 
 /** A Mac with Xcode ready and nothing of Muggle's installed, then the overrides. */
@@ -67,7 +70,6 @@ export function createFakeSetup(overrides: Partial<IFakeSetupState> = {}): IFake
     ...overrides,
   };
   const system = createFakeSystem(state.machine);
-  const paths = getIosToolchainPaths(system.dataDirectory);
   const changes: string[] = [];
   const runSystemCommand = system.runCommand;
   const setup: IFakeSetup = {
@@ -78,6 +80,7 @@ export function createFakeSetup(overrides: Partial<IFakeSetupState> = {}): IFake
     proofJobs: [],
     wasMarkedDuringProof: undefined,
     markDriverInstalled: () => {
+      const paths = getIosToolchainPaths(system.dataDirectory, setup.dependencies.pins);
       for (const executable of [paths.companionExecutable, paths.pythonExecutable, paths.clientExecutable]) {
         system.files.set(executable, "");
       }
@@ -88,6 +91,9 @@ export function createFakeSetup(overrides: Partial<IFakeSetupState> = {}): IFake
       state.machine.devicesOutput = undefined;
       state.isStudioInstalled = true;
       writeIosSetupMarker(system);
+    },
+    usePins: (pins) => {
+      setup.dependencies.pins = pins;
     },
     dependencies: {
       system: {
@@ -126,7 +132,7 @@ export function createFakeSetup(overrides: Partial<IFakeSetupState> = {}): IFake
       launchProof: async (job) => {
         changes.push("proof");
         setup.proofJobs.push(job);
-        setup.wasMarkedDuringProof = system.files.has(paths.setupMarkerFile);
+        setup.wasMarkedDuringProof = isMarkedComplete(setup);
         return state.proofResult === undefined
           ? undefined
           : {
@@ -145,7 +151,7 @@ export function createFakeSetup(overrides: Partial<IFakeSetupState> = {}): IFake
 }
 
 export function isMarkedComplete(setup: IFakeSetup): boolean {
-  return setup.system.files.has(path.join(setup.system.dataDirectory, "ios", "setup-complete.json"));
+  return readIosSetupMarkerStatus(setup.system, setup.dependencies.pins) === IosSetupMarkerStatus.Current;
 }
 
 export interface ICapturedIo extends IIosSetupCommandIo {

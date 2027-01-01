@@ -87,7 +87,12 @@ describe("iOS command registration", () => {
   it("passes ios-setup only the flags given, so nothing implies consent", async () => {
     await runMuggle("ios-setup", "--json");
     await runMuggle("ios-setup", "--dry-run", "--yes");
-    expect(iosSetupCommand.mock.calls.map(([options]) => options)).toEqual([{ json: true }, { dryRun: true, yes: true }]);
+    await runMuggle("ios-setup", "--refresh");
+    expect(iosSetupCommand.mock.calls.map(([options]) => options)).toEqual([
+      { json: true },
+      { dryRun: true, yes: true },
+      { refresh: true },
+    ]);
   });
 
   it.each([

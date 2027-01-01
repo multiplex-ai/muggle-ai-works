@@ -25,6 +25,8 @@ import * as fs from "fs";
 import { platform } from "os";
 import * as path from "path";
 
+import { describeIosTesting } from "./ios-setup/ios-status.js";
+
 const logger = getLogger();
 
 /**
@@ -39,6 +41,8 @@ interface ICheckResult {
   description: string;
   /** Suggestion to fix (if failed). */
   suggestion?: string;
+  /** Shown as information: neither a pass nor a fault. */
+  isNote?: boolean;
 }
 
 /**
@@ -513,6 +517,15 @@ async function runDiagnosticsAsync (): Promise<ICheckResult[]> {
     suggestion: codexIntegrationResult.suggestion,
   });
 
+  // Check 10: iOS testing is optional, so it can be absent without being a fault
+  const iosTesting = await describeIosTesting();
+  results.push({
+    name: "iOS Testing",
+    passed: true,
+    isNote: !iosTesting.isReady,
+    description: iosTesting.description,
+  });
+
   return results;
 }
 
@@ -522,6 +535,10 @@ async function runDiagnosticsAsync (): Promise<ICheckResult[]> {
  * @returns Formatted string.
  */
 function formatCheckResult (result: ICheckResult): string {
+  if (result.isNote) {
+    return `- ${result.name}: ${result.description}`;
+  }
+
   const icon = result.passed ? "✓" : "✗";
   const color = result.passed ? "\x1b[32m" : "\x1b[31m"; // Green or Red
   const reset = "\x1b[0m";

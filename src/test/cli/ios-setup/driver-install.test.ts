@@ -199,6 +199,15 @@ describe.skipIf(!isPosix)("installDriver", () => {
     expect(fs.existsSync(inUse)).toBe(true);
   });
 
+  it("keeps the earlier driver when installing a newer one fails", async () => {
+    const { tools, served } = createFixture();
+    await installDriver(tools);
+    const newer = { ...tools, pins: { ...tools.pins, client: { ...tools.pins.client, version: "2.0.0" } } };
+    served.set("https://example.com/client.whl", Buffer.from("tampered"));
+    await expect(installDriver(newer)).rejects.toThrow("did not match");
+    expect(fs.existsSync(getIosToolchainPaths(dataDirectory, tools.pins).clientExecutable)).toBe(true);
+  });
+
   it.each(["/etc/hosts", "../../../../outside"])("refuses an archive whose link leaves its folder (%s)", async (target) => {
     const { tools } = createFixture((directory) => fs.symlinkSync(target, path.join(directory, "python", "escape")));
     await expect(installDriver(tools)).rejects.toThrow("outside its folder");

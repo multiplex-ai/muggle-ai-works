@@ -42,7 +42,7 @@ export enum XcodeProblem {
 /** State of the record that setup finished. */
 export enum IosSetupMarkerStatus {
   Missing = "missing",
-  /** Setup finished with different pins. */
+  /** Setup finished once, but with different pins or before something was changed. */
   Stale = "stale",
   Current = "current",
 }
@@ -193,6 +193,4 @@ export interface IIosToolchainSystem {
   readTextFile: (filePath: string) => string | null;
   /** Creates missing parent directories. */
   writeTextFile: (filePath: string, contents: string) => void;
-  /** Does nothing when the file is absent. */
-  removeFile: (filePath: string) => void;
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  clearIosSetupMarker,
   computePinsFingerprint,
   getIosToolchainPaths,
+  invalidateIosSetupMarker,
   IOS_TOOLCHAIN_PINS,
   IosSetupMarkerStatus,
   readIosSetupMarkerStatus,
@@ -40,8 +40,15 @@ describe("iOS setup marker", () => {
     expect(readIosSetupMarkerStatus(system)).toBe(IosSetupMarkerStatus.Missing);
     writeIosSetupMarker(system);
     expect(readIosSetupMarkerStatus(system)).toBe(IosSetupMarkerStatus.Current);
-    clearIosSetupMarker(system);
+  });
+
+  it("reads as stale once invalidated, and stays missing when setup never finished", () => {
+    const system = createFakeSystem();
+    invalidateIosSetupMarker(system);
     expect(readIosSetupMarkerStatus(system)).toBe(IosSetupMarkerStatus.Missing);
+    writeIosSetupMarker(system);
+    invalidateIosSetupMarker(system);
+    expect(readIosSetupMarkerStatus(system)).toBe(IosSetupMarkerStatus.Stale);
   });
 
   it.each(changedPins)("goes stale and moves to a new toolchain folder when the %s changes", (_label, pins) => {

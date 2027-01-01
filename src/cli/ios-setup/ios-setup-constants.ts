@@ -91,6 +91,15 @@ export const XCODE_PROBLEM_LABELS: Readonly<Record<XcodeProblem, string>> = {
 
 export const STUDIO_UPGRADE_ACTION = "The installed Studio cannot run iOS apps yet. Update Muggle with `muggle upgrade`.";
 
+/** The steps an upgrade may run unasked; every other one downloads gigabytes or needs the user. */
+export const REFRESHABLE_STEP_IDS: ReadonlySet<IosSetupStepId> = new Set([
+  IosSetupStepId.Driver,
+  IosSetupStepId.TemplateSimulator,
+  IosSetupStepId.Proof,
+]);
+export const REFRESH_NEEDS_USER = `iOS testing on this Mac needs more than a driver update. Run \`${IOS_SETUP_COMMAND}\` to see what.`;
+export const REFRESH_FAILED = `iOS testing was not updated. Run \`${IOS_SETUP_COMMAND}\` to try again.`;
+
 export const CONFIRMATION_QUESTION = "Run these steps? [y/N] ";
 export const CONFIRMATION_DECLINED = "Nothing changed.";
 export const CONFIRMATION_NEEDS_TERMINAL = `\`${IOS_SETUP_COMMAND}\` confirms once before it installs anything. Run it in a terminal, or pass --yes after reading the plan (\`${IOS_SETUP_COMMAND} --dry-run\`).`;

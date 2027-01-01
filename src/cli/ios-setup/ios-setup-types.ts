@@ -17,6 +17,8 @@ export interface IIosSetupOptions {
   yes?: boolean;
   /** Print the plan or the report as JSON. */
   json?: boolean;
+  /** Update the driver alone, and only where setup finished once. */
+  refresh?: boolean;
 }
 
 /** The setup's steps, in run order. */
@@ -149,6 +151,19 @@ export interface IIosSetupStep {
 export interface IPreparedIosSetup {
   plan: IIosSetupPlan;
   context: IIosSetupContext;
+}
+
+/** What the refresh after an upgrade touches. */
+export interface IIosUpgradeRefreshTools {
+  /** Runs the installed `muggle` and returns its exit code, null when it did not start. */
+  runCli: (args: readonly string[]) => Promise<number | null>;
+  warn: PrintLine;
+}
+
+/** One line for the status check. */
+export interface IIosTestingStatus {
+  isReady: boolean;
+  description: string;
 }
 
 /** What the command reads from and writes to, injected so tests drive it without a terminal. */

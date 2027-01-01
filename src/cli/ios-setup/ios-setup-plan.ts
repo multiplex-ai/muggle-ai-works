@@ -1,12 +1,14 @@
 /** Builds the plan `muggle ios-setup` shows before it changes anything, and runs it. */
 
 import {
-  clearIosSetupMarker,
+  invalidateIosSetupMarker,
   IosMachineState,
   readIosMachineState,
   type IosMachineReport,
   type IXcodeInstall,
 } from "../../../packages/mcps/src/shared/ios-toolchain/index.js";
+
+import type { PrintLine } from "../local-setup/local-setup-types.js";
 
 import {
   GIGABYTE,
@@ -99,8 +101,9 @@ export function findNextStep(plan: IIosSetupPlan): IIosPlannedStep | undefined {
   return plan.steps.find((step) => step.state !== IosSetupStepState.InPlace);
 }
 
-export function formatStepReport(report: IIosStepReport, stepIndex: number): string {
-  return `  ${stepIndex + 1}. ${report.title} [${IOS_SETUP_OUTCOME_LABELS[report.outcome]}]: ${report.detail}`;
+export function createStepPrinter(print: PrintLine): (report: IIosStepReport, stepIndex: number) => void {
+  return (report, stepIndex) =>
+    print(`  ${stepIndex + 1}. ${report.title} [${IOS_SETUP_OUTCOME_LABELS[report.outcome]}]: ${report.detail}`);
 }
 
 async function runStep(context: IIosSetupContext, step: IIosPlannedStep): Promise<IIosStepReport> {
@@ -116,7 +119,7 @@ async function runStep(context: IIosSetupContext, step: IIosPlannedStep): Promis
     return { ...base, outcome: IosSetupStepOutcome.Failed, detail: step.action };
   }
   try {
-    clearIosSetupMarker(context.dependencies.system);
+    invalidateIosSetupMarker(context.dependencies.system);
     return { ...base, outcome: IosSetupStepOutcome.Done, detail: await run(context) };
   } catch (error) {
     return { ...base, outcome: IosSetupStepOutcome.Failed, detail: error instanceof Error ? error.message : String(error) };

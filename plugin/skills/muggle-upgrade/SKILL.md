@@ -38,7 +38,7 @@ Two lanes ship on npm, each with its own dist-tag:
 
    Read the lane off the installed version per the table above, then take that lane's tag as the upgrade target. Do not compare across lanes.
 
-3. Run `muggle upgrade`. It updates the Electron runner, then the npm global `@muggleai/works` when it is behind its own lane's tag, and prints the version each moved from and to. `muggle upgrade --check` reports the same without installing.
+3. Run `muggle upgrade`. It updates the Electron runner, then the npm global `@muggleai/works` when it is behind its own lane's tag, and prints the version each moved from and to. Where iOS testing is set up on this Mac, it then updates the simulator driver too. `muggle upgrade --check` reports what the first two would do, without installing.
    - The package step reads the lane off the version npm has installed globally and installs that lane's tag. It never crosses lanes.
    - The runner tracks published Studio releases only. When it reports "already on the latest version", that is the newest *released* runner — code merged to the Studio repo since that release is not in it, and no upgrade command can reach it until a new runner is published. Say so rather than implying the merge shipped.
 

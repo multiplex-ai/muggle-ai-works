@@ -261,6 +261,7 @@ function createProgram (): Command {
     .option("--dry-run", "Print the plan and change nothing")
     .option("--yes", "Skip the one confirmation")
     .option("--json", "Print the plan or the report as JSON")
+    .option("--refresh", "Update the simulator driver, only where iOS testing is already set up")
     .action(iosSetupCommand);
 
   program

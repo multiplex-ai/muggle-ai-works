@@ -23,8 +23,11 @@ export interface FakeLinear {
   runner: LinearRunner;
 }
 
+/** The id Linear addresses the fake issue by. */
 export const FAKE_LINEAR_ISSUE_ID = "8d1f0c2e-3a4b-4c5d-9e6f-7a8b9c0d1e2f";
+/** The fake issue's identifier. */
 export const FAKE_LINEAR_IDENTIFIER = "ENG-123";
+/** The fake issue's link. */
 export const FAKE_LINEAR_ISSUE_URL = "https://linear.app/acme/issue/ENG-123/fix-login";
 
 /** A fake Linear holding one issue, ENG-123, with no comments; its `runner` routes on the operation's name. */

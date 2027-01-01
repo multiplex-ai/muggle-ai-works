@@ -16,7 +16,7 @@ export function createLinearRunner(environment: Record<string, string | undefine
   return (query, variables) => {
     const child = spawnSync(process.execPath, ["-e", LINEAR_REQUEST_SCRIPT], {
       input: JSON.stringify({ query: query, variables: variables }),
-      env: { ...environment, [LINEAR_API_KEY_ENV]: apiKey },
+      env: environment,
       encoding: "utf8",
       timeout: LINEAR_CHILD_TIMEOUT_MS,
       windowsHide: true,

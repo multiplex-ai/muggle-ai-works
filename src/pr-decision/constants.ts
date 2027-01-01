@@ -157,3 +157,63 @@ export const SPEC_DOCUMENT_OUTSIDE_REPO_REASON = "the recorded spec document is 
 
 /** The `Spec document:` value recording that the change has none. */
 export const NO_SPEC_DOCUMENT_VALUE = "none";
+
+/** The slot `state.md` line naming the ticket the work came from: `- Ticket: ENG-123` or a Linear issue URL. */
+export const SLOT_TICKET_LINE = /^- Ticket:\s*(.+)$/;
+
+/** A Linear issue identifier, a team key and a number: `ENG-123`. */
+export const LINEAR_IDENTIFIER_PATTERN = /\b([A-Z][A-Z0-9]*-\d+)\b/;
+
+/** Linear's GraphQL endpoint. */
+export const LINEAR_API_URL = "https://api.linear.app/graphql";
+
+/** The environment variable carrying the Linear API key. */
+export const LINEAR_API_KEY_ENV = "LINEAR_API_KEY";
+
+/** How long one Linear request may take before it is abandoned. */
+export const LINEAR_REQUEST_TIMEOUT_MS = 15000;
+
+/** How long the child process running a Linear request may live: the request's limit plus time to start and exit. */
+export const LINEAR_CHILD_TIMEOUT_MS = LINEAR_REQUEST_TIMEOUT_MS + 5000;
+
+/** The author name of a Linear comment that names no user. */
+export const LINEAR_UNKNOWN_AUTHOR_NAME = "unknown";
+
+/** Looks an issue up by identifier or id. */
+export const LINEAR_ISSUE_QUERY = "query DecisionIssue($id: String!) { issue(id: $id) { id identifier url } }";
+
+/** Creates a comment on an issue, or a reply under another comment. */
+export const LINEAR_COMMENT_CREATE_MUTATION =
+  "mutation DecisionComment($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id url } } }";
+
+/** Lists an issue's first hundred comments with their authors and parents. */
+export const LINEAR_COMMENTS_QUERY =
+  "query DecisionComments($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body createdAt parent { id } user { name } botActor { id } } } } }";
+
+/**
+ * The script a child `node` process runs for one Linear request: it reads `{ query, variables }` from stdin, posts
+ * them with the key from its environment, and prints `{ data, errorMessage }`.
+ */
+export const LINEAR_REQUEST_SCRIPT = `
+const chunks = [];
+process.stdin.on("data", (chunk) => chunks.push(chunk));
+process.stdin.on("end", async () => {
+  const print = (response) => process.stdout.write(JSON.stringify(response));
+  try {
+    const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const response = await fetch(${JSON.stringify(LINEAR_API_URL)}, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: process.env[${JSON.stringify(LINEAR_API_KEY_ENV)}] },
+      body: JSON.stringify({ query: payload.query, variables: payload.variables }),
+      signal: AbortSignal.timeout(${LINEAR_REQUEST_TIMEOUT_MS}),
+    });
+    if (!response.ok) return print({ data: null, errorMessage: "HTTP " + response.status });
+    const body = await response.json();
+    const firstError = Array.isArray(body.errors) && body.errors.length > 0 ? body.errors[0] : null;
+    if (firstError) return print({ data: null, errorMessage: String(firstError.message || "GraphQL error") });
+    return print({ data: body.data === undefined ? null : body.data, errorMessage: null });
+  } catch (error) {
+    return print({ data: null, errorMessage: String(error && error.message ? error.message : error) });
+  }
+});
+`;

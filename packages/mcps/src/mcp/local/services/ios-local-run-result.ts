@@ -13,14 +13,29 @@ import { IosLocalRunResultSchema } from "./ios-local-run-result-schemas.js";
 
 /** Reads the result Studio wrote for a run or proof; undefined when it is missing, unreadable or not that run's. */
 export function readIosLocalRunResult(params: { resultFilePath: string; runId: string }): IosLocalRunResult | undefined {
+  // Only fixed descriptions: the file can hold what the run typed, and Node's parse errors quote it.
+  const refuse = (problem: string, details: { fieldPaths?: string[] } = {}): undefined => {
+    getLogger().warn(`No usable iOS run result: the file ${problem}`, { runId: params.runId, ...details });
+    return undefined;
+  };
+
+  let text: string;
   try {
-    const result = IosLocalRunResultSchema.parse(JSON.parse(fs.readFileSync(params.resultFilePath, "utf-8")));
-    if (result.runId === params.runId) return result;
-    getLogger().warn("iOS run result names another run", { runId: params.runId, resultRunId: result.runId });
+    text = fs.readFileSync(params.resultFilePath, "utf-8");
   } catch (error) {
-    getLogger().warn("No usable iOS run result", { runId: params.runId, error: String(error) });
+    return refuse((error as NodeJS.ErrnoException).code === "ENOENT" ? "is missing" : "could not be read");
   }
-  return undefined;
+  let contents: unknown;
+  try {
+    contents = JSON.parse(text);
+  } catch {
+    return refuse("is not valid JSON");
+  }
+  const parsed = IosLocalRunResultSchema.safeParse(contents);
+  if (!parsed.success) {
+    return refuse("has the wrong shape", { fieldPaths: parsed.error.issues.map((issue) => issue.path.join(".")) });
+  }
+  return parsed.data.runId === params.runId ? parsed.data : refuse("belongs to another run");
 }
 
 function buildUpdatesWithoutResult(stopReason: RunStopReasonEnum | undefined): IosRunOutcomeUpdates {

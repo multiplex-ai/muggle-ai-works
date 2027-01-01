@@ -4,7 +4,10 @@ import {
   MUGGLE_EVENT_EMIT_TOOL,
   MUGGLE_EXECUTION_TOOL,
   MUGGLE_FEEDBACK_CREATE_TOOL,
+  MUGGLE_IOS_RUN_TOOL,
+  MUGGLE_RUN_FAILED_STATUS,
   MUGGLE_RUN_ID_LINE,
+  MUGGLE_RUN_INCONCLUSIVE_STATUS,
   MUGGLE_RUN_PASSED_STATUS,
   MUGGLE_RUN_STATUS_LINE,
 } from "./constants.js";
@@ -33,8 +36,9 @@ const serialize = (input: HookInput): string =>
 export function detectFailedRunId(input: HookInput): string | undefined {
   if (!MUGGLE_EXECUTION_TOOL.test(input.tool_name ?? "")) return undefined;
   const rendered = flattenToolResponse(input.tool_response);
-  const status = MUGGLE_RUN_STATUS_LINE.exec(rendered)?.[1];
-  if (!status || status.toLowerCase() === MUGGLE_RUN_PASSED_STATUS) return undefined;
+  const status = MUGGLE_RUN_STATUS_LINE.exec(rendered)?.[1]?.toLowerCase();
+  if (!status || status === MUGGLE_RUN_PASSED_STATUS || status === MUGGLE_RUN_INCONCLUSIVE_STATUS) return undefined;
+  if (MUGGLE_IOS_RUN_TOOL.test(input.tool_name ?? "") && status !== MUGGLE_RUN_FAILED_STATUS) return undefined;
   return MUGGLE_RUN_ID_LINE.exec(rendered)?.[1];
 }
 

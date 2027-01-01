@@ -409,6 +409,8 @@ describe("state-file pre-filters match the state guardrails.mjs writes", () => {
     e2eTestedChanges: [{ repo: "github.com/o/r", branch: "feature" }],
     unitTestsGreen: true,
     e2eRun: true,
+    isE2eRunFromSkillStart: true,
+    isIosRunUnjudged: true,
     e2eSkipped: true,
     e2eSkipCycleScoped: true,
     e2eSkipDeclaration: { code: E2eSkipCode.NoWebSurface, detail: "a CLI with no web app" },
@@ -536,5 +538,17 @@ describe("state-file pre-filters match the state guardrails.mjs writes", () => {
       .split("\n")
       .filter((line) => BOTCHED_CONTINUATION.test(line));
     expect(offending, `${wrapperScriptName} escapes a line continuation as \\n`).toEqual([]);
+  });
+});
+
+describe("PostToolUseFailure", () => {
+  const launchedFor = (toolName: string): string[] =>
+    commandsForSlot(loadHooksManifest(), { event: HookEvent.PostToolUseFailure, toolName: toolName }, {}).map((hook) => hook.command);
+
+  it("launches the test recorder for the iOS run and for no other tool", () => {
+    expect(launchedFor("mcp__plugin_muggle_muggle__muggle-local-execute-ios-run").join()).toContain("guardrail-record-tests.sh");
+    for (const toolName of ["Bash", "mcp__plugin_muggle_muggle__muggle-local-execute-replay"]) {
+      expect(launchedFor(toolName)).toEqual([]);
+    }
   });
 });

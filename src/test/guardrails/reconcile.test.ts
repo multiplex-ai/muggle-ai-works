@@ -55,6 +55,22 @@ describe("findCancelledRecorderEvents", () => {
     ]);
   });
 
+  it("rebuilds the run a failed tool call was cancelled on, with the error text as its response", () => {
+    const failedResult = JSON.stringify({
+      type: "user",
+      uuid: "result-toolu_a",
+      cwd: "/repo",
+      message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_a", content: "**Status:** failed", is_error: true }] },
+      toolUseResult: "Error: **Status:** failed",
+    });
+    const cancelled = cancelledLine("rec-1", "toolu_a").replaceAll("PostToolUse", "PostToolUseFailure");
+    const [replayed] = findCancelledRecorderEvents([toolCallLine("toolu_a", "x"), failedResult, cancelled].join("\n"), session);
+    expect(replayed.replayPayload).toMatchObject({
+      hook_event_name: "PostToolUseFailure",
+      tool_response: { output: "**Status:** failed" },
+    });
+  });
+
   it("returns only records written after the watermark", () => {
     const transcript = [
       toolCallLine("toolu_a", "pnpm test"),

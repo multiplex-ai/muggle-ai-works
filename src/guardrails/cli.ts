@@ -95,7 +95,7 @@ import {
   isDebugSkipMarker,
   undebuggedFailedRuns,
 } from "./debugPath.js";
-import { isTestCommand, testsPassed, isE2ERun } from "./testsGreen.js";
+import { isTestCommand, testsPassed, isE2ERun, isIosRunUnjudged, isMuggleTestStart } from "./testsGreen.js";
 import { e2eGateDecision, E2eGateAction, isEnvironmentSkip, MAX_E2E_BLOCKS, shouldRunE2E } from "./shouldRunE2E.js";
 import { buildE2eOwedReason } from "./e2eOwedReason.js";
 import {
@@ -506,6 +506,7 @@ function recordTests(): string {
     run: {
       unitTestPassed: isUnitTestPass,
       e2eRan: isE2ERun(input),
+      isIosRunUnjudged: isIosRunUnjudged(input),
       e2eSkipped: acceptedSkip !== null,
       e2eSkipCycleScoped: acceptedSkip !== null && CYCLE_SCOPED_SKIP_CODES.includes(acceptedSkip.code),
     },
@@ -586,7 +587,7 @@ function skillStages(): string {
     kind: StateMutationKind.SkillInvocation,
     skillName: skillName,
     stagePaths: stagePaths,
-    emittedRun: { unitTestPassed: false, e2eRan: isE2ERun(input), e2eSkipped: false, e2eSkipCycleScoped: false },
+    emittedRun: { unitTestPassed: false, e2eRan: isE2ERun(input), isSkillStart: isMuggleTestStart(input), e2eSkipped: false, e2eSkipCycleScoped: false },
     testedChange: resolveTestedChange(),
     isBuildEntry: isMuggleDoForwardInvocation(`/${skillName} ${input.tool_input?.args ?? ""}`),
   });

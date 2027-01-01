@@ -81,4 +81,5 @@ export const PROGRESS_STATUS_LABELS: Record<E2eProgressStatus, string> = {
   [E2eProgressStatus.Queued]: "⏳ Queued",
   [E2eProgressStatus.Passed]: "✅ Passed",
   [E2eProgressStatus.Failed]: "❌ Failed",
+  [E2eProgressStatus.Inconclusive]: "⚠️ Inconclusive",
 };

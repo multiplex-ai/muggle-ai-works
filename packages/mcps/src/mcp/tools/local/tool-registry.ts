@@ -173,6 +173,7 @@ import { createUserHandoverProgressListener, formatRunUserHandoverLine } from ".
 import { formatRunCheckoutRefusal } from "./run-checkout-refusal.js";
 import { formatRunStackRefusal, formatStackChangedDuringRun } from "./run-stack-refusal.js";
 import { secretEntryRequestTool, secretSafeListTool, secretSafeRemoveTool } from "./secret-entry-tools.js";
+import { executeIosRunTool, testPreflightTool } from "./ios-local-run-tools.js";
 import { runHandoverRespondTool, runWaitTool } from "./run-handover-tools.js";
 import { createFirstRunWaitSignal } from "./first-run-wait-signal.js";
 import { reportWaitingRunAsync } from "./run-report.js";
@@ -1563,6 +1564,8 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   executeTestGenerationTool,
   executeReplayTool,
   cancelExecutionTool,
+  executeIosRunTool,
+  testPreflightTool,
   iosRunViewOpenTool,
   // Preferences tools
   preferencesSetTool,

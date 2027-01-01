@@ -14,3 +14,5 @@ export * from "./taste-profile-schemas.js";
 export * from "./secret-entry-schemas.js";
 export * from "./gmail-schemas.js";
 export * from "./ios-run-view-schemas.js";
+export * from "./ios-local-run-schemas.js";
+export * from "./test-preflight-schemas.js";

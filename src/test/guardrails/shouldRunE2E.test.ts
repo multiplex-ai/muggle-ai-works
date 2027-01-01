@@ -8,6 +8,7 @@ import {
   applyRecordedRun,
 } from "../../guardrails/shouldRunE2E";
 import { E2eSkipCode } from "../../e2e-skip/types";
+import type { GuardrailState, RecordedRun } from "../../guardrails/types";
 
 describe("applyE2eSkipDeclaration", () => {
   const state = { sessionId: "s", prsHandled: [] };
@@ -173,5 +174,34 @@ describe("applyRecordedRun", () => {
 
   it("returns the same reference when nothing was recorded", () => {
     expect(applyRecordedRun(base, { unitTestPassed: false, e2eRan: false })).toBe(base);
+  });
+});
+
+describe("an iOS run that did not judge the app", () => {
+  const owed: GuardrailState = { sessionId: "s", prsHandled: [], unitTestsGreen: true };
+  const skillStart = { e2eRan: true, isSkillStart: true };
+  const unjudged = { isIosRunUnjudged: true };
+  const judged = { e2eRan: true };
+  const isOwedAfter = (...runs: RecordedRun[]): boolean => shouldRunE2E(runs.reduce(applyRecordedRun, owed));
+
+  it("leaves the run owed, before or after muggle-test starts", () => {
+    expect(isOwedAfter(skillStart, unjudged)).toBe(true);
+    expect(isOwedAfter(skillStart, unjudged, skillStart)).toBe(true);
+    expect(isOwedAfter(unjudged, skillStart)).toBe(true);
+  });
+
+  it("takes nothing from a run that judged an app, whichever came first", () => {
+    expect(isOwedAfter(skillStart, judged, unjudged)).toBe(false);
+    expect(isOwedAfter(skillStart, unjudged, judged)).toBe(false);
+    expect(isOwedAfter(judged, skillStart, unjudged)).toBe(false);
+  });
+
+  it("leaves a clean skip and a web run counting as before", () => {
+    expect(isOwedAfter(skillStart)).toBe(false);
+    expect(isOwedAfter(judged)).toBe(false);
+  });
+
+  it("is forgotten at the next green unit run", () => {
+    expect(isOwedAfter(unjudged, { unitTestPassed: true }, skillStart)).toBe(false);
   });
 });

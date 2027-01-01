@@ -3,7 +3,7 @@ import {
   GUARDRAIL_HOOK_COMMAND_MARKER,
   GUARDRAIL_SUBCOMMAND_ASSIGNMENT,
   HOOK_COMMAND_SCRIPTS,
-  RECONCILED_HOOK_EVENT,
+  RECONCILED_HOOK_EVENTS,
   REWAKE_HOOK_SCRIPT,
   TRANSCRIPT_HOOK_CANCELLED_TYPE,
 } from "./constants.js";
@@ -39,13 +39,13 @@ function toolResponseFor(line: TranscriptLine, block: TranscriptContentBlock): H
 }
 
 function isCancelledSyncRecorderRecord(record: TranscriptLine["attachment"]): boolean {
-  if (record?.type !== TRANSCRIPT_HOOK_CANCELLED_TYPE || record.hookEvent !== RECONCILED_HOOK_EVENT) return false;
+  if (record?.type !== TRANSCRIPT_HOOK_CANCELLED_TYPE || !RECONCILED_HOOK_EVENTS.includes(record.hookEvent ?? "")) return false;
   const command = record.command ?? "";
   return command.includes(GUARDRAIL_HOOK_COMMAND_MARKER) && !command.includes(REWAKE_HOOK_SCRIPT);
 }
 
 /**
- * Every PostToolUse run of a synchronous guardrail command that the transcript records Claude Code cancelling after
+ * Every PostToolUse or PostToolUseFailure run of a synchronous guardrail command that the transcript records Claude Code cancelling after
  * the record `afterRecordUuid` names, each paired with the tool call and result it was fired for.
  *
  * A cancelled record whose tool call or result fell outside the tail cannot be rebuilt and is left out. When the
@@ -83,7 +83,7 @@ export function findCancelledRecorderEvents(
           session_id: sessionInput.session_id,
           transcript_path: sessionInput.transcript_path,
           cwd: toolResult.line.cwd ?? line.cwd ?? sessionInput.cwd,
-          hook_event_name: RECONCILED_HOOK_EVENT,
+          hook_event_name: record.hookEvent,
           tool_name: toolCall.name,
           tool_input: toolCall.input,
           tool_response: toolResponseFor(toolResult.line, toolResult.block),

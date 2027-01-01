@@ -6,8 +6,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getLogger } from "../shared/logger.js";
 import { LlmSource } from "../shared/llm-source/llm-source-types.js";
 import { IosRunVerdictEnum } from "../mcp/e2e/contracts/ios-pool-types.js";
 import { RunStopReasonEnum } from "../mcp/local/services/execution-stop-types.js";
@@ -108,6 +109,50 @@ describe("readIosLocalRunResult", () => {
   ])("returns nothing for %s", (_description, written) => {
     expect(readWritten(written)).toBeUndefined();
   });
+});
+
+describe("what an unusable result leaves in the log", () => {
+  const PASSWORD = "hunter2-made-up";
+  const readAndGetWarning = (read: () => unknown): string => {
+    const warn = vi.spyOn(getLogger(), "warn").mockReturnValue(getLogger());
+    expect(read()).toBeUndefined();
+    const logged = JSON.stringify(warn.mock.calls);
+    warn.mockRestore();
+    return logged;
+  };
+
+  it("says a file is missing", () => {
+    const read = () => readIosLocalRunResult({ resultFilePath: resultFilePath, runId: RUN_ID });
+    expect(readAndGetWarning(read)).toContain("is missing");
+  });
+
+  it("says a file cannot be read", () => {
+    const read = () => readIosLocalRunResult({ resultFilePath: tempDir, runId: RUN_ID });
+    expect(readAndGetWarning(read)).toContain("could not be read");
+  });
+
+  it.each([
+    ["cut-off", `{"evidence":"${PASSWORD}`, "is not valid JSON"],
+    ["not JSON at all", PASSWORD, "is not valid JSON"],
+    ["of the wrong shape", { ...contract.runResult, status: PASSWORD, [PASSWORD]: 1 }, "status"],
+    ["another run's", { ...contract.runResult, runId: PASSWORD }, "another run"],
+  ])("quotes nothing from a file that is %s", (_description, written, explanation) => {
+    const logged = readAndGetWarning(() => readWritten(written));
+
+    expect(logged).toContain(explanation);
+    expect(logged).not.toContain("hunter2");
+  });
+});
+
+describe("screenshot names", () => {
+  it.each(["../../../etc/secret.jpg", "/etc/secret.jpg", "a\\b.jpg", "..", "step_000.jpg/..", "step_000.png", ""])(
+    "refuses %j",
+    (fileName) => {
+      expect(readWritten({ ...contract.runResult, finalScreenshotFileName: fileName })).toBeUndefined();
+      const steps = [{ ...contract.runResult.steps[0], screenshotFileName: fileName }];
+      expect(readWritten({ ...contract.runResult, steps: steps })).toBeUndefined();
+    },
+  );
 });
 
 describe("buildIosRunOutcomeUpdates", () => {

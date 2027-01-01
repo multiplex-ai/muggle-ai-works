@@ -4,6 +4,9 @@
  */
 export const STOP_REQUEST_GRACE_MS = 90_000;
 
+/** The same for an iOS run. Longer than the 180 s Studio allows itself to delete the simulator after a stop. */
+export const IOS_STOP_REQUEST_GRACE_MS = 210_000;
+
 /**
  * Suffix of the file that asks the studio to stop: `<tempDir>/<runId>_stop_requested`. The studio watches this
  * exact name, next to the `<runId>_input.json` and `<runId>_runtime_dir.txt` it already shares with the MCP.

@@ -20,13 +20,16 @@ const RESULT_BASE_FIELDS = {
   finishedAtMs: z.number(),
 };
 
+/** A plain name, so no reader can be led out of the run's screenshot folder. */
+const ScreenshotFileNameSchema = z.string().regex(/^[\w-]+\.jpe?g$/);
+
 const StepSchema = z.object({
   stepIndex: z.number().int().nonnegative(),
   occurredAtMs: z.number(),
   description: z.string(),
   actionName: z.string(),
   outcome: z.nativeEnum(IosLocalRunStepOutcomeEnum),
-  screenshotFileName: z.string().optional(),
+  screenshotFileName: ScreenshotFileNameSchema.optional(),
   tapMarker: z.object({ x: z.number(), y: z.number() }).optional(),
 });
 
@@ -40,7 +43,7 @@ const AppResultSchema = z.object({
   bundleId: z.string().optional(),
   deviceName: z.string().optional(),
   steps: z.array(StepSchema),
-  finalScreenshotFileName: z.string().optional(),
+  finalScreenshotFileName: ScreenshotFileNameSchema.optional(),
 });
 
 const ProofResultSchema = z.object({

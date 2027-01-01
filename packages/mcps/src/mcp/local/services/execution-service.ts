@@ -37,7 +37,8 @@ import {
   requestGracefulStopAsync,
   resolveStoppedRunStatus,
 } from "./execution-stop.js";
-import { RunStopReasonEnum } from "./execution-stop-types.js";
+import { IOS_STOP_REQUEST_GRACE_MS } from "./execution-stop-constants.js";
+import { RunStopReasonEnum, type IStoppableProcess } from "./execution-stop-types.js";
 import {
   DEFAULT_GENERATION_TIMEOUT_MS,
   DEFAULT_REPLAY_TIMEOUT_MS,
@@ -76,7 +77,13 @@ import { describeElectronSpawnFailure } from "./spawn-failure-message.js";
 import { describeRunnerExit } from "./runner-exit-message.js";
 import { resolveEffectiveFreshSession } from "./fresh-session.js";
 import { readStudioBuildAsync } from "./studio-build.js";
+import { createStudioProcessGroup } from "./studio-process-group.js";
+import { SCREENSHOT_FILE_EXTENSION } from "./run-view/run-view-constants.js";
+import { SDK_LOG_ENV_NAMES } from "./studio-run-mode-constants.js";
+import { StudioRunModeEnum } from "./studio-run-mode-types.js";
+import { StudioTerminatedError } from "./studio-terminated-error.js";
 import type { ILocalExecutionContext } from "./run-result-storage-service.js";
+import type { IosLocalExecutionContext } from "../types/run-result-storage-types.js";
 import type { RunResultStatus } from "./run-result-storage-service.js";
 import { WebsiteScanExitEnum } from "./website-scan-types.js";
 import type { IWebsiteScanExecutionResult } from "./website-scan-types.js";
@@ -90,8 +97,10 @@ const logger = getLogger();
 interface IInternalExecutionProcess {
   /** Run ID. */
   runId: string;
-  /** Child process. */
-  process: ReturnType<typeof spawn>;
+  /** The Studio process, or its whole group. */
+  process: IStoppableProcess;
+  /** How long a stop may take; the web runs' when absent. */
+  stopGraceMs?: number;
   /** Run status. */
   status: RunResultStatus;
   /** Started timestamp. */
@@ -102,6 +111,8 @@ interface IInternalExecutionProcess {
   stopReason?: RunStopReasonEnum;
   /** Kills the process if it has not stopped by the end of the grace period. */
   hardKillTimer?: ReturnType<typeof setTimeout>;
+  /** Set once the grace period ran out and the process was killed. */
+  isHardKilled?: boolean;
   /** Set once the process has exited and its result has been delivered. */
   hasSettled: boolean;
   /** Captured stdout. */
@@ -113,7 +124,7 @@ interface IInternalExecutionProcess {
 /**
  * Electron process completion payload.
  */
-interface IElectronExecutionResult {
+export interface IElectronExecutionResult {
   /** Process exit code. */
   exitCode: number;
   /** Captured stdout. */
@@ -124,6 +135,8 @@ interface IElectronExecutionResult {
   electronCwd: string;
   /** Set when the MCP stopped the run; such a run is never recorded as passed, whatever its exit code. */
   stopReason?: RunStopReasonEnum;
+  /** Set when a stopped run outlasted its grace period and was killed, so it may not have cleaned up. */
+  isHardKilled?: boolean;
 }
 
 /**
@@ -280,23 +293,17 @@ async function findPackageJsonAsync(): Promise<{
   );
 }
 
-/**
- * Read local execution environment details for upload metadata.
- */
-async function getLocalExecutionContextBaseAsync(params: {
+/** The execution details every run records, whatever it drives. */
+export async function readLocalExecutionEnvironmentAsync(params: {
   runByUserId: string;
-  originalUrl: string;
-  productionUrl: string;
   electronAppPath: string | null;
-}): Promise<ILocalExecutionContext> {
+}): Promise<IosLocalExecutionContext> {
   const packageJson = await findPackageJsonAsync();
   const studioBuild = params.electronAppPath
     ? await readStudioBuildAsync({ executablePath: params.electronAppPath, platformName: os.platform() })
     : undefined;
 
   return {
-    originalUrl: params.originalUrl,
-    productionUrl: params.productionUrl,
     runByUserId: params.runByUserId,
     machineHostname: os.hostname(),
     osInfo: `${os.platform()} ${os.release()} ${os.arch()}`,
@@ -307,9 +314,25 @@ async function getLocalExecutionContextBaseAsync(params: {
 }
 
 /**
+ * Read local execution environment details for upload metadata.
+ */
+async function getLocalExecutionContextBaseAsync(params: {
+  runByUserId: string;
+  originalUrl: string;
+  productionUrl: string;
+  electronAppPath: string | null;
+}): Promise<ILocalExecutionContext> {
+  return {
+    originalUrl: params.originalUrl,
+    productionUrl: params.productionUrl,
+    ...(await readLocalExecutionEnvironmentAsync(params)),
+  };
+}
+
+/**
  * Build auth content for electron-app.
  */
-async function buildStudioAuthContentAsync(): Promise<{ accessToken: string; email: string; userId: string }> {
+export async function buildStudioAuthContentAsync(): Promise<{ accessToken: string; email: string; userId: string }> {
   const identity = await resolveLocalRunIdentityAsync();
 
   return {
@@ -382,7 +405,7 @@ async function moveResultsToArtifacts(params: {
  * @param params.stdout - Captured stdout from electron-app.
  * @param params.stderr - Captured stderr from electron-app.
  */
-async function writeExecutionLogs(params: {
+export async function writeExecutionLogs(params: {
   runId: string;
   stdout: string;
   stderr: string;
@@ -419,13 +442,20 @@ async function writeExecutionLogs(params: {
  *    Electron builds that don't yet write the marker.
  * 3. Copy that dir to `<sessionsDir>/<runId>/electron-runtime/`.
  *
+ * Without `spawnAtMs` only the marker counts, so another run's folder is never taken for this one's.
+ *
+ * With `isScreenshotsOnly`, every other file is left out: an iOS run's steps are published separately, masked.
+ *
  * Best-effort — never throws. Failed preservation logs a warning and returns.
+ *
+ * @returns The run's own runtime directory, when one was found.
  */
-async function preserveElectronRuntimeArtifacts(params: {
+export async function preserveElectronRuntimeArtifacts(params: {
   runId: string;
   electronCwd: string;
-  spawnAtMs: number;
-}): Promise<void> {
+  spawnAtMs?: number;
+  isScreenshotsOnly?: boolean;
+}): Promise<string | undefined> {
   try {
     const tempDir = await ensureTempDir();
     const markerPath = path.join(tempDir, `${params.runId}_runtime_dir.txt`);
@@ -444,7 +474,7 @@ async function preserveElectronRuntimeArtifacts(params: {
       }
     }
 
-    if (runtimeDir === null) {
+    if (runtimeDir === null && params.spawnAtMs !== undefined) {
       runtimeDir = await scanForRuntimeDirByMtime({
         electronCwd: params.electronCwd,
         spawnAtMs: params.spawnAtMs,
@@ -453,7 +483,7 @@ async function preserveElectronRuntimeArtifacts(params: {
 
     if (runtimeDir === null) {
       logger.info("No Electron runtime dir found to preserve", { runId: params.runId });
-      return;
+      return undefined;
     }
 
     try {
@@ -464,13 +494,19 @@ async function preserveElectronRuntimeArtifacts(params: {
         runtimeDir: runtimeDir,
       });
       await fs.unlink(markerPath).catch(() => undefined);
-      return;
+      return undefined;
     }
 
     const storage = getStorageService();
     const destDir = path.join(storage.getSessionsDir(), params.runId, "electron-runtime");
     await fs.mkdir(destDir, { recursive: true });
-    await fs.cp(runtimeDir, destDir, { recursive: true });
+    await fs.cp(runtimeDir, destDir, {
+      recursive: true,
+      ...(params.isScreenshotsOnly && {
+        filter: async (source: string) =>
+          path.extname(source) === SCREENSHOT_FILE_EXTENSION || (await fs.lstat(source)).isDirectory(),
+      }),
+    });
 
     logger.info("Preserved Electron runtime artifacts", {
       runId: params.runId,
@@ -479,11 +515,13 @@ async function preserveElectronRuntimeArtifacts(params: {
     });
 
     await fs.unlink(markerPath).catch(() => undefined);
+    return runtimeDir;
   } catch (preserveError) {
     logger.warn("Failed to preserve Electron runtime artifacts", {
       runId: params.runId,
       error: preserveError instanceof Error ? preserveError.message : String(preserveError),
     });
+    return undefined;
   }
 }
 
@@ -571,6 +609,10 @@ async function stopExecutionGracefullyAsync(params: {
     runId: processInfo.runId,
     reason: params.reason,
     child: processInfo.process,
+    graceMs: processInfo.stopGraceMs,
+    onHardKill: () => {
+      processInfo.isHardKilled = true;
+    },
   });
   // The process may have exited while the request was being written.
   if (processInfo.hasSettled) {
@@ -632,9 +674,9 @@ function createUserHandoverRunListener(params: {
 /**
  * Spawn electron-app in the requested mode and wait for completion.
  */
-async function executeElectronAppAsync(params: {
+export async function executeElectronAppAsync(params: {
   runId: string;
-  runType: "generation" | "replay" | "websiteScan";
+  runMode: StudioRunModeEnum;
   electronAppPath: string | null;
   /** The Studio browses in a session folder of the run's own, removed once the run's process exits. */
   isRunSessionDirSupported: boolean;
@@ -652,10 +694,12 @@ async function executeElectronAppAsync(params: {
   safeRefs?: Record<string, string>;
   /** Environment the run adds for answers and input requests, such as its answer key; never logged. */
   runInteractionEnv?: Record<string, string>;
+  /** Applied to Studio's output wherever it leaves this function: the result, an error or a log. */
+  redactOutput?: (output: string) => string;
 }): Promise<IElectronExecutionResult> {
-  const mode = params.runType === "replay" ? "engine" : "explore";
+  const isIosRun = params.runMode === StudioRunModeEnum.IosRun;
   const electronAppPath = requireElectronAppPath(params.electronAppPath);
-  const spawnArgs = [mode, params.scriptFilePath, params.mutationsFilePath ?? "", params.authFilePath];
+  const spawnArgs: string[] = [params.runMode, params.scriptFilePath, params.mutationsFilePath ?? "", params.authFilePath];
 
   if (params.showUi) {
     spawnArgs.push("--show-ui");
@@ -675,13 +719,16 @@ async function executeElectronAppAsync(params: {
   const runSessionEnv = params.isRunSessionDirSupported ? buildStudioRunSessionEnv(params.runId) : {};
   const electronEnv = { ...safeRefEnv, ...(params.runInteractionEnv ?? {}), ...runSessionEnv };
   delete electronEnv.ELECTRON_RUN_AS_NODE;
+  if (isIosRun) {
+    SDK_LOG_ENV_NAMES.forEach((name) => delete electronEnv[name]);
+  }
   if (params.isRunSessionDirSupported) {
     void removeAbandonedStudioRunSessionDirsAsync();
   }
 
   logger.info("Spawning electron-app for local execution", {
     runId: params.runId,
-    mode: mode,
+    mode: params.runMode,
     electronAppPath: electronAppPath,
     spawnArgs: spawnArgs,
     isRunSessionDirSupported: params.isRunSessionDirSupported,
@@ -694,11 +741,15 @@ async function executeElectronAppAsync(params: {
     stdio: ["ignore", "pipe", "pipe"],
     env: electronEnv,
     cwd: electronCwd,
+    ...(isIosRun && { detached: true }),
   });
+  // An iOS run leads a process group of its own, so the simulator tools it started end with it.
+  const stoppableProcess = isIosRun ? createStudioProcessGroup(child) : child;
 
   const processInfo: IInternalExecutionProcess = {
     runId: params.runId,
-    process: child,
+    process: stoppableProcess,
+    stopGraceMs: isIosRun ? IOS_STOP_REQUEST_GRACE_MS : undefined,
     status: "running",
     startedAt: Date.now(),
     hasSettled: false,
@@ -706,6 +757,12 @@ async function executeElectronAppAsync(params: {
     capturedStderr: "",
   };
   activeProcesses.set(params.runId, processInfo);
+
+  const { redactOutput = (output: string): string => output } = params;
+  const readOutput = (): { stdout: string; stderr: string } => ({
+    stdout: redactOutput(processInfo.capturedStdout),
+    stderr: redactOutput(processInfo.capturedStderr),
+  });
 
   return await new Promise<IElectronExecutionResult>((resolve, reject) => {
     const finalize = (result: { ok: boolean; payload: IElectronExecutionResult | Error }) => {
@@ -778,15 +835,21 @@ async function executeElectronAppAsync(params: {
       });
       // Settled at once: a failed spawn can also emit "close", which must not win with a bare exit code.
       finalize({ ok: false, payload: new Error(spawnFailureMessage) });
+      const output = readOutput();
       // The message points at the run's logs; a spawn that failed has written none of its own.
       writeExecutionLogs({
         runId: params.runId,
-        stdout: processInfo.capturedStdout,
-        stderr: `${processInfo.capturedStderr}${spawnFailureMessage}\n`,
+        stdout: output.stdout,
+        stderr: `${output.stderr}${spawnFailureMessage}\n`,
       }).catch((logWriteError: unknown) => {
         logger.warn("Could not write the spawn failure to the run's logs", { error: String(logWriteError) });
       });
     });
+
+    if (isIosRun) {
+      // "close" waits for every holder of Studio's output, so one left running would hold the run open.
+      child.on("exit", () => stoppableProcess.kill("SIGTERM"));
+    }
 
     child.on("close", (code, signal) => {
       const exitCode = code ?? -1;
@@ -795,10 +858,10 @@ async function executeElectronAppAsync(params: {
           ok: true,
           payload: {
             exitCode: exitCode,
-            stdout: processInfo.capturedStdout,
-            stderr: processInfo.capturedStderr,
+            ...readOutput(),
             electronCwd: electronCwd,
             stopReason: processInfo.stopReason,
+            isHardKilled: processInfo.isHardKilled,
           },
         });
         return;
@@ -806,11 +869,7 @@ async function executeElectronAppAsync(params: {
       if (signal) {
         finalize({
           ok: false,
-          payload: new Error(
-            `Electron execution terminated by signal ${signal}.\n` +
-              `STDOUT:\n${processInfo.capturedStdout}\n` +
-              `STDERR:\n${processInfo.capturedStderr}`,
-          ),
+          payload: new StudioTerminatedError({ signal: signal, ...readOutput() }),
         });
         return;
       }
@@ -819,8 +878,7 @@ async function executeElectronAppAsync(params: {
         ok: true,
         payload: {
           exitCode: exitCode,
-          stdout: processInfo.capturedStdout,
-          stderr: processInfo.capturedStderr,
+          ...readOutput(),
           electronCwd: electronCwd,
         },
       });
@@ -1002,7 +1060,7 @@ async function runTestGenerationLocked(params: {
         runStudioAsync: () =>
           executeElectronAppAsync({
             runId: runId,
-            runType: "generation",
+            runMode: StudioRunModeEnum.Explore,
             electronAppPath: electronAppPath,
             isRunSessionDirSupported: params.studioLaunch.isRunSessionDirSupported,
             scriptFilePath: inputFilePath,
@@ -1337,7 +1395,7 @@ async function runReplayLocked(params: {
         runStudioAsync: () =>
           executeElectronAppAsync({
             runId: runId,
-            runType: "replay",
+            runMode: StudioRunModeEnum.Engine,
             electronAppPath: electronAppPath,
             isRunSessionDirSupported: params.studioLaunch.isRunSessionDirSupported,
             scriptFilePath: inputFilePath,
@@ -1526,7 +1584,7 @@ async function runWebsiteScanLocked(params: {
   try {
     const executionResult = await executeElectronAppAsync({
       runId: runId,
-      runType: "websiteScan",
+      runMode: StudioRunModeEnum.Explore,
       electronAppPath: params.studioLaunch.electronAppPath,
       isRunSessionDirSupported: params.studioLaunch.isRunSessionDirSupported,
       scriptFilePath: inputFilePath,

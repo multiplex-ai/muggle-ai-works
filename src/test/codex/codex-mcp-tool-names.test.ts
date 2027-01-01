@@ -11,7 +11,7 @@ import {
   MUGGLE_FEEDBACK_CREATE_TOOL,
   MUGGLE_SKILL_EMIT_TOOL,
 } from "../../guardrails/constants.js";
-import { deriveBashHookCommand } from "../../../scripts/build-codex-hooks.mjs";
+import { CLAUDE_CODE_ONLY_EVENTS, deriveBashHookCommand } from "../../../scripts/build-codex-hooks.mjs";
 
 // Codex names an MCP tool `mcp__<server>__<tool>` with every character outside
 // [A-Za-z0-9_] turned into `_` — to the model and to hooks alike — so the
@@ -53,6 +53,7 @@ function mcpMatchersByHook(manifestPath: string, bashCommandOf: (command: string
   const manifest = JSON.parse(readFileSync(manifestPath, "utf-8")) as HooksManifest;
   const matchers = new Map<string, string>();
   for (const [event, groups] of Object.entries(manifest.hooks)) {
+    if (CLAUDE_CODE_ONLY_EVENTS.includes(event)) continue;
     for (const group of groups) {
       if (!group.matcher?.startsWith("mcp__")) continue;
       for (const hook of group.hooks) {

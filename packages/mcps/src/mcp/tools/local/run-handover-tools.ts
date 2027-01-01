@@ -53,7 +53,7 @@ export const runWaitTool: ILocalMcpTool = {
     const isRunInProgress = runResult.status === "pending" || runResult.status === "running";
     return {
       content: await reportRunAtWaitOrEndAsync({ runResult: runResult, requestHostForm: ctx.requestHostForm }),
-      isError: !isRunInProgress && runResult.status !== "passed",
+      isError: !isRunInProgress && runResult.status !== "passed" && runResult.status !== "inconclusive",
       data: runResult,
     };
   },

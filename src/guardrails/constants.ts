@@ -215,7 +215,12 @@ export const ANY_TEST_CASE = "*";
 // The local execution tools the classification gate stands in front of, and the
 // pair whose non-passing result owes a debug path. Both burn a real browser run
 // (~5 minutes), which is what makes a pre-flight check worth a hook.
-export const MUGGLE_EXECUTION_TOOL = mcpToolNamePattern("muggle-local-(execute-test-generation|execute-replay)");
+export const MUGGLE_EXECUTION_TOOL = mcpToolNamePattern(
+  "muggle-local-(execute-test-generation|execute-replay|execute-ios-run)",
+);
+
+/** The local iOS run, the one execution that can end without judging the app. */
+export const MUGGLE_IOS_RUN_TOOL = mcpToolNamePattern("muggle-local-execute-ios-run");
 
 // The tools that start an acceptance run: the local execution tools and the
 // remote replay launches. The run lookups name a replay too
@@ -288,6 +293,9 @@ export const FAILURE_DIAGNOSIS_EVENT = /-failure-(classified|resolved)$/;
 export const MUGGLE_RUN_ID_LINE = /\*\*Run ID:\*\*\s*([^\s*]+)/;
 export const MUGGLE_RUN_STATUS_LINE = /\*\*Status:\*\*\s*([A-Za-z_]+)/;
 export const MUGGLE_RUN_PASSED_STATUS = "passed";
+export const MUGGLE_RUN_FAILED_STATUS = "failed";
+/** The run says nothing about the app: neither a pass nor a failure. */
+export const MUGGLE_RUN_INCONCLUSIVE_STATUS = "inconclusive";
 export const MUGGLE_RUN_VIEW_URL_LINE = /\*\*View URL:\*\*\s*(https?:\/\/\S+)/;
 
 // GitHub's GraphQL mutation that closes a review thread. The `\b` prefix is
@@ -572,8 +580,8 @@ export const REWAKE_ANCHOR_ROLE_BY_EVENT: Record<string, string> = {
   UserPromptSubmit: "user",
 };
 
-/** The hook event whose cancelled synchronous runs the Stop companion reconciles from the transcript. */
-export const RECONCILED_HOOK_EVENT = "PostToolUse";
+/** The hook events whose cancelled synchronous runs the Stop companion reconciles from the transcript. */
+export const RECONCILED_HOOK_EVENTS: readonly string[] = ["PostToolUse", "PostToolUseFailure"];
 
 // The transcript hook record a reconcile last replayed, as `<session>.reconciled-record`
 // holding its uuid, so a later turn end replays only records written after it.

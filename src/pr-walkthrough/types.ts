@@ -41,6 +41,8 @@ export enum E2eProgressStatus {
   Queued = "queued",
   Passed = "passed",
   Failed = "failed",
+  /** The run ended without judging the app. */
+  Inconclusive = "inconclusive",
 }
 
 /** One test case's row in the progress table an in-flight run's banner carries. */

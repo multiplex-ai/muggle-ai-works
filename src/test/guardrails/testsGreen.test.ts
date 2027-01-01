@@ -82,6 +82,26 @@ describe("testsGreen", () => {
     expect(isE2ERun({ tool_name: `mcp__muggle__${serverToolName.replaceAll("-", "_")}` })).toBe(false);
   });
 
+  it.each([
+    ["passed", true],
+    ["failed", true],
+    ["inconclusive", false],
+    ["cancelled", false],
+  ])("counts an iOS run that ended %s as an E2E run: %s", (status, isCounted) => {
+    expect(
+      isE2ERun({
+        tool_name: "mcp__plugin_muggle_muggle__muggle-local-execute-ios-run",
+        tool_response: { content: `**Run ID:** run-1\n**Status:** ${status}` },
+      }),
+    ).toBe(isCounted);
+  });
+
+  it("does not count an iOS run that was refused", () => {
+    expect(
+      isE2ERun({ tool_name: "muggle-local-execute-ios-run", tool_response: "iOS test not started." }),
+    ).toBe(false);
+  });
+
   it("counts the muggle-test skill's own telemetry emit as an E2E run (clean SKIP included)", () => {
     expect(
       isE2ERun({

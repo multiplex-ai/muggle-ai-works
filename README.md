@@ -5,7 +5,7 @@ Muggle AI ([muggle-ai.com](https://www.muggle-ai.com)) helps you **ship faster t
 [![npm](https://img.shields.io/npm/v/@muggleai/works.svg)](https://www.npmjs.com/package/@muggleai/works)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org)
-[![MCP tools](https://img.shields.io/badge/MCP%20tools-183-blue.svg)](#mcp-tool-reference)
+[![MCP tools](https://img.shields.io/badge/MCP%20tools-185-blue.svg)](#mcp-tool-reference)
 [![Glama](https://img.shields.io/badge/Glama-MCP%20server-blue.svg)](https://glama.ai/mcp/servers/multiplex-ai/muggle-ai-works)
 
 Works in Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, Windsurf, Kiro, JetBrains Junie, OpenCode, Cline, Factory, Augment, Qwen Code, Kimi Code, Codewhale, Mistral Vibe, xAI Grok Build, and any MCP client. Powered by [Muggle AI](https://www.muggle-ai.com).
@@ -515,7 +515,7 @@ muggle --help
 
 ## MCP tool reference
 
-183 tools across authentication, projects, project access, use cases, test cases, test states, scripts, workflows, local execution, iOS runs, schedules, integrations, reporting, secrets, pricing, billing, and administration. Call them directly from any MCP client to build your own pipeline.
+185 tools across authentication, projects, project access, use cases, test cases, test states, scripts, workflows, local execution, iOS runs, schedules, integrations, reporting, secrets, pricing, billing, and administration. Call them directly from any MCP client to build your own pipeline.
 
 **Authentication** — `muggle-remote-auth-status`, `-login`, `-poll`, `-logout`, `-register` (create an account from an email and password, no browser), plus `-api-key-create`, `-list`, `-get`, `-revoke`.
 

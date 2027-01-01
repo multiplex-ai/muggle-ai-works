@@ -44,6 +44,20 @@ describe("detectFinishedRun", () => {
     ).toEqual({ testCaseId: "tc-2", title: "Checkout", status: E2eProgressStatus.Failed });
   });
 
+  it.each([
+    ["passed", E2eProgressStatus.Passed],
+    ["failed", E2eProgressStatus.Failed],
+    ["inconclusive", E2eProgressStatus.Inconclusive],
+  ])("reads an iOS run that ended %s", (status, progressStatus) => {
+    expect(
+      detectFinishedRun({
+        tool_name: "mcp__plugin_muggle_muggle__muggle-local-execute-ios-run",
+        tool_input: { testCaseId: "tc-3", title: "Sign in" },
+        tool_response: { content: rendered(status) },
+      }),
+    ).toEqual({ testCaseId: "tc-3", title: "Sign in", status: progressStatus });
+  });
+
   it("ignores a call refused before any run started, and other tools", () => {
     expect(
       detectFinishedRun({

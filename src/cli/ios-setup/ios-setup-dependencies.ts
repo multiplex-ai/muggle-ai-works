@@ -7,6 +7,7 @@ import type { ReadableStream } from "node:stream/web";
 
 import { isElectronAppInstalled, resolveElectronAppPathOrNull } from "../../../packages/mcps/src/index.js";
 import { createIosToolchainSystem, IOS_TOOLCHAIN_PINS } from "../../../packages/mcps/src/shared/ios-toolchain/index.js";
+import { executeIosLocalProof } from "../../../packages/mcps/src/mcp/local/services/ios-local-run/index.js";
 import { readStudioCapabilitiesAsync } from "../../../packages/mcps/src/mcp/local/services/studio-run-session.js";
 import { StudioCapabilityEnum } from "../../../packages/mcps/src/mcp/local/services/studio-run-session-types.js";
 import { readFreeDiskBytes, runExternalCommand } from "../local-setup/local-setup-dependencies.js";
@@ -62,8 +63,6 @@ export function createIosSetupDependencies(): IIosSetupDependencies {
     runCommand: runExternalCommand,
     readFreeDiskBytes: readFreeDiskBytes,
     studio: studio,
-    launchProof: async () => {
-      throw new Error("This version of Muggle cannot start Studio's iOS check yet.");
-    },
+    launchProof: executeIosLocalProof,
   };
 }

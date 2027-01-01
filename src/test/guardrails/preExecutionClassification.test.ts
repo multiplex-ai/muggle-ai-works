@@ -85,6 +85,11 @@ describe("classificationGateDecision", () => {
     expect(decision.testCaseId).toBe("tc-1");
   });
 
+  it("allows an iOS run, which has no script to classify", () => {
+    const input = { tool_name: "muggle-local-execute-ios-run", tool_input: { testCaseId: "tc-1", title: "Sign in" } };
+    expect(classificationGateDecision(routerState(), input).deny).toBe(false);
+  });
+
   it("allows a test case classified earlier this session", () => {
     const state = applyClassifiedTestCase(routerState(), "tc-1");
     expect(classificationGateDecision(state, generationInput("tc-1")).deny).toBe(false);

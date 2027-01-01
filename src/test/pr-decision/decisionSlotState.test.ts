@@ -45,6 +45,13 @@ describe("parseDecisionSlotState ticket", () => {
     expect(parseDecisionSlotState(stateText).ticketRef).toBe("ENG-9");
   });
 
+  it("reads the Ticket line the way the Spec document line is read: bold, indented, any bullet or case", () => {
+    const bold = "## Pre-flight answers\n- **Ticket:** https://linear.app/x/issue/ENG-9/y\n";
+    expect(parseDecisionSlotState(bold).ticketRef).toBe("ENG-9");
+    expect(parseDecisionSlotState("## Pre-flight answers\n  - Ticket: ENG-9\n").ticketRef).toBe("ENG-9");
+    expect(parseDecisionSlotState("## Pre-flight answers\n* ticket: ENG-9\n").ticketRef).toBe("ENG-9");
+  });
+
   it("reads no Ticket line, or none, as no ticket", () => {
     expect(parseDecisionSlotState("## Pre-flight answers\n- Spec document: none\n").ticketRef).toBeNull();
     expect(parseDecisionSlotState("## Pre-flight answers\n- Ticket: none\n").ticketRef).toBeNull();

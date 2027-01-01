@@ -158,8 +158,8 @@ export const SPEC_DOCUMENT_OUTSIDE_REPO_REASON = "the recorded spec document is 
 /** The `Spec document:` value recording that the change has none. */
 export const NO_SPEC_DOCUMENT_VALUE = "none";
 
-/** The slot `state.md` line naming the ticket the work came from: `- Ticket: ENG-123` or a Linear issue URL. */
-export const SLOT_TICKET_LINE = /^- Ticket:\s*(.+)$/;
+/** The slot `state.md` line naming the ticket the work came from: `- Ticket: ENG-123` or `**Ticket:** <Linear issue URL>`. */
+export const SLOT_TICKET_LINE = /^\s*[-*]?\s*(?:\*\*)?Ticket(?:\*\*)?:\s*(?:\*\*)?\s*(.+?)\s*$/i;
 
 /** A Linear issue identifier, a team key and a number: `ENG-123`. */
 export const LINEAR_IDENTIFIER_PATTERN = /\b([A-Z][A-Z0-9]*-\d+)\b/;

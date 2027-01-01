@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "fs";
+import { readdirSync, statSync } from "../service-isolation/guarded-fs.js";
 import { join } from "path";
 import { CODEX_ACTIVE_WINDOW_MS, CODEX_ROLLOUT_DAY_DIRS_SCANNED, CODEX_ROLLOUT_PREFIX } from "./constants.js";
 import { cwdFromSessionHead, readFileHead } from "./field-parsers.js";

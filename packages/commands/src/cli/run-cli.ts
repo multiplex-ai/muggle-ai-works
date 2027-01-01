@@ -45,11 +45,15 @@ import {
   statusCommand,
   upgradeCommand,
   versionsCommand,
+  watchAuditCommand,
+  watchHoldCommand,
   watchInstallCommand,
   watchRegisterCommand,
+  watchReleaseCommand,
   watchReloadPluginsCommand,
   watchStatusCommand,
   watchTickCommand,
+  watchUiCommand,
   watchUnregisterCommand,
 } from "../handlers/index.js";
 
@@ -400,10 +404,39 @@ function createProgram (): Command {
   watch
     .command("install")
     .description("Schedule the watch with this OS's scheduler, or refresh the entry in place")
-    .option("--uninstall", "Remove the task; the ledger is kept")
+    .option("--uninstall", "Disable the service: remove its scheduled entry, keeping the ledger and preferences")
     .option("--no-wait", "Return once the task is registered, without waiting for its first pass")
     .option("--from-preference", "Act on the autoInstallWatchService preference, as an install or upgrade does")
+    .option("--from-init-choice", "Act on the autoInstallWatchService value muggle init just saved; never removes the service")
     .action(watchInstallCommand);
+
+  watch
+    .command("hold <session>")
+    .description("Keep a session down: no watch capability restarts it until it is released")
+    .action(watchHoldCommand);
+
+  watch
+    .command("release <session>")
+    .description("Take a session off the keep-down list")
+    .action(watchReleaseCommand);
+
+  watch
+    .command("audit")
+    .description("Show the folders and programs the service may use, how each is enforced, and its last refusals")
+    .option("--json", "Print the audit as JSON")
+    .action(watchAuditCommand);
+
+  watch
+    .command("ui")
+    .description("Serve the local control plane on a random 127.0.0.1 port and print its address")
+    .option("--open", "Open the address in the default browser")
+    .option("--stop", "Stop the running control plane")
+    .option("--idle-minutes <minutes>", "Minutes with no request before it stops itself (default 30)")
+    .option("--fixture", "Serve sample data from a temp folder instead of this machine's real service, for browser tests")
+    .option("--port <port>", "With --fixture: listen on this port instead of a free one")
+    .option("--token <token>", "With --fixture: use this token (32+ URL-safe characters) instead of a fresh one")
+    .option("--allow-open", "With --fixture: let --open open the address")
+    .action(watchUiCommand);
 
   watch
     .command("register")

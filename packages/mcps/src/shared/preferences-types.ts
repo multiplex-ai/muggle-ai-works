@@ -78,6 +78,18 @@ export enum PreferenceKey {
   AutoRunInBackground = "autoRunInBackground",
   /** Start the build of a design spec as soon as the PR carrying it merges. */
   AutoBuildAfterDesign = "autoBuildAfterDesign",
+  /** Let Muggle Watch restart offline background sessions. */
+  WatchRestoreSessions = "watchRestoreSessions",
+  /** Let Muggle Watch restart idle sessions that have no Remote Control link. */
+  WatchRelinkRemoteControl = "watchRelinkRemoteControl",
+  /** Let Muggle Watch set a session's claude.ai title to its local name. */
+  WatchAlignTitles = "watchAlignTitles",
+  /** Let Muggle Watch arm a watch on every open pull request you authored that has none. */
+  WatchArmPullRequests = "watchArmPullRequests",
+  /** Let Muggle Watch wake a session to restart background work the low-memory reaper killed. */
+  WatchRestartReapedWork = "watchRestartReapedWork",
+  /** Let Muggle Watch record who holds the local E2E slot and flag a holder that runs nothing. */
+  WatchMonitorLocalE2e = "watchMonitorLocalE2e",
 }
 
 /**

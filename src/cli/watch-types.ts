@@ -36,6 +36,32 @@ export interface WatchInstallFlags {
   wait: boolean;
   /** Act on the saved `autoInstallWatchService` value, as an install or upgrade does. */
   fromPreference?: boolean;
+  /** Act on the value `muggle init` just saved: like `fromPreference`, except `never` removes a scheduled watch. */
+  fromInitChoice?: boolean;
+}
+
+/** Flags of `muggle watch audit`. */
+export interface WatchAuditFlags {
+  /** Print the audit as JSON. */
+  json?: boolean;
+}
+
+/** Flags of `muggle watch ui`. */
+export interface WatchUiFlags {
+  /** Open the printed address in the default browser; without it nothing opens. */
+  open?: boolean;
+  /** Stop the control plane that is running instead of starting one. */
+  stop?: boolean;
+  /** Minutes with no request before the control plane stops itself. */
+  idleMinutes?: string;
+  /** Serve sample data from a temp fixture home instead of this machine's real service. */
+  fixture?: boolean;
+  /** A fixed port for `--fixture`, so a recorded browser test finds the same address. */
+  port?: string;
+  /** A fixed token for `--fixture`, so a recorded browser test opens the same address. */
+  token?: string;
+  /** Lets `--fixture` honour `--open`, which it otherwise refuses. */
+  allowOpen?: boolean;
 }
 
 /** Flags of `muggle watch register` and `muggle watch unregister`. */

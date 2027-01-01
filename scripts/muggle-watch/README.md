@@ -21,10 +21,10 @@ Requires the global package (`npm install -g @muggleai/works`), plus `claude` an
 ```sh
 muggle watch install              # schedule it and run one tick now
 muggle watch install --no-wait    # schedule it only; the first tick follows within the interval
-muggle watch install --uninstall  # remove it; the ledger is kept
+muggle watch install --uninstall  # disable the service: remove its entry, keep the ledger and preferences
 ```
 
-The `autoInstallWatchService` preference (asked by `muggle init` and `/muggle-upgrade`) makes this automatic: on `always` every global install or upgrade schedules the watch, and a watch already scheduled is refreshed on any value but `never`.
+The `autoInstallWatchService` preference (asked by `muggle init` and `/muggle-upgrade`) makes this automatic: on `always` every global install or upgrade schedules the watch, and a watch already scheduled is refreshed on any value but `never`. Choosing `never` in `muggle init` removes a scheduled watch at once (`muggle watch install --from-init-choice`).
 
 | Platform | Scheduler | Entry | Output |
 | :------- | :-------- | :---- | :----- |
@@ -55,13 +55,62 @@ On Windows the PowerShell installer also takes flags directly:
 | `-MuggleEntry <path>` | Run a specific `bin\muggle.js` instead of the global install |
 | `-Uninstall` | Remove the task; the ledger is kept |
 
+## Capabilities
+
+Each capability has its own preference and runs only on `always`; `ask` and `never` skip it, since a scheduled tick has no one to ask. `muggle init` offers them after the service itself; `/mprefs` or `muggle watch ui` changes them later. Every restart or wake below happens only between turns, only with at least 2 GB free memory, never to a session on the keep-down list, and shares the tick's caps. Each action is a line in `events.jsonl` and a section of `muggle watch status`.
+
+| Capability | Preference | Default | What it does |
+| :--- | :--- | :--- | :--- |
+| Restore offline sessions | `watchRestoreSessions` | `ask` | Respawns a background session that has ended (done or failed) so its work comes back. Never one you stopped with `claude stop`, one on the keep-down list, one whose working folder is gone, or a Muggle Studio job. 30 minutes to come up, 2 restores a day. |
+| Relink Remote Control | `watchRelinkRemoteControl` | `always` | The Remote Control pass above. |
+| Align claude.ai titles | `watchAlignTitles` | `ask` | When the title claude.ai shows differs from the session's local name, writes the local name as its title and respawns it; 2 attempts a week. Terminal sessions are listed for `/rename`. |
+| Arm open pull requests | `watchArmPullRequests` | `ask` | Arms each open pull request you authored that no slot watches, under the session that opened it (its background job) or first mentions it. Skips `*.stopped` slots and pull requests idle 14 days. One with no owner is a notice, never a guess. |
+| Restart reaped work | `watchRestartReapedWork` | `ask` | When the low-memory reaper killed a session's background work and nothing restarted it, waits for 2 GB free and resumes the session once with a prompt to restart that work. |
+| Monitor local E2E | `watchMonitorLocalE2e` | `ask` | Reads the run lock and stack ledger: who holds the local E2E slot, since when, running or idle, and who waits. Flags a holder idle past the product's window (2 minutes after a run, 12 for a lease that never ran). Read only: it never releases, steals or signals anything. |
+
+`muggle watch hold <session>` puts a session on the keep-down list; `muggle watch release <session>` takes it off.
+
+## Isolation
+
+The service runs as you, never elevated, and is held to three folders: the Claude folder (`~/.claude` and `~/.claude.json`, or `CLAUDE_CONFIG_DIR`), the Codex folder (`~/.codex` or `CODEX_HOME`) and `~/.muggle-ai`, plus its own package, read only. `muggle watch audit` prints the roots, the programs, the environment children keep, the last refusals, and how each layer is enforced on this machine.
+
+| Layer | Windows | macOS | Linux, systemd | Linux, cron |
+| :--- | :--- | :--- | :--- | :--- |
+| Files | code guard | code guard | code guard | code guard |
+| Programs and environment | code guard | code guard | code guard | code guard |
+| Account | hidden task, your account, limited run level | your launchd agent | your user unit | your crontab |
+| Operating system | none | none | `ProtectSystem=strict`, `ProtectHome=read-only` with `ReadWritePaths` for the roots, `NoNewPrivileges`, `PrivateTmp` (not yet verified on a Linux host) | none |
+
+The code guard resolves links, junctions and `..` before it decides, refuses by throwing, and logs a `guard-refused` event. Children start only from an allowlist (`claude`, `gh`, `bash`, and the platform's process-table and notification tools), from `~/.muggle-ai` unless a session's restart needs its own folder, with an environment trimmed to the search path, the homes, and the agents' and `gh`'s own variables. The only network use is `gh` to GitHub and `claude` itself. Windows has no per-folder confinement for an unprivileged task, so there the code guard is the whole file boundary; a restricted token or AppContainer would add an OS layer. The systemd hardening also applies to the Claude processes a tick starts. Outside the guard: the watch lock file, installing the scheduler entry, and the steps after the pass (stack lease reaper, taste capture and collection, watch quality upload).
+
+**Release gate:** the systemd hardening ships on and must pass a tick, a session restart and a PR arm on a Linux host with a systemd user session before the release that carries it.
+
+## Control plane
+
+`muggle watch ui` serves a local page for the service: install and uninstall, the capability switches, sessions with restart and keep-down, pull requests with arm under owner, the local E2E slot every 5 seconds, the isolation audit, and the last 100 events. It binds 127.0.0.1 on a random port and prints the address once; nothing opens unless you pass `--open`, and nothing starts it on its own. The address carries a token made for that start, traded at once for a same-site cookie; every API call repeats it in a header, and a request naming another host or coming from another origin is refused. Uninstall asks on the page, never in a browser dialog. It stops on Ctrl+C, `muggle watch ui --stop`, its own stop button, or after 30 idle minutes. Every action goes through the same code and path guard as the tick and is logged with `source: gui`.
+
+### Fixture mode
+
+`muggle watch ui --fixture` serves the same page, API and service code over sample data, for browser tests. It seeds `<OS temp>/muggle-watch-ui-fixture/home` afresh at every start with the same four sessions, three pull requests, a local E2E holder idle past its window, events and an installed fake scheduler, and points the path guard at that home alone, so it never reads or writes `~/.claude`, `~/.codex` or `~/.muggle-ai`. Programs pass the real allowlist and are answered, never started; install, uninstall, restart, arm and capability switches change only the fixture. The page title, a banner and the `x-muggle-watch-mode: fixture` header on every response name the mode. Loopback, token, host and origin checks are the live ones. `--port` and `--token` (32+ URL-safe characters) fix the address so a recorded test replays; `--open` is refused unless `--allow-open` is also given.
+
+The browser tests live in the Muggle Test project "Muggle Watch control plane fixture (local)", named for this area in [`.muggle-ai/routing.json`](../../.muggle-ai/routing.json). Start the server they expect, then run them:
+
+```sh
+muggle watch ui --fixture --port 47817 --token muggle-watch-fixture-e2e-0123456789abcdef
+muggle watch ui --fixture --stop
+```
+
 ## Commands
 
 ```sh
 muggle watch status            # last snapshot: sessions and their builds, processes, PR watches, coverage, findings
 muggle watch tick              # one pass now
 muggle watch reload-plugins    # restart every idle session onto the plugins on disk now (--dry-run to preview)
-muggle watch install           # schedule the watch or refresh it in place (--uninstall, --no-wait)
+muggle watch install           # schedule the watch or refresh it in place (--uninstall, --no-wait, --from-init-choice)
+muggle watch hold <session>    # keep a session down: no capability restarts it
+muggle watch release <session> # take it off the keep-down list
+muggle watch audit             # roots, programs, confinement per layer, last refusals (--json)
+muggle watch ui                 # local control plane on 127.0.0.1 (--open, --stop, --idle-minutes; --fixture for sample data)
 muggle watch register --slot <dir>    # opt a slot into recovery
 muggle watch unregister --slot <dir>  # keep a slot session-scoped
 ```

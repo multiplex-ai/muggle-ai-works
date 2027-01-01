@@ -330,6 +330,8 @@ grok mcp doctor muggle   # handshake OK, every Works tool discovered
 
 **Preferences.** `/mprefs` (or `muggle init`) controls the gates — whether to use a worktree, rebase onto the base branch, run acceptance tests every cycle, open the PR automatically, and arm the watcher. Each gate takes `always`, `ask`, or `never`.
 
+**Muggle Watch.** `muggle init` asks whether to install the standing watch and which of its capabilities to switch on (`watch*` preferences: restore offline sessions, relink Remote Control, align claude.ai titles, arm open pull requests, restart reaped work, monitor local E2E). It restarts only idle sessions with 2 GB free and touches only `~/.claude`, `~/.codex` and `~/.muggle-ai`; see [scripts/muggle-watch/README.md](scripts/muggle-watch/README.md) for what is enforced where.
+
 **Chat capture.** Off until `tasteChatCapture` is `always`. Muggle Watch then records your product, writing and way-of-working choices from Claude Code chat in the local taste journal: only what you type or pick from the opt-in on, screened for secrets and personal data, read by a small model on your own agent allowance, and not uploaded unless `tasteChatUpload` is `always`, which sends the chat-derived preferences with your taste profile through the same screen (way-of-working ones never leave the machine). `/mtaste` shows what was captured, turns capture off and deletes it.
 
 **Review comment collection.** Off until `tasteReviewCollection` is `always`. Muggle Watch then records the review comments you write on pull and merge requests, in repositories you used a coding agent in on this machine, the last 12 months and then new ones, through your own `gh` or `glab` sign-in and read-only. Only your own words are kept: comments an agent or tool posted, or whose authorship is in doubt, are left out. Short screened excerpts leave the machine only if you upload your taste profile. `/mtaste` shows what was collected, turns it off and deletes it.
@@ -485,12 +487,15 @@ muggle stack release                   # Give up the lease and place in line
 muggle stack status                    # Every lease, the line, and tracked services
 
 # Session and PR-watcher supervision
-muggle watch install [--uninstall]     # Schedule the watch with the OS scheduler
+muggle watch install [--uninstall]     # Schedule the watch with the OS scheduler; --uninstall disables it, keeping the ledger
 muggle watch tick                      # Run one watch pass
 muggle watch status                    # Last pass: sessions, processes, PR watches, findings
 muggle watch reload-plugins [--dry-run]  # Reload plugins across active Claude sessions
 muggle watch register --slot <dir>     # Opt a PR-watch slot into out-of-session recovery
 muggle watch unregister --slot <dir>   # Withdraw it
+muggle watch hold|release <session>    # Keep a session down, or let the watch restart it again
+muggle watch audit                     # Folders and programs the watch may use, and how each is enforced
+muggle watch ui [--open] [--fixture]    # Local control plane on 127.0.0.1; --fixture serves sample data for browser tests
 muggle decision post --slot <dir> --repo <owner/repo> --pr <n> --id <id> --question <text> --option <text> ... --blocks <directive> [--default <n>]  # Ask the user on the PR
 muggle decision read --slot <dir> --repo <owner/repo> --pr <n> [--id <id>]  # Read the answers
 

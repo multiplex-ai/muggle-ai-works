@@ -30,6 +30,7 @@ import {
   runWatchTick,
   unregisterWatchSlot,
 } from "../../watch/watch-service.js";
+import { BYTES_PER_GB } from "../../memory-wait/constants.js";
 import { makeTempDir, makeWatchPaths, openPrEntry, scriptedRunner, succeeded, writeSlot } from "./fixtures.js";
 
 const NOW_MS = Date.parse("2026-10-24T12:00:00Z");
@@ -187,6 +188,8 @@ function buildMachine() {
       return true;
     },
     sleep: () => undefined,
+    // The restart gate reads free memory; a fixed reading keeps the runner's own memory out of the result.
+    readFreeMemoryBytes: () => 8 * BYTES_PER_GB,
   };
   return { paths: paths, machine: machine, runner: runner, notifications: notifications, launches: launches, deps: deps, projectCwd: projectCwd };
 }

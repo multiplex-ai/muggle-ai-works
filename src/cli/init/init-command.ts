@@ -23,7 +23,7 @@ import {
 
 import { USER_WORKFLOW_PATH } from "../../ci-workflow/constants.js";
 import { WATCH_SERVICE_QUIET_OUTCOMES } from "../../watch/constants.js";
-import { applyWatchServicePreference, createDefaultWatchServiceInstallDeps } from "../../watch/install-service.js";
+import { applyWatchServiceChoice, createDefaultWatchServiceInstallDeps } from "../../watch/install-service.js";
 import { applyCiWorkflowPreference } from "./ci-question.js";
 import { CiOfferOutcome, type AskQuestion } from "./ci-question-types.js";
 import { runLlmSourceStep } from "../llm-source/llm-source-terminal-step.js";
@@ -105,9 +105,12 @@ async function runCiOffer(ask: AskQuestion | null): Promise<void> {
   }
 }
 
-/** Act on the saved `autoInstallWatchService` value, reporting only when something was installed or went wrong. */
+/**
+ * Act on the `autoInstallWatchService` value just chosen, reporting only when something was installed,
+ * removed, or went wrong: `never` switches a scheduled watch off, keeping its ledger.
+ */
 function runWatchServiceOffer(): void {
-  const report = applyWatchServicePreference(
+  const report = applyWatchServiceChoice(
     resolvePreferences()[PreferenceKey.AutoInstallWatchService],
     createDefaultWatchServiceInstallDeps(),
     true,

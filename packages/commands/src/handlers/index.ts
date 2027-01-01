@@ -55,3 +55,9 @@ export {
   watchTickCommand,
   watchUnregisterCommand,
 } from "../../../../src/cli/watch.js";
+export {
+  watchAuditCommand,
+  watchHoldCommand,
+  watchReleaseCommand,
+  watchUiCommand,
+} from "../../../../src/cli/watch-service-commands.js";

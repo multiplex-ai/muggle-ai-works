@@ -1,4 +1,4 @@
-import { existsSync } from "fs";
+import { isSessionWorkingFolderPresent } from "../service-isolation/child-process-policy.js";
 import { findClaudeSessionCwd } from "./claude-transcripts.js";
 import { LIMIT_RESUME_MAX_ATTEMPTS, LIMIT_RESUME_PROMPT, LIMIT_RESUME_WINDOW_MS, LIMIT_STOP_MAX_AGE_MS } from "./constants.js";
 import { shortSessionId } from "./format.js";
@@ -87,12 +87,14 @@ export function planLimitResumes(
   return decisions;
 }
 
-function continuedOutcomeOf(outcome: SessionResumeOutcome): WatcherRecoveryOutcome {
+/** The recovery outcome a resume came to: continued, copied instead, or failed. */
+export function continuedOutcomeOf(outcome: SessionResumeOutcome): WatcherRecoveryOutcome {
   if (outcome === SessionResumeOutcome.Continued) return WatcherRecoveryOutcome.Resumed;
   return outcome === SessionResumeOutcome.Copied ? WatcherRecoveryOutcome.ResumeForked : WatcherRecoveryOutcome.ResumeFailed;
 }
 
-function eventKindOf(outcome: WatcherRecoveryOutcome): WatchEventKind {
+/** The ledger event kind a wake or continue outcome is logged as. */
+export function eventKindOf(outcome: WatcherRecoveryOutcome): WatchEventKind {
   if (outcome === WatcherRecoveryOutcome.Resumed) return WatchEventKind.Resumed;
   if (outcome === WatcherRecoveryOutcome.ResumeForked) return WatchEventKind.ResumeForked;
   return outcome === WatcherRecoveryOutcome.RestartRefused ? WatchEventKind.RestartRefused : WatchEventKind.ResumeFailed;
@@ -133,7 +135,7 @@ export function executeLimitResumes(
     if (decision.action !== LimitResumeAction.Continue) return decision;
     const subject = `session ${decision.shortId ?? shortSessionId(decision.sessionId)}`;
     const cwd = findClaudeSessionCwd(deps.claudeProjectsDir, decision.sessionId);
-    if (!cwd || !existsSync(cwd)) return { ...decision, outcome: WatcherRecoveryOutcome.TranscriptMissing };
+    if (!cwd || !isSessionWorkingFolderPresent(cwd)) return { ...decision, outcome: WatcherRecoveryOutcome.TranscriptMissing };
     let outcome: WatcherRecoveryOutcome;
     let message: string;
     if (decision.runningShortId !== undefined && !deps.canRestartIn(cwd)) {

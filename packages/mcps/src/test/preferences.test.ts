@@ -48,9 +48,9 @@ const SHIPPED_DEFAULTS_PATH = path.join(
 );
 
 describe("PreferenceKey enum", () => {
-  it("has exactly 36 keys", () => {
+  it("has exactly 42 keys", () => {
     const keys = Object.values(PreferenceKey);
-    expect(keys).toHaveLength(36);
+    expect(keys).toHaveLength(42);
   });
 
   it("contains all expected keys", () => {
@@ -88,6 +88,12 @@ describe("PreferenceKey enum", () => {
     expect(PreferenceKey.AutoBuildAfterDesign).toBe("autoBuildAfterDesign");
     expect(PreferenceKey.WatcherLifetime).toBe("watcherLifetime");
     expect(PreferenceKey.MaxCatchUpRebases).toBe("maxCatchUpRebases");
+    expect(PreferenceKey.WatchRestoreSessions).toBe("watchRestoreSessions");
+    expect(PreferenceKey.WatchRelinkRemoteControl).toBe("watchRelinkRemoteControl");
+    expect(PreferenceKey.WatchAlignTitles).toBe("watchAlignTitles");
+    expect(PreferenceKey.WatchArmPullRequests).toBe("watchArmPullRequests");
+    expect(PreferenceKey.WatchRestartReapedWork).toBe("watchRestartReapedWork");
+    expect(PreferenceKey.WatchMonitorLocalE2e).toBe("watchMonitorLocalE2e");
   });
 });
 
@@ -186,6 +192,11 @@ describe("DEFAULT_PREFERENCES", () => {
       [PreferenceKey.TasteChatUpload]: PreferenceValue.Ask,
       [PreferenceKey.TasteReviewCollection]: PreferenceValue.Ask,
       [PreferenceKey.AutoRunInBackground]: PreferenceValue.Ask,
+      [PreferenceKey.WatchRestoreSessions]: PreferenceValue.Ask,
+      [PreferenceKey.WatchAlignTitles]: PreferenceValue.Ask,
+      [PreferenceKey.WatchArmPullRequests]: PreferenceValue.Ask,
+      [PreferenceKey.WatchRestartReapedWork]: PreferenceValue.Ask,
+      [PreferenceKey.WatchMonitorLocalE2e]: PreferenceValue.Ask,
       [PreferenceKey.WatcherLifetime]: PreferenceValue.SevenDays,
       [PreferenceKey.MaxCatchUpRebases]: PreferenceValue.TwentyRebases,
     };
@@ -504,7 +515,22 @@ describe("PreferencesService", () => {
       expect(validatePreference("autoRunInBackground", "local")).toBe(false);
     });
 
-    it("asks per run for autoRunInBackground when unset, so moving a run to the background is the user's choice", () => {
+    it("keeps the Muggle Watch capabilities off until the user opts in, except Remote Control relinking, which ran before it had a switch", () => {
+    const capabilityKeys = [
+      PreferenceKey.WatchRestoreSessions,
+      PreferenceKey.WatchAlignTitles,
+      PreferenceKey.WatchArmPullRequests,
+      PreferenceKey.WatchRestartReapedWork,
+      PreferenceKey.WatchMonitorLocalE2e,
+    ];
+    for (const key of capabilityKeys) {
+      expect(DEFAULT_PREFERENCES[key], key).toBe(PreferenceValue.Ask);
+      expect(PREFERENCE_ALLOWED_VALUES[key], key).toEqual([PreferenceValue.Always, PreferenceValue.Ask, PreferenceValue.Never]);
+    }
+    expect(DEFAULT_PREFERENCES[PreferenceKey.WatchRelinkRemoteControl]).toBe(PreferenceValue.Always);
+  });
+
+  it("asks per run for autoRunInBackground when unset, so moving a run to the background is the user's choice", () => {
       expect(DEFAULT_PREFERENCES[PreferenceKey.AutoRunInBackground]).toBe(PreferenceValue.Ask);
     });
 

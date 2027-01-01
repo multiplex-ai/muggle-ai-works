@@ -1,4 +1,4 @@
-import { readFileSync } from "fs";
+import { readFileSync } from "../service-isolation/guarded-fs.js";
 import { USAGE_WINDOW_EXHAUSTED_PERCENT } from "./constants.js";
 
 interface CachedUsageWindow {

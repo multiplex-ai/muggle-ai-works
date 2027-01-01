@@ -1,0 +1,166 @@
+import type { PreferenceKey, PreferenceValue } from "../../../packages/mcps/src/shared/preferences-types.js";
+import type {
+  RecoveryExecutionDeps,
+  ReloadReport,
+  SessionNamePinner,
+  TranscriptReadBudget,
+  WatcherRecoveryOutcome,
+  WatchEvent,
+  WatchEventSource,
+  WatchFinding,
+  WatchTickDeps,
+} from "../types.js";
+
+/** The standing service's switchable capabilities, each named after its preference. */
+export enum WatchCapability {
+  RestoreSessions = "restoreSessions",
+  RelinkRemoteControl = "relinkRemoteControl",
+  AlignTitles = "alignTitles",
+  ArmOpenPullRequests = "armOpenPullRequests",
+  RestartReapedWork = "restartReapedWork",
+  MonitorLocalE2e = "monitorLocalE2e",
+}
+
+/** One capability's switch as the saved preferences set it. */
+export interface CapabilityState {
+  capability: WatchCapability;
+  preferenceKey: PreferenceKey;
+  preferenceValue: PreferenceValue;
+  isOn: boolean;
+  label: string;
+}
+
+/** Which capabilities the tick runs. */
+export type CapabilitySwitches = Record<WatchCapability, boolean>;
+
+/** One session on the keep-down list: the service restarts it for no reason. */
+export interface KeptDownSession {
+  /** The id the user named: a full session id or a short id. */
+  sessionRef: string;
+  heldAt: string;
+  heldBy: WatchEventSource;
+}
+
+/** The keep-down list file's shape. */
+export interface KeepDownFile {
+  sessions: KeptDownSession[];
+}
+
+/** A title the align pass judged, for status and the control plane. */
+export interface SessionTitleObservation {
+  sessionId: string;
+  localName?: string;
+  /** The last `custom-title` or `ai-title` entry in the transcript's tail. */
+  claudeAiTitle?: string;
+  isMatching: boolean;
+}
+
+/** The align pass's report: its restart decisions and every title it read. */
+export interface TitleAlignReport extends ReloadReport {
+  titles: SessionTitleObservation[];
+  /** Sessions whose transcript got a `custom-title` entry this pass. */
+  titledSessionIds: string[];
+}
+
+/** What the arm pass did with one open pull request. */
+export enum PullRequestArmAction {
+  Armed = "armed",
+  ArmFailed = "arm-failed",
+  Stopped = "stopped",
+  Stale = "stale",
+  NoOwner = "no-owner",
+  Deferred = "deferred",
+}
+
+/** One open pull request the signed-in user authored with no watch, and what the arm pass did with it. */
+export interface PullRequestArmDecision {
+  repo: string;
+  number: number;
+  url: string;
+  action: PullRequestArmAction;
+  reason: string;
+  ownerSessionId?: string;
+  updatedAt?: string;
+}
+
+/** The arm pass's report; `isListingAvailable` is false when `gh` could not list the user's pull requests. */
+export interface PullRequestArmReport {
+  isListingAvailable: boolean;
+  decisions: PullRequestArmDecision[];
+}
+
+/** One open pull request `gh search prs --author @me` returned. */
+export interface AuthoredPullRequest {
+  repo: string;
+  number: number;
+  url: string;
+  updatedAt?: string;
+}
+
+/** Where a pull request's owner was last looked for, kept so transcripts are not rescanned every tick. */
+export interface PullRequestOwnerRecord {
+  ownerSessionId?: string;
+  resolvedAt: string;
+}
+
+/** What the reaped-work pass does with one session. */
+export enum ReapedWorkWakeAction {
+  Wake = "wake",
+  WaitForMemory = "wait-for-memory",
+  Defer = "defer",
+  Skip = "skip",
+}
+
+/** The reaped-work pass's decision for one session whose background work the reaper killed. */
+export interface ReapedWorkWakeDecision {
+  sessionId: string;
+  shortId?: string;
+  name?: string;
+  action: ReapedWorkWakeAction;
+  reason: string;
+  /** The reaped task ids joined, so one episode is woken for once. */
+  noticeKey: string;
+  /** Set when the session runs between turns: the id `claude stop` takes before the wake. */
+  runningShortId?: string;
+  outcome?: WatcherRecoveryOutcome;
+}
+
+/** One wake of a session for its reaped work. */
+export interface ReapedWorkWakeAttempt {
+  noticeKey: string;
+  at: string;
+  isWoken: boolean;
+}
+
+/** The reaped-work pass's report. */
+export interface ReapedWorkReport {
+  freeMemoryBytes: number;
+  decisions: ReapedWorkWakeDecision[];
+}
+
+/** Reads the title claude.ai shows for a session; undefined when its transcript names none. */
+export type SessionTitleReader = (sessionId: string) => string | undefined;
+
+/** When a session's transcript first mentions a url, in epoch ms; undefined when it never does. */
+export type FirstMentionFinder = (sessionId: string, url: string, budget: TranscriptReadBudget) => number | undefined;
+
+/** Arms one pull request's watch under its owner; returns why it failed, or undefined once armed. */
+export type PullRequestArmer = (pr: AuthoredPullRequest, ownerSessionId: string) => string | undefined;
+
+/** The tick's edges a capability pass acts through. */
+export interface CapabilityPassEdges {
+  deps: WatchTickDeps;
+  at: string;
+  freeMemoryBytes: number;
+  canRestartIn: (cwd: string) => boolean;
+  pinSessionName: SessionNamePinner;
+  resumeDeps: RecoveryExecutionDeps;
+}
+
+/** What one capability pass did: its report, the record to keep, its events and any findings. */
+export interface CapabilityPassOutcome<TReport, TRecord> {
+  report: TReport;
+  record: TRecord;
+  events: WatchEvent[];
+  findings: WatchFinding[];
+}

@@ -1,3 +1,14 @@
+import type {
+  CapabilityState,
+  KeptDownSession,
+  PullRequestArmReport,
+  PullRequestOwnerRecord,
+  ReapedWorkReport,
+  ReapedWorkWakeAttempt,
+  TitleAlignReport,
+} from "./capabilities/types.js";
+import type { LocalE2eLedgerState, LocalE2eSnapshot } from "./local-e2e/types.js";
+
 import type { ProviderPrState } from "../guardrails/types.js";
 import type { WatchQosHost } from "../watch-qos/types.js";
 
@@ -37,6 +48,9 @@ export enum ClaudeJobState {
   Working = "working",
   Blocked = "blocked",
   Done = "done",
+  /** The job was stopped with `claude stop`. */
+  Stopped = "stopped",
+  Failed = "failed",
 }
 
 /** One Claude or Codex session the watch can see. */
@@ -300,6 +314,10 @@ export enum WatchFindingCode {
   OrphanedMcpServer = "ORPHANED_MCP_SERVER",
   SlotTerminalUnfinalized = "SLOT_TERMINAL_UNFINALIZED",
   OwnerWakePending = "OWNER_WAKE_PENDING",
+  /** A session holds the local E2E slot past the product's idle window with no run in flight. */
+  LocalE2eOccupiedIdle = "LOCAL_E2E_OCCUPIED_IDLE",
+  /** An open pull request the user authored has no watch and no session to own one. */
+  PullRequestUnowned = "PULL_REQUEST_UNOWNED",
 }
 
 /** One condition the watch found this tick. `key` is stable for as long as the condition is the same one. */
@@ -374,6 +392,19 @@ export interface ClaudeJobRecord {
   respawnFlags: string[];
   /** The prompt the session was started on. */
   intent?: string;
+}
+
+/** What the watch reads of one background job record. */
+export interface ClaudeJobSummary {
+  shortId: string;
+  sessionId?: string;
+  name?: string;
+  /** The worktree the job works in, when Claude records one. */
+  worktreePath?: string;
+  cwd?: string;
+  /** Pull requests the job opened, from its `children`. */
+  pullRequestUrls: string[];
+  createdAtMs?: number;
 }
 
 /** Writes a session's own name into the job `shortId` runs as, right before `claude respawn` or `claude --resume` rebuilds it. */
@@ -541,6 +572,16 @@ export interface WatchLedgerState {
   mcpRecoverRestartsBySession?: Record<string, string[]>;
   /** When each live session was first seen without its Muggle MCP server, per session id; dropped once it has one again. */
   mcpMissingSinceBySession?: Record<string, string>;
+  /** ISO timestamps of restores of offline sessions, per session id. */
+  restoreRestartsBySession?: Record<string, string[]>;
+  /** ISO timestamps of restarts made to align a session's claude.ai title, per session id. */
+  titleAlignAttemptsBySession?: Record<string, string[]>;
+  /** Wakes of sessions whose background work the low-memory reaper killed, per session id. */
+  reapedWorkWakesBySession?: Record<string, ReapedWorkWakeAttempt[]>;
+  /** Where each open pull request's owner was last looked for, keyed by PR url. */
+  pullRequestOwnersByUrl?: Record<string, PullRequestOwnerRecord>;
+  /** The local E2E slot as the last tick saw it, so the next one logs only changes. */
+  localE2e?: LocalE2eLedgerState;
 }
 
 /** The turn a usage limit ended: the synthetic notice Claude wrote in its place. */
@@ -603,6 +644,36 @@ export enum WatchEventKind {
   ArmFailed = "arm-failed",
   OwnerOfflineNoticed = "owner-offline-noticed",
   OwnerOfflineNoticeFailed = "owner-offline-notice-failed",
+  /** The path guard refused a filesystem access outside the allowed roots. */
+  GuardRefused = "guard-refused",
+  /** The program guard refused to start a program outside the allowlist. */
+  ExecutableRefused = "executable-refused",
+  TitleAligned = "title-aligned",
+  PullRequestArmed = "pull-request-armed",
+  PullRequestArmFailed = "pull-request-arm-failed",
+  SessionHeld = "session-held",
+  SessionReleased = "session-released",
+  CapabilitySwitched = "capability-switched",
+  ServiceInstalled = "service-installed",
+  ServiceRemoved = "service-removed",
+  TickRequested = "tick-requested",
+  RestartRequested = "restart-requested",
+  LocalE2eAcquired = "local-e2e-acquired",
+  LocalE2eReleased = "local-e2e-released",
+  LocalE2eHolderChanged = "local-e2e-holder-changed",
+  LocalE2eWaitersChanged = "local-e2e-waiters-changed",
+}
+
+/** Who caused a ledger event: the scheduled tick, a command, or the control plane. */
+export enum WatchEventSource {
+  Tick = "tick",
+  Cli = "cli",
+  Gui = "gui",
+}
+
+/** How many transcript bytes a search may still read; shared across one pass so a backlog spreads over ticks. */
+export interface TranscriptReadBudget {
+  remainingBytes: number;
 }
 
 /** One line of `events.jsonl`. */
@@ -613,6 +684,8 @@ export interface WatchEvent {
   code?: WatchFindingCode;
   subject?: string;
   message?: string;
+  /** Absent on events the tick wrote before sources were recorded. */
+  source?: WatchEventSource;
 }
 
 /** Everything one tick saw and did, as `status.json` stores it. */
@@ -636,10 +709,23 @@ export interface WatchSnapshot {
   limitResumes?: LimitResumeReport;
   /** Absent when the pass did not run: it is switched off, or Claude's session listing could not be read. */
   mcpRecover?: ReconnectReport;
+  /** Each capability's switch as this tick read it; absent from a snapshot an earlier release wrote. */
+  capabilities?: CapabilityState[];
+  /** Free memory when the tick ran, which gates every restart. */
+  freeMemoryBytes?: number;
+  /** Absent when the capability is off or the full session listing could not be read. */
+  restoreSessions?: ReloadReport;
+  alignTitles?: TitleAlignReport;
+  armPullRequests?: PullRequestArmReport;
+  reapedWork?: ReapedWorkReport;
+  localE2e?: LocalE2eSnapshot;
+  keptDownSessions?: KeptDownSession[];
 }
 
 /** Where the watch reads its sources and keeps its ledger. */
 export interface WatchPaths {
+  /** The Muggle data dir, where the local E2E run lock and stack ledger live. */
+  muggleDataDir: string;
   watchDir: string;
   slotsDir: string;
   claudeSessionRegistryDir: string;
@@ -707,6 +793,8 @@ export interface CommandOptions {
   isStderrCaptured?: boolean;
   /** Return stderr on its own, for a command whose stdout must stay parseable. */
   isStderrSeparated?: boolean;
+  /** The child's whole environment; unset inherits this process's. */
+  env?: NodeJS.ProcessEnv;
 }
 
 /** What one install, refresh or removal of the watch's scheduled task did. */
@@ -763,6 +851,8 @@ export interface PosixTickJob {
   nodePath: string;
   muggleEntry: string;
   intervalSeconds: number;
+  /** The service's writable roots; a systemd unit is confined to them, and without them it gets no confinement. */
+  readWritePaths?: string[];
 }
 
 /** What one scheduler change did, with the line reported to the user. */
@@ -808,6 +898,10 @@ export interface WatchTickDeps {
   launchServiceLoop: ServiceLoopLauncher;
   /** Pause between listings while a restart waits for a stopped session to exit; blocks the thread when unset. */
   sleep?: (durationMs: number) => void;
+  /** The capability switches from the saved preferences; unset runs none of them and leaves Remote Control to `isRemoteControlKeptOn`. */
+  capabilities?: CapabilityState[];
+  /** Free memory now, in bytes; the OS's own count when unset. */
+  readFreeMemoryBytes?: () => number;
 }
 
 /** What one tick hands the watch quality-of-service detector. */

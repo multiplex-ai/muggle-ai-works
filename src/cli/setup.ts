@@ -12,7 +12,6 @@ import { pipeline } from "stream/promises";
 import {
   buildElectronAppReleaseAssetUrl,
   calculateFileChecksum,
-  DEFAULT_PREFERENCES,
   getChecksumForPlatform,
   getDataDir,
   getElectronAppChecksums,
@@ -23,13 +22,12 @@ import {
   getReleaseSignerIdentityUri,
   getPlatformKey,
   isElectronAppInstalled,
-  isFirstRun,
   reconcileProjectPreferences,
+  removeSeededDefaults,
   PREFERENCES_FILE_NAME,
   ProjectPreferencesReconcileOutcome,
   resolveElectronAppExecutablePath,
   verifyFileChecksum,
-  writePreferences,
 } from "../../packages/mcps/src/index.js";
 import {
   SIGNATURE_BUNDLE_SUFFIX,
@@ -223,8 +221,8 @@ export async function setupCommand(options: ISetupOptions): Promise<void> {
   // Ensure Cursor MCP config is up to date regardless of Electron state
   installIntoCursor();
 
-  // Runs before the defaults seed below: seeding first would create the global
-  // file and turn a user's only copy of their settings into a shadowed one.
+  // Runs before the global file is created below: creating it first would turn
+  // a user's only copy of their settings into a shadowed one.
   const projectPreferencesReconcile = reconcileProjectPreferences(process.cwd());
   if (projectPreferencesReconcile.outcome === ProjectPreferencesReconcileOutcome.CopiedToGlobal) {
     console.log(
@@ -232,11 +230,12 @@ export async function setupCommand(options: ISetupOptions): Promise<void> {
     );
   }
 
-  // Initialize default preferences if this is the first run
-  if (isFirstRun()) {
-    writePreferences(DEFAULT_PREFERENCES);
-    console.log(`Default preferences written to ${path.join(getDataDir(), PREFERENCES_FILE_NAME)}`);
-    console.log("You can customize them anytime by editing the file or telling the agent to change a preference.");
+  const removedDefaultKeys = removeSeededDefaults();
+  if (removedDefaultKeys.length > 0) {
+    console.log(
+      `Removed the defaults an earlier setup saved as your own preferences (${removedDefaultKeys.join(", ")}). ` +
+      "Their values are unchanged; they now follow the shipped defaults until you set them.",
+    );
   }
 
   // Check if already installed

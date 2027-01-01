@@ -51,7 +51,6 @@ vi.mock("../../../packages/mcps/src/index.js", async () => {
     buildElectronAppChecksumsUrl: () => "https://release.test/checksums.txt",
     buildElectronAppReleaseAssetUrl: (assetParams: { assetFileName: string }) =>
       `https://release.test/${assetParams.assetFileName}`,
-    DEFAULT_PREFERENCES: {},
     getChecksumForPlatform: () => releaseState.checksum,
     getDataDir: () => installPaths.dataDir,
     getElectronAppChecksums: () => ({}),
@@ -63,11 +62,10 @@ vi.mock("../../../packages/mcps/src/index.js", async () => {
     getPlatformKey: () => "fixture-platform",
     getReleaseSignerIdentityUri: () => signedReleaseFixture.signerIdentityUri,
     isElectronAppInstalled: () => false,
-    isFirstRun: () => false,
     PREFERENCES_FILE_NAME: "preferences.json",
     ProjectPreferencesReconcileOutcome: { CopiedToGlobal: "copiedToGlobal" },
     reconcileProjectPreferences: () => ({ outcome: "noAction" }),
-    writePreferences: vi.fn(),
+    removeSeededDefaults: () => [],
   };
 });
 

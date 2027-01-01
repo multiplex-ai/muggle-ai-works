@@ -570,7 +570,7 @@ Bulk-preview submissions return a `jobId` immediately. Poll `muggle-remote-bulk-
 | `muggle-local-test-script-list` / `-get` | Read locally cached scripts |
 | `muggle-local-last-host-*` / `-last-project-*` | Remember the host and project between runs |
 | `muggle-local-skill-get` | A skill's instructions, or the skill list, for harnesses that load no skill files |
-| `muggle-local-preferences-set` | Set harness preferences |
+| `muggle-local-preferences-set` / `-preferences-reset` | Set harness preferences, or restore their defaults |
 | `muggle-local-telemetry-skill-emit` / `-event-emit` | Usage telemetry the skills record |
 | `muggle-remote-local-run-upload` | Publish a local run to the cloud |
 

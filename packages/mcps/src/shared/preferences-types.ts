@@ -151,13 +151,17 @@ export interface IPreferencesFile {
   /**
    * When a human completed or permanently declined the first-run walkthrough.
    *
-   * A sibling of `preferences` because seeding defaults must not imply consent: the file
-   * exists from the first silent `muggle setup`, so its presence says nothing about whether
-   * anyone was ever asked.
+   * A sibling of `preferences` because the file exists from the first silent `muggle setup`,
+   * so its presence says nothing about whether anyone was ever asked.
    */
   onboardingCompletedAt?: string;
   /** How many times the first-run walkthrough has been declined without being completed. */
   onboardingOfferCount?: number;
+  /**
+   * When the defaults an earlier setup seeded were cleared, or when the first preference was saved
+   * into a file that was never seeded. Every value saved since is the user's own.
+   */
+  seededDefaultsRemovedAt?: string;
   /** When the first-run telemetry disclosure was shown. Written by `@muggleai/telemetry`. */
   disclosureShownAt?: string;
   /** Whether client telemetry is enabled. Written by `@muggleai/telemetry`. */

@@ -20,14 +20,13 @@ const mcpsMocks = vi.hoisted(() => ({
   ),
   getPlatformKey: vi.fn(() => "win32-x64"),
   isElectronAppInstalled: vi.fn(() => false),
-  isFirstRun: vi.fn(() => false),
   reconcileProjectPreferences: vi.fn(() => ({
     outcome: "noAction",
     projectFilePath: "/repo/.muggle-ai/preferences.json",
     shadowedKeys: [],
   })),
   verifyFileChecksum: vi.fn(async () => ({ valid: true, expected: "e", actual: "e" })),
-  writePreferences: vi.fn(),
+  removeSeededDefaults: vi.fn((): string[] => []),
   getLogger: vi.fn(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() })),
 }));
 
@@ -83,7 +82,6 @@ vi.mock("../../../packages/mcps/src/index.js", async () => ({
   ...(await vi.importActual<typeof import("../../../packages/mcps/src/shared/electron-app-executable.js")>(
     "../../../packages/mcps/src/shared/electron-app-executable.js",
   )),
-  DEFAULT_PREFERENCES: { autoLogin: "ask" },
   PREFERENCES_FILE_NAME: "preferences.json",
   ProjectPreferencesReconcileOutcome: {
     NoAction: "noAction",
@@ -131,7 +129,6 @@ describe("setupCommand", () => {
     osState.arch = "x64";
     osState.home = "/home/u";
     mcpsMocks.isElectronAppInstalled.mockReturnValue(false);
-    mcpsMocks.isFirstRun.mockReturnValue(false);
     mcpsMocks.reconcileProjectPreferences.mockReturnValue({
       outcome: "noAction",
       projectFilePath: "/repo/.muggle-ai/preferences.json",
@@ -167,15 +164,16 @@ describe("setupCommand", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("writes default preferences on first run", async () => {
-    mcpsMocks.isFirstRun.mockReturnValue(true);
+  it("removes seeded defaults on every run, and reports which", async () => {
+    mcpsMocks.removeSeededDefaults.mockReturnValueOnce(["autoWatchPR"]);
     // executable shows up after extraction so the success path completes
     fsState.existing.add(EXE_PATH);
     await setupCommand({});
-    expect(mcpsMocks.writePreferences).toHaveBeenCalledWith({ autoLogin: "ask" });
+    expect(mcpsMocks.removeSeededDefaults).toHaveBeenCalledOnce();
+    expect(logSpy.mock.calls.map((c) => String(c[0])).join("\n")).toContain("autoWatchPR");
   });
 
-  it("reports a legacy project preferences file copied forward, and leaves it unseeded", async () => {
+  it("reports a legacy project preferences file copied forward", async () => {
     mcpsMocks.reconcileProjectPreferences.mockReturnValue({
       outcome: "copiedToGlobal",
       projectFilePath: "/repo/.muggle-ai/preferences.json",
@@ -185,9 +183,6 @@ describe("setupCommand", () => {
 
     await setupCommand({});
 
-    // The copy-forward already created the global file, so isFirstRun is false
-    // and the defaults seed must not overwrite what was migrated.
-    expect(mcpsMocks.writePreferences).not.toHaveBeenCalled();
     const logged = logSpy.mock.calls.map((c) => String(c[0])).join("\n");
     expect(logged).toContain("/repo/.muggle-ai/preferences.json");
   });

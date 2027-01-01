@@ -13,7 +13,7 @@ import {
   PreferenceValue,
 } from "../shared/preferences-types.js";
 import { ProjectPreferencesReconcileOutcome } from "../shared/project-preferences-reconcile-types.js";
-import { PreferencesSetInputSchema } from "../mcp/local/contracts/preferences-schemas.js";
+import { PreferencesResetInputSchema, PreferencesSetInputSchema } from "../mcp/local/contracts/preferences-schemas.js";
 import { WATCHER_LIFETIME_SECONDS } from "../shared/watcher-lifetime-constants.js";
 import { CATCH_UP_REBASE_BUDGET } from "../shared/catch-up-rebase-constants.js";
 import {
@@ -28,6 +28,8 @@ import {
   reconcileProjectPreferences,
   resolvePreferences,
   writePreferences,
+  writePreferencesWithMetadata,
+  removeSeededDefaults,
   resetPreference,
   isFirstRun,
   validatePreference,
@@ -325,6 +327,77 @@ describe("PreferencesService", () => {
     });
   });
 
+  describe("removeSeededDefaults", () => {
+    function writePreferencesFileBlocks(blocks: Record<string, unknown>): void {
+      fs.writeFileSync(path.join(globalDir, "preferences.json"), JSON.stringify({ version: 1, ...blocks }));
+    }
+
+    it("creates the file with no preference in it on a first run", () => {
+      expect(removeSeededDefaults(globalDir)).toEqual([]);
+      expect(readGlobalPreferencesFile().preferences).toEqual({});
+      expect(resolvePreferences(globalDir)).toEqual(DEFAULT_PREFERENCES);
+    });
+
+    it("drops the defaults an earlier setup seeded and keeps what differs, with every other block", () => {
+      writePreferencesFileBlocks({
+        preferences: { ...DEFAULT_PREFERENCES, autoLogin: "never" },
+        llmEnv: { MUGGLE_LLM_MODEL: "local-model" },
+      });
+
+      const removedKeys = removeSeededDefaults(globalDir);
+
+      expect(removedKeys).toContain(PreferenceKey.AutoWatchPR);
+      expect(readGlobalPreferencesFile()).toMatchObject({
+        preferences: { autoLogin: "never" },
+        llmEnv: { MUGGLE_LLM_MODEL: "local-model" },
+      });
+      expect(readGlobalPreferencesFile().preferences).toEqual({ autoLogin: "never" });
+    });
+
+    it("keeps every value of a user who answered the walkthrough", () => {
+      writePreferencesFileBlocks({ preferences: DEFAULT_PREFERENCES, onboardingCompletedAt: "2026-01-01T00:00:00.000Z" });
+      expect(removeSeededDefaults(globalDir)).toEqual([]);
+      expect(readGlobalPreferencesFile().preferences).toEqual(DEFAULT_PREFERENCES);
+    });
+
+    it("drops the seeded defaults of a user who declined the walkthrough until it retired", () => {
+      writePreferencesFileBlocks({
+        preferences: DEFAULT_PREFERENCES,
+        onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+        onboardingOfferCount: 3,
+      });
+      removeSeededDefaults(globalDir);
+      expect(readGlobalPreferencesFile().preferences).toEqual({});
+    });
+
+    it("keeps a default-valued choice saved after the removal", () => {
+      removeSeededDefaults(globalDir);
+      writePreferences({ autoWatchPR: "always" }, globalDir);
+      expect(removeSeededDefaults(globalDir)).toEqual([]);
+      expect(readGlobalPreferencesFile().preferences).toEqual({ autoWatchPR: "always" });
+    });
+
+    it("keeps a default-valued choice saved before setup ever ran", () => {
+      writePreferences({ autoWatchPR: "always" }, globalDir);
+      expect(removeSeededDefaults(globalDir)).toEqual([]);
+      expect(readGlobalPreferencesFile().preferences).toEqual({ autoWatchPR: "always" });
+    });
+
+    it("keeps a default-valued choice saved with metadata into a file another writer created", () => {
+      writePreferencesFileBlocks({ telemetryEnabled: true });
+      writePreferencesWithMetadata({ autoWatchPR: "always" }, {}, globalDir);
+      removeSeededDefaults(globalDir);
+      expect(readGlobalPreferencesFile()).toMatchObject({ preferences: { autoWatchPR: "always" }, telemetryEnabled: true });
+    });
+
+    it("leaves a file it cannot parse as it is", () => {
+      const filePath = path.join(globalDir, "preferences.json");
+      fs.writeFileSync(filePath, "{ not json");
+      expect(removeSeededDefaults(globalDir)).toEqual([]);
+      expect(fs.readFileSync(filePath, "utf-8")).toBe("{ not json");
+    });
+  });
+
   describe("reconcileProjectPreferences", () => {
     it("reports no action when the project has no preferences file", () => {
       writeGlobalPreferences({ autoLogin: "never" });
@@ -462,6 +535,18 @@ describe("PreferencesService", () => {
       expect(result).toContain("verboseOutput=never");
       expect(result).toContain("defaultExecutionMode=local");
     });
+  });
+});
+
+describe("PreferencesResetInputSchema", () => {
+  it("takes one key, or none to reset them all", () => {
+    expect(PreferencesResetInputSchema.parse({ key: "autoWatchPR" })).toEqual({ key: "autoWatchPR" });
+    expect(PreferencesResetInputSchema.parse({})).toEqual({});
+  });
+
+  it("rejects an unknown key and any other argument", () => {
+    expect(() => PreferencesResetInputSchema.parse({ key: "badKey" })).toThrow();
+    expect(() => PreferencesResetInputSchema.parse({ key: "autoLogin", value: "ask" })).toThrow();
   });
 });
 

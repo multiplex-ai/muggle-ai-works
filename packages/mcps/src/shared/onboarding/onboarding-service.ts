@@ -3,8 +3,8 @@
  * build the questions, and record the outcome.
  *
  * Completion is tracked separately from the preferences file existing. `muggle setup`
- * seeds defaults silently on the first session, so file presence cannot distinguish
- * "the user chose these" from "nobody was ever asked".
+ * creates the file silently on the first session, so its presence says nothing about
+ * whether anyone was ever asked.
  */
 
 import {

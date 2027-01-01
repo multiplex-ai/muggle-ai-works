@@ -28,6 +28,7 @@ import {
   RunStepsGetInputSchema,
   TestScriptListInputSchema,
   TestScriptGetInputSchema,
+  PreferencesResetInputSchema,
   PreferencesSetInputSchema,
   LastProjectGetInputSchema,
   LastProjectSetInputSchema,
@@ -60,7 +61,9 @@ import {
   TELEMETRY_DIR_NAME,
   WORKFLOW_EVENTS_FILE_NAME,
 } from "../../../shared/telemetry-event-log-constants.js";
-import { writePreferences } from "../../../shared/preferences-service.js";
+import { DEFAULT_PREFERENCES } from "../../../shared/preferences-constants.js";
+import { resetPreference, writePreferences } from "../../../shared/preferences-service.js";
+import type { PreferenceKey } from "../../../shared/preferences-types.js";
 import {
   readLastProject,
   writeLastProject,
@@ -786,6 +789,29 @@ const preferencesSetTool: ILocalMcpTool = {
   },
 };
 
+const preferencesResetTool: ILocalMcpTool = {
+  name: "muggle-local-preferences-reset",
+  description:
+    "Reset one Muggle AI user preference, or every one when no key is given, to its shipped default. " +
+    "The saved value is removed from ~/.muggle-ai/preferences.json, so the preference no longer counts as the user's own choice.",
+  inputSchema: PreferencesResetInputSchema,
+  execute: async (ctx) => {
+    const logger = createChildLogger(ctx.correlationId);
+    logger.info("Executing muggle-local-preferences-reset");
+
+    const input = PreferencesResetInputSchema.parse(ctx.input);
+
+    resetPreference(input.key);
+
+    return {
+      content: input.key
+        ? `**${input.key}** reset to its default, **${DEFAULT_PREFERENCES[input.key as PreferenceKey]}**.`
+        : "Every preference reset to its default.",
+      isError: false,
+    };
+  },
+};
+
 
 const lastProjectGetTool: ILocalMcpTool = {
   name: "muggle-local-last-project-get",
@@ -1503,6 +1529,7 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   cancelExecutionTool,
   // Preferences tools
   preferencesSetTool,
+  preferencesResetTool,
   // Last-project cache tools (per-repo "last used Muggle Test project")
   lastProjectGetTool,
   lastProjectSetTool,

@@ -107,6 +107,9 @@ export interface IUpstreamCall {
 
   /** Timeout in milliseconds (overrides default). */
   timeoutMs?: number;
+
+  /** True when the route answers with file bytes rather than JSON; the response data is then a Buffer. */
+  isBinaryResponse?: boolean;
 }
 
 /** A prompt-service route an agent may reach although no allowed prefix covers it. */

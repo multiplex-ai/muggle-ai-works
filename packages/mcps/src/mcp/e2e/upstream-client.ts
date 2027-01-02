@@ -306,6 +306,7 @@ export class PromptServiceClient {
         url: url,
         headers: headers,
         timeout: timeout,
+        ...(call.isBinaryResponse && { responseType: "arraybuffer" }),
       };
 
       if (call.fileBody) {

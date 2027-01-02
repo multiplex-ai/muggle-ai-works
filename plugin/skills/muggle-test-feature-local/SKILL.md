@@ -168,6 +168,8 @@ So the execute call carries **no `showUi` key** for `always`, or `showUi: false`
 
 A run here never asks the person: never pass `interactive`, which only `muggle-browser-task` passes ([`../_shared/run-handover.md`](../_shared/run-handover.md)). The run signs in with the project's secrets, secret groups and login profile, window shown or not; a step that needs the person, or an account or card the run was not given, fails at once. Its report's `**Credentials:**` line names the step, the site, missing or rejected with its code (`needs_account`, `invalid_credentials`), and the fix: an `owner-secret-<site>` request per [owner requests](../_shared/decisions/owner-requests.md), never a product failure. A `Needs the person` handover failure is an `owner-handover-<testCaseId>` request.
 
+**Progress mid-run.** The execute call blocks the agent that made it until the run ends. Another agent, or the main session while a background agent runs the test, asks where a run is with `muggle-local-run-steps-get`: the latest step, steps done, the run status and the step's clean screenshot as a local image. Call it once per question, never in a loop; to wait for the end, call `muggle-local-run-wait`.
+
 ### 8. Open the run on the dashboard (`viewUrl` gated by `openTestResultsAfterRun`)
 
 The studio publishes every completed run — pass or fail — to the cloud during execution, so the run result already carries the cloud refs. Failed runs are published too, so reviewers get the per-step screenshots, not just a generic "failed" link.

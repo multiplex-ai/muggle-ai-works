@@ -70,6 +70,7 @@ import {
   UserHandoverStateEnum,
 } from "./studio-user-handover-types.js";
 import { ensureMcpTempDirAsync } from "./mcp-temp-dir.js";
+import { buildRuntimeDirMarkerFileName } from "./run-view/run-progress-frame.js";
 import { cleanupRunInteractionAsync, prepareRunInteractionAsync } from "./run-answer/run-interaction.js";
 import { SAFE_ENTRY_STEP_MARKER } from "./run-answer/run-answer-constants.js";
 import { describeElectronSpawnFailure } from "./spawn-failure-message.js";
@@ -428,7 +429,7 @@ async function preserveElectronRuntimeArtifacts(params: {
 }): Promise<void> {
   try {
     const tempDir = await ensureTempDir();
-    const markerPath = path.join(tempDir, `${params.runId}_runtime_dir.txt`);
+    const markerPath = path.join(tempDir, buildRuntimeDirMarkerFileName(params.runId));
 
     let runtimeDir: string | null = null;
     try {
@@ -974,9 +975,12 @@ async function runTestGenerationLocked(params: {
       createRequest: buildGenerationLocalWorkflowRunRequest(testCase),
       correlationId: runId,
     });
-    if (dashboardRecordFailure !== undefined) {
-      storage.updateRunResult(runId, { dashboardRecordFailure: dashboardRecordFailure });
-    }
+    storage.updateRunResult(runId, {
+      testCaseTitle: testCase.title,
+      launcherPid: process.pid,
+      ...(cloudWorkflowRunId !== undefined && { cloudWorkflowRunId: cloudWorkflowRunId }),
+      ...(dashboardRecordFailure !== undefined && { dashboardRecordFailure: dashboardRecordFailure }),
+    });
 
     // Write temp files
     const inputFilePath = await writeTempFile({
@@ -1309,9 +1313,13 @@ async function runReplayLocked(params: {
       createRequest: buildReplayLocalWorkflowRunRequest(testScript),
       correlationId: runId,
     });
-    if (dashboardRecordFailure !== undefined) {
-      storage.updateRunResult(runId, { dashboardRecordFailure: dashboardRecordFailure });
-    }
+    storage.updateRunResult(runId, {
+      testCaseTitle: testScript.name,
+      launcherPid: process.pid,
+      plannedStepCount: actionScript.length,
+      ...(cloudWorkflowRunId !== undefined && { cloudWorkflowRunId: cloudWorkflowRunId }),
+      ...(dashboardRecordFailure !== undefined && { dashboardRecordFailure: dashboardRecordFailure }),
+    });
 
     // Write temp files
     const inputFilePath = await writeTempFile({

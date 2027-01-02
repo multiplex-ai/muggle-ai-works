@@ -16,6 +16,9 @@ export const GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME = "muggle-local-gmail-grant-acce
 /** Name of the local tool that answers a local run's wait with the person's answer from the chat. */
 export const RUN_HANDOVER_RESPOND_TOOL_NAME = "muggle-local-run-handover-respond";
 
+/** Name of the local tool that reads a local run's steps, mid-run or after it ends. */
+export const RUN_STEPS_GET_TOOL_NAME = "muggle-local-run-steps-get";
+
 /** Name of the local tool that waits for a local run's end or its next wait. */
 export const RUN_WAIT_TOOL_NAME = "muggle-local-run-wait";
 

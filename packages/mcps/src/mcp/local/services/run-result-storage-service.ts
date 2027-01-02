@@ -96,6 +96,36 @@ export class RunResultStorageService {
   }
 
   /**
+   * List the ids of every stored run result without reading the records.
+   * @returns Run ids, in no particular order.
+   */
+  listRunResultIds(): string[] {
+    try {
+      return fs
+        .readdirSync(this.runResultsDir)
+        .filter((fileName) => fileName.endsWith(".json"))
+        .map((fileName) => fileName.slice(0, -".json".length));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * List the run results written at or after a time, newest first, reading only those records.
+   * @param sinceMs - Earliest file modification time to include (ms since epoch).
+   */
+  listRunResultsModifiedSince(sinceMs: number): IRunResult[] {
+    return this.listRunResultIds()
+      .filter((runId) => {
+        const recordStat = fs.statSync(path.join(this.runResultsDir, `${runId}.json`), { throwIfNoEntry: false });
+        return recordStat !== undefined && recordStat.mtimeMs >= sinceMs;
+      })
+      .map((runId) => this.getRunResult(runId))
+      .filter((runResult): runResult is IRunResult => runResult !== undefined)
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
+  }
+
+  /**
    * Get a run result by ID.
    */
   getRunResult(runId: string): IRunResult | undefined {

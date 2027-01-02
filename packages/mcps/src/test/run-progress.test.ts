@@ -34,7 +34,8 @@ vi.mock("../shared/dashboard-link/index.js", () => ({
 vi.mock("../mcp/e2e/upstream-client.js", () => ({ getPromptServiceClient: () => ({ execute: harness.execute }) }));
 vi.mock("../mcp/local/services/run-result-storage-service.js", () => ({
   getRunResultStorageService: () => ({
-    listRunResults: () => harness.storedRuns,
+    listRunResultIds: () => harness.storedRuns.map((storedRun) => storedRun.id),
+    listRunResultsModifiedSince: () => harness.storedRuns,
     getRunResult: (runId: string) => harness.storedRuns.find((storedRun) => storedRun.id === runId),
   }),
 }));

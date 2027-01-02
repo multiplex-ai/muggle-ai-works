@@ -102,6 +102,7 @@ Claude Code: `/muggle:<name>` or the alias. Codex: `$muggle:<name>`. Any other h
 | `muggle-billing` | `/mbilling` | See a personal or organization wallet, buy tokens, set up or turn off auto top-up |
 | `muggle-taste-profile` | `/mtaste` | Distill the user's taste into a profile test runs use as guidance |
 | `muggle-run-view` | `/mrun` | Show a local run's steps beside its frames |
+| `muggle-board` | `/mboard` | See where every Claude and OpenAI session's tasks stand, in deliverables: PRs, specs, milestones |
 | `muggle-preferences` | `/mprefs` | View, set or reset preferences |
 | `muggle-model-source` | `/mmodel` | Show or switch who supplies the model for local runs: Muggle AI credit, own Anthropic key, a local model, or Claude Code |
 | `muggle-local-setup` | `/mlocalsetup` | Set up Claude Code and Studio on a local model chosen for this machine: Ollama, the model, the harness install, Studio's model source |

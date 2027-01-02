@@ -7,6 +7,13 @@
       "rings": {
         "local": { "url": "http://127.0.0.1:47817/", "projectId": "f911aaa3-2056-462a-9bb3-e3467f4089b2" }
       }
+    },
+    {
+      "name": "workstream-board",
+      "paths": ["scripts/muggle-board/**", "src/board/**", "src/cli/board.ts", "src/cli/board-types.ts"],
+      "rings": {
+        "local": { "url": "http://127.0.0.1:47871/", "projectId": "cb932f3a-4709-40ca-bf75-770531917259" }
+      }
     }
   ]
 }

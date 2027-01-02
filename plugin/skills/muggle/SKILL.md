@@ -41,6 +41,7 @@ If the user intent clearly matches one command, route directly — no menu neede
 - log in/sign in/switch account → `muggle-login`
 - log out/sign out → `muggle-logout`
 - view a local run/muggle run-view → `muggle-run-view`
+- where do my sessions stand/which tasks need me/workstream board/muggle board → `muggle-board`
 - remove old runner versions/free disk space/muggle cleanup → `muggle-cleanup`
 - create an account/register/sign up for muggle → `muggle-register`
 - set up muggle for my site/create a muggle project/start a new project/scan my site for tests → `muggle-project-create`

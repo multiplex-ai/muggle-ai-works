@@ -61,4 +61,4 @@ export type SecretSafeRemoveInput = z.infer<typeof SecretSafeRemoveInputSchema>;
 export const SafeRefsInputSchema = z
   .record(z.string(), z.string())
   .optional()
-  .describe("{field: \"safe:<name>\"}, each set as env var MUGGLE_SAFE_<FIELD>");
+  .describe("{field: \"safe:<name>\"}, each set as env var MUGGLE_SAFE_<FIELD>; an account or card entry is sealed for the run instead");

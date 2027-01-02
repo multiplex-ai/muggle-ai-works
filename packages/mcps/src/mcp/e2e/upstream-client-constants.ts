@@ -10,17 +10,22 @@ export const PUBLIC_UPSTREAM_PATHS = [PRODUCT_CATALOG_PATH];
 /**
  * Prompt-service routes an agent may reach although no allowed prefix covers them, each for its own methods: the
  * caller's own wallet balance but not its debit route, and an organization wallet's balance, purchase and settings
- * but not the other organization admin routes. The backend still checks the caller's organization role.
+ * but not the other organization admin routes, and a stored file's bytes through the storage proxy. The backend still
+ * checks the caller's organization role and project access.
  */
 export const ALLOWED_UPSTREAM_ROUTE_PATTERNS: readonly IAllowedUpstreamRoute[] = [
   { methods: ["GET"], pathPattern: /^\/v1\/protected\/users\/[^/]+\/wallet\/balance$/ },
   { methods: ["GET"], pathPattern: /^\/v1\/protected\/organizations\/[0-9a-fA-F-]+\/wallet\/balance$/ },
   { methods: ["POST"], pathPattern: /^\/v1\/protected\/organizations\/[0-9a-fA-F-]+\/wallet\/topup$/ },
   { methods: ["GET", "PATCH"], pathPattern: /^\/v1\/protected\/organizations\/[0-9a-fA-F-]+\/wallet\/settings$/ },
+  { methods: ["POST"], pathPattern: /^\/v1\/protected\/storage\/proxy$/ },
 ];
 
 /** Prompt-service route prefix of workflow run records. */
 export const WORKFLOW_RUN_PREFIX = "/v1/protected/workflowRun";
+
+/** Prompt-service route returning a stored file's bytes to a caller with access to its project (POST, body `{ resourceUrl }`). */
+export const STORAGE_PROXY_PATH = "/v1/protected/storage/proxy";
 
 /** Prompt-service route creating the cloud run record of a local run (POST). */
 export const LOCAL_WORKFLOW_RUN_PATH = `${WORKFLOW_RUN_PREFIX}/local`;

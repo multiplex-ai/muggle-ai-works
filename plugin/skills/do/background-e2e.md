@@ -62,6 +62,8 @@ While the agent runs, the main session leaves it alone. A queue position or a "w
 
 ## When the report returns
 
+Asked where the agent's run stands before the report lands, the main session calls `muggle-local-run-steps-get` once for that question — with no run id it answers the run in progress, or one line per run when several are — and never loops on it or waits on the agent with it.
+
 An interim notice from the agent — waiting on its own work, a queue position — is progress, not a result: no reply, and nothing to act on. On the agent's completion notification, the main session:
 
 1. **Checks freshness.** Every `Tested:` line must name its branch's current head. A branch that moved since dispatch — any member's, for a wave — makes the report stale: queue the change again and post nothing.

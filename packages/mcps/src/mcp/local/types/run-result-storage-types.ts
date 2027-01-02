@@ -109,6 +109,14 @@ export interface IRunResult {
   userHandover?: IRunUserHandover;
   /** Why the run's cloud record could not be created, so the run will not appear on the dashboard; absent when it was. */
   dashboardRecordFailure?: string;
+  /** The run's cloud record, whose live step trail any Works process reads mid-run; absent when none was created. */
+  cloudWorkflowRunId?: string;
+  /** The Muggle Works process that launched the run; a dead one leaves a run that will never end on its own. */
+  launcherPid?: number;
+  /** Title of the test case the run executes, recorded when it starts. */
+  testCaseTitle?: string;
+  /** How many steps a replay replays; absent for a generation, whose length is unknown until it ends. */
+  plannedStepCount?: number;
 }
 
 /**

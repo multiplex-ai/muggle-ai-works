@@ -14,7 +14,15 @@ import { resolveEffectiveAuthStatusAsync } from "../../../shared/auth.js";
 import { getLogger } from "../../../shared/logger.js";
 import type { ToolProgressReporter } from "../../../shared/types.js";
 import { TEST_CASE_LIMIT_GUIDANCE } from "../../../shared/test-case-limit-constants.js";
-import { readRunView, renderRunViewText, RunViewError } from "../../local/services/run-view/index.js";
+import {
+  readRunStepsAnswerAsync,
+  renderRunningRunsText,
+  renderRunProgressText,
+  renderRunViewText,
+  RunStepsAnswerKindEnum,
+  RunViewError,
+} from "../../local/services/run-view/index.js";
+import { RUN_PROGRESS_NEXT_STEP_LINE, RUN_STEPS_GET_TOOL_DESCRIPTION } from "./run-steps-get-constants.js";
 import {
   IOS_RUN_VIEW_OUTCOME_MESSAGES,
   IosRunViewOpenOutcomeEnum,
@@ -87,6 +95,7 @@ import {
   EXECUTE_TEST_GENERATION_TOOL_NAME,
   GMAIL_GRANT_ACCESS_TOKEN_TOOL_NAME,
   IOS_RUN_VIEW_OPEN_TOOL_NAME,
+  RUN_STEPS_GET_TOOL_NAME,
   TASTE_APPLICATION_RECORD_TOOL_NAME,
   TASTE_COMPARISON_RECORD_TOOL_NAME,
   TASTE_DISCIPLINE_CREATE_TOOL_NAME,
@@ -288,24 +297,37 @@ const runResultListTool: ILocalMcpTool = {
 };
 
 const runStepsGetTool: ILocalMcpTool = {
-  name: "muggle-local-run-steps-get",
-  description:
-    "Read a local run's steps beside the frames they produced, so the run's own verdict can be shown against its own evidence. Returns the ordered steps (action, the agent's explanation, screenshot path) plus the run's status and closing verdict. Takes a run id or a unique prefix; omit it for the most recent run. Read-only — it never modifies a session. Reach for this after a failed local run instead of parsing action-script.json by hand.",
+  name: RUN_STEPS_GET_TOOL_NAME,
+  description: RUN_STEPS_GET_TOOL_DESCRIPTION,
   inputSchema: RunStepsGetInputSchema,
   execute: async (ctx) => {
     const logger = createChildLogger(ctx.correlationId);
-    logger.info("Executing muggle-local-run-steps-get");
+    logger.info(`Executing ${RUN_STEPS_GET_TOOL_NAME}`);
 
     const input = RunStepsGetInputSchema.parse(ctx.input);
 
     try {
-      const runView = readRunView(input.runId);
+      const runStepsAnswer = await readRunStepsAnswerAsync(input.runId);
+      if (runStepsAnswer.kind === RunStepsAnswerKindEnum.InProgress) {
+        return {
+          content: [renderRunProgressText(runStepsAnswer.runProgress), RUN_PROGRESS_NEXT_STEP_LINE].join("\n"),
+          isError: false,
+          data: { runProgress: runStepsAnswer.runProgress },
+        };
+      }
+      if (runStepsAnswer.kind === RunStepsAnswerKindEnum.RunningRuns) {
+        return {
+          content: renderRunningRunsText(runStepsAnswer.runningRuns),
+          isError: false,
+          data: { runningRuns: runStepsAnswer.runningRuns },
+        };
+      }
       // The frames cannot travel through this surface, so the offer to render them is left to the
       // CLI; a caller here already has the paths and can present them itself.
       return {
-        content: renderRunViewText(runView, { includeHtmlOffer: false }),
+        content: renderRunViewText(runStepsAnswer.runView, { includeHtmlOffer: false }),
         isError: false,
-        data: { run: runView },
+        data: { run: runStepsAnswer.runView },
       };
     } catch (error) {
       if (error instanceof RunViewError) {

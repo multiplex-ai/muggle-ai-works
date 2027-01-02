@@ -70,7 +70,19 @@ export async function resolveSecretSafeRef(
 }
 
 /**
- * Resolve each safe ref and set it in a copy of `env` as `MUGGLE_SAFE_<FIELD>`.
+ * Whether a safe ref names an account or payment card: a `Fields` entry, which reaches the run as a sealed saved entry
+ * rather than as one variable.
+ * @param secretSafeRef - The ref.
+ * @returns True when the ref names a `Fields` entry.
+ * @throws SecretSafeRefError when the ref is malformed.
+ */
+export function isSecretFieldsEntryRef(secretSafeRef: string): boolean {
+  return findSecretSafeEntry(parseSecretSafeRef(secretSafeRef))?.kind === SecretSafeEntryKind.Fields;
+}
+
+/**
+ * Resolve each safe ref and set it in a copy of `env` as `MUGGLE_SAFE_<FIELD>`. A ref naming an account or payment
+ * card sets no variable: the launch seals the safe's accounts and cards for the run instead.
  * @param env - Environment the runner would otherwise start with.
  * @param safeRefs - Field name to `safe:<name>`.
  * @param keyStore - Key-store adapter holding the data key.
@@ -85,6 +97,7 @@ export async function applySafeRefsToEnv(
   const resolvedEnv: NodeJS.ProcessEnv = { ...env };
   const appliedNames: string[] = [];
   for (const [fieldName, secretSafeRef] of Object.entries(safeRefs ?? {})) {
+    if (isSecretFieldsEntryRef(secretSafeRef)) continue;
     const envName = toSafeRefEnvName(fieldName);
     resolvedEnv[envName] = await resolveSecretSafeRef(secretSafeRef, keyStore);
     appliedNames.push(envName);

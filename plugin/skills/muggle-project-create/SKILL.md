@@ -85,7 +85,7 @@ Approving a flow starts writing its tests on its own: the backend runs one test 
 
 ### 9. Point the repo at the project
 
-Call `muggle-local-last-project-set` with the working directory, the project id, its URL and its name, so `mtest`, `mtestlocal` and `mdo` use the project without asking.
+For both new and reused projects, call `muggle-local-last-project-set` before reporting. If you approved flows, wait for the approval call to return, then save the project even if it was already selected. Pass the working directory, project id, URL and name so `mtest`, `mtestlocal` and `mdo` use the project without asking.
 
 ### 10. Report
 

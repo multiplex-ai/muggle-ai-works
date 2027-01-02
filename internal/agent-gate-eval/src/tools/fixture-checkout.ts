@@ -34,5 +34,5 @@ export async function fixtureCheckout(responses: ScriptedBashResponse[] = [], re
     cwd: repo, baseBranch: base, shouldFetchBase: true,
     runGit: async (args) => git.get(args.join(" ")) ?? null,
   });
-  return { repo, base, report };
+  return { repo, base, remote, report };
 }

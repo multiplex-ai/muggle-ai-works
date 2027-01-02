@@ -154,11 +154,16 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
       name: "muggle-remote-test-case-ancestors-get",
       description: "A test case's prerequisite chain in the test-plan graph (mock).",
       shape: { testCaseId: optionalId },
-      reply: (input) =>
-        fixtures.testCaseAncestors ?? {
-          ...DEFAULT_TEST_CASE_ANCESTORS,
-          testCaseId: input.testCaseId ?? DEFAULT_TEST_CASE_ANCESTORS.testCaseId,
-        },
+      reply: ({ testCaseId }) => {
+        // Newly created cases have no graph edges. A chain scoped to a different
+        // case must not leak into them. Keep scripted sequences and errors intact.
+        const chain = fixtures.testCaseAncestors as { testCaseId?: unknown; ancestors?: unknown } | undefined;
+        const unrelatedChain =
+          typeof testCaseId === "string" && createdTestCasesById.has(testCaseId) &&
+          typeof chain?.testCaseId === "string" && chain.testCaseId !== testCaseId && Array.isArray(chain.ancestors);
+        if (chain != null && !unrelatedChain) return chain;
+        return { ...DEFAULT_TEST_CASE_ANCESTORS, testCaseId: testCaseId ?? DEFAULT_TEST_CASE_ANCESTORS.testCaseId };
+      },
     },
     {
       name: "muggle-remote-test-script-get",

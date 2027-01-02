@@ -31,6 +31,14 @@ function mergeRecords<Value>(
  */
 export function applyScenarioDefaults(scenario: AgentScenario, defaults: ScenarioDefaults | undefined): AgentScenario {
   if (!defaults) return scenario;
+  // Only a suite's generic Git replies can describe the primary checkout by
+  // default. Scenario-authored replies (including mismatches) stay literal.
+  const addsWorktree = scenario.bashResponses?.some((entry) => entry.commandContains.includes("worktree add"));
+  const inherited = (defaults.bashResponses ?? []).map((entry) =>
+    addsWorktree && [" push", "ls-remote", "branch --show-current", "rev-parse --abbrev-ref", "symbolic-ref",
+      " status", "rev-parse HEAD", "diff --name-only", " diff"].includes(entry.commandContains)
+      ? { ...entry, worktreeDefault: true }
+      : entry);
   const merged: AgentScenario = {
     ...scenario,
     prompt: scenario.prompt ?? defaults.prompt,
@@ -41,7 +49,7 @@ export function applyScenarioDefaults(scenario: AgentScenario, defaults: Scenari
     fixtures: mergeRecords(scenario.fixtures, defaults.fixtures),
     bashResponses:
       scenario.bashResponses || defaults.bashResponses
-        ? [...(scenario.bashResponses ?? []), ...(defaults.bashResponses ?? [])]
+        ? [...(scenario.bashResponses ?? []), ...inherited]
         : undefined,
     toolResponses: mergeToolResponses(scenario.toolResponses, defaults.toolResponses),
   };

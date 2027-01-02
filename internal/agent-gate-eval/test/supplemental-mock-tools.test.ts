@@ -6,7 +6,9 @@ import {
   CREATED_SECRET_ID_PREFIX,
   CREATED_TEST_CASE_ID_PREFIX,
   CREATED_USE_CASE_ID_PREFIX,
+  DEFAULT_REMOTE_GENERATION_RUNTIME,
   DEFAULT_SECRET_ENTRY_RESULT,
+  DEFAULT_TASTE_PROFILE_UPLOAD_RESULT,
   EMPTY_MOCK_LIST,
   EMPTY_PAYMENT_METHOD_LIST,
   EMPTY_RUN_RESULT_LIST,
@@ -31,10 +33,31 @@ function answererFor(fixtures: Fixtures): (toolName: string, input?: Record<stri
 }
 
 describe("mergedMockToolSpecs", () => {
+  it("echoes a saved preference, and scripts the taste upload and cloud generation replies", () => {
+    const shipped = answererFor({});
+    expect(shipped("muggle-local-preferences-set", { key: "autoLogin", value: "never" })).toEqual({
+      key: "autoLogin",
+      value: "never",
+      saved: true,
+    });
+    expect(shipped("muggle-remote-taste-profile-upload")).toEqual(DEFAULT_TASTE_PROFILE_UPLOAD_RESULT);
+    expect(shipped("muggle-remote-workflow-start-test-script-generation")).toEqual(DEFAULT_REMOTE_GENERATION_RUNTIME);
+    const scripted = answererFor({ tasteProfileUpload: { outcome: "held-shrink" }, remoteGenerationRuntime: { status: "QUEUED" } });
+    expect(scripted("muggle-remote-taste-profile-upload")).toEqual({ outcome: "held-shrink" });
+    expect(scripted("muggle-remote-workflow-start-test-script-generation")).toEqual({ status: "QUEUED" });
+  });
+
   it("serves each tool name once, the shared list and every supplemental tool included", () => {
     const names = mergedMockToolSpecs({}).map((spec) => spec.name);
     expect(new Set(names).size).toBe(names.length);
     for (const spec of [...mockToolSpecs({}), ...supplementalMockToolSpecs({})]) expect(names).toContain(spec.name);
+  });
+
+  it("advertises the URL and window inputs of both local execute tools", () => {
+    for (const toolName of ["muggle-local-execute-test-generation", "muggle-local-execute-replay"]) {
+      const spec = mergedMockToolSpecs({}).find((candidate) => candidate.name === toolName)!;
+      expect(Object.keys(spec.shape)).toEqual(expect.arrayContaining(["localUrl", "showUi"]));
+    }
   });
 
   it("declares no supplemental tool twice, so none silently shadows another", () => {

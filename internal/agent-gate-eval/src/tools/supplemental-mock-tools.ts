@@ -30,7 +30,9 @@ import {
   CREATED_TEST_CASE_STATUS,
   CREATED_USE_CASE_ID_PREFIX,
   DEFAULT_ACTION_SCRIPT,
+  DEFAULT_REMOTE_GENERATION_RUNTIME,
   DEFAULT_SECRET_ENTRY_RESULT,
+  DEFAULT_TASTE_PROFILE_UPLOAD_RESULT,
   DEFAULT_TEST_SCRIPT,
   EMPTY_MOCK_LIST,
   EMPTY_PAYMENT_METHOD_LIST,
@@ -41,6 +43,15 @@ import {
 import type { InputAwareMockToolSpec } from "../types.js";
 
 const optionalId = z.string().optional();
+
+/** The inputs both local execute tools share, so a scenario can assert the URL and window a run was given. */
+const LOCAL_EXECUTE_SHAPE = {
+  localUrl: z.string().optional(),
+  cwd: z.string().optional(),
+  timeoutMs: z.number().optional(),
+  showUi: z.boolean().optional(),
+  freshSession: z.boolean().optional(),
+} as const;
 
 /** The items of a list reply: an array, or an object's `items` array; anything else lists nothing. */
 function listedItems(listReply: unknown): Record<string, unknown>[] {
@@ -259,13 +270,13 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
     {
       name: "muggle-local-execute-test-generation",
       description: "Execute test generation (mock — args recorded by canUseTool, never actually runs).",
-      shape: {},
+      shape: { ...LOCAL_EXECUTE_SHAPE, testCase: z.unknown().optional() },
       reply: executedRun,
     },
     {
       name: "muggle-local-execute-replay",
       description: "Execute replay (mock — args recorded by canUseTool, never actually runs).",
-      shape: {},
+      shape: { ...LOCAL_EXECUTE_SHAPE, testScript: z.unknown().optional(), actionScript: z.unknown().optional() },
       reply: executedRun,
     },
     {
@@ -353,6 +364,24 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
       description: "Mint a short-lived Gmail access token from the local grant (mock).",
       shape: { projectId: optionalId },
       reply: (input) => fixtures.gmailGrant ?? noGmailGrantResult(input.projectId),
+    },
+    {
+      name: "muggle-local-preferences-set",
+      description: "Save one Muggle preference (mock — saves nothing).",
+      shape: { key: z.string().optional(), value: z.string().optional() },
+      reply: (input) => ({ key: input.key, value: input.value, saved: true }),
+    },
+    {
+      name: "muggle-remote-taste-profile-upload",
+      description: "Upload the screened taste profile (mock — sends nothing).",
+      shape: { hasUserApprovedThisUpload: z.boolean().optional(), hasUserConfirmedShrink: z.boolean().optional() },
+      reply: () => fixtures.tasteProfileUpload ?? DEFAULT_TASTE_PROFILE_UPLOAD_RESULT,
+    },
+    {
+      name: "muggle-remote-workflow-start-test-script-generation",
+      description: "Start a cloud test script generation workflow (mock — starts nothing).",
+      shape: {},
+      reply: () => fixtures.remoteGenerationRuntime ?? DEFAULT_REMOTE_GENERATION_RUNTIME,
     },
     {
       name: "muggle-local-telemetry-event-emit",

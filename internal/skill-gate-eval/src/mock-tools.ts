@@ -138,7 +138,7 @@ export function mockToolSpecs(fixtures: Fixtures): MockToolSpec[] {
     {
       name: "muggle-remote-auth-login",
       description: "Auth login (mock).",
-      shape: PERMISSIVE_SHAPE,
+      shape: { forceNewSession: z.boolean().optional() },
       reply: () => ({ verificationUrl: "https://example.invalid/login", code: "STUB" }),
     },
     {
@@ -178,7 +178,12 @@ export function mockToolSpecs(fixtures: Fixtures): MockToolSpec[] {
     {
       name: "muggle-local-last-project-set",
       description: "Last-project cache set (mock).",
-      shape: PERMISSIVE_SHAPE,
+      shape: {
+        cwd: z.string().optional(),
+        projectId: z.string().optional(),
+        projectUrl: z.string().optional(),
+        projectName: z.string().optional(),
+      },
       reply: () => ({ ok: true }),
     },
     {
@@ -190,7 +195,7 @@ export function mockToolSpecs(fixtures: Fixtures): MockToolSpec[] {
     {
       name: "muggle-local-last-host-set",
       description: "Last-host cache set (mock).",
-      shape: PERMISSIVE_SHAPE,
+      shape: { cwd: z.string().optional(), host: z.string().optional() },
       reply: () => ({ ok: true }),
     },
     {
@@ -390,7 +395,7 @@ export function mockToolSpecs(fixtures: Fixtures): MockToolSpec[] {
     {
       name: "muggle-remote-test-script-list",
       description: "Test-script list (mock — none).",
-      shape: PERMISSIVE_SHAPE,
+      shape: { testCaseId: z.string().optional(), runEnvironmentType: z.string().optional() },
       reply: () => ({ items: [] }),
     },
     {

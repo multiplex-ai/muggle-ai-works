@@ -14,7 +14,7 @@ The dispatch prompt carries the resolved prepare plan:
 
 - `services[]` — name, dir, start command, expected port, `external` flag, approval already granted. `dir` is the run directory the skill's resolve-sources stage chose this run — the change's own checkout, or a base checkout on the latest default branch; start and judge each service from it, never from anywhere else.
 - `testingScope` and `excludedServices[]` (with reasons).
-- The recorded dev-server URL (from the `autoSelectLocalHost` resolution) — never invent or default a host/port; a framework default like `:3000` is not a fallback.
+- The recorded dev-server URL (from the `autoSelectLocalHost` resolution) — never invent or default a host/port; a framework default like `:3000` is not a fallback. Check it before the first stage: when the plan records none, return `needs-input:` naming the dev-server URL, and install and start nothing. An approved start does not replace it, and neither does reading the port off a server you started: start-services' port discovery is for the other services.
 - Resolved gate values the stages read (`autoRebase` outcome already applied upstream, with the checkout synced onto its base).
 - The E2E run instructions — startup order, manual steps, local gotchas — already captured from the user. Honour the recorded startup order when starting services, and write the instructions out per the readiness-report stage. Absent means the skill had nothing to record; never invent them.
 

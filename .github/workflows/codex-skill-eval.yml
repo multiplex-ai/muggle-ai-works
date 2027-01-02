@@ -626,6 +626,7 @@ jobs:
           fail=0
           total=0
           skill_suites=()
+          orchestrating_suites=()
           for scenarios in "$AGENT_SCENARIOS_DIR"/*.json; do
             case "$scenarios" in *.results.json) continue ;; esac
             agent="$(basename "$scenarios" .json)"
@@ -634,6 +635,11 @@ jobs:
             kind="$(node -e "process.stdout.write(require(require('path').resolve(process.argv[1])).target.kind)" "$scenarios")"
             if [ "$kind" != "agent" ]; then
               skill_suites+=("$agent")
+              continue
+            fi
+            toolset="$(node -e "process.stdout.write(require(require('path').resolve(process.argv[1])).defaults?.toolset ?? '')" "$scenarios")"
+            if [ "$toolset" = "orchestrating" ]; then
+              orchestrating_suites+=("$agent")
               continue
             fi
             total=$((total + 1))
@@ -651,6 +657,9 @@ jobs:
           done
           if [ "${#skill_suites[@]}" -gt 0 ]; then
             echo "::notice title=Skill suites not run under Codex::${skill_suites[*]} target skills, which the Codex harness cannot run; they run under Claude in Skill Evals (muggle-do-eval)."
+          fi
+          if [ "${#orchestrating_suites[@]}" -gt 0 ]; then
+            echo "::notice title=Orchestrating agent suites not run under Codex::${orchestrating_suites[*]} need file writes and host stubs, which the Codex harness does not serve; they run under Claude in Skill Evals (agent-gate-eval)."
           fi
           if [ "$total" -eq 0 ]; then
             echo "No agent scenario files under $AGENT_SCENARIOS_DIR" >&2

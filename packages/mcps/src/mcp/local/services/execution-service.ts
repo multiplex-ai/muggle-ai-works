@@ -18,7 +18,7 @@ import * as path from "path";
 import { getElectronAppDir, getElectronAppVersion } from "../../../shared/config.js";
 import { resolveLocalRunIdentityAsync } from "../../../shared/local-run-identity.js";
 import { applyLlmEnvOverrides } from "../../../shared/llm-env-service.js";
-import { applySafeRefsToEnv } from "./secret-safe/resolve-secret-ref.js";
+import { applySafeRefsToEnv, isSecretFieldsEntryRef } from "./secret-safe/resolve-secret-ref.js";
 import { getLogger } from "../../../shared/logger.js";
 import type { PinnedAccount, TestCaseDetails, TestScriptDetails } from "../contracts/project-schemas.js";
 import type { DisplayResolution } from "../types/enums.js";
@@ -955,7 +955,9 @@ async function runTestGenerationLocked(params: {
       tempDir: await ensureTempDir(),
       runId: runId,
       isInteractive: params.isInteractive === true,
-      isTypingSafeEntries: false,
+      // A generation explores, so any saved account or card may be the one its sign-in or checkout needs; a test case
+      // that regenerates every run never replays, so this is its only way to a saved entry.
+      canTypeSafeEntries: true,
     });
     const actionScript = buildGenerationActionScript({
       testCase: testCase,
@@ -1289,7 +1291,9 @@ async function runReplayLocked(params: {
       tempDir: await ensureTempDir(),
       runId: runId,
       isInteractive: params.isInteractive === true,
-      isTypingSafeEntries: JSON.stringify(actionScript).includes(SAFE_ENTRY_STEP_MARKER),
+      canTypeSafeEntries:
+        JSON.stringify(actionScript).includes(SAFE_ENTRY_STEP_MARKER) ||
+        Object.values(params.safeRefs ?? {}).some(isSecretFieldsEntryRef),
     });
     const builtActionScript = buildReplayActionScript({
       testScript: testScript,

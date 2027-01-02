@@ -7,28 +7,33 @@ import { RUN_ANSWER_KEY_ENV_NAME, USER_HANDOVER_SCREENSHOT_FILE_INFIX } from "./
 import { buildUserHandoverAnswerFilePath } from "./run-answer-file.js";
 import { forgetRunAnswerKey, issueRunAnswerKeyAsync } from "./run-answer-key.js";
 import type { IRunInteraction, IRunInteractionActionParams } from "./run-answer-types.js";
-import { buildRunSecretEntriesFilePath, writeRunSecretEntriesFileAsync } from "./run-secret-entries.js";
+import {
+  buildRunSecretEntriesFilePath,
+  listSecretEntryMetadata,
+  writeRunSecretEntriesFileAsync,
+} from "./run-secret-entries.js";
 
 /**
  * Prepare a run's launch for answers and input requests. Only a run whose caller explicitly turned interactive mode
- * on gets the switch, secret input requests, the per-run answer key in Studio's environment, and the safe's accounts
- * and cards sealed for it; a shown window alone adds nothing, so such a run never asks the person for anything. A
- * replay whose script types a safe entry gets the key and the sealed entries only. Any other run launches exactly as
- * before.
+ * on gets the switch and secret input requests; a shown window alone adds nothing, so such a run never asks the person
+ * for anything. An interactive run, and a run that may type the safe's saved entries while the safe holds any, get the
+ * per-run answer key in Studio's environment and the safe's accounts and cards sealed for it. Any other run launches
+ * exactly as before, without touching the safe's key store.
  *
  * @param params.tempDir - The MCP temp dir.
  * @param params.runId - The run being launched.
  * @param params.isInteractive - Whether the caller explicitly turned interactive mode on.
- * @param params.isTypingSafeEntries - Whether the script types fields of local safe entries.
+ * @param params.canTypeSafeEntries - Whether the run may type fields of the local safe's accounts and cards.
  * @returns What the launch adds.
  */
 export async function prepareRunInteractionAsync(params: {
   tempDir: string;
   runId: string;
   isInteractive: boolean;
-  isTypingSafeEntries: boolean;
+  canTypeSafeEntries: boolean;
 }): Promise<IRunInteraction> {
-  if (!params.isInteractive && !params.isTypingSafeEntries) return { actionParams: {}, studioEnv: {} };
+  const isSealingSafeEntries = params.canTypeSafeEntries && listSecretEntryMetadata().length > 0;
+  if (!params.isInteractive && !isSealingSafeEntries) return { actionParams: {}, studioEnv: {} };
   const answerKey = await issueRunAnswerKeyAsync(params.runId);
   let savedSecretEntries: ISecretEntryMetadata[] = [];
   try {

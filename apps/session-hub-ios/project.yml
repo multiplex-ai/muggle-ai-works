@@ -1,0 +1,59 @@
+name: SessionHub
+options:
+  bundleIdPrefix: ai.muggle
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Simulator builds only: ad-hoc signed so the Keychain works, no team or provisioning profile.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+targets:
+  SessionHub:
+    type: application
+    platform: iOS
+    sources:
+      - path: SessionHub
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.muggle.sessionhub
+        PRODUCT_NAME: SessionHub
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Session Hub
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        TARGETED_DEVICE_FAMILY: "1"
+  SessionHubTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: SessionHubTests
+      # The same fixtures Muggle Works asserts, so both sides test one contract.
+      - path: ../../test/fixtures/session-hub/envelope-vector.json
+        buildPhase: resources
+      - path: ../../test/fixtures/session-hub/fidelity-cases.json
+        buildPhase: resources
+      - path: SessionHub/Resources/SampleArchive.json
+        buildPhase: resources
+    dependencies:
+      - target: SessionHub
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SessionHub.app/SessionHub"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  SessionHub:
+    build:
+      targets:
+        SessionHub: all
+        SessionHubTests: [test]
+    test:
+      targets:
+        - SessionHubTests

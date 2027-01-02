@@ -1,0 +1,109 @@
+name: Session Hub iOS
+
+# macOS minutes are the costly ones, so this runs only when the app, its shared fixtures or this workflow change.
+# No branch filter: a pull request stacked on another branch is built too.
+on:
+  pull_request:
+    paths:
+      - "apps/session-hub-ios/**"
+      - "test/fixtures/session-hub/**"
+      - ".github/workflows/session-hub-ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/session-hub-ios
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Pick a simulator
+        id: simulator
+        run: |
+          set -euo pipefail
+          # An iPhone the image already pairs with its newest iOS runtime; the newest device type alone can be incompatible with it.
+          read -r DEVICE_NAME RUNTIME_KEY < <(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries | map(select(.key | contains("iOS"))) | sort_by(.key) | last
+            | .key as $runtime | .value | map(select(.name | startswith("iPhone"))) | first
+            | "\(.name | gsub(" "; "_")) \($runtime)"')
+          echo "name=${DEVICE_NAME//_/ }" >> "$GITHUB_OUTPUT"
+          # com.apple.CoreSimulator.SimRuntime.iOS-18-2 -> iOS-18-2, the form the Muggle iOS build upload takes.
+          echo "runtime=${RUNTIME_KEY##*.}" >> "$GITHUB_OUTPUT"
+
+      - name: Unit tests on the simulator
+        run: |
+          set -euo pipefail
+          xcodebuild test \
+            -project SessionHub.xcodeproj \
+            -scheme SessionHub \
+            -destination "platform=iOS Simulator,name=${{ steps.simulator.outputs.name }}" \
+            -resultBundlePath out/SessionHubTests.xcresult \
+            | tee out-test.log | grep -E "Test Case|error:|\*\* TEST" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" out-test.log
+
+      - name: Build the simulator app
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project SessionHub.xcodeproj \
+            -scheme SessionHub \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath out/DerivedData \
+            | tail -5
+          APP_DIR="out/DerivedData/Build/Products/Debug-iphonesimulator/SessionHub.app"
+          test -d "$APP_DIR"
+          (cd "$(dirname "$APP_DIR")" && ditto -c -k --keepParent SessionHub.app "$GITHUB_WORKSPACE/apps/session-hub-ios/out/SessionHub-simulator.zip")
+          echo "${{ steps.simulator.outputs.runtime }}" > out/target-runtime.txt
+
+      - name: Launch on the simulator
+        run: |
+          set -euo pipefail
+          UDID="$(xcrun simctl create session-hub-ci "${{ steps.simulator.outputs.name }}")"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" out/DerivedData/Build/Products/Debug-iphonesimulator/SessionHub.app
+          xcrun simctl launch "$UDID" ai.muggle.sessionhub
+          # A crash at launch only shows once the first screen is built.
+          sleep 10
+          xcrun simctl spawn "$UDID" launchctl list | grep -q ai.muggle.sessionhub \
+            || { echo "Session Hub is not running 10s after launch"; exit 1; }
+          xcrun simctl io "$UDID" screenshot out/sessions.png
+          xcrun simctl delete "$UDID"
+
+      - name: Upload the simulator build
+        uses: actions/upload-artifact@v4
+        with:
+          name: session-hub-ios-simulator
+          path: |
+            apps/session-hub-ios/out/SessionHub-simulator.zip
+            apps/session-hub-ios/out/target-runtime.txt
+            apps/session-hub-ios/out/sessions.png
+          if-no-files-found: error
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: session-hub-ios-tests
+          path: |
+            apps/session-hub-ios/out/SessionHubTests.xcresult
+            apps/session-hub-ios/out-test.log
+          if-no-files-found: ignore

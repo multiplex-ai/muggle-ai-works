@@ -1,0 +1,317 @@
+{
+  "machines": [
+    {
+      "machineId": "sample-studio-mac",
+      "machineLabel": "Studio Mac",
+      "checkouts": [
+        {
+          "repositoryUrl": "git@github.com:example-org/sample-repo.git",
+          "cwd": "/Users/sample/code/sample-repo"
+        }
+      ],
+      "lastSeenMinutesAgo": 1,
+      "isSyncPaused": false
+    },
+    {
+      "machineId": "sample-build-pc",
+      "machineLabel": "Build PC",
+      "checkouts": [
+        {
+          "repositoryUrl": "git@github.com:example-org/sample-repo.git",
+          "cwd": "C:\\code\\sample-repo"
+        }
+      ],
+      "lastSeenMinutesAgo": 180,
+      "isSyncPaused": false
+    },
+    {
+      "machineId": "sample-travel-laptop",
+      "machineLabel": "Travel Laptop",
+      "checkouts": [
+        {
+          "repositoryUrl": "git@github.com:example-org/docs-site.git",
+          "cwd": "/Users/sample/docs-site"
+        }
+      ],
+      "lastSeenMinutesAgo": 3,
+      "isSyncPaused": true
+    }
+  ],
+  "sessions": [
+    {
+      "archiveSessionId": "sample-codex-pelican",
+      "machineId": "sample-studio-mac",
+      "updatedMinutesAgo": 1,
+      "segment": {
+        "header": {
+          "formatVersion": 1,
+          "harness": "codex",
+          "nativeSessionId": "019b7a10-0000-7000-8000-00000000a001",
+          "title": "Remember the code word PELICAN-42 and the number 7. Reply OK.",
+          "startedAt": "2027-01-01T11:00:03.000Z",
+          "updatedAt": "2027-01-01T11:00:08.000Z",
+          "model": "gpt-sample-model",
+          "project": {
+            "cwd": "/Users/sample/code/sample-repo",
+            "repositoryUrl": "git@github.com:example-org/sample-repo.git",
+            "branch": "main",
+            "lastCommit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+          },
+          "omitted": {
+            "reasoning": 1,
+            "sub-agent-run": 0,
+            "attachment": 0,
+            "image": 1,
+            "abandoned-branch": 0,
+            "harness-context": 1
+          },
+          "parentArchiveSessionId": null
+        },
+        "firstTurnIndex": 0,
+        "turns": [
+          {
+            "role": "user",
+            "text": "Remember the code word PELICAN-42 and the number 7. Reply OK.",
+            "timestamp": "2027-01-01T11:00:03.000Z",
+            "toolCallCount": 0
+          },
+          {
+            "role": "assistant",
+            "text": "OK",
+            "timestamp": "2027-01-01T11:00:05.000Z",
+            "toolCallCount": 0
+          },
+          {
+            "role": "user",
+            "text": "Show the README.",
+            "timestamp": "2027-01-01T11:00:07.000Z",
+            "toolCallCount": 0
+          },
+          {
+            "role": "assistant",
+            "text": "[tool call shell: {\"command\":[\"cat\",\"README.md\"]}]\n[tool result: # Sample repo]\nThe README says Sample repo.",
+            "timestamp": "2027-01-01T11:00:08.000Z",
+            "toolCallCount": 1
+          }
+        ],
+        "firstNativeLineIndex": 0,
+        "nativeLines": [
+          "{\"timestamp\":\"2027-01-01T11:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"019b7a10-0000-7000-8000-00000000a001\",\"session_id\":\"019b7a10-0000-7000-8000-00000000a001\",\"timestamp\":\"2027-01-01T11:00:00.000Z\",\"cwd\":\"/home/sample/sample-repo\",\"originator\":\"codex_cli_rs\",\"cli_version\":\"0.180.0\",\"git\":{\"commit_hash\":\"a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\",\"branch\":\"main\",\"repository_url\":\"git@github.com:example-org/sample-repo.git\"}}}",
+          "{\"timestamp\":\"2027-01-01T11:00:01.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"developer\",\"content\":[{\"type\":\"input_text\",\"text\":\"<permissions instructions>sandbox</permissions instructions>\"}]}}",
+          "{\"timestamp\":\"2027-01-01T11:00:01.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"<environment_context><cwd>/home/sample/sample-repo</cwd></environment_context>\"}]}}",
+          "{\"timestamp\":\"2027-01-01T11:00:02.000Z\",\"type\":\"turn_context\",\"payload\":{\"cwd\":\"/home/sample/sample-repo\",\"model\":\"gpt-sample-model\"}}",
+          "{\"timestamp\":\"2027-01-01T11:00:03.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Remember the code word PELICAN-42 and the number 7. Reply OK.\"},{\"type\":\"input_image\",\"image_url\":\"data:image/png;base64,iVBORw0K\"}]}}",
+          "{\"timestamp\":\"2027-01-01T11:00:04.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"reasoning\",\"summary\":[],\"encrypted_content\":\"gAAAAA-opaque\"}}",
+          "{\"timestamp\":\"2027-01-01T11:00:05.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"OK\"}]}}",
+          "{\"timestamp\":\"2027-01-01T11:00:06.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":null}}",
+          "{\"timestamp\":\"2027-01-01T11:00:07.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Show the README.\"}]}}",
+          "{\"timestamp\":\"2027-01-01T11:00:08.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"function_call\",\"name\":\"shell\",\"arguments\":\"{\\\"command\\\":[\\\"cat\\\",\\\"README.md\\\"]}\",\"call_id\":\"call_1\"}}",
+          "{\"timestamp\":\"2027-01-01T11:00:09.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"function_call_output\",\"call_id\":\"call_1\",\"output\":\"# Sample repo\"}}",
+          "{\"timestamp\":\"2027-01-01T11:00:10.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"The README says Sample repo.\"}]}}"
+        ]
+      }
+    },
+    {
+      "archiveSessionId": "sample-claude-heron",
+      "machineId": "sample-build-pc",
+      "updatedMinutesAgo": 240,
+      "segment": {
+        "header": {
+          "formatVersion": 1,
+          "harness": "claude-code",
+          "nativeSessionId": "0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01",
+          "title": "Remember the code word HERON-19 and the number 3. Reply OK.",
+          "startedAt": "2027-01-01T10:00:00.000Z",
+          "updatedAt": "2027-01-01T10:02:05.000Z",
+          "model": "claude-sample-model",
+          "project": {
+            "cwd": "C:\\code\\sample-repo",
+            "repositoryUrl": "git@github.com:example-org/sample-repo.git",
+            "branch": "feature/sample",
+            "lastCommit": "4f1c2d9"
+          },
+          "omitted": {
+            "reasoning": 1,
+            "sub-agent-run": 1,
+            "attachment": 1,
+            "image": 1,
+            "abandoned-branch": 1,
+            "harness-context": 1
+          },
+          "parentArchiveSessionId": null
+        },
+        "firstTurnIndex": 0,
+        "turns": [
+          {
+            "role": "user",
+            "text": "Remember the code word HERON-19 and the number 3. Reply OK.",
+            "timestamp": "2027-01-01T10:00:00.000Z",
+            "toolCallCount": 0
+          },
+          {
+            "role": "assistant",
+            "text": "OK",
+            "timestamp": "2027-01-01T10:00:02.500Z",
+            "toolCallCount": 0
+          },
+          {
+            "role": "user",
+            "text": "List the files in the repo.",
+            "timestamp": "2027-01-01T10:01:00.000Z",
+            "toolCallCount": 0
+          },
+          {
+            "role": "assistant",
+            "text": "[tool call Bash: {\"command\":\"ls\"}]\n[tool result: README.md\nsrc]\nThe repo holds README.md and src.",
+            "timestamp": "2027-01-01T10:01:02.000Z",
+            "toolCallCount": 1
+          },
+          {
+            "role": "user",
+            "text": "What was the code word?",
+            "timestamp": "2027-01-01T10:02:01.000Z",
+            "toolCallCount": 0
+          },
+          {
+            "role": "assistant",
+            "text": "HERON-19, with the number 3.",
+            "timestamp": "2027-01-01T10:02:05.000Z",
+            "toolCallCount": 0
+          }
+        ],
+        "firstNativeLineIndex": 0,
+        "nativeLines": [
+          "{\"type\":\"summary\",\"summary\":\"Sample session\",\"leafUuid\":\"u-a4\"}",
+          "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-u1\",\"timestamp\":\"2027-01-01T10:00:00.000Z\",\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Remember the code word HERON-19 and the number 3. Reply OK.\"}}",
+          "{\"parentUuid\":\"u-u1\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-a1\",\"timestamp\":\"2027-01-01T10:00:02.000Z\",\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sample-model\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"noting the code word\",\"signature\":\"c2lnbmVk\"}]}}",
+          "{\"parentUuid\":\"u-a1\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-a1b\",\"timestamp\":\"2027-01-01T10:00:02.500Z\",\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sample-model\",\"content\":[{\"type\":\"text\",\"text\":\"OK\"}]}}",
+          "{\"parentUuid\":\"u-a1b\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-att\",\"timestamp\":\"2027-01-01T10:00:03.000Z\",\"type\":\"attachment\",\"attachment\":{\"type\":\"hook_additional_context\",\"content\":\"hook context\"}}",
+          "{\"parentUuid\":\"u-att\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-u2\",\"timestamp\":\"2027-01-01T10:01:00.000Z\",\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"List the files in the repo.\"},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"iVBORw0K\"}}]}}",
+          "{\"parentUuid\":\"u-u2\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-a2\",\"timestamp\":\"2027-01-01T10:01:02.000Z\",\"type\":\"assistant\",\"message\":{\"id\":\"msg_2\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sample-model\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls\"}}]}}",
+          "{\"parentUuid\":\"u-a2\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-r2\",\"timestamp\":\"2027-01-01T10:01:03.000Z\",\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"README.md\\nsrc\"}]}}",
+          "{\"parentUuid\":\"u-r2\",\"isSidechain\":true,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-s1\",\"timestamp\":\"2027-01-01T10:01:04.000Z\",\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Sub-agent: inspect src\"}}",
+          "{\"parentUuid\":\"u-s1\",\"isSidechain\":true,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-s2\",\"timestamp\":\"2027-01-01T10:01:05.000Z\",\"type\":\"assistant\",\"message\":{\"id\":\"msg_s\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sample-model\",\"content\":[{\"type\":\"text\",\"text\":\"src holds one file\"}]}}",
+          "{\"parentUuid\":\"u-r2\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-a3\",\"timestamp\":\"2027-01-01T10:01:06.000Z\",\"type\":\"assistant\",\"message\":{\"id\":\"msg_3\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sample-model\",\"content\":[{\"type\":\"text\",\"text\":\"The repo holds README.md and src.\"}]}}",
+          "{\"parentUuid\":\"u-a3\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-m1\",\"timestamp\":\"2027-01-01T10:02:00.000Z\",\"type\":\"user\",\"isMeta\":true,\"message\":{\"role\":\"user\",\"content\":\"<local-command-caveat>meta</local-command-caveat>\"}}",
+          "{\"parentUuid\":\"u-m1\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-u3\",\"timestamp\":\"2027-01-01T10:02:01.000Z\",\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"What was the code word?\"}}",
+          "{\"parentUuid\":\"u-u3\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-x3\",\"timestamp\":\"2027-01-01T10:02:03.000Z\",\"type\":\"assistant\",\"message\":{\"id\":\"msg_x\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sample-model\",\"content\":[{\"type\":\"text\",\"text\":\"An abandoned first answer.\"}]}}",
+          "{\"parentUuid\":\"u-u3\",\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"C:\\\\work\\\\sample-repo\",\"sessionId\":\"0b6f3c2e-1d4a-4c8e-9f21-7a5b3c9d1e01\",\"version\":\"2.1.352\",\"gitBranch\":\"feature/sample\",\"uuid\":\"u-a4\",\"timestamp\":\"2027-01-01T10:02:05.000Z\",\"type\":\"assistant\",\"message\":{\"id\":\"msg_4\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sample-model\",\"content\":[{\"type\":\"text\",\"text\":\"HERON-19, with the number 3.\"}]}}"
+        ]
+      }
+    },
+    {
+      "archiveSessionId": "sample-claude-flaky-test",
+      "machineId": "sample-studio-mac",
+      "updatedMinutesAgo": 2880,
+      "segment": {
+        "header": {
+          "formatVersion": 1,
+          "harness": "claude-code",
+          "nativeSessionId": "5d1e9a40-2b7c-4f0e-8c3a-6e9f1b2d4a07",
+          "title": "Fix the flaky checkout test",
+          "startedAt": null,
+          "updatedAt": null,
+          "model": "claude-opus-4",
+          "project": {
+            "cwd": "/Users/sample/code/sample-repo",
+            "repositoryUrl": "git@github.com:example-org/sample-repo.git",
+            "branch": "fix/flaky-checkout",
+            "lastCommit": "9b2e7aa"
+          },
+          "omitted": {
+            "reasoning": 4,
+            "sub-agent-run": 2,
+            "attachment": 1,
+            "image": 0,
+            "abandoned-branch": 0,
+            "harness-context": 0
+          },
+          "parentArchiveSessionId": null
+        },
+        "firstTurnIndex": 0,
+        "turns": [
+          {
+            "role": "user",
+            "text": "The checkout test fails about one run in ten. Find out why.",
+            "timestamp": null,
+            "toolCallCount": 0
+          },
+          {
+            "role": "assistant",
+            "text": "I'll run it in a loop and read the failures.\n[tool call Bash] npm test -- checkout --repeat 20\n[tool result] 18 passed, 2 failed: timed out waiting for the order total",
+            "timestamp": null,
+            "toolCallCount": 1
+          },
+          {
+            "role": "assistant",
+            "text": "The total is read before the cart request settles. I'll wait on the request instead of a fixed delay.\n[tool call Edit] test/checkout.test.ts\n[tool result] updated",
+            "timestamp": null,
+            "toolCallCount": 1
+          },
+          {
+            "role": "user",
+            "text": "Run it again.",
+            "timestamp": null,
+            "toolCallCount": 0
+          },
+          {
+            "role": "assistant",
+            "text": "[tool call Bash] npm test -- checkout --repeat 50\n[tool result] 50 passed\nAll 50 runs pass now.",
+            "timestamp": null,
+            "toolCallCount": 1
+          }
+        ],
+        "firstNativeLineIndex": 0,
+        "nativeLines": []
+      }
+    },
+    {
+      "archiveSessionId": "sample-codex-release-notes",
+      "machineId": "sample-travel-laptop",
+      "updatedMinutesAgo": 300,
+      "segment": {
+        "header": {
+          "formatVersion": 1,
+          "harness": "codex",
+          "nativeSessionId": "019b7a10-0000-7000-8000-00000000b002",
+          "title": "Draft the release notes",
+          "startedAt": null,
+          "updatedAt": null,
+          "model": "gpt-5-codex",
+          "project": {
+            "cwd": "/Users/sample/docs-site",
+            "repositoryUrl": "git@github.com:example-org/docs-site.git",
+            "branch": "main",
+            "lastCommit": "9b2e7aa"
+          },
+          "omitted": {
+            "reasoning": 0,
+            "sub-agent-run": 0,
+            "attachment": 0,
+            "image": 0,
+            "abandoned-branch": 0,
+            "harness-context": 0
+          },
+          "parentArchiveSessionId": null
+        },
+        "firstTurnIndex": 0,
+        "turns": [
+          {
+            "role": "user",
+            "text": "Draft release notes for the search and export changes.",
+            "timestamp": null,
+            "toolCallCount": 0
+          },
+          {
+            "role": "assistant",
+            "text": "Here is a draft: search now matches inside transcripts, and exports keep their formatting.",
+            "timestamp": null,
+            "toolCallCount": 0
+          }
+        ],
+        "firstNativeLineIndex": 0,
+        "nativeLines": []
+      }
+    }
+  ]
+}

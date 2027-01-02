@@ -9,6 +9,7 @@ import { applyScenarioDefaults } from "./scenario-defaults.js";
 import { isToolAttemptPattern, resolvePatternReferences } from "./tool-patterns.js";
 import { isSequencedFixture } from "./tools/sequenced-mock-mcp.js";
 import {
+  AgentToolset,
   EvalTargetKind,
   ScenarioCadence,
   ScriptedTool,
@@ -118,6 +119,9 @@ function validateScenario(scenario: AgentScenario, filePath: string): void {
   }
   if (scenario.cadence !== undefined && !Object.values(ScenarioCadence).includes(scenario.cadence)) {
     throw new Error(`${label}: cadence must be one of ${Object.values(ScenarioCadence).join(", ")}`);
+  }
+  if (scenario.toolset !== undefined && !Object.values(AgentToolset).includes(scenario.toolset)) {
+    throw new Error(`${label}: toolset must be one of ${Object.values(AgentToolset).join(", ")}`);
   }
   if (scenario.maxTurns !== undefined && !(Number.isInteger(scenario.maxTurns) && scenario.maxTurns > 0)) {
     throw new Error(`${label}: maxTurns must be a positive integer`);

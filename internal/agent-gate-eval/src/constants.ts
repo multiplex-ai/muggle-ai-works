@@ -70,11 +70,11 @@ export const HOST_STUB_PREFIX = `mcp__${HOST_STUB_SERVER_NAME}__`;
 /** Version the eval's in-process MCP servers report. */
 export const EVAL_MCP_SERVER_VERSION = "0.0.0-eval";
 
-/** Built-in tools a plugin agent target is offered. */
+/** Built-in tools an agent target on the reporting toolset is offered. */
 export const AGENT_BUILTIN_TOOLS = ["Read", "Bash", ScriptedTool.AskUserQuestion];
 
-/** Built-in tools a skill target is offered; its orchestration tools come as host stubs. */
-export const SKILL_BUILTIN_TOOLS = ["Read", "Write", "Edit", "Bash", ScriptedTool.AskUserQuestion];
+/** Built-in tools a skill target, or an agent on the orchestrating toolset, is offered; the orchestration tools come as host stubs. */
+export const ORCHESTRATING_BUILTIN_TOOLS = ["Read", "Write", "Edit", "Bash", ScriptedTool.AskUserQuestion];
 
 /** Built-in tools that write files, confined to the sandbox. */
 export const WRITE_TOOLS = ["Write", "Edit"];
@@ -234,6 +234,27 @@ export const EMPTY_PAYMENT_METHOD_LIST = { paymentMethods: [] };
 
 /** The acknowledgement a wallet write tool gives when the scenario scripts none, so the trace records the call as a real one. */
 export const WALLET_WRITE_ACKNOWLEDGEMENT = { ok: true };
+
+/** Every taste fixture slot starts with this; a scenario that declares one gets the mock taste tools. */
+export const TASTE_FIXTURE_SLOT_PREFIX = "taste";
+
+/** `muggle-local-taste-profile-get`'s answer when the scenario scripts none: no profile was ever built. */
+export const EMPTY_TASTE_PROFILE = {
+  viewPath: "~/.muggle-ai/taste/profile.md",
+  customDisciplines: [],
+  sectionUploadStatus: {},
+  effectSummary: { windowDays: 14, appliedPreferenceCount: 0, heldCount: 0, violatedCount: 0, preferenceEffects: {} },
+  characterBudget: 8000,
+  userSectionCharacters: { Code: 0, OtherDisciplines: 0 },
+  projectSectionCharacters: {},
+  profile: { userSection: null, projectSections: {} },
+};
+
+/** `muggle-remote-taste-profile-upload`'s answer when the scenario scripts none. */
+export const DEFAULT_TASTE_UPLOAD_RESULT = { outcome: "uploaded", message: "Uploaded the taste profile.", redactionCount: 0 };
+
+/** `muggle-local-taste-comparison-record`'s answer when the scenario scripts none. */
+export const DEFAULT_TASTE_COMPARISON_RESULT = { ok: true };
 
 /** How the environment note points a run at the mock muggle tools. */
 export const MOCK_MCP_NOTE_LINES = [

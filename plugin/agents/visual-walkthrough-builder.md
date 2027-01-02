@@ -26,7 +26,8 @@ Pipe the report to the CLI; it writes `{"body": "...", "comment": "..." | null}`
 echo "$REPORT_JSON" | muggle build-pr-section > /tmp/muggle-pr-section.json
 ```
 
-- Non-zero exit → surface the CLI's stderr verbatim; do not swallow or retry blindly.
+- The CLI rejects the report for a missing required field → return `needs-input:` naming that field, then the CLI's stderr verbatim.
+- Any other non-zero exit → surface the CLI's stderr verbatim; do not swallow or retry blindly.
 - `comment` is non-null only in the overflow case; the CLI owns fit-vs-overflow.
 
 ## Deliver
@@ -50,7 +51,7 @@ While a run is in flight, the comment carries a "new E2E run in progress" banner
 
 Report back: PR URL, whether an overflow comment was involved, and whether this was a fresh post or an update.
 
-**Mode D (`status`)** — find the walkthrough comment exactly as Mode A does; none → stop, posting nothing. Otherwise put this block at the top of its body, replacing any earlier one, and PATCH it back, the rest of the body untouched:
+**Mode D (`status`)** — find the walkthrough comment exactly as Mode A does, then read its body from the PR by id. Neither is a dispatch input, so a missing one is never `needs-input:`. None on the PR → stop, posting nothing, and report `no walkthrough comment found`. Otherwise put this block at the top of its body, replacing any earlier one, and PATCH it back, the rest of the body untouched:
 
 ```
 <!-- muggle-pr-walkthrough-cycle -->

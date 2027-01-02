@@ -32,6 +32,7 @@ Filter client-side to `isResolved == false`. Walk each thread's comments in `cre
 
 - **Addressed, awaiting resolve** — the **newest** comment carries the loop marker `<!-- muggle-do:bot -->`. The loop has replied and nothing newer is waiting. → resolve-reminder.
 - **Unaddressed human comment** — the newest comment lacks the marker and is newer than the thread's newest loop-marked comment (or the thread has no loop comment yet). → actionable: the round should address it. This holds **regardless of `isOutdated`** — a thread whose anchored line has since moved (a rebase or a later push) still carries its unanswered question, and skipping it leaves that question unanswered for good. Whether the moved code already mooted the concern is a judgment for the round to make and reply to, not a reason to skip; the marker rule then stops re-dispatch on the next poll. Both the watcher's dispatch trigger and the resolve-reminder stage ignore `isOutdated`.
+- **Awaiting a decision's answer** — the newest comment opens, outside its `>` quote lines, with a decision-answer command (`/muggle <n>`, `/muggle other: <text>` or the id-qualified form). It answers the decision copied into that thread (`muggle decision post --thread`), so it is not work: the tick's decision read settles it. `scripts/pr-watch-state.jq` applies the same rule.
 - **Not addressed** — indeterminate (e.g. no comments).
 
 Each comment exposes its owning review as `pullRequestReview.databaseId` — the watcher collects this from an actionable thread's newest comment to build its dispatch list.

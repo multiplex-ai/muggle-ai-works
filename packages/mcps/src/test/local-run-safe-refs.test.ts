@@ -11,10 +11,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const RUN_ID = "44444444-4444-4444-8444-444444444444";
 const SENTINEL_VALUE = "sentinel-Zq7!value-never-leaks";
+const SAVED_ACCOUNT = vi.hoisted(() => ({
+  name: "account_127_0_0_1",
+  kind: "account",
+  site: "127.0.0.1",
+  fieldNames: ["identifier", "password"],
+  hint: "f•••@example.test",
+}));
+const GENERATION_TEST_CASE = {
+  id: "tc-1",
+  projectId: "proj-1",
+  useCaseId: "uc-1",
+  title: "Checkout with a saved card",
+  description: "Sign in and fill the card",
+  goal: "Card filled",
+  expectedResult: "Card fields filled",
+  url: "http://127.0.0.1:4690",
+};
 
 const harness = vi.hoisted(() => ({
   dataDir: "",
   spawnedEnvs: [] as NodeJS.ProcessEnv[],
+  spawnedArgs: [] as string[][],
   spawnedChildren: [] as unknown[],
   loggedCalls: [] as unknown[][],
 }));
@@ -88,12 +106,23 @@ class FakeStudioProcess extends EventEmitter {
 }
 
 vi.mock("child_process", () => ({
-  spawn: (_command: string, _spawnArgs: string[], spawnOptions: { env: NodeJS.ProcessEnv }) => {
+  spawn: (_command: string, spawnArgs: string[], spawnOptions: { env: NodeJS.ProcessEnv }) => {
     const child = new FakeStudioProcess();
     harness.spawnedEnvs.push(spawnOptions.env);
+    harness.spawnedArgs.push(spawnArgs);
     harness.spawnedChildren.push(child);
     return child;
   },
+}));
+
+vi.mock("../mcp/local/services/run-answer/run-secret-entries.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../mcp/local/services/run-answer/run-secret-entries.js")>();
+  return { ...actual, writeRunSecretEntriesFileAsync: async () => [SAVED_ACCOUNT] };
+});
+
+vi.mock("../mcp/local/services/run-answer/run-answer-key.js", () => ({
+  issueRunAnswerKeyAsync: async () => Buffer.alloc(32, 7),
+  forgetRunAnswerKey: () => undefined,
 }));
 
 import { executeTestGeneration } from "../mcp/local/services/execution-service.js";
@@ -107,6 +136,7 @@ beforeEach(async () => {
     JSON.stringify({ name: "@muggleai/works", version: "0.0.0", muggleConfig: { electronAppVersion: "0.0.0" } }),
   );
   harness.spawnedEnvs = [];
+  harness.spawnedArgs = [];
   harness.spawnedChildren = [];
   harness.loggedCalls = [];
 });
@@ -174,5 +204,61 @@ describe("safeRefs at runner launch", () => {
 
     expect(harness.spawnedChildren).toHaveLength(0);
     expect(String(runOutcome instanceof Error ? runOutcome.message : JSON.stringify(runOutcome))).toContain("safe:absent");
+  });
+
+  it("launches with an account or card entry named in safeRefs instead of failing, and sets no variable for it", async () => {
+    putSecretSafeEntry({
+      name: "account_127_0_0_1",
+      description: "Account for 127.0.0.1",
+      kind: SecretSafeEntryKind.Fields,
+      sealedFields: { identifier: { nonce: "n", ciphertext: "c", authTag: "t" } },
+      secretKind: "account",
+      site: "127.0.0.1",
+      hint: "f•••@example.test",
+    });
+
+    const runPromise = executeTestGeneration({
+      testCase: GENERATION_TEST_CASE as never,
+      localUrl: "http://127.0.0.1:4690",
+      cwd: "/repo",
+      timeoutMs: 60_000,
+      safeRefs: { account: "safe:account_127_0_0_1" },
+    });
+
+    await vi.waitFor(() => expect(harness.spawnedChildren).toHaveLength(1));
+    (harness.spawnedChildren[0] as FakeStudioProcess).exit(1);
+    await runPromise;
+
+    expect(Object.keys(harness.spawnedEnvs[0]).filter((envName) => envName.startsWith("MUGGLE_SAFE_"))).toEqual([]);
+  });
+});
+
+describe("saved accounts and cards at a generation launch", () => {
+  it("lists the safe's saved entries to a generation run that is not interactive", async () => {
+    putSecretSafeEntry({
+      name: "account_127_0_0_1",
+      description: "Account for 127.0.0.1",
+      kind: SecretSafeEntryKind.Fields,
+      sealedFields: { identifier: { nonce: "n", ciphertext: "c", authTag: "t" } },
+      secretKind: "account",
+      site: "127.0.0.1",
+      hint: "f•••@example.test",
+    });
+
+    const runPromise = executeTestGeneration({
+      testCase: GENERATION_TEST_CASE as never,
+      localUrl: "http://127.0.0.1:4690",
+      cwd: "/repo",
+      timeoutMs: 60_000,
+    });
+
+    await vi.waitFor(() => expect(harness.spawnedChildren).toHaveLength(1));
+    const launchInput = JSON.parse(await fs.readFile(harness.spawnedArgs[0][1], "utf-8"));
+    (harness.spawnedChildren[0] as FakeStudioProcess).exit(1);
+    await runPromise;
+
+    expect(launchInput.actionParams.savedSecretEntries).toEqual([SAVED_ACCOUNT]);
+    expect(launchInput.actionParams.interactive).toBeUndefined();
+    expect(harness.spawnedEnvs[0].MUGGLE_RUN_ANSWER_KEY).toEqual(expect.any(String));
   });
 });

@@ -19,6 +19,8 @@ export interface DecisionPostFlags {
   channel?: string;
   /** Why an open spec decision is re-posted under `--channel pr`, e.g. after its push failed. */
   fallbackReason?: string;
+  /** Every `--thread`: the review comments whose threads get a copy of the decision. */
+  thread?: string[];
 }
 
 /** Flags of `muggle decision read`. */

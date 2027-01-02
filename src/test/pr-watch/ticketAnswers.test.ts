@@ -24,6 +24,7 @@ const ticketRecord = (overrides: object = {}): object => ({
   ticketIdentifier: "ENG-123",
   ticketCommentId: DECISION_COMMENT_ID,
   ticketUrl: "https://linear.app/acme/issue/ENG-123/fix-login#comment-d1",
+  threadCommentIds: [],
   ...overrides,
 });
 

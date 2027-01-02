@@ -4,7 +4,7 @@ A decision posted with `muggle decision post` lands in the owner's channel. The 
 
 ## Channels
 
-`decisionChannel` is `chat` or `document`, default `document`. `decisionDocument` is `auto`, `spec`, `pr` or `ticket`, default `auto`.
+`decisionChannel` is `chat` or `document`, default `document`. `decisionDocument` is `auto`, `spec`, `pr` or `ticket`, default `auto`. `--channel` overrides both for one decision; `--channel pr` with `--thread <review comment id>` (repeatable, refused on any other channel) also posts a loop-signed copy of the question under each named review comment, with the numbered options and the decision's link, and records those comments on the decision.
 
 - `auto`: the spec document when the slot records one in the PR's repo and it exists at the PR head; otherwise the PR. The fallback is noted when the slot recorded a spec document `post` could not use, and silent when it recorded none.
 - `spec`: as `auto`, but the fallback to the PR is always noted.
@@ -33,7 +33,7 @@ The slot's `state.md` tells `post` where to look: `Spec document:`, `Ticket:` an
 
 ## Answers
 
-- PR comment: tick a single box, or reply `/muggle <n>`.
+- PR comment: tick a single box, or reply `/muggle <n>`. A decision posted with `--thread` also takes `/muggle <n>`, `/muggle other: <text>` or the id-qualified form as a reply in any thread carrying its copy, from the same authors, written after the decision; the newest answer across the conversation and those threads wins, and the receipt goes on the conversation. Free text in the thread answers nothing: it is review feedback, addressed like any thread reply.
 - Spec block: tick a single box and commit it to the branch.
 - Ticket: reply in the decision's thread with `/muggle <n>` or `/muggle other: <text>`. A top-level bare reply counts only when it was the sole ticket decision open on that issue when written, counting every PR's decisions there; `/muggle <id> <n>` anywhere on the issue, or id-qualified on the PR, answers that decision, unless another PR's open decision on the issue carries the same id, when only a reply in its thread does. Each decision's `Decision` line names its PR. When the decision is not among the issue's first 100 comments, only replies in its thread count, and `muggle decision read` warns. Any member of the Linear workspace can answer on the ticket; a comment Linear names no user for, such as one synced in from another tool, never answers. The first eligible answer wins, and one receipt reply lands in the thread.
 - PR and spec channels: reply `/muggle <id> <n>` or `/muggle <id> other: <text>` on the PR. A bare `/muggle <n>` never answers a spec block.

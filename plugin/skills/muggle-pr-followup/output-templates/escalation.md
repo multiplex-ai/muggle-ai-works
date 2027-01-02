@@ -4,19 +4,29 @@ Emitted by `muggle-do` in address-reviews mode. One per invocation, at most. Anc
 
 ## Ambiguous escalation
 
+GitHub — each ambiguous review or conversation comment already carries its decision on the PR, so the message points at them, one line each:
+
 ```
 **Review-followup escalation — <owner>/<repo>#<n>**
 
-I can't act on <count> review(s) without your input. Listed below; answer on GitHub by submitting a new review or replying on the thread with clearer direction.
+<count> comment(s) read more than one way; each is a decision on the PR:
+- review-<id> — review #<id> from <login>: <decision-url>
+- conversation-<id> — comment from <login>: <decision-url>
+```
 
-Review #<id> from <login>:
-> <body or "(no body)">
+A decision whose post failed gets its line with `not posted: <reason>` in place of the link.
 
-Comments:
+GitLab — no decision is posted, so the message carries the discussions:
+
+```
+**Review-followup escalation — <owner>/<repo>!<iid>**
+
+I can't act on <count> discussion(s) without your input. Listed below; answer on GitLab by replying on the discussion with clearer direction.
+
+Discussion <id> from <username>:
 - <file>:<line> — <body>
-- ...
 
-[Repeat per ambiguous review in the batch.]
+[Repeat per ambiguous discussion in the batch.]
 ```
 
 ## Design-adjustment escalation

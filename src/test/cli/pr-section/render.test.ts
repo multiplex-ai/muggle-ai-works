@@ -14,7 +14,7 @@ import {
   resolveLatestRuns,
   type ILatestRun,
 } from "../../../cli/pr-section/render.js";
-import { E2eReportSchema, RepairHoldKindEnum, StepScreenshotDetailEnum, type E2eReport, type FailedTest, type InconclusiveTest, type PassedTest, type Step, type TestResult } from "../../../cli/pr-section/types.js";
+import { E2eReportSchema, RepairHoldKindEnum, StepScreenshotDetailEnum, TestPlatformEnum, type E2eReport, type FailedTest, type InconclusiveTest, type PassedTest, type Step, type TestResult } from "../../../cli/pr-section/types.js";
 
 const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 const PROJECT_ID = "p1";
@@ -573,7 +573,7 @@ describe("renderTestDetails", () => {
   it("names the run's step count and where the link goes", () => {
     const md = renderTestDetails(latest(passedWithDesc), 1);
     const runRow = md.split("\n").find((l) => l.startsWith("| **Run** |"))!;
-    expect(runRow).toContain("3 browser steps ·");
+    expect(runRow).toContain("3 steps ·");
     expect(runRow).toContain("Open the full run on Muggle AI →");
     expect(runRow).toContain('href="https://www.muggle-ai.com/x/run-1"');
   });
@@ -688,7 +688,7 @@ describe("step collapsibles", () => {
     expect(md).not.toContain("**Steps**");
     expect(md).not.toContain("**Ending screen**");
     expect(md).not.toContain("<kbd>Show");
-    expect(md).toContain("| **Run** | 0 browser steps ·");
+    expect(md).toContain("| **Run** | 0 steps ·");
   });
 });
 
@@ -877,7 +877,7 @@ describe("short IDs", () => {
 
   it("leads the run row with the replay short ID, still linking the run's own viewUrl", () => {
     const md = renderTestDetails(latest(checkoutWithShortIds), 1);
-    expect(md).toContain(`| **Run** | R-2051 · 2 browser steps · <a href="${checkoutWithShortIds.viewUrl}"`);
+    expect(md).toContain(`| **Run** | R-2051 · 2 steps · <a href="${checkoutWithShortIds.viewUrl}"`);
   });
 
   it("keeps both short IDs through the report schema", () => {
@@ -1099,5 +1099,59 @@ describe("issue references in free text", () => {
   it("leaves a #-fragment in the run link untouched", () => {
     const md = renderTestDetails(latest(referencingFailure), 1);
     expect(md).toContain('href="https://www.muggle-ai.com/x/run-5#12"');
+  });
+});
+
+describe("iOS runs", () => {
+  const iosReport = E2eReportSchema.parse(JSON.parse(readFileSync(join(FIXTURES_DIR, "ios-run.json"), "utf-8")));
+  const [publishedIosRun, unpublishedIosRun] = iosReport.tests;
+
+  it("renders NTC1 like a web run: 4 numbered steps with screenshots, no platform word, and its own run page", () => {
+    const md = renderTestDetails(latest(publishedIosRun), 1);
+    expect(md).toContain("| **Run** | 4 steps · <a href=\"https://staging.muggle-ai.com/");
+    expect(md).not.toContain("browser");
+    expect(md).toContain("📷 1 · First tap on the Tap Me button; counter currently reads 0.</summary>");
+    expect(md).toContain('<img src="https://cdn.example/ntc1-1.jpg" width="640" alt="Step 1 after">');
+    expect(md).toContain('<img src="https://cdn.example/ntc1-1.jpg" width="420" alt="Step 2 before">');
+    expect(md).toContain("📷 4 · The counter now reads 'Taps: 3' after three taps, confirming the goal.");
+  });
+
+  it("shows an unpublished run's steps as text and why it has no run page, linking nowhere", () => {
+    const md = renderTestDetails(latest(unpublishedIosRun), 2);
+    expect(md).toContain("| **Run** | 1 step · Run page unavailable: publishing is off for local runs |");
+    expect(md).toContain("- 1 · Tap Crash Now to trigger the crash.");
+    expect(md).not.toContain("<a href=");
+    expect(md).not.toContain("<img");
+  });
+
+  it("keeps the platform and target through the report schema", () => {
+    expect(publishedIosRun.platform).toBe("ios");
+    expect(publishedIosRun.target).toEqual({ artifactDigest: expect.any(String), deviceType: "iPhone-16" });
+  });
+
+  it("renders a web run the same whether or not it names its platform", () => {
+    const namedWebRun: PassedTest = { ...passedNoMeta, platform: TestPlatformEnum.Web, target: { url: "https://shop.example" } };
+    expect(renderTestDetails(latest(namedWebRun), 1)).toBe(renderTestDetails(latest(passedNoMeta), 1));
+  });
+
+  it("refuses an entry with neither a run page nor a reason it has none", () => {
+    const entryWithoutPage = { ...unpublishedIosRun, runPageUnavailableReason: undefined };
+    expect(() => E2eReportSchema.parse({ projectId: PROJECT_ID, tests: [entryWithoutPage] })).toThrow();
+  });
+
+  it("refuses a web step without a screenshot, whose run always stores one", () => {
+    const webTestWithoutShot = { ...passedNoMeta, steps: [{ stepIndex: 0, action: "click" }] };
+    expect(() => E2eReportSchema.parse({ projectId: PROJECT_ID, tests: [webTestWithoutShot] })).toThrow();
+  });
+
+  it("records an unpublished run in the result marker without a run link", () => {
+    const record = parseE2eResultMarker(renderBody(iosReport, { inlineDetails: true }));
+    expect(record?.unpassed).toEqual([expect.not.objectContaining({ viewUrl: expect.anything() })]);
+    expect(record?.unpassed[0].testCaseId).toBe("tc-ntc3");
+  });
+
+  it("renders the iOS fixture byte-identical to its reviewed body", () => {
+    const expectedBody = readFileSync(join(FIXTURES_DIR, "ios-run.expected-body.md"), "utf-8").replace(/\r\n/g, "\n");
+    expect(renderBody(iosReport, { inlineDetails: true })).toBe(expectedBody);
   });
 });

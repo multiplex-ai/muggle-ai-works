@@ -46,6 +46,7 @@ export function mapIosRun(response: IUpstreamResponse): IIosRunOutput {
       maxAttempts: runView.state?.maxAttempts,
       createdAtMs: runView.record.createdAtMs,
       statusUpdatedAtMs: runView.state?.statusUpdatedAtMs,
+      ...(runView.viewUrl && { viewUrl: runView.viewUrl }),
     },
   };
 }

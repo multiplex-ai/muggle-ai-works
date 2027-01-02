@@ -16,6 +16,9 @@ export const SLACK_CONNECTION_PATH = `${MUGGLE_TEST_PREFIX}/slack/connection`;
 /** Prompt-service route of the report generation workflows (GET lists them, `?projectId`). */
 export const REPORT_GENERATION_WORKFLOWS_PATH = `${MUGGLE_TEST_PREFIX}/workflow/report-generation`;
 
+/** Prompt-service route every run, web or iOS, publishes its record through (POST). */
+export const ACTION_SCRIPT_UPLOAD_PATH = `${MUGGLE_TEST_PREFIX}/action-script/upload`;
+
 /** Prompt-service route prefix of the iOS pool relay. */
 export const IOS_POOL_PREFIX = "/v1/protected/ios-pool";
 

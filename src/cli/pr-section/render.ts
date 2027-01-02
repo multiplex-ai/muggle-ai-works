@@ -19,6 +19,7 @@ import {
   REPAIR_HOLD_HEADING,
   REPAIR_HOLD_KIND_LABELS,
   REPAIR_HOLD_MARKER,
+  RUN_PAGE_UNAVAILABLE_LABEL,
   RUN_SUMMARY_MARKER,
   SKIPPED_AREA_HEADING,
   SKIPPED_AREA_MARKER,
@@ -217,7 +218,7 @@ function endingFrame (test: TestResult): IEndingFrame | null {
     };
   }
   const step = endingScreenshot(test);
-  if (!step) {
+  if (!step?.screenshotUrl) {
     return null;
   }
   return {
@@ -268,10 +269,19 @@ function testLabel (test: TestResult): string {
 
 /**
  * Link to the run on the dashboard it was published to. The run's own `viewUrl` names that ring and pins this
- * run; a link rebuilt from the renderer's runtime target can point at another ring, or at localhost.
+ * run; a link rebuilt from the renderer's runtime target can point at another ring, or at localhost. A run that
+ * was never published has no page, so it says why instead of linking to a page that is not its own.
  */
 function dashboardLink (test: TestResult): string {
+  if (!test.viewUrl) {
+    return `${RUN_PAGE_UNAVAILABLE_LABEL}: ${tableCell(escapeFreeText(test.runPageUnavailableReason ?? ""))}`;
+  }
   return `<a href="${escapeHtmlAttribute(test.viewUrl)}" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a>`;
+}
+
+/** Whether any of a run's steps carries a screenshot; an unpublished run's steps carry none. */
+function hasStepScreenshots (test: TestResult): boolean {
+  return test.steps.some((step) => Boolean(step.screenshotUrl ?? step.afterScreenshotUrl));
 }
 
 /**
@@ -514,7 +524,7 @@ function stepsToggleLabel (test: TestResult, screenshotDetail: StepScreenshotDet
     return "<kbd>Show the run summary</kbd>";
   }
   const stepCount = `${count} ${count === 1 ? "step" : "steps"}`;
-  return screenshotDetail === StepScreenshotDetailEnum.None
+  return screenshotDetail === StepScreenshotDetailEnum.None || !hasStepScreenshots(test)
     ? `<kbd>Show ${stepCount}</kbd>`
     : `<kbd>Show ${stepCount} and screenshots</kbd>`;
 }
@@ -544,10 +554,14 @@ function renderEndingFrame (test: TestResult): string[] | null {
 }
 
 /**
- * A step's screenshots: the page before and after it acted, side by side under labels, or the before alone when
- * the report carries no after or the comment has no room for it.
+ * A step's screenshots: the screen before and after it acted, side by side under labels, or the before alone when
+ * the report carries no after or the comment has no room for it. A step with no before — a device run's first
+ * step, whose screen was captured only once it ended — shows its after alone.
  */
 function renderStepScreenshots (step: Step, position: number, screenshotDetail: StepScreenshotDetailEnum): string[] {
+  if (!step.screenshotUrl) {
+    return step.afterScreenshotUrl ? [screenshotImage(step.afterScreenshotUrl, STEP_IMAGE_WIDTH, `Step ${position} after`)] : [];
+  }
   if (!step.afterScreenshotUrl || screenshotDetail === StepScreenshotDetailEnum.BeforeOnly) {
     return [screenshotImage(step.screenshotUrl, STEP_IMAGE_WIDTH, `Step ${position}`)];
   }
@@ -622,20 +636,30 @@ function renderSteps (
   screenshotDetail: StepScreenshotDetailEnum,
 ): string[] | null {
   const { steps } = test;
-  const summaryRow = renderRunSummaryRow(test.runSummary, screenshotDetail);
+  const summaryRow = renderRunSummaryRow(
+    test.runSummary,
+    hasStepScreenshots(test) ? screenshotDetail : StepScreenshotDetailEnum.None,
+  );
   const summaryRows = summaryRow ? [summaryRow] : [];
   if (steps.length === 0 && summaryRows.length === 0) {
     return null;
   }
-  const isTextOnly = screenshotDetail === StepScreenshotDetailEnum.None;
-  const collapsible = (step: Step, position: number): string =>
-    isTextOnly
-      ? `- ${position} · ${stepText(step)}`
-      : [
-          `<details><summary>${STEP_SCREENSHOT_MARKER} ${position} · ${stepText(step)}</summary>`,
-          ...indented(renderStepScreenshots(step, position, screenshotDetail)),
-          "</details>",
-        ].join("\n");
+  const isTextOnly = screenshotDetail === StepScreenshotDetailEnum.None || !hasStepScreenshots(test);
+  const collapsible = (step: Step, position: number): string => {
+    if (isTextOnly) {
+      return `- ${position} · ${stepText(step)}`;
+    }
+    const stepScreenshots = renderStepScreenshots(step, position, screenshotDetail);
+    if (stepScreenshots.length === 0) {
+      // A plain line straight after a step's </details> would join that HTML block and lose its markdown.
+      return `\n- ${position} · ${stepText(step)}`;
+    }
+    return [
+      `<details><summary>${STEP_SCREENSHOT_MARKER} ${position} · ${stepText(step)}</summary>`,
+      ...indented(stepScreenshots),
+      "</details>",
+    ].join("\n");
+  };
   const heading = isTextOnly ? ["**Steps**", ""] : ["**Steps** — click a step to see its screenshots", ""];
   if (steps.length <= STEP_LIST_ELISION_THRESHOLD) {
     return [...heading, ...steps.map((step, i) => collapsible(step, i + 1)), ...summaryRows];
@@ -671,7 +695,7 @@ function renderResultTable (entry: ILatestRun): string[] {
     rows.push(`| **Attempts** | ${entry.attempts} — showing the latest |`);
   }
   const count = test.steps.length;
-  const runSummary = withShortId(test.replayShortId, `${count} browser ${count === 1 ? "step" : "steps"}`);
+  const runSummary = withShortId(test.replayShortId, `${count} ${count === 1 ? "step" : "steps"}`);
   rows.push(`| **Run** | ${runSummary} · ${dashboardLink(test)} |`);
   return rows;
 }

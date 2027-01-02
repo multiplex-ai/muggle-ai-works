@@ -91,7 +91,23 @@ export const IosRunReadInputSchema = z.object({
   runId: z.string().min(1).describe("iOS run ID (run.runId from muggle-remote-ios-run-create)"),
 });
 
+/** Input for muggle-remote-ios-run-publish. */
+export const IosRunPublishInputSchema = z.object({
+  runId: z.string().min(1).describe("Finished iOS run ID (run.runId from muggle-remote-ios-run-create)"),
+  useCaseId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Use case the run belongs to; defaults to the one the run was queued with"),
+  testCaseId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Test case the run is filed under, as a web run is; defaults to the one the run was queued with"),
+});
+
 export type IosBuildUploadInput = z.infer<typeof IosBuildUploadInputSchema>;
 export type IosBuildListInput = z.infer<typeof IosBuildListInputSchema>;
 export type IosRunCreateInput = z.infer<typeof IosRunCreateInputSchema>;
 export type IosRunReadInput = z.infer<typeof IosRunReadInputSchema>;
+export type IosRunPublishInput = z.infer<typeof IosRunPublishInputSchema>;

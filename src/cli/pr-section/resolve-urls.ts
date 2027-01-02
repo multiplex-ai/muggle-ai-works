@@ -65,7 +65,7 @@ function collectGsUrls (report: E2eReport): string[] {
   const seen = new Set<string>();
   for (const test of report.tests) {
     for (const step of test.steps) {
-      if (isGsUrl(step.screenshotUrl)) {
+      if (step.screenshotUrl && isGsUrl(step.screenshotUrl)) {
         seen.add(step.screenshotUrl);
       }
       if (step.afterScreenshotUrl && isGsUrl(step.afterScreenshotUrl)) {
@@ -126,7 +126,7 @@ async function resolveOne (
  * every https:// step) are returned as-is to keep the diff minimal.
  */
 function remapStep (step: Step, urlMap: Map<string, string>): Step {
-  const resolvedBefore = urlMap.get(step.screenshotUrl);
+  const resolvedBefore = step.screenshotUrl ? urlMap.get(step.screenshotUrl) : undefined;
   const resolvedAfter = step.afterScreenshotUrl ? urlMap.get(step.afterScreenshotUrl) : undefined;
   if (!resolvedBefore && !resolvedAfter) {
     return step;

@@ -65,10 +65,11 @@ function describeFailsOnBase(failsOnBase: IFailsOnBase): string {
  *
  * Output shape: `- ❌ **Checkout** — failed at step 4: Pay button disabled · [open run](https://…)`
  */
-export function renderUnpassedCaseBullet(unpassed: IUnpassedCase, linkText: string, linkTarget: string): string {
+export function renderUnpassedCaseBullet(unpassed: IUnpassedCase, linkText: string, linkTarget: string | undefined): string {
+  const link = linkTarget ? ` · [${linkText}](${linkTarget})` : "";
   return (
     `- ${UNPASSED_STATUS_EMOJI[unpassed.status]} **${escapeFreeText(withResolutionLabel(unpassed.name, unpassed.resolutionLabel))}** — ` +
-    `${describeUnpassedCase(unpassed)} · [${linkText}](${linkTarget})` +
+    `${describeUnpassedCase(unpassed)}${link}` +
     (unpassed.failsOnBase ? describeFailsOnBase(unpassed.failsOnBase) : "")
   );
 }

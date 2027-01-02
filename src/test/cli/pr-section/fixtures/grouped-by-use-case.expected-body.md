@@ -39,7 +39,7 @@ _Verify that a logged-in user can create a new project by entering a valid proje
 
 | **Result** | ✅ Passed |
 |:--|:--|
-| **Run** | 3 browser steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-1" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
+| **Run** | 3 steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-1" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
 
 <details><summary><kbd>Show 3 steps and screenshots</kbd></summary>
 <dl><dd>
@@ -86,7 +86,7 @@ _Verify invalid URL shows an inline validation error._
 | **Result** | ❌ Failed at step 4 |
 |:--|:--|
 | **Why** | Element not found: submit button |
-| **Run** | 4 browser steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-2" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
+| **Run** | 4 steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-2" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
 
 <details><summary><kbd>Show 4 steps and screenshots</kbd></summary>
 <dl><dd>
@@ -139,7 +139,7 @@ _Verify a returning user can log in with correct email and password._
 
 | **Result** | ✅ Passed |
 |:--|:--|
-| **Run** | 3 browser steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-3" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
+| **Run** | 3 steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-3" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
 
 <details><summary><kbd>Show 3 steps and screenshots</kbd></summary>
 <dl><dd>

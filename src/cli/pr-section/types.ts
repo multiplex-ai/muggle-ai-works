@@ -7,19 +7,48 @@ import { z } from "zod";
 
 import type { IFailsOnBase } from "../../e2e-result/types.js";
 
+/** What a run drove: a web page in a browser, or an app build on a simulated iOS device. */
+export enum TestPlatformEnum {
+  Web = "web",
+  Ios = "ios",
+}
+
 // `action` is the operation verb (navigate, click, halt). `description` is the
 // agent's readable account of the step — the action script's briefExplanation —
 // and is what a reader can follow; optional so reports assembled before it
-// existed still parse. `screenshotUrl` is the page before the step acts;
-// `afterScreenshotUrl` the page after it, which the action script never stores:
+// existed still parse. `screenshotUrl` is the screen before the step acts;
+// `afterScreenshotUrl` the screen after it, which the action script never stores:
 // it is the next visual step's screenshot, or the summary step's for the last.
+// A step of an unpublished run has no stored screenshot and renders as text.
 const StepSchema = z.object({
   stepIndex: z.number().int().nonnegative(),
   action: z.string().min(1),
   description: z.string().min(1).optional(),
-  screenshotUrl: z.string().url(),
+  screenshotUrl: z.string().url().optional(),
   afterScreenshotUrl: z.string().url().optional(),
 });
+
+// The app build and simulated device an iOS run drove.
+const AppBuildTargetSchema = z.object({
+  artifactDigest: z.string().min(1),
+  deviceType: z.string().min(1),
+  bundleId: z.string().min(1).optional(),
+});
+
+// The target a run drove: the URL of a web run, or the app build and device of an iOS run.
+const RunTargetSchema = z.union([z.object({ url: z.string().min(1) }), AppBuildTargetSchema]);
+
+// What every entry carries whatever its outcome. `viewUrl` is the run's own page; an entry without one says in
+// `runPageUnavailableReason` why it has none (the report schema refuses an entry with neither). An entry without
+// `platform` is a web run, so a report assembled before it existed parses and renders exactly as before.
+const RUN_ENTRY_FIELDS = {
+  runId: z.string().min(1),
+  viewUrl: z.string().url().optional(),
+  runPageUnavailableReason: z.string().min(1).optional(),
+  platform: z.nativeEnum(TestPlatformEnum).optional(),
+  target: RunTargetSchema.optional(),
+  steps: z.array(StepSchema),
+};
 
 /** The verdict a run's summarizer stamps on its closing halt step (`summaryStep.structuredSummary.status`). */
 export enum RunSummaryVerdictStatusEnum {
@@ -90,10 +119,8 @@ const PassedTestSchema = z.object({
   testScriptId: z.string().min(1).optional(),
   ...TEST_SHORT_ID_FIELDS,
   ...RUN_SETTINGS_FIELDS,
-  runId: z.string().min(1),
-  viewUrl: z.string().url(),
+  ...RUN_ENTRY_FIELDS,
   status: z.literal("passed"),
-  steps: z.array(StepSchema),
   useCaseName: z.string().min(1).optional(),
   description: z.string().min(1).optional(),
   endingScreenshotUrl: z.string().url().optional(),
@@ -107,10 +134,8 @@ const FailedTestSchema = z.object({
   testScriptId: z.string().min(1).optional(),
   ...TEST_SHORT_ID_FIELDS,
   ...RUN_SETTINGS_FIELDS,
-  runId: z.string().min(1),
-  viewUrl: z.string().url(),
+  ...RUN_ENTRY_FIELDS,
   status: z.literal("failed"),
-  steps: z.array(StepSchema),
   failureStepIndex: z.number().int().nonnegative(),
   error: z.string().min(1),
   // A run of the same test case on the PR's base the author says failed too; build-pr-section verifies it before
@@ -137,10 +162,8 @@ const InconclusiveTestSchema = z.object({
   testScriptId: z.string().min(1).optional(),
   ...TEST_SHORT_ID_FIELDS,
   ...RUN_SETTINGS_FIELDS,
-  runId: z.string().min(1),
-  viewUrl: z.string().url(),
+  ...RUN_ENTRY_FIELDS,
   status: z.literal("inconclusive"),
-  steps: z.array(StepSchema),
   reason: z.string().min(1),
   repairHold: RepairHoldSchema.optional(),
   artifactsDir: z.string().min(1).optional(),
@@ -165,11 +188,35 @@ const SkippedAreaSchema = z.object({
   reason: z.string().min(1),
 });
 
-export const E2eReportSchema = z.object({
-  projectId: z.string().min(1),
-  tests: z.array(TestResultSchema),
-  skippedAreas: z.array(SkippedAreaSchema).optional(),
-});
+export const E2eReportSchema = z
+  .object({
+    projectId: z.string().min(1),
+    tests: z.array(TestResultSchema),
+    skippedAreas: z.array(SkippedAreaSchema).optional(),
+  })
+  .superRefine((report, refinement) => {
+    report.tests.forEach((test, testIndex) => {
+      if (!test.viewUrl && !test.runPageUnavailableReason) {
+        refinement.addIssue({
+          code: "custom",
+          path: ["tests", testIndex, "viewUrl"],
+          message: "An entry without a run page must say why in runPageUnavailableReason",
+        });
+      }
+      // A published web run always stored its step screenshots; a missing one is a broken report, not a text step.
+      if ((test.platform ?? TestPlatformEnum.Web) === TestPlatformEnum.Web && test.viewUrl) {
+        test.steps.forEach((step, stepIndex) => {
+          if (!step.screenshotUrl) {
+            refinement.addIssue({
+              code: "custom",
+              path: ["tests", testIndex, "steps", stepIndex, "screenshotUrl"],
+              message: "A published web run's step carries its screenshot",
+            });
+          }
+        });
+      }
+    });
+  });
 
 export type PassedTest = z.infer<typeof PassedTestSchema>;
 /**

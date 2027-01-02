@@ -247,6 +247,18 @@ describe("muggle-remote-ios-run-get", () => {
     });
   });
 
+  it("carries the run page of a recorded run, as a web run's result does", () => {
+    const viewUrl = "https://dashboard.test/muggleTestV0/dashboard/projects/p/scripts?modal=script-details&testCaseId=tc&actionScriptId=as";
+    const recordedRun = runView({ status: "completed", result: { verdict: "passed", summary: "ok", stepCount: 4 } });
+    const mappedRun = iosPoolTool("muggle-remote-ios-run-get").mapFromUpstream!({
+      statusCode: 200,
+      data: { run: { ...recordedRun.run, viewUrl: viewUrl } },
+      headers: {},
+    }) as { run: Record<string, unknown> };
+
+    expect(mappedRun.run.viewUrl).toBe(viewUrl);
+  });
+
   it("reports a machinery failure as a finished status with no verdict", () => {
     const mappedRun = iosPoolTool("muggle-remote-ios-run-get").mapFromUpstream!({
       statusCode: 200,

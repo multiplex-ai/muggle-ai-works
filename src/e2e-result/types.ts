@@ -33,8 +33,8 @@ export interface IUnpassedCase {
   failedStep?: number;
   /** The run's error (failed) or reason (inconclusive), trimmed to one line. */
   detail: string;
-  /** Dashboard link to the run. */
-  viewUrl: string;
+  /** Dashboard link to the run; absent for a run that was never published. */
+  viewUrl?: string;
   /** Set only on a failure Muggle verified also fails on the PR's base. */
   failsOnBase?: IFailsOnBase;
 }

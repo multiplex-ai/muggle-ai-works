@@ -12,6 +12,7 @@ export interface IRawIosRunView {
       useCaseId?: string;
       testCaseId?: string;
       deviceType?: string;
+      bundleId?: string;
     };
   };
   state?: {
@@ -27,6 +28,26 @@ export interface IRawIosRunView {
     evidence?: string;
     stepCount?: number;
   } | null;
+  /** The run's dashboard page, once the run is recorded. */
+  viewUrl?: string;
+}
+
+/** One step event as the pool's step record holds it. */
+export interface IRawIosStepEvent {
+  stepIndex: number;
+  sequence?: number;
+  occurredAtMs?: number;
+  actionName?: string;
+  description?: string;
+  outcome?: string;
+  screenshotDigest?: string;
+  /** Where a tap or press landed, as fractions of the screen. */
+  tapMarker?: { x: number; y: number };
+}
+
+/** Body of `GET /ios-pool/runs/:runId/steps`. */
+export interface IRawIosStepsEnvelope {
+  events?: IRawIosStepEvent[];
 }
 
 /** Body of `POST /ios-pool/runs` and `GET /ios-pool/runs/:runId`. */
@@ -56,6 +77,8 @@ export interface IIosRunSummary {
   maxAttempts?: number;
   createdAtMs?: number;
   statusUpdatedAtMs?: number;
+  /** The run's own dashboard page; absent until the run is recorded. */
+  viewUrl?: string;
 }
 
 /** Output of muggle-remote-ios-run-create and -get. */

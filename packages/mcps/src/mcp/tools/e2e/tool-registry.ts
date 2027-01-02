@@ -44,6 +44,7 @@ import {
 import { buildBugReportCreateCall, buildBugReportReplyCall } from "./bug-report-upstream.js";
 import { buildIosBuildUploadCall, buildIosRunCreateCall } from "./ios-pool-upstream.js";
 import { buildPrdFileUploadCall } from "./prd-file-upstream.js";
+import { createRelayIosRunSource, publishIosRunAsync } from "./ios-run-publish.js";
 import { mapIosRun } from "./ios-run-transform.js";
 import {
   linkToBilling,
@@ -2549,7 +2550,7 @@ const iosPoolTools: IQaToolDefinition[] = [
   {
     name: "muggle-remote-ios-run-get",
     description:
-      "Read an iOS run: its machinery status (queued, running, completed, infra_error, timed_out, cancelled) and, separately, its test verdict (passed, failed, goal_unachievable; null until published).",
+      "Read an iOS run: its machinery status (queued, running, completed, infra_error, timed_out, cancelled) and, separately, its test verdict (passed, failed, goal_unachievable; null until published). viewUrl is the run's own dashboard page once the run is recorded, as a web run's is.",
     inputSchema: schemas.IosRunReadInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as schemas.IosRunReadInput;
@@ -2562,7 +2563,7 @@ const iosPoolTools: IQaToolDefinition[] = [
   },
   {
     name: "muggle-remote-ios-run-steps-get",
-    description: "Read an iOS run's step events in order: what the agent did at each step, its outcome, and a screenshot URL when one was taken.",
+    description: "Read an iOS run's step events in order: what the agent did at each step, its outcome, where a tap landed, and the digest of the screen the step ended on.",
     inputSchema: schemas.IosRunReadInputSchema,
     mapToUpstream: (input) => {
       const toolInput = input as schemas.IosRunReadInput;
@@ -2570,6 +2571,28 @@ const iosPoolTools: IQaToolDefinition[] = [
         method: "GET",
         path: `${IOS_POOL_PREFIX}/runs/${encodeURIComponent(toolInput.runId)}/steps`,
       };
+    },
+  },
+  {
+    name: "muggle-remote-ios-run-publish",
+    description:
+      "Publish a finished iOS run the way a local web run is published: reads the run, its steps and their screenshots from the relay this MCP points at (the stack that ran it), stores the screenshots in the run screenshot store, and records the run under its test case in the run record web runs share, with the app build and device in place of a URL. Returns { runId, viewUrl, actionScriptId, workflowRunId, storedScreenshotCount, missingScreenshotDigests }; viewUrl is the run's own dashboard page, the link a walkthrough entry uses. Publishing a run twice returns its existing record.",
+    inputSchema: schemas.IosRunPublishInputSchema,
+    mapToUpstream: () => {
+      throw new Error("LOCAL_HANDLER_ONLY");
+    },
+    localHandler: async (input, correlationId) => {
+      const toolInput = input as schemas.IosRunPublishInput;
+      const credentials = await getCallerCredentialsAsync();
+      return publishIosRunAsync({
+        runId: toolInput.runId,
+        source: createRelayIosRunSource({ runId: toolInput.runId, credentials: credentials, correlationId: correlationId }),
+        useCaseId: toolInput.useCaseId,
+        testCaseId: toolInput.testCaseId,
+        credentials: credentials,
+        correlationId: correlationId,
+        nowMs: Date.now(),
+      });
     },
   },
 ];

@@ -53,6 +53,12 @@ export const DONE_LIVE_STEP_STATUSES: ReadonlySet<LiveStepStatusEnum> = new Set(
   LiveStepStatusEnum.Failed,
 ]);
 
+/**
+ * How far back a run's record may have last been written and still be in progress (ms). Far longer than any run,
+ * its timeout and grace together; bounds the no-id read to recent records instead of the whole run store.
+ */
+export const RUN_IN_PROGRESS_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+
 /** Local run statuses that mean the run has not ended. */
 export const IN_PROGRESS_RUN_STATUSES: ReadonlySet<RunResultStatus> = new Set<RunResultStatus>(["pending", "running"]);
 

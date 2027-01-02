@@ -12,6 +12,7 @@ import {
   FALLBACK_FRAME_NOTE,
   IN_PROGRESS_RUN_STATUSES,
   NO_CLOUD_RECORD_NOTE,
+  RUN_IN_PROGRESS_LOOKBACK_MS,
   TRAIL_UNREADABLE_NOTE,
 } from "./run-view-constants.js";
 import {
@@ -131,9 +132,13 @@ const readRunningRunLineAsync = async (runResult: IRunResult): Promise<IRunningR
   };
 };
 
-const findStoredRunsById = (storedRuns: IRunResult[], runId: string): IRunResult[] => {
-  const exactRun = storedRuns.find((storedRun) => storedRun.id === runId);
-  return exactRun ? [exactRun] : storedRuns.filter((storedRun) => storedRun.id.startsWith(runId));
+const findStoredRunsById = (runId: string): IRunResult[] => {
+  const storage = getRunResultStorageService();
+  const runIds = storage.listRunResultIds();
+  const matchingIds = runIds.includes(runId) ? [runId] : runIds.filter((storedRunId) => storedRunId.startsWith(runId));
+  return matchingIds
+    .map((matchingId) => storage.getRunResult(matchingId))
+    .filter((storedRun): storedRun is IRunResult => storedRun !== undefined);
 };
 
 /**
@@ -146,10 +151,10 @@ const findStoredRunsById = (storedRuns: IRunResult[], runId: string): IRunResult
  * @throws RunViewError when the run cannot be resolved or read.
  */
 export async function readRunStepsAnswerAsync(runId?: string): Promise<RunStepsAnswer> {
-  const storedRuns = getRunResultStorageService().listRunResults();
-
   if (runId === undefined) {
-    const runningRuns = storedRuns.filter(isRunInProgress);
+    const runningRuns = getRunResultStorageService()
+      .listRunResultsModifiedSince(Date.now() - RUN_IN_PROGRESS_LOOKBACK_MS)
+      .filter(isRunInProgress);
     if (runningRuns.length === 1) {
       return { kind: RunStepsAnswerKindEnum.InProgress, runProgress: await readRunProgressAsync(runningRuns[0]) };
     }
@@ -162,7 +167,7 @@ export async function readRunStepsAnswerAsync(runId?: string): Promise<RunStepsA
     return { kind: RunStepsAnswerKindEnum.Ended, runView: readRunView() };
   }
 
-  const matchingRuns = findStoredRunsById(storedRuns, runId);
+  const matchingRuns = findStoredRunsById(runId);
   const unendedRuns = matchingRuns.filter((storedRun) => IN_PROGRESS_RUN_STATUSES.has(storedRun.status));
   if (matchingRuns.length > 1 && unendedRuns.length > 0) {
     throw new RunViewError(

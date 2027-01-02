@@ -22,7 +22,8 @@ export enum DecisionChannel {
  * Output shape: `{ state: "open", question: "Ship with E2E failing?", options: ["Repair", "Waive"], defaultOption: 1,
  * defaultAfterEpochSeconds: 1764700000, commentId: 6809364360, choice: null, choiceText: null, answeredBy: null,
  * answeredAtEpochSeconds: null, blocks: "e2e-decision", channel: "pr", documentPath: null, fallbackFrom: null,
- * fallbackReason: null, ticketIssueId: null, ticketIdentifier: null, ticketCommentId: null, ticketUrl: null }`
+ * fallbackReason: null, ticketIssueId: null, ticketIdentifier: null, ticketCommentId: null, ticketUrl: null,
+ * threadCommentIds: [] }`
  */
 export interface DecisionRecord {
   state: DecisionState;
@@ -59,6 +60,8 @@ export interface DecisionRecord {
   ticketCommentId: string | null;
   /** The link to that Linear comment; null off the ticket. */
   ticketUrl: string | null;
+  /** The review comments whose threads carry a copy of the decision, where a `/muggle` reply answers it too. */
+  threadCommentIds: number[];
 }
 
 /** What a decision comment renders: the decision, the slot it belongs to, and its default. */
@@ -89,6 +92,11 @@ export interface GithubIssueComment {
   updated_at?: string;
   author_association?: string;
   user?: { login?: string; type?: string } | null;
+}
+
+/** A PR review comment as the REST API lists it: a thread's root, or a reply naming the root in `in_reply_to_id`. */
+export interface GithubReviewComment extends GithubIssueComment {
+  in_reply_to_id?: number;
 }
 
 /** An answer read from a PR: a 1-based option, or the free text of an `other` reply. */
@@ -129,6 +137,8 @@ export interface DecisionPostRequest {
   channelOverride: DecisionChannel | null;
   /** Why a spec decision is re-posted under `--channel`, or null for a first post. */
   fallbackReason: string | null;
+  /** The review comments whose threads get a copy of a `--channel pr` decision; empty for none. */
+  threadCommentIds: number[];
   /** The command's own checkout, tried after the slot's working trees for the one on the PR's repo and branch. */
   workingDirectory: string;
 }

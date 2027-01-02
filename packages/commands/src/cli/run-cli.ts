@@ -528,6 +528,12 @@ function createProgram (): Command {
     .requiredOption("--blocks <directive>", "The directive dispatched once answered")
     .option("--channel <chat|pr|spec|ticket>", "Ask there instead of in the channel the preferences resolve to; ticket is the Linear issue the slot records, refused when it cannot be used")
     .option("--fallback-reason <text>", "With --channel pr: why an open spec decision is re-posted on the PR")
+    .option(
+      "--thread <reviewCommentId>",
+      "With --channel pr: copy the decision into this review comment's thread, where a /muggle reply answers it; repeatable",
+      (reviewCommentId: string, previousReviewCommentIds: string[]) => [...previousReviewCommentIds, reviewCommentId],
+      [] as string[],
+    )
     .action((flags) => decisionPostCommand(flags));
 
   decision

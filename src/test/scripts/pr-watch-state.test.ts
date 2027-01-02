@@ -411,6 +411,23 @@ describe.skipIf(!hasJq)("pr-watch-state projection", () => {
       );
       expect(fields[Field.UnansweredThreadComments]).toBe("112:57,113:58");
     });
+
+    // The command answers the decision copied into the thread; the tick's decision read settles it, and dispatching
+    // it as feedback would address an option number.
+    it("leaves out a thread whose newest comment is a /muggle answer, while the comment floor still wakes the loop", () => {
+      const fields = project(
+        snapshot(
+          [],
+          [
+            { id: "T1", commentId: 112, body: "/muggle 2", reviewId: 57 },
+            { id: "T2", commentId: 113, body: "  /muggle review-9 other: cap the retry", reviewId: 58 },
+            { id: "T3", commentId: 111, body: "> /muggle 2\nalso rename the helper", reviewId: 59 },
+          ],
+        ),
+      );
+      expect(fields[Field.UnansweredThreadComments]).toBe("111:59");
+      expect(fields[Field.LatestComment]).toBe("113");
+    });
   });
 
   describe("decision answers", () => {

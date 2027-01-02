@@ -47,6 +47,9 @@ function toDecisionRecord(candidate: unknown): DecisionRecord | null {
     ticketIdentifier: nullableString(fields.ticketIdentifier),
     ticketCommentId: nullableString(fields.ticketCommentId),
     ticketUrl: nullableString(fields.ticketUrl),
+    threadCommentIds: Array.isArray(fields.threadCommentIds)
+      ? fields.threadCommentIds.filter((commentId): commentId is number => Number.isInteger(commentId))
+      : [],
   };
 }
 

@@ -9,16 +9,18 @@ import { EvalTargetKind, type AgentScenarioReport, type EvalCliArgs, type Planne
 
 /**
  * The suites `args` selects, each with the scenarios still to run. A scenario
- * an earlier attempt passed (`--carry-forward`) moves to `carriedReports`.
+ * an earlier attempt passed (`--carry-forward`) moves to `carriedReports`. A
+ * scenario the host's harness cannot run is left out and logged by name.
  *
  * Output shape: `[{ suite, definition, scenarios: [...], gatePolicy: { kind, passThreshold }, carriedReports: [...] }]`
  *
- * @throws when no scenario matches, or a suite cannot run on the chosen host.
+ * @throws when nothing is left to run, or a suite's target kind cannot run on the chosen host.
  */
 export function planSuites(args: EvalCliArgs): PlannedSuite[] {
   const hostRunner = agentGateHostRunnerFor(args.host);
   const planned: PlannedSuite[] = [];
   let droppedByCadence = 0;
+  let droppedByHost = 0;
   for (const suite of loadScenarioSuites(args.scenariosDir, args.suite)) {
     const target = suite.file.target;
     if (args.requireAgentTarget && target.kind !== EvalTargetKind.Agent) {
@@ -34,9 +36,18 @@ export function planSuites(args: EvalCliArgs): PlannedSuite[] {
     );
     const byCadence = scenariosForCadence(suite.file.scenarios, args.cadence);
     droppedByCadence += suite.file.scenarios.length - byCadence.length;
-    const selected = args.scenarioFilter
+    const matching = args.scenarioFilter
       ? byCadence.filter((scenario) => scenario.name.includes(args.scenarioFilter!))
       : byCadence;
+    const selected = matching.filter((scenario) => {
+      const unsupported = hostRunner.unsupportedScenarioFeatures(scenario);
+      if (unsupported.length === 0) return true;
+      droppedByHost += 1;
+      console.error(
+        `[agent-gate-eval] not run: ${suite.stem}/${scenario.name} uses ${unsupported.join(", ")}, which the ${args.host} harness cannot run`,
+      );
+      return false;
+    });
     const carriedByName = args.carryForwardDir
       ? loadCarriedReports(args.carryForwardDir, suite.stem, args.host)
       : new Map<string, AgentScenarioReport>();
@@ -45,12 +56,6 @@ export function planSuites(args: EvalCliArgs): PlannedSuite[] {
       return carried ? [carried] : [];
     });
     const scenarios = selected.filter((scenario) => !carriedByName.has(scenario.name));
-    for (const scenario of scenarios) {
-      const unsupported = hostRunner.unsupportedScenarioFeatures(scenario);
-      if (unsupported.length > 0) {
-        throw new Error(`${suite.stem}/${scenario.name} uses ${unsupported.join(", ")}, which the ${args.host} harness cannot run`);
-      }
-    }
     if (selected.length === 0) continue;
     if (target.kind === EvalTargetKind.Skill && suite.file.passThreshold !== undefined) {
       console.error(
@@ -75,7 +80,7 @@ export function planSuites(args: EvalCliArgs): PlannedSuite[] {
   }
   if (planned.length === 0) {
     throw new Error(
-      `Nothing to run: no scenario matches${args.suite ? ` in suite ${args.suite}` : ""}${args.scenarioFilter ? ` --scenario "${args.scenarioFilter}"` : ""}${args.cadence ? ` at --cadence ${args.cadence}` : ""}`,
+      `Nothing to run: no scenario matches${args.suite ? ` in suite ${args.suite}` : ""}${args.scenarioFilter ? ` --scenario "${args.scenarioFilter}"` : ""}${args.cadence ? ` at --cadence ${args.cadence}` : ""}${droppedByHost > 0 ? `; the ${args.host} harness cannot run the ${droppedByHost} that matched` : ""}`,
     );
   }
   return planned;

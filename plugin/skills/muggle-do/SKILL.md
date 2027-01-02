@@ -118,4 +118,4 @@ When invoked with the directive (PR URL + slug + review ids), routes to [`../do/
 - Same stage failing 3× → escalate.
 - Each route's entry file declares the stage files every run of that route opens, and a Stop gate holds the turn until they are read. A turn that ends before its route's last stage — a readiness halt, an escalation, a pause for a background run — records why with `echo "MUGGLE_STAGE_SKIP: <reason>"`.
 - 3 repair iterations reach E2E with failures → put the surviving failures to the user as a decision posted to the owner's channel, ship with `[E2E FAILING]`, and hand to the watcher.
-- Address-reviews escalation (ambiguous or design-adjustment) does not block the watcher; the user resolves on GitHub, never in the session.
+- Address-reviews escalation (ambiguous or design-adjustment) does not block the watcher; the user resolves on GitHub, never in the session. An ambiguous review or conversation comment becomes a decision on the PR, copied into the reviewer's threads, and its answer resumes address-reviews.

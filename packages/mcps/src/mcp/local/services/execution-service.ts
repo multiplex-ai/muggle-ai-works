@@ -18,7 +18,7 @@ import * as path from "path";
 import { getElectronAppDir, getElectronAppVersion } from "../../../shared/config.js";
 import { resolveLocalRunIdentityAsync } from "../../../shared/local-run-identity.js";
 import { applyLlmEnvOverrides } from "../../../shared/llm-env-service.js";
-import { applySafeRefsToEnv } from "./secret-safe/resolve-secret-ref.js";
+import { applySafeRefsToEnv, isSecretFieldsEntryRef } from "./secret-safe/resolve-secret-ref.js";
 import { getLogger } from "../../../shared/logger.js";
 import type { PinnedAccount, TestCaseDetails, TestScriptDetails } from "../contracts/project-schemas.js";
 import type { DisplayResolution } from "../types/enums.js";
@@ -70,6 +70,7 @@ import {
   UserHandoverStateEnum,
 } from "./studio-user-handover-types.js";
 import { ensureMcpTempDirAsync } from "./mcp-temp-dir.js";
+import { buildRuntimeDirMarkerFileName } from "./run-view/run-progress-frame.js";
 import { cleanupRunInteractionAsync, prepareRunInteractionAsync } from "./run-answer/run-interaction.js";
 import { SAFE_ENTRY_STEP_MARKER } from "./run-answer/run-answer-constants.js";
 import { describeElectronSpawnFailure } from "./spawn-failure-message.js";
@@ -428,7 +429,7 @@ async function preserveElectronRuntimeArtifacts(params: {
 }): Promise<void> {
   try {
     const tempDir = await ensureTempDir();
-    const markerPath = path.join(tempDir, `${params.runId}_runtime_dir.txt`);
+    const markerPath = path.join(tempDir, buildRuntimeDirMarkerFileName(params.runId));
 
     let runtimeDir: string | null = null;
     try {
@@ -955,7 +956,9 @@ async function runTestGenerationLocked(params: {
       tempDir: await ensureTempDir(),
       runId: runId,
       isInteractive: params.isInteractive === true,
-      isTypingSafeEntries: false,
+      // A generation explores, so any saved account or card may be the one its sign-in or checkout needs; a test case
+      // that regenerates every run never replays, so this is its only way to a saved entry.
+      canTypeSafeEntries: true,
     });
     const actionScript = buildGenerationActionScript({
       testCase: testCase,
@@ -974,9 +977,12 @@ async function runTestGenerationLocked(params: {
       createRequest: buildGenerationLocalWorkflowRunRequest(testCase),
       correlationId: runId,
     });
-    if (dashboardRecordFailure !== undefined) {
-      storage.updateRunResult(runId, { dashboardRecordFailure: dashboardRecordFailure });
-    }
+    storage.updateRunResult(runId, {
+      testCaseTitle: testCase.title,
+      launcherPid: process.pid,
+      ...(cloudWorkflowRunId !== undefined && { cloudWorkflowRunId: cloudWorkflowRunId }),
+      ...(dashboardRecordFailure !== undefined && { dashboardRecordFailure: dashboardRecordFailure }),
+    });
 
     // Write temp files
     const inputFilePath = await writeTempFile({
@@ -1289,7 +1295,9 @@ async function runReplayLocked(params: {
       tempDir: await ensureTempDir(),
       runId: runId,
       isInteractive: params.isInteractive === true,
-      isTypingSafeEntries: JSON.stringify(actionScript).includes(SAFE_ENTRY_STEP_MARKER),
+      canTypeSafeEntries:
+        JSON.stringify(actionScript).includes(SAFE_ENTRY_STEP_MARKER) ||
+        Object.values(params.safeRefs ?? {}).some(isSecretFieldsEntryRef),
     });
     const builtActionScript = buildReplayActionScript({
       testScript: testScript,
@@ -1309,9 +1317,13 @@ async function runReplayLocked(params: {
       createRequest: buildReplayLocalWorkflowRunRequest(testScript),
       correlationId: runId,
     });
-    if (dashboardRecordFailure !== undefined) {
-      storage.updateRunResult(runId, { dashboardRecordFailure: dashboardRecordFailure });
-    }
+    storage.updateRunResult(runId, {
+      testCaseTitle: testScript.name,
+      launcherPid: process.pid,
+      plannedStepCount: actionScript.length,
+      ...(cloudWorkflowRunId !== undefined && { cloudWorkflowRunId: cloudWorkflowRunId }),
+      ...(dashboardRecordFailure !== undefined && { dashboardRecordFailure: dashboardRecordFailure }),
+    });
 
     // Write temp files
     const inputFilePath = await writeTempFile({

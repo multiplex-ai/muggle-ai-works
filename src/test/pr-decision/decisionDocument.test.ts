@@ -31,6 +31,7 @@ const record: DecisionRecord = {
   ticketIdentifier: null,
   ticketCommentId: null,
   ticketUrl: null,
+  threadCommentIds: [],
 };
 
 const block = (decisionId: string = "e2e-repair"): string => renderDocumentDecisionBlock(record, decisionId, "fix-login", BRANCH);

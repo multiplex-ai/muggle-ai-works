@@ -49,6 +49,7 @@ import {
 import { fillSandboxPathTokens } from "./sandbox/paths.js";
 import { pluginRootOf } from "./target-definition.js";
 import { isSequencedFixture, mergedMockToolSpecs } from "./tools/sequenced-mock-mcp.js";
+import { AgentToolset } from "./types.js";
 import type {
   AgentRunVerdict,
   AgentScenario,
@@ -100,6 +101,7 @@ export function codexUnsupportedFeatures(scenario: AgentScenario): string[] {
   if (Object.values(scenario.fixtures ?? {}).some(isSequencedFixture)) unsupported.push("fixtures sequence");
   if (scenario.seed && !seedsOnlyRepoFiles(scenario.seed)) unsupported.push("seed");
   if (scenario.toolResponses) unsupported.push("toolResponses");
+  if (scenario.toolset === AgentToolset.Orchestrating) unsupported.push("orchestrating toolset");
   if (scenario.expect.requireArtifacts) unsupported.push("requireArtifacts");
   return unsupported;
 }

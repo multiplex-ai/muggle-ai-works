@@ -96,6 +96,12 @@ vi.mock("child_process", () => ({
   },
 }));
 
+// The machine's own local safe stays out of the run under test.
+vi.mock("../mcp/local/services/run-answer/run-secret-entries.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../mcp/local/services/run-answer/run-secret-entries.js")>()),
+  listSecretEntryMetadata: () => [],
+}));
+
 import { executeReplay, executeTestGeneration } from "../mcp/local/services/execution-service.js";
 
 const startGeneration = () =>
@@ -179,6 +185,11 @@ describe.each([
     expect(spawnedActionParams.cloudWorkflowRunId).toBe(CLOUD_WORKFLOW_RUN_ID);
     expect(spawnedActionParams.workflowRunId).toBe(RUN_ID);
     expect(harness.updateRunResult).not.toHaveBeenCalledWith(RUN_ID, expect.objectContaining({ dashboardRecordFailure: expect.anything() }));
+    // Any Works process on the machine finds the run's live step trail from the local run id through this.
+    expect(harness.updateRunResult).toHaveBeenCalledWith(
+      RUN_ID,
+      expect.objectContaining({ cloudWorkflowRunId: CLOUD_WORKFLOW_RUN_ID, launcherPid: process.pid }),
+    );
     expect(upstreamPaths()).toEqual([
       LOCAL_WORKFLOW_RUN_PATH,
       `/v1/protected/workflowRun/${CLOUD_WORKFLOW_RUN_ID}/local/conclude`,
@@ -199,8 +210,13 @@ describe.each([
     expect(runOutcome.status).toBe("failed");
     expect(upstreamPaths()).toEqual([LOCAL_WORKFLOW_RUN_PATH]);
     // The run report reads this to say the run will not appear on the dashboard, and why.
-    expect(harness.updateRunResult).toHaveBeenCalledWith(RUN_ID, {
-      dashboardRecordFailure: "Upstream connection error: ECONNREFUSED",
-    });
+    expect(harness.updateRunResult).toHaveBeenCalledWith(
+      RUN_ID,
+      expect.objectContaining({ dashboardRecordFailure: "Upstream connection error: ECONNREFUSED" }),
+    );
+    expect(harness.updateRunResult).not.toHaveBeenCalledWith(
+      RUN_ID,
+      expect.objectContaining({ cloudWorkflowRunId: expect.anything() }),
+    );
   });
 });

@@ -52,6 +52,14 @@ function parseDefaultAfter(defaultAfterFlag: string | undefined): number | null 
   return seconds;
 }
 
+function parseThreadCommentIds(threadFlags: string[] | undefined): number[] {
+  return (threadFlags ?? []).map((threadFlag) => {
+    const commentId = Number(threadFlag);
+    if (!Number.isInteger(commentId) || commentId <= 0) throw new DecisionRequestError("--thread must be a review comment id");
+    return commentId;
+  });
+}
+
 function parseChannel(channelFlag: string | undefined): DecisionChannel | null {
   if (channelFlag === undefined) return null;
   const channel = Object.values(DecisionChannel).find((candidate) => candidate === channelFlag);
@@ -62,7 +70,7 @@ function parseChannel(channelFlag: string | undefined): DecisionChannel | null {
 /**
  * `muggle decision post` — ask a decision in the owner's channel: prints `DECISION-POSTED` for a PR comment, a
  * spec-document block or a Linear issue comment (recorded open in the slot), or `DECISION-CHAT` with the question to
- * ask in chat on the lines under it.
+ * ask in chat on the lines under it. With `--channel pr`, each `--thread` copies the decision into that review thread.
  */
 export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps = defaultDecisionDeps()): void {
   try {
@@ -79,6 +87,7 @@ export function decisionPostCommand(flags: DecisionPostFlags, deps: DecisionDeps
         blocks: flags.blocks,
         channelOverride: parseChannel(flags.channel),
         fallbackReason: flags.fallbackReason ?? null,
+        threadCommentIds: parseThreadCommentIds(flags.thread),
         workingDirectory: process.cwd(),
       },
       deps,

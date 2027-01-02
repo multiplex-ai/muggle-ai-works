@@ -101,6 +101,12 @@ vi.mock("child_process", () => ({
   },
 }));
 
+// The machine's own local safe stays out of the run under test.
+vi.mock("../mcp/local/services/run-answer/run-secret-entries.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../mcp/local/services/run-answer/run-secret-entries.js")>()),
+  listSecretEntryMetadata: () => [],
+}));
+
 import { executeReplay, executeTestGeneration } from "../mcp/local/services/execution-service.js";
 import { resolveLongestHandoverWaitMs } from "../mcp/local/services/studio-user-handover-marker.js";
 import {

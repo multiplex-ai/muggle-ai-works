@@ -5,7 +5,7 @@ import { decisionPostCommand, decisionReadCommand } from "../../cli/decision.js"
 import type { DecisionPostFlags } from "../../cli/decision-types.js";
 import { PreferenceKey } from "../../../packages/mcps/src/shared/preferences-types.js";
 import { readDecisionRecords } from "../../pr-decision/decisionStore.js";
-import { DecisionChannel, DecisionState, type DecisionDeps } from "../../pr-decision/types.js";
+import { DecisionChannel, DecisionState, type DecisionDeps, type GithubReviewComment } from "../../pr-decision/types.js";
 import { LINEAR_COMMENTS_PAGE_SIZE, LINEAR_KEY_MISSING_REASON } from "../../pr-decision/constants.js";
 import {
   createFakeLinear,
@@ -135,6 +135,7 @@ describe("muggle decision", () => {
         ticketIdentifier: null,
         ticketCommentId: null,
         ticketUrl: null,
+        threadCommentIds: [],
       });
     });
 
@@ -257,6 +258,133 @@ describe("muggle decision", () => {
       decisionReadCommand({ ...readFlags, id: "no-such" }, deps);
       expect(stdoutLines()).toEqual([]);
       expect(stderrText()).toContain(`no decision no-such recorded for ${PR_KEY}`);
+    });
+  });
+
+  describe("review threads", () => {
+    const THREAD_ROOT_ID = 501;
+    const THREAD_REPLY_ID = 502;
+    const reviewFlags = (overrides: Partial<DecisionPostFlags> = {}): DecisionPostFlags =>
+      postFlags({
+        id: "review-77",
+        question: "Review 77 from reviewer reads two ways. Which did you mean?",
+        option: ["Drop the retry — muggle-do removes it", "Keep the retry, cap it — muggle-do adds a cap", "leave as is — muggle-do changes nothing"],
+        default: undefined,
+        defaultAfter: undefined,
+        blocks: "reviews",
+        channel: "pr",
+        thread: [String(THREAD_REPLY_ID)],
+        ...overrides,
+      });
+    const threadReply = (id: number, body: string, fields: Partial<GithubReviewComment> = {}): void => {
+      pullRequest.reviewComments.push({
+        id: id,
+        body: body,
+        in_reply_to_id: THREAD_ROOT_ID,
+        created_at: "2026-12-01T11:00:00Z",
+        author_association: "OWNER",
+        user: { login: "owner", type: "User" },
+        ...fields,
+      });
+    };
+
+    beforeEach(() => {
+      pullRequest.reviewComments.push(
+        { id: THREAD_ROOT_ID, body: "retry here?", created_at: "2026-12-01T08:00:00Z", author_association: "NONE", user: { login: "reviewer" } },
+        {
+          id: THREAD_REPLY_ID,
+          body: "Not feeling like the right fix.",
+          in_reply_to_id: THREAD_ROOT_ID,
+          created_at: "2026-12-01T09:00:00Z",
+          author_association: "OWNER",
+          user: { login: "owner" },
+        },
+      );
+    });
+
+    it("copies the decision into each named thread, loop-marked, and a /muggle reply there settles it", () => {
+      decisionPostCommand(reviewFlags(), deps);
+      expect(stdoutLines()).toEqual([`DECISION-POSTED id=review-77 channel=pr comment=1000 url=${COMMENT_URL}`]);
+      expect(pullRequest.threadReplyBodies).toHaveLength(1);
+      const copy = pullRequest.threadReplyBodies[0];
+      expect(copy).toContain("**Review 77 from reviewer reads two ways. Which did you mean?**");
+      expect(copy).toContain("1. Drop the retry — muggle-do removes it\n2. Keep the retry, cap it — muggle-do adds a cap\n3. leave as is");
+      expect(copy).not.toContain("- [ ]");
+      expect(copy).toContain(`Reply \`/muggle <n>\` here, or answer on the decision: ${COMMENT_URL}.`);
+      expect(copy).toContain("<!-- muggle-do:bot -->");
+      expect(readDecisionRecords(slotPath, PR_KEY)["review-77"].threadCommentIds).toEqual([THREAD_REPLY_ID]);
+
+      stdoutSpy.mockClear();
+      threadReply(9100, "/muggle 2");
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual(["DECISION id=review-77 state=answered choice=2 blocks=reviews channel=pr"]);
+      expect(readDecisionRecords(slotPath, PR_KEY)["review-77"]).toMatchObject({ state: DecisionState.Answered, choice: 2, answeredBy: "owner" });
+      expect(pullRequest.postedBodies[1]).toMatch(/^Decision review-77: chose 2 — Keep the retry, cap it/);
+    });
+
+    it("refuses --thread off the pull request channel, posting nothing", () => {
+      decisionPostCommand(reviewFlags({ channel: undefined }), deps);
+      decisionPostCommand(reviewFlags({ channel: "spec" }), deps);
+      decisionPostCommand(reviewFlags({ thread: ["abc"] }), deps);
+      expect(process.exitCode).toBe(1);
+      expect(stderrText()).toContain("--thread copies the decision into review threads of the pull request: use --channel pr");
+      expect(stderrText()).toContain("--thread must be a review comment id");
+      expect(pullRequest.postedBodies).toEqual([]);
+      expect(pullRequest.threadReplyBodies).toEqual([]);
+    });
+
+    it("re-posts nothing for a recorded id, threads included", () => {
+      decisionPostCommand(reviewFlags(), deps);
+      decisionPostCommand(reviewFlags(), deps);
+      expect(pullRequest.postedBodies).toHaveLength(1);
+      expect(pullRequest.threadReplyBodies).toHaveLength(1);
+    });
+
+    it("warns when a thread copy is refused and keeps the decision answerable on the PR", () => {
+      pullRequest.refusedThreadIds = [THREAD_REPLY_ID];
+      decisionPostCommand(reviewFlags(), deps);
+      expect(process.exitCode).toBeUndefined();
+      expect(stderrText()).toContain(`could not copy decision review-77 into the thread of review comment ${THREAD_REPLY_ID}`);
+      expect(readDecisionRecords(slotPath, PR_KEY)["review-77"].state).toBe(DecisionState.Open);
+    });
+
+    it.each([
+      ["an author who may not answer", { author_association: "CONTRIBUTOR", user: { login: "drive-by" } }, "/muggle 1"],
+      ["a reply older than the decision", { created_at: "2026-12-01T09:30:00Z" }, "/muggle 1"],
+      ["a quote of an answer with nothing under it", {}, "> /muggle 1"],
+      ["a reply in another thread", { in_reply_to_id: 777 }, "/muggle 1"],
+      ["the loop's own post", {}, "/muggle 1\n\n<!-- muggle-do:bot -->"],
+    ])("leaves the decision open on %s", (_label, fields, body) => {
+      decisionPostCommand(reviewFlags(), deps);
+      stdoutSpy.mockClear();
+      threadReply(9100, body, fields);
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual(["DECISION id=review-77 state=open choice=none blocks=reviews channel=pr"]);
+    });
+
+    it("takes the newest answer across the thread and the conversation", () => {
+      decisionPostCommand(reviewFlags(), deps);
+      stdoutSpy.mockClear();
+      threadReply(9100, "/muggle 1", { created_at: "2026-12-01T11:00:00Z" });
+      pullRequest.comments.push({
+        id: 1001,
+        body: "/muggle other: split the retry out",
+        created_at: "2026-12-01T12:00:00Z",
+        author_association: "OWNER",
+        user: { login: "owner" },
+      });
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual(["DECISION id=review-77 state=answered choice=other blocks=reviews channel=pr"]);
+    });
+
+    it("reads the conversation alone, warning, when the review comments cannot be listed", () => {
+      decisionPostCommand(reviewFlags(), deps);
+      stdoutSpy.mockClear();
+      pullRequest.isReviewListingRefused = true;
+      decisionReadCommand(readFlags, deps);
+      expect(stdoutLines()).toEqual(["DECISION id=review-77 state=open choice=none blocks=reviews channel=pr"]);
+      expect(process.exitCode).toBeUndefined();
+      expect(stderrText()).toContain(`could not read the review comments of ${PR_KEY}; decision review-77 is read from the conversation only`);
     });
   });
 

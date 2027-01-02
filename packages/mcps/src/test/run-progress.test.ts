@@ -199,7 +199,7 @@ describe("the steps read on a run in progress", () => {
 describe("the fallback to Studio's runtime folder", () => {
   it("returns the newest session frame and says step text is unavailable because the run has no cloud record", async () => {
     harness.storedRuns = [buildRun({ cloudWorkflowRunId: undefined, dashboardRecordFailure: "You are signed out" })];
-    writeRuntimeFrames("run-aaaa", ["a_screenshot.jpg", "c_screenshot.jpg", "b_screenshot.jpg"]);
+    writeRuntimeFrames("run-aaaa", ["a_screenshot.jpg", "c_screenshot.jpg", "b_screenshot.jpg", "b_screenshot.clean.jpg"]);
 
     const answer = await readRunStepsAnswerAsync("run-aaaa");
 

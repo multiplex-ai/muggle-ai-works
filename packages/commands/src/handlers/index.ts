@@ -16,6 +16,12 @@ export {
   hostPrintCommand,
   hostUninstallCommand,
 } from "../../../../src/cli/host.js";
+export {
+  sessionHubDisableCommand,
+  sessionHubEnableCommand,
+  sessionHubStatusCommand,
+  sessionHubSyncCommand,
+} from "../../../../src/cli/session-hub.js";
 export { doctorCommand } from "../../../../src/cli/doctor.js";
 export { e2ePlanCommand } from "../../../../src/cli/e2e-plan.js";
 export {

@@ -18,8 +18,7 @@
  */
 
 import axios from "axios";
-
-import type { ICallerCredentials } from "../../../packages/mcps/src/index.js";
+import { buildCallerAuthHeaders } from "../../../packages/mcps/src/shared/caller-auth-headers.js";
 
 import {
   GS_SCHEME,
@@ -37,20 +36,6 @@ function errMsg (e: unknown): string {
 
 function isGsUrl (url: string): boolean {
   return url.startsWith(GS_SCHEME);
-}
-
-/** Build the auth headers for a prompt service request. Mirrors upstream-client. */
-function buildAuthHeaders (credentials: ICallerCredentials): Record<string, string> {
-  const headers: Record<string, string> = {};
-  if (credentials.bearerToken) {
-    headers["Authorization"] = credentials.bearerToken.startsWith("Bearer ")
-      ? credentials.bearerToken
-      : `Bearer ${credentials.bearerToken}`;
-  }
-  if (credentials.apiKey) {
-    headers["x-api-key"] = credentials.apiKey;
-  }
-  return headers;
 }
 
 /**
@@ -197,7 +182,7 @@ export async function resolveGsScreenshotUrls (
     }
 
     const baseUrl = mcps.getConfig().e2e.promptServiceBaseUrl;
-    const headers = buildAuthHeaders(credentials);
+    const headers = buildCallerAuthHeaders(credentials);
 
     const resolved = await Promise.all(
       gsUrls.map((gsUrl) => resolveOne(gsUrl, baseUrl, headers, stderrWrite)),

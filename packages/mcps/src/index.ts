@@ -3,6 +3,7 @@
  */
 
 export * from "./shared/types.js";
+export * from "./shared/caller-auth-headers.js";
 export * from "./shared/runtime-target-types.js";
 export * from "./shared/runtime-target.js";
 export * from "./shared/checksum.js";

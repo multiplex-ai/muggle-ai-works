@@ -1,0 +1,10 @@
+{
+  "description": "Session Hub envelope interop vector: X25519 + HKDF-SHA256 (salt ephemeral || recipient public key, info muggle-session-hub/v1) + AES-256-GCM. Synthetic keys; never used for real data.",
+  "recipientPrivateKey": "+JHqeLAGmlMrW6BvULHU6QUukA0tAIGNfA92JRklQGw=",
+  "recipientPublicKey": "CrvJzFcnlWmvMuAJRDw1C/aAj0cEKE8aSnGPo7yrwjM=",
+  "ephemeralPrivateKey": "EERd0AidQtYEAkCtYuI87jzsiSk4/xE6CjADwSZcXHU=",
+  "ephemeralPublicKey": "vA5N1l4RVJRvepG0FFhtUqP6Nxlm7HGKbksyh4eFBE0=",
+  "nonce": "6bXtr+2Equx8HW1Q",
+  "plaintext": "{\"title\":\"Remember the code word HERON-19\",\"turns\":6}",
+  "envelope": "AbwOTdZeEVSUb3qRtBRYbVKj+jcZZuxxim5LMoeHhQRN6bXtr+2Equx8HW1QktUQ/YTbjPM/0Yw8g1shXM+eYys6DgCQ7YsoDwGcrXU+iZgnzT+UXs2MQNI2EF2TZcffctyX0/FZy3/is76APnHC+sEP"
+}

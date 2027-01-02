@@ -502,6 +502,12 @@ muggle watch ui [--open] [--fixture]    # Local control plane on 127.0.0.1; --fi
 muggle decision post --slot <dir> --repo <owner/repo> --pr <n> --id <id> --question <text> --option <text> ... --blocks <directive> [--default <n>]  # Ask the user on the PR
 muggle decision read --slot <dir> --repo <owner/repo> --pr <n> [--id <id>]  # Read the answers
 
+# Session Hub (off on every machine until enabled; sessions are masked and sealed here before upload)
+muggle session-hub enable               # Pin the archive key the phone made and start syncing this machine
+muggle session-hub disable              # Stop syncing; nothing more leaves this machine
+muggle session-hub status               # On or off, machine id, archive key fingerprint, sessions collected
+muggle session-hub sync                 # Upload what changed and prepare waiting handoffs now; an enabled machine also syncs on every watch tick
+
 muggle --version
 muggle --help
 ```
@@ -656,6 +662,7 @@ so the result carries a viewUrl straight to the dashboard
 ├── taste/                # Local taste profile and signals; effect/ holds applications and comparison reports
 ├── telemetry/            # Local telemetry event log
 ├── muggle-do/sessions/   # Cycle state, iterations, PR watchers
+├── session-hub/          # machine.json (opt-in, machine key pair), sync-state.json, handoffs/ briefs
 └── electron-app/{version}/
 ```
 

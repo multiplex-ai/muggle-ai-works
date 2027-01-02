@@ -71,6 +71,9 @@ export const REPAIR_HOLD_KIND_LABELS: Readonly<Record<RepairHoldKindEnum, string
 export const MISSING_RUN_SUMMARY_TEXT =
   "⚠️ **No summary step** — the run ended before it summarized its result; open the run on Muggle AI for its last state.";
 
+/** Leads the run row of an entry that has no run page, ahead of the reason it has none. */
+export const RUN_PAGE_UNAVAILABLE_LABEL = "Run page unavailable";
+
 /** Separates one test's details from the next; GitHub renders it as a full-width rule. */
 export const TEST_DETAILS_DIVIDER = "---";
 

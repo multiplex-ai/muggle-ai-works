@@ -24,7 +24,7 @@
 
 | **Result** | ✅ Passed |
 |:--|:--|
-| **Run** | 2 browser steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/projects/p-summary/runs/run-checkout" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
+| **Run** | 2 steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/projects/p-summary/runs/run-checkout" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
 
 <details><summary><kbd>Show 2 steps and screenshots</kbd></summary>
 <dl><dd>
@@ -77,7 +77,7 @@
 | **Result** | ❌ Failed at step 2 |
 |:--|:--|
 | **Why** | The order was accepted although the card is expired. |
-| **Run** | 2 browser steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/projects/p-summary/runs/run-expired" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
+| **Run** | 2 steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/projects/p-summary/runs/run-expired" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
 
 <details><summary><kbd>Show 2 steps and screenshots</kbd></summary>
 <dl><dd>
@@ -130,7 +130,7 @@
 | **Result** | ⚠️ Inconclusive |
 |:--|:--|
 | **Why** | The run stopped on a login wall before reaching the cart. |
-| **Run** | 1 browser step · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/projects/p-summary/runs/run-discount" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
+| **Run** | 1 step · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/projects/p-summary/runs/run-discount" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
 
 <details><summary><kbd>Show 1 step and screenshots</kbd></summary>
 <dl><dd>

@@ -11,7 +11,7 @@ const UnpassedCaseSchema = z.object({
   status: z.enum(UnpassedCaseStatus),
   failedStep: z.number().int().positive().optional(),
   detail: z.string(),
-  viewUrl: z.string(),
+  viewUrl: z.string().optional(),
   failsOnBase: z
     .object({ baselineRunId: z.string(), baselineSha: z.string(), viewUrl: z.string().optional() })
     .optional(),

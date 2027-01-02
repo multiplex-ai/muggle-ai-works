@@ -1,0 +1,75 @@
+{
+  "projectId": "5365f324-5c5f-4adf-b702-11f457b29b04",
+  "tests": [
+    {
+      "name": "NTC1 — Tap Me three times, counter reads \"Taps: 3\"",
+      "useCaseName": "Live iOS run view",
+      "testCaseId": "tc-ntc1",
+      "runId": "0b7f375c-c631-4a4b-aeb1-8de8bd167018",
+      "viewUrl": "https://staging.muggle-ai.com/muggleTestV0/dashboard/projects/5365f324-5c5f-4adf-b702-11f457b29b04/scripts?modal=script-details&testCaseId=tc-ntc1&actionScriptId=as-ntc1",
+      "platform": "ios",
+      "target": {
+        "artifactDigest": "9fa20f9c4a2051a1c192b1ceffee243b54c73ee9a31c32aa51e9bacd7d3c4ebb",
+        "deviceType": "iPhone-16"
+      },
+      "status": "passed",
+      "steps": [
+        {
+          "stepIndex": 0,
+          "action": "tap",
+          "description": "First tap on the Tap Me button; counter currently reads 0.",
+          "afterScreenshotUrl": "https://cdn.example/ntc1-1.jpg"
+        },
+        {
+          "stepIndex": 1,
+          "action": "tap",
+          "description": "Counter reads 1 after first tap. Need second tap.",
+          "screenshotUrl": "https://cdn.example/ntc1-1.jpg",
+          "afterScreenshotUrl": "https://cdn.example/ntc1-2.jpg"
+        },
+        {
+          "stepIndex": 2,
+          "action": "tap",
+          "description": "Counter reads 2. One more tap needed to reach 3.",
+          "screenshotUrl": "https://cdn.example/ntc1-2.jpg",
+          "afterScreenshotUrl": "https://cdn.example/ntc1-3.jpg"
+        },
+        {
+          "stepIndex": 3,
+          "action": "declare:goalAchieved",
+          "description": "The counter now reads 'Taps: 3' after three taps, confirming the goal.",
+          "screenshotUrl": "https://cdn.example/ntc1-3.jpg",
+          "afterScreenshotUrl": "https://cdn.example/ntc1-3.jpg"
+        }
+      ],
+      "runSummary": {
+        "isRecorded": true,
+        "headline": "The Tap Me button was tapped three times and the counter displays 'Taps: 3'.",
+        "status": "success",
+        "verdict": "Goal achieved — task: Tap the \"Tap Me\" button three times and confirm the counter reads \"Taps: 3\". (4 steps).",
+        "screenshotUrl": "https://cdn.example/ntc1-3.jpg"
+      }
+    },
+    {
+      "name": "NTC3 — Crash Now ends failed with the crash as final evidence",
+      "useCaseName": "Live iOS run view",
+      "testCaseId": "tc-ntc3",
+      "runId": "b008a32f-c08b-4144-8db2-defa1e8ce72f",
+      "runPageUnavailableReason": "publishing is off for local runs",
+      "platform": "ios",
+      "target": {
+        "artifactDigest": "9fa20f9c4a2051a1c192b1ceffee243b54c73ee9a31c32aa51e9bacd7d3c4ebb",
+        "deviceType": "iPhone-16"
+      },
+      "status": "inconclusive",
+      "reason": "The run was not published, so its screenshots were not stored.",
+      "steps": [
+        {
+          "stepIndex": 0,
+          "action": "tap",
+          "description": "Tap Crash Now to trigger the crash."
+        }
+      ]
+    }
+  ]
+}

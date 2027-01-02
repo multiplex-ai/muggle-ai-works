@@ -263,11 +263,15 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact name 
     "name": "muggle-remote-ios-run-create",
   },
   {
-    "description": "Read an iOS run: its machinery status (queued, running, completed, infra_error, timed_out, cancelled) and, separately, its test verdict (passed, failed, goal_unachievable; null until published).",
+    "description": "Read an iOS run: its machinery status (queued, running, completed, infra_error, timed_out, cancelled) and, separately, its test verdict (passed, failed, goal_unachievable; null until published). viewUrl is the run's own dashboard page once the run is recorded, as a web run's is.",
     "name": "muggle-remote-ios-run-get",
   },
   {
-    "description": "Read an iOS run's step events in order: what the agent did at each step, its outcome, and a screenshot URL when one was taken.",
+    "description": "Publish a finished iOS run the way a local web run is published: reads the run, its steps and their screenshots from the relay this MCP points at (the stack that ran it), stores the screenshots in the run screenshot store, and records the run under its test case in the run record web runs share, with the app build and device in place of a URL. Returns { runId, viewUrl, actionScriptId, workflowRunId, storedScreenshotCount, missingScreenshotDigests }; viewUrl is the run's own dashboard page, the link a walkthrough entry uses. Publishing a run twice returns its existing record.",
+    "name": "muggle-remote-ios-run-publish",
+  },
+  {
+    "description": "Read an iOS run's step events in order: what the agent did at each step, its outcome, where a tap landed, and the digest of the screen the step ended on.",
     "name": "muggle-remote-ios-run-steps-get",
   },
   {
@@ -881,6 +885,7 @@ exports[`MCP tool surface (Lazy-core parity oracle) > advertises the exact set o
   "muggle-remote-ios-build-upload",
   "muggle-remote-ios-run-create",
   "muggle-remote-ios-run-get",
+  "muggle-remote-ios-run-publish",
   "muggle-remote-ios-run-steps-get",
   "muggle-remote-local-run-upload",
   "muggle-remote-managed-profile-field-set",

@@ -37,7 +37,7 @@ function toUnpassedCase (test: TestResult): IUnpassedCase | null {
       status: UnpassedCaseStatus.Failed,
       failedStep: failureOrdinal(test, test.failureStepIndex),
       detail: oneLineDetail(test.error),
-      viewUrl: test.viewUrl,
+      ...(test.viewUrl && { viewUrl: test.viewUrl }),
       ...(test.failsOnBase && { failsOnBase: test.failsOnBase }),
     };
   }
@@ -48,7 +48,7 @@ function toUnpassedCase (test: TestResult): IUnpassedCase | null {
       ...runSettingsFields(test),
       status: UnpassedCaseStatus.Inconclusive,
       detail: oneLineDetail(test.reason),
-      viewUrl: test.viewUrl,
+      ...(test.viewUrl && { viewUrl: test.viewUrl }),
     };
   }
   return null;

@@ -105,6 +105,9 @@ export interface IUpstreamCall {
   /** Optional file streamed from disk as the raw body. */
   fileBody?: IUpstreamFileBody;
 
+  /** Read the response as raw bytes (a screenshot) instead of JSON. */
+  isBinaryResponse?: boolean;
+
   /** Timeout in milliseconds (overrides default). */
   timeoutMs?: number;
 }

@@ -12,7 +12,7 @@ Include **all** runs — passed, failed, **and inconclusive**. Never drop a run.
 
 A run whose studio verdict is `bug_detected` (`**Studio Verdict:** Bug Detected (bug_detected)` on `muggle-local-run-result-get`) is `failed`, never `inconclusive`: it is a product bug the run proved. Put what the app did against what was expected in `error`; do not retry, regenerate, or debug the test.
 
-If a test should be inconclusive but you don't have a real `runId` / `viewUrl` (e.g., generation never ran), use the same project-level dashboard fallback as the "last-resort" failed branch below: synthesize a UUID-shaped runId and use the project runs page as `viewUrl`. The schema requires both fields — but a working dashboard link is better than nothing.
+If a test should be inconclusive but you don't have a real `runId` / `viewUrl` (e.g., generation never ran), synthesize a UUID-shaped runId and use the project runs page as `viewUrl` — the `dashboardUrl` field of `muggle-remote-project-test-runs-summary-get` for the project, resolved against the lane the MCP runs on (a hand-written `www.muggle-ai.com` URL is a dead link on staging). The schema requires both fields — but a working dashboard link is better than nothing.
 
 A record skipped because its test case's primary failed never ran either: an `inconclusive` entry with `reason: "primary failed"`, the `runSettingsId` and `resolutionLabel` the caller carried for it, `steps: []`, and that same synthesized `runId` and project-level `viewUrl`.
 
@@ -35,16 +35,25 @@ For each result:
 5. `runSummary` — the run's closing halt step, which the script stores as `summaryStep` apart from `steps[]` (replays drop the recorded halt from `steps[]` too). Set it on every entry whose action script you fetched, passed, failed and inconclusive alike; the walkthrough renders it as the row closing the step list.
    - `summaryStep` present → `{ isRecorded: true, headline, status, verdict, blockingIssues, screenshotUrl }`: `headline` is `structuredSummary.summaryHeadline`, else `briefExplanation`; `status` is `structuredSummary.status` (`success` · `bug_detected` · `goal_unachievable`); `verdict` and `blockingIssues` are the text after `Verdict:` and `Blocking Issues:` in `comment`; `screenshotUrl` is `operation.screenshotUrl`. Omit any of the last four the step does not carry.
    - `summaryStep` absent → `{ isRecorded: false }`: the run died before summarizing, and the walkthrough says so on that test.
-   - Omit `runSummary` only when no action script exists to read — a run that never started or the last-resort stub below.
+   - Omit `runSummary` only when no action script exists to read — a run that never started or an unpublished run (below).
 6. If the caller hands over a `baselineRunId` for a failed entry — a run of the same test case against the base that failed too — set it on the entry. `build-pr-section` credits it only after checking the run itself: same test case, failed, same runSettings record, and a stack or Studio build that served a base commit, from the PR's fork point through the base tip. A credited failure reads "also fails on base" and stops holding the walkthrough check red; a refused one is named on stderr and stays a plain failure. Pass `--base <branch>` when the PR does not target the remote's default branch.
 7. If the caller hands over a `repairHold` for a failed or inconclusive entry — a case its repair loop left unrepaired — set it unchanged: `{ kind, bucket, rootCause, reason, unblockedBy }`, `kind` one of `temporary-blocker`, `owner-decision`, `budget-spent`. The walkthrough lists it under **Not auto-repaired** with why and what unblocks it.
 
-## Last-resort: no cloud refs on the run result
+## iOS runs
 
-Reach this branch only when the run result carries no `viewUrl` / `cloudActionScriptId` (the studio publish never landed — older Electron build, network failure, auth issue). Don't drop the run; render a stub entry so reviewers still see something happened.
+An iOS run gets the same entry as a web run. Once `muggle-remote-ios-run-publish` returns, its record is the web run's record: read its steps with `muggle-remote-action-script-get` (the returned `actionScriptId`) and build `steps[]`, `runSummary` and `afterScreenshotUrl` exactly as above. A device step's first screen is captured only once it ends, so the first step has no `screenshotUrl`; the walkthrough shows its after alone. Then:
 
-1. `steps: []`.
-2. `viewUrl`: the project runs page — the `dashboardUrl` field of `muggle-remote-project-test-runs-summary-get` for the project. It is resolved against the lane the MCP runs on; a hand-written `www.muggle-ai.com` URL is a dead link on staging.
+- `viewUrl`: the publish result's `viewUrl`.
+- `platform: "ios"` and `target: { artifactDigest, deviceType }` from the run.
+- `testCaseId` and `runId`: the test case the run was filed under and the iOS run id.
+- `status`: the verdict `passed` is `passed`; `failed` and `goal_unachievable` are `failed`, with `failureStepIndex` at the step where it went wrong and `error` from the run's summary; a machinery status (`infra_error`, `timed_out`, `cancelled`) is `inconclusive` with that status as `reason`.
+
+## Unpublished run
+
+A run whose publish never landed — the studio publish of an older Electron build, a network or auth failure, a failed `muggle-remote-ios-run-publish` — keeps its steps and has no run page, on either platform. Don't drop the run, and never link a generic page in place of its own.
+
+1. `steps[]`: each step's `stepIndex`, `action` and `description` from the run's own record (`muggle-local-run-steps-get` for a local web run, `muggle-remote-ios-run-steps-get` for an iOS run), without screenshots; `[]` when the run recorded none. The walkthrough lists them as text.
+2. No `viewUrl`; `runPageUnavailableReason` names why, e.g. `publishing failed: 401 from the upload`.
 3. `status: "failed"`, `failureStepIndex: 0`, `error` from run result.
 4. `testCaseId` — from execution step selection. `runId` — from `muggle-local-execute-test-generation` (always present even on failure).
 

@@ -39,7 +39,7 @@ _Verify that a returning user can sign in with valid credentials and land on the
 
 | **Result** | ✅ Passed |
 |:--|:--|
-| **Run** | 3 browser steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-1" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
+| **Run** | 3 steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-1" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
 
 <details><summary><kbd>Show 3 steps and screenshots</kbd></summary>
 <dl><dd>
@@ -86,7 +86,7 @@ _Verify a shopper can complete checkout with a saved payment method._
 | **Result** | ❌ Failed at step 3 |
 |:--|:--|
 | **Why** | Element not found: button[data-testid='confirm-order'] |
-| **Run** | 3 browser steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-2" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
+| **Run** | 3 steps · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-2" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
 
 <details><summary><kbd>Show 3 steps and screenshots</kbd></summary>
 <dl><dd>
@@ -130,7 +130,7 @@ _Verify a shopper can complete checkout with a saved payment method._
 
 | **Result** | ✅ Passed |
 |:--|:--|
-| **Run** | 1 browser step · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-3" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
+| **Run** | 1 step · <a href="https://www.muggle-ai.com/muggleTestV0/dashboard/runs/run-3" target="_blank" rel="noopener noreferrer">Open the full run on Muggle AI →</a> |
 
 <details><summary><kbd>Show 1 step and screenshots</kbd></summary>
 <dl><dd>

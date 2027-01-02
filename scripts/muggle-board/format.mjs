@@ -76,3 +76,8 @@ export function traceBlock(snapshot, task) {
     .join("");
   return `<div class="trace"><h4>Trace</h4>${sessions}</div>`;
 }
+
+/** A terminal command shown as text the user can select, with a button that copies it. */
+export function copyableCommand(command) {
+  return `<span class="cmd"><code>${escapeHtml(command)}</code><button type="button" class="btn sm" data-action="copy-command" data-copy="${escapeHtml(command)}">Copy</button></span>`;
+}

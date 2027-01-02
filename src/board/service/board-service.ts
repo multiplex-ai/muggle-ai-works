@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "crypto";
+import { boardError } from "../board-error.js";
 import { BOARD_VOCABULARY, MIN_REFRESH_INTERVAL_MS, NEW_BUCKET_BEHAVIOR, NEW_BUCKET_COLORS, NEW_BUCKET_ID_PREFIX, SNAPSHOT_HISTORY_LIMIT } from "../constants.js";
 import { assembleTasks } from "../model/assemble-board.js";
 import { noticesBetween } from "../model/board-notices.js";
@@ -9,7 +10,7 @@ import { readCodexSessions } from "../sources/codex-source.js";
 import { createSlotReader } from "../sources/slot-source.js";
 import { readDeclaredTasks } from "../store/ledger-store.js";
 import { readLayout, writeLayout } from "../store/layout-store.js";
-import type { BoardActionResult, BoardLayout, BoardService, BoardServiceDeps, BoardSnapshot, LayoutChange } from "../types.js";
+import { BoardErrorCode, type BoardActionResult, type BoardLayout, type BoardService, type BoardServiceDeps, type BoardSnapshot, type LayoutChange } from "../types.js";
 
 function revisionOf(content: Omit<BoardSnapshot, "revision" | "generatedAt">): string {
   return createHash("sha1").update(JSON.stringify(content)).digest("hex").slice(0, 16);
@@ -100,11 +101,11 @@ export function createBoardService(deps: BoardServiceDeps): BoardService {
     },
     linkParent(taskId, parentId) {
       const tasksById = new Map(currentSnapshot().tasks.map((task) => [task.id, task]));
-      if (!tasksById.has(taskId)) return { isDone: false, error: `no task ${taskId}` };
+      if (!tasksById.has(taskId)) return { isDone: false, error: boardError(BoardErrorCode.TaskNotFound, { taskId: taskId }) };
       if (parentId !== null) {
-        if (!tasksById.has(parentId)) return { isDone: false, error: `no task ${parentId}` };
+        if (!tasksById.has(parentId)) return { isDone: false, error: boardError(BoardErrorCode.TaskNotFound, { taskId: parentId }) };
         for (let current: string | undefined = parentId; current !== undefined; current = tasksById.get(current)?.parentId) {
-          if (current === taskId) return { isDone: false, error: "that link would make the task its own ancestor" };
+          if (current === taskId) return { isDone: false, error: boardError(BoardErrorCode.LinkCycle, { taskId: taskId, parentId: parentId }) };
         }
       }
       return applyChange((layout) => layoutOperations.linkParent(layout, taskId, parentId));

@@ -1,5 +1,6 @@
 // Boots one component window: polls the board, renders it, and turns the user's gestures into API calls.
 import { createBoardApi } from "./api.mjs";
+import { pageTextOf } from "./errors.mjs";
 import { escapeHtml } from "./format.mjs";
 import { fitView, graphPlacements, notePlacements, ZONE, ZOOM, zoneAt, zoneRects } from "./geometry.mjs";
 import { bucketTasksOf, renderBucketsCanvas } from "./render-buckets.mjs";
@@ -11,6 +12,11 @@ const POLL_MS = 3000;
 const TOAST_MS = 5200;
 const MAX_TOASTS = 4;
 const DRAG_THRESHOLD_PX = 3;
+const KEY_STEP_PX = 24;
+const KEY_STEP_LARGE_PX = 96;
+const KEY_GAP_SKIP_LIMIT = 4;
+const TYPED_INPUT_TYPES = new Set(["text", "search"]);
+const ARROW_STEPS = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 const WINDOW_FEATURES = {
   list: "popup,width=440,height=720",
   buckets: "popup,width=800,height=760",
@@ -69,7 +75,8 @@ function openCard(taskId) {
 
 function isEditingIn(container) {
   const active = root.ownerDocument.activeElement;
-  return active !== null && container.contains(active) && (active.tagName === "INPUT" || active.tagName === "SELECT");
+  // Only typing defers a redraw: a picker's change is complete the moment it fires.
+  return active !== null && container.contains(active) && active.tagName === "INPUT" && TYPED_INPUT_TYPES.has(active.type);
 }
 
 function renderHeader() {
@@ -116,6 +123,8 @@ function render() {
     return;
   }
   view.isRenderDeferred = false;
+  const focusedItem = root.ownerDocument.activeElement?.closest?.("[data-note], [data-node]");
+  const focusedItemId = focusedItem?.dataset.note ?? focusedItem?.dataset.node;
   if (component === "list") renderList();
   if (component === "card") {
     main.innerHTML = renderCard(view.snapshot, cardTaskId, view.expandedIds.has(cardTaskId), Date.now());
@@ -125,6 +134,12 @@ function render() {
   }
   if (component === "buckets") renderBuckets();
   drawGraph();
+  // A redraw replaces the elements; keyboard users keep their place on the item they were moving.
+  if (focusedItemId !== undefined) focusItem(focusedItemId);
+}
+
+function focusItem(itemId) {
+  [...root.querySelectorAll("[data-note], [data-node]")].find((element) => (element.dataset.note ?? element.dataset.node) === itemId)?.focus();
 }
 
 function toast(title, detail, color) {
@@ -163,7 +178,7 @@ async function poll() {
     }
   } catch (error) {
     statusLine.dataset.kind = "error";
-    showStatus(`Could not reach the board: ${error.message}. If it stopped, run muggle board --open to start it again.`);
+    showStatus(pageTextOf(error));
   } finally {
     view.isPolling = false;
     view.pollTimer = setTimeout(poll, POLL_MS);
@@ -175,7 +190,7 @@ async function act(change, doneMessage) {
     await change();
     if (doneMessage !== undefined) showStatus(doneMessage);
   } catch (error) {
-    showStatus(`Not saved: ${error.message}`);
+    showStatus(`Not saved. ${pageTextOf(error)}`);
   }
   await poll();
 }
@@ -232,6 +247,12 @@ root.addEventListener("click", (event) => {
   if (action === "toggle-archive") {
     view.filters.isArchiveShown = !view.filters.isArchiveShown;
     render();
+  }
+  if (action === "copy-command") {
+    void globalThis.navigator.clipboard
+      .writeText(target.dataset.copy)
+      .then(() => showStatus("Command copied"))
+      .catch(() => showStatus("Could not copy; select the command and copy it instead"));
   }
   if (action === "copy") {
     void globalThis.navigator.clipboard
@@ -300,17 +321,7 @@ root.addEventListener("pointerdown", (event) => {
     note.removeEventListener("pointerup", up);
     note.classList.remove("drag");
     if (dropAt === undefined || Math.abs(dropAt.x - start.x) + Math.abs(dropAt.y - start.y) < DRAG_THRESHOLD_PX) return;
-    const zone = zoneAt(view.bucketRects, { x: dropAt.x + ZONE.noteWidth / 2, y: dropAt.y + ZONE.noteHeight / 2 });
-    if (zone === undefined) {
-      render();
-      return;
-    }
-    const taskId = note.dataset.note;
-    const placement = { x: dropAt.x - zone.x, y: dropAt.y - zone.y };
-    const task = view.snapshot.tasks.find((candidate) => candidate.id === taskId);
-    const bucket = view.snapshot.buckets.find((candidate) => candidate.id === zone.bucketId);
-    if (task?.bucketId === zone.bucketId) void act(() => api.placeTask("buckets", taskId, placement));
-    else void act(() => api.moveTask(taskId, zone.bucketId, placement), `Moved to ${bucket?.name ?? "another bucket"}`);
+    dropNote(note.dataset.note, dropAt);
   };
   note.addEventListener("pointermove", move);
   note.addEventListener("pointerup", up);
@@ -321,9 +332,65 @@ root.addEventListener("dblclick", (event) => {
   if (note !== null) openCard(note.dataset.note);
 });
 
+// A note lands where it was dropped: inside its own bucket it keeps that spot, inside another it moves the task there.
+function centerOf(notePosition) {
+  return { x: notePosition.x + ZONE.noteWidth / 2, y: notePosition.y + ZONE.noteHeight / 2 };
+}
+
+function dropNote(taskId, dropAt) {
+  const zone = zoneAt(view.bucketRects, centerOf(dropAt));
+  if (zone === undefined) {
+    render();
+    return;
+  }
+  const placement = { x: dropAt.x - zone.x, y: dropAt.y - zone.y };
+  const task = view.snapshot.tasks.find((candidate) => candidate.id === taskId);
+  const bucket = view.snapshot.buckets.find((candidate) => candidate.id === zone.bucketId);
+  if (task?.bucketId === zone.bucketId) void act(() => api.placeTask("buckets", taskId, placement), "Position saved");
+  else void act(() => api.moveTask(taskId, zone.bucketId, placement), `Moved to ${bucket?.name ?? "another bucket"}`);
+}
+
+// Arrow keys do what a drag does, for anyone not using a mouse: move a note or a graph node, or pan the graph.
+function moveWithKeys(event, step) {
+  const distance = event.shiftKey ? KEY_STEP_LARGE_PX : KEY_STEP_PX;
+  const note = event.target.closest("[data-note]");
+  if (note !== null) {
+    const canvas = root.querySelector("#buckets-canvas");
+    const dropAtAfter = (steps) => ({
+      x: Math.min(Math.max(0, Number(note.dataset.x) + step.x * distance * steps), canvas.clientWidth - ZONE.noteWidth),
+      y: Math.min(Math.max(0, Number(note.dataset.y) + step.y * distance * steps), canvas.clientHeight - ZONE.noteHeight),
+    });
+    // A press that would leave the note in the gap between buckets carries on to the next bucket instead of stalling.
+    let steps = 1;
+    while (steps < KEY_GAP_SKIP_LIMIT && zoneAt(view.bucketRects, centerOf(dropAtAfter(steps))) === undefined) steps += 1;
+    dropNote(note.dataset.note, dropAtAfter(steps));
+    return;
+  }
+  if (view.graphView === undefined) return;
+  const node = event.target.closest("[data-node]");
+  if (node !== null) {
+    const nodeId = node.dataset.node;
+    const start = { ...graphPlacements(graphTasksOf(view.snapshot), view.snapshot.positions.graph), ...view.graphDrags }[nodeId];
+    view.graphDrags[nodeId] = { x: start.x + (step.x * distance) / view.graphView.k, y: start.y + (step.y * distance) / view.graphView.k };
+    drawGraph();
+    focusItem(nodeId);
+    void act(() => api.placeTask("graph", nodeId, view.graphDrags[nodeId]));
+    return;
+  }
+  if (event.target.closest("#graph-svg") !== null) {
+    view.graphView.x -= step.x * distance;
+    view.graphView.y -= step.y * distance;
+    drawGraph();
+  }
+}
+
 root.addEventListener("keydown", (event) => {
   const focusable = event.target.closest("[data-note], [data-node]");
   if (focusable !== null && event.key === "Enter") openCard(focusable.dataset.note ?? focusable.dataset.node);
+  const step = ARROW_STEPS[event.key];
+  if (step === undefined || event.target.closest("[data-note], [data-node], #graph-svg") === null) return;
+  event.preventDefault();
+  moveWithKeys(event, step);
 });
 
 // Graph canvas: drag a node to place it, drag the background to pan, scroll to zoom, click a node for its card.

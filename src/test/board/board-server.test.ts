@@ -2,13 +2,14 @@ import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { boardErrorBody, describeBoardError } from "../../board/board-error.js";
 import { boardFixtureDirOf, boardFixturePathsOf, seedBoardFixture } from "../../board/fixture/fixture-home.js";
 import { handleBoardApiRequest } from "../../board/server/board-api.js";
 import { loadBoardPageFiles, startBoardServer } from "../../board/server/board-server.js";
 import { BOARD_TOKEN_COOKIE_NAME, BOARD_TOKEN_HEADER_NAME } from "../../board/server/constants.js";
 import { createBoardService } from "../../board/service/board-service.js";
-import { BoardMode, type BoardService } from "../../board/types.js";
+import { BoardErrorCode, BoardMode, type BoardService } from "../../board/types.js";
 import type { RunningControlPlane } from "../../watch/control-plane/types.js";
 import { sendHttp as send } from "../watch/control-plane/control-plane-fixtures.js";
 
@@ -67,16 +68,23 @@ describe("board server", () => {
     expect(script.headers["content-type"]).toContain("text/javascript");
   });
 
-  it("refuses a foreign host or origin, a missing token, an unknown file and a non-GET page request", async () => {
+  it("refuses a foreign host or origin, a missing token, an unknown file and a non-GET page request with a coded body", async () => {
     const server = await start();
-    expect((await send(server.port, { path: "/", headers: { Host: "evil.example:80" } })).status).toBe(421);
-    expect((await send(server.port, { path: "/", headers: { Origin: "https://evil.example" } })).status).toBe(403);
+    const refusalOf = async (request: Parameters<typeof send>[1]) => {
+      const answer = await send(server.port, request);
+      return { status: answer.status, body: JSON.parse(answer.body) as unknown };
+    };
+    expect(await refusalOf({ path: "/", headers: { Host: "evil.example:80" } })).toEqual({ status: 421, body: boardErrorBody(BoardErrorCode.WrongHost) });
+    expect(await refusalOf({ path: "/", headers: { Origin: "https://evil.example" } })).toEqual({ status: 403, body: boardErrorBody(BoardErrorCode.WrongOrigin) });
     expect((await send(server.port, { path: "/" })).status).toBe(401);
-    expect((await send(server.port, { path: "/api/v1/board" })).status).toBe(401);
-    expect((await send(server.port, { path: "/index.html", headers: authorized })).status).toBe(404);
-    expect((await send(server.port, { method: "DELETE", path: "/", headers: authorized })).status).toBe(405);
-    expect((await send(server.port, { method: "POST", path: "/api/v1/buckets", headers: authorized, body: "x" })).status).toBe(415);
-    expect((await send(server.port, { method: "POST", path: "/api/v1/buckets", headers: { ...authorized, "Content-Type": "application/json" }, body: "{" })).status).toBe(400);
+    expect(await refusalOf({ path: "/api/v1/board" })).toEqual({ status: 401, body: boardErrorBody(BoardErrorCode.TokenRequired) });
+    expect(await refusalOf({ path: "/index.html", headers: authorized })).toEqual({ status: 404, body: boardErrorBody(BoardErrorCode.RouteNotFound, { path: "/index.html" }) });
+    expect(await refusalOf({ method: "DELETE", path: "/", headers: authorized })).toEqual({ status: 405, body: boardErrorBody(BoardErrorCode.MethodNotAllowed, { method: "DELETE" }) });
+    expect(await refusalOf({ method: "POST", path: "/api/v1/buckets", headers: authorized, body: "x" })).toEqual({ status: 415, body: boardErrorBody(BoardErrorCode.BodyNotJson) });
+    expect(await refusalOf({ method: "POST", path: "/api/v1/buckets", headers: { ...authorized, "Content-Type": "application/json" }, body: "{" })).toEqual({
+      status: 400,
+      body: boardErrorBody(BoardErrorCode.BodyUnreadable),
+    });
   });
 
   it("answers the board read, the organizing changes, the fixture's sample updates, and shutdown", async () => {
@@ -117,19 +125,29 @@ describe("board API", () => {
     expect(post("/buckets/update", { name: "x" }).status).toBe(400);
     expect(post("/buckets/update", { bucketId: "missing", name: "x" }).status).toBe(400);
     expect(post("/buckets/delete", {}).status).toBe(400);
-    expect(post("/tasks/bucket", { bucketId: "unsorted" }).status).toBe(404);
+    expect(post("/tasks/bucket", { bucketId: "unsorted" })).toEqual({ status: 400, body: boardErrorBody(BoardErrorCode.FieldMissing, { field: "taskId" }) });
     expect(post("/tasks/bucket", { taskId: "task:rotate-keys" }).status).toBe(400);
     expect(post("/tasks/position", { taskId: "task:rotate-keys", component: "list", x: 1, y: 1 }).status).toBe(400);
     expect(post("/tasks/parent", { taskId: "task:rotate-keys", parentId: 3 }).status).toBe(400);
-    expect(post("/tasks/elsewhere", { taskId: "task:rotate-keys" }).status).toBe(404);
-    expect(post("/fixture/advance", {}).status).toBe(404);
+    expect(post("/tasks/elsewhere", { taskId: "task:rotate-keys" })).toEqual({ status: 404, body: boardErrorBody(BoardErrorCode.RouteNotFound, { path: "/api/v1/tasks/elsewhere" }) });
+    expect(post("/fixture/advance", {})).toEqual({ status: 404, body: boardErrorBody(BoardErrorCode.FixtureOnly) });
     expect(post("/buckets", "not an object").status).toBe(400);
     expect(handleBoardApiRequest({ method: "PUT", path: "/api/v1/board", query: new URLSearchParams(), body: undefined }, service).status).toBe(404);
   });
 
-  it("answers a service failure as a server error", () => {
+  it("answers a service failure with the internal code and keeps the failure's text off the page", () => {
     const failing = { ...service, createBucket: () => { throw new Error("disk full"); } } as BoardService;
+    const stderrWrite = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const answer = handleBoardApiRequest({ method: "POST", path: "/api/v1/buckets", query: new URLSearchParams(), body: { name: "x" } }, failing);
-    expect(answer).toEqual({ status: 500, body: { error: "disk full" } });
+    expect(answer).toEqual({ status: 500, body: boardErrorBody(BoardErrorCode.Internal) });
+    expect(JSON.stringify(answer.body)).not.toContain("disk full");
+    expect(String(stderrWrite.mock.calls[0]?.[0])).toContain("disk full");
+    stderrWrite.mockRestore();
+  });
+
+  it("describes every refusal code for the terminal from its facts", () => {
+    expect(describeBoardError({ code: BoardErrorCode.BucketNotFound, facts: { bucketId: "b-1" } })).toBe("there is no bucket b-1");
+    expect(describeBoardError({ code: BoardErrorCode.FieldMissing, facts: {} })).toBe("the {field} is missing");
+    for (const code of Object.values(BoardErrorCode)) expect(describeBoardError({ code: code, facts: {} })).not.toBe("");
   });
 });

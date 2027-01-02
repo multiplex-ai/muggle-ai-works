@@ -85,7 +85,7 @@ describe("muggle board declare", () => {
     boardDeclareCommand("epic", {});
     expect(stderr.join("")).toContain("declare takes one of: task, milestone, spec, pr, join, parent");
     boardDeclareCommand("milestone", { title: "x", state: "done" });
-    expect(stderr.join("")).toContain("name the task");
+    expect(stderr.join("")).toContain("the task is missing");
     expect(process.exitCode).toBe(1);
   });
 });

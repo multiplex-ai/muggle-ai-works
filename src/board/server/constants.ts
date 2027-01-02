@@ -31,6 +31,7 @@ export const BOARD_STATIC_FILES: Readonly<Record<string, string>> = {
   "/board.css": "board.css",
   "/app.js": "app.js",
   "/api.mjs": "api.mjs",
+  "/errors.mjs": "errors.mjs",
   "/format.mjs": "format.mjs",
   "/geometry.mjs": "geometry.mjs",
   "/render-list.mjs": "render-list.mjs",

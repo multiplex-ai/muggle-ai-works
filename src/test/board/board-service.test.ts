@@ -6,7 +6,7 @@ import { MIN_REFRESH_INTERVAL_MS, UNSORTED_BUCKET_ID } from "../../board/constan
 import { FIXTURE_SESSION_IDS, FIXTURE_STEPS } from "../../board/fixture/constants.js";
 import { boardFixtureDirOf, boardFixturePathsOf, seedBoardFixture } from "../../board/fixture/fixture-home.js";
 import { createBoardService } from "../../board/service/board-service.js";
-import { BoardMode, DeliverableState, NotificationBehavior, PlacedComponent, TaskStatus, type BoardService, type BoardSnapshot } from "../../board/types.js";
+import { BoardErrorCode, BoardMode, DeliverableState, NotificationBehavior, PlacedComponent, TaskStatus, type BoardService, type BoardSnapshot } from "../../board/types.js";
 
 const createdDirs: string[] = [];
 afterEach(() => {
@@ -85,9 +85,9 @@ describe("board service over the fixture home", () => {
     expect(rotate).toMatchObject({ bucketId: bucketId, parentId: "task:newsletter" });
     expect(snapshot.positions).toMatchObject({ graph: { "task:rotate-keys": { x: 300, y: 40 } }, buckets: { "task:rotate-keys": { x: 20, y: 90 } } });
     expect(snapshot.buckets.find((bucket) => bucket.id === bucketId)).toMatchObject({ name: "Later", color: "#123456", behavior: NotificationBehavior.FullyCompleted });
-    expect(service.linkParent("task:newsletter", "task:rotate-keys").error).toMatch(/own ancestor/);
-    expect(service.linkParent("task:absent", null).error).toMatch(/no task/);
-    expect(service.linkParent("task:rotate-keys", "task:absent").error).toMatch(/no task/);
+    expect(service.linkParent("task:newsletter", "task:rotate-keys").error).toEqual({ code: BoardErrorCode.LinkCycle, facts: { taskId: "task:newsletter", parentId: "task:rotate-keys" } });
+    expect(service.linkParent("task:absent", null).error).toEqual({ code: BoardErrorCode.TaskNotFound, facts: { taskId: "task:absent" } });
+    expect(service.linkParent("task:rotate-keys", "task:absent").error?.code).toBe(BoardErrorCode.TaskNotFound);
     expect(service.linkParent("task:rotate-keys", null)).toEqual({ isDone: true });
     expect(service.createBucket({ name: " " })).toMatchObject({ isDone: false });
     expect(service.deleteBucket(bucketId)).toEqual({ isDone: true });

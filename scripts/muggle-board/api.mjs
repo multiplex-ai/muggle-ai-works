@@ -1,4 +1,5 @@
 // The page's only channel to the board server: every call repeats the token in a header another site cannot set.
+import { BoardRequestError } from "./errors.mjs";
 
 const API_PREFIX = "/api/v1";
 const TOKEN_HEADER = "x-muggle-board-token";
@@ -13,8 +14,8 @@ export function createBoardApi(token, fetchImpl = globalThis.fetch.bind(globalTh
       body: isChange ? JSON.stringify(body ?? {}) : undefined,
       credentials: "same-origin",
     });
-    const answer = await response.json();
-    if (!response.ok) throw new Error(answer.error ?? `HTTP ${response.status}`);
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw new BoardRequestError(answer.error?.code ?? "internal", answer.error?.facts, response.status);
     return answer;
   }
   return {

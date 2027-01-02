@@ -11,7 +11,7 @@ type PageModule = Record<string, (...args: never[]) => unknown> & Record<string,
 const modules: Record<string, PageModule> = {};
 
 beforeAll(async () => {
-  for (const name of ["format", "geometry", "render-list", "render-card", "render-graph", "render-buckets", "api"]) {
+  for (const name of ["format", "geometry", "render-list", "render-card", "render-graph", "render-buckets", "api", "errors"]) {
     modules[name] = (await import(pathToFileURL(join(PAGE_DIR, `${name}.mjs`)).href)) as PageModule;
   }
 });
@@ -99,7 +99,7 @@ describe("List", () => {
     expect(rows).toContain("a sub-task needs you");
     expect(rows).toContain("sub-task of");
     expect(rows.match(/class="trace"/g)).toHaveLength(1);
-    expect(call<string>("render-list", "renderListRows", { ...snapshot, tasks: [] }, filters, new Set(), TEST_NOW_MS)).toContain("No sessions, muggle-do slots or declared tasks");
+    expect(call<string>("render-list", "renderListRows", { ...snapshot, tasks: [] }, filters, new Set(), TEST_NOW_MS)).toContain('data-action="copy-command" data-copy="muggle board declare task --goal &quot;Ship the CSV export&quot;"');
     expect(call<string>("render-list", "renderListRows", snapshot, { ...(filters as object), text: "zzz" }, new Set(), TEST_NOW_MS)).toContain("No task matches these filters");
     const tools = call<string>("render-list", "renderListTools", snapshot, { ...(filters as object), status: "done" });
     expect(tools).toContain('<option value="done" selected>Done</option>');
@@ -119,7 +119,9 @@ describe("Card", () => {
     const childCard = call<string>("render-card", "renderCard", snapshot, "child", false, TEST_NOW_MS);
     expect(childCard).toContain('<option value="parent" selected>');
     expect(childCard).toContain("Parent:");
-    expect(call<string>("render-card", "renderCard", snapshot, "old", false, TEST_NOW_MS)).toContain("No deliverable yet");
+    expect(call<string>("render-card", "renderCard", snapshot, "old", false, TEST_NOW_MS)).toContain("show up here on their own");
+    const declared = { ...snapshot, tasks: [task("task:keys")] };
+    expect(call<string>("render-card", "renderCard", declared, "task:keys", false, TEST_NOW_MS)).toContain('data-copy="muggle board declare milestone --task keys --title &quot;Keys rotated&quot; --state done"');
     expect(call<string>("render-card", "renderCard", snapshot, "gone", false, TEST_NOW_MS)).toContain("no longer on the board");
   });
 });
@@ -170,7 +172,7 @@ describe("board API client", () => {
     const fakeFetch = async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
       sent.push({ url: url, init: init });
       const isRefused = url.endsWith("/buckets/delete");
-      return { ok: !isRefused, status: isRefused ? 400 : 200, json: async () => (isRefused ? { error: "the unsorted area cannot be deleted" } : { isDone: true }) };
+      return { ok: !isRefused, status: isRefused ? 400 : 200, json: async () => (isRefused ? { error: { code: "unsorted-not-deletable", facts: {} } } : { isDone: true }) };
     };
     const api = call<Record<string, (...args: unknown[]) => Promise<unknown>>>("api", "createBoardApi", "tok", fakeFetch);
     await api.refresh("rev 1");
@@ -183,10 +185,19 @@ describe("board API client", () => {
     await api.linkParent("t", null);
     await api.advanceFixture();
     await api.shutdown();
-    await expect(api.deleteBucket("unsorted")).rejects.toThrow("cannot be deleted");
+    await expect(api.deleteBucket("unsorted")).rejects.toMatchObject({ code: "unsorted-not-deletable", facts: {}, status: 400 });
     expect(sent[0]).toMatchObject({ url: "/api/v1/board?since=rev%201", init: { method: "GET", headers: { "x-muggle-board-token": "tok" } } });
     expect(sent[1].url).toBe("/api/v1/board");
     expect(sent[4].init).toMatchObject({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskId: "t", bucketId: "b", x: 1, y: 2 }) });
     expect(sent[7].init.body).toBe(JSON.stringify({ taskId: "t", parentId: null }));
+  });
+});
+
+describe("page error text", () => {
+  it("maps a refusal by its code and facts, never by message text", () => {
+    const BoardRequestError = modules.errors.BoardRequestError as unknown as new (code: string, facts: object, status: number) => Error;
+    expect(call<string>("errors", "pageTextOf", new BoardRequestError("name-too-long", { maxLength: 60 }, 400))).toBe("Names can be up to 60 characters.");
+    expect(call<string>("errors", "pageTextOf", new BoardRequestError("something-new", {}, 400))).toBe("The board refused that change (something-new).");
+    expect(call<string>("errors", "pageTextOf", new Error("name-too-long"))).toContain("not answering");
   });
 });

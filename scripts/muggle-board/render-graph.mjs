@@ -68,7 +68,7 @@ export function renderGraphScene(snapshot, tasks, placements, view, focusedTaskI
 export function renderGraphFrame() {
   return `<div class="gwrap">
     <div class="gtools"><button type="button" class="btn sm" data-action="zoom-in" aria-label="Zoom in">+ Zoom</button><button type="button" class="btn sm" data-action="zoom-out" aria-label="Zoom out">− Zoom</button><button type="button" class="btn sm" data-action="fit">Fit</button></div>
-    <svg class="gsvg" id="graph-svg" role="img" aria-label="Graph of tasks and their sub-tasks"></svg>
-    <div class="legend">Drag a node anywhere, drag the background to pan, scroll to zoom. Click a node for its card; link or unlink a sub-task from its card.</div>
+    <svg class="gsvg" id="graph-svg" tabindex="0" role="application" aria-label="Graph of tasks and their sub-tasks. Arrow keys pan; on a focused node they move it."></svg>
+    <div class="legend">Drag a node anywhere, drag the background to pan, scroll to zoom; arrow keys do the same. Click a node for its card; link or unlink a sub-task from its card.</div>
   </div>`;
 }

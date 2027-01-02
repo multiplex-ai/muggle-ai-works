@@ -212,8 +212,49 @@ export interface BucketEdit {
   behavior?: NotificationBehavior;
 }
 
+/** Why the board refused a request: the one field a page or the CLI maps to its own wording. */
+export enum BoardErrorCode {
+  NameMissing = "name-missing",
+  NameTooLong = "name-too-long",
+  ColorInvalid = "color-invalid",
+  BucketExists = "bucket-exists",
+  BucketNotFound = "bucket-not-found",
+  UnsortedNotDeletable = "unsorted-not-deletable",
+  PositionInvalid = "position-invalid",
+  OwnParent = "own-parent",
+  TaskNotFound = "task-not-found",
+  LinkCycle = "link-cycle",
+  FieldMissing = "field-missing",
+  FieldInvalid = "field-invalid",
+  TaskIdInvalid = "task-id-invalid",
+  DeliverableStateInvalid = "deliverable-state-invalid",
+  FixtureOnly = "fixture-only",
+  RouteNotFound = "route-not-found",
+  MethodNotAllowed = "method-not-allowed",
+  TokenRequired = "token-required",
+  WrongHost = "wrong-host",
+  WrongOrigin = "wrong-origin",
+  BodyNotJson = "body-not-json",
+  BodyUnreadable = "body-unreadable",
+  Internal = "internal",
+}
+
+/**
+ * Why a request was refused: a code plus the facts that explain it.
+ * Output shape: `{ code: "bucket-not-found", facts: { bucketId: "b-1a2b" } }`
+ */
+export interface BoardError {
+  code: BoardErrorCode;
+  facts: Readonly<Record<string, string | number>>;
+}
+
+/** The JSON body every refused board request answers with. */
+export interface BoardErrorBody {
+  error: BoardError;
+}
+
 /** What a layout change answers: the new layout, or why it was refused. */
-export type LayoutChange = { layout: BoardLayout; error?: undefined } | { layout?: undefined; error: string };
+export type LayoutChange = { layout: BoardLayout; error?: undefined } | { layout?: undefined; error: BoardError };
 
 /** A change a bucket's behavior says the user hears about. */
 export interface BoardNotice {
@@ -330,7 +371,7 @@ export interface BoardServiceDeps {
 /** What a change the page asks for answers. */
 export interface BoardActionResult {
   isDone: boolean;
-  error?: string;
+  error?: BoardError;
   /** The id a created bucket got. */
   bucketId?: string;
 }
@@ -362,4 +403,4 @@ export interface DeclarationRequest {
 }
 
 /** What a declaration answers: the task it landed on, or why it was refused. */
-export type DeclarationOutcome = { taskId: string; error?: undefined } | { taskId?: undefined; error: string };
+export type DeclarationOutcome = { taskId: string; error?: undefined } | { taskId?: undefined; error: BoardError };

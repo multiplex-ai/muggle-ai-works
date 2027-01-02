@@ -1,5 +1,7 @@
 // The Card: inspect one task.
-import { accountChips, bucketChip, deliverableChip, entryOf, escapeHtml, statusBadge, timeAgo, traceBlock } from "./format.mjs";
+import { accountChips, bucketChip, copyableCommand, deliverableChip, entryOf, escapeHtml, statusBadge, timeAgo, traceBlock } from "./format.mjs";
+
+const DECLARED_TASK_PREFIX = "task:";
 
 /** Every task below `taskId`, at any depth: none of them can become its parent. */
 export function descendantIdsOf(snapshot, taskId) {
@@ -20,6 +22,14 @@ function linkedTaskLine(snapshot, label, task) {
   return `<div class="linked">${escapeHtml(label)}: <button type="button" class="linkbtn" data-action="open-card" data-task="${escapeHtml(task.id)}">${escapeHtml(task.goal)}</button> ${statusBadge(snapshot.vocabulary, task.status)}</div>`;
 }
 
+function noDeliverableText(taskId) {
+  if (!taskId.startsWith(DECLARED_TASK_PREFIX)) {
+    return `<p class="muted">Nothing delivered yet. Pull requests and specs from this task's sessions show up here on their own.</p>`;
+  }
+  const command = `muggle board declare milestone --task ${taskId.slice(DECLARED_TASK_PREFIX.length)} --title "Keys rotated" --state done`;
+  return `<p class="muted">Nothing delivered yet. When this task reaches a step worth tracking, such as a key set or a job finished, record it from a terminal: ${copyableCommand(command)}</p>`;
+}
+
 /** One task's card, or where to go next when the task is gone. */
 export function renderCard(snapshot, taskId, isTraceShown, nowMs) {
   const task = snapshot.tasks.find((candidate) => candidate.id === taskId);
@@ -35,7 +45,7 @@ export function renderCard(snapshot, taskId, isTraceShown, nowMs) {
     .join("");
   const parentSelect = [`<option value="">None: a top-level task</option>`, ...parentOptions.map((candidate) => `<option value="${escapeHtml(candidate.id)}"${candidate.id === task.parentId ? " selected" : ""}>${escapeHtml(candidate.goal)}</option>`)].join("");
   const deliverables = task.deliverables.length === 0
-    ? `<p class="muted">No deliverable yet. A session declares one with <code>muggle board declare milestone --task … --title … --state …</code>.</p>`
+    ? noDeliverableText(task.id)
     : task.deliverables.map((deliverable) => `<div class="dline">${deliverableChip(snapshot.vocabulary, deliverable)}<span class="muted">${escapeHtml(timeAgo(deliverable.updatedAt, nowMs))}</span></div>`).join("");
   const linked = parent === undefined && children.length === 0
     ? ""

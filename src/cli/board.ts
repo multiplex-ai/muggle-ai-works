@@ -13,6 +13,7 @@ import {
   BOARD_TOKEN_HEADER_NAME,
 } from "../board/server/constants.js";
 import { createBoardService } from "../board/service/board-service.js";
+import { describeBoardError } from "../board/board-error.js";
 import { declareInLedger } from "../board/service/ledger-service.js";
 import { BoardComponent, BoardMode, DeliverableKind, LedgerEntryKind, type DeclarationRequest } from "../board/types.js";
 import { LOOPBACK_ADDRESS, MAX_PORT, MIN_SUPPLIED_PORT, MS_PER_MINUTE, SUPPLIED_TOKEN_PATTERN } from "../watch/control-plane/constants.js";
@@ -149,6 +150,6 @@ export function boardDeclareCommand(kindArgument: string, flags: BoardDeclareFla
   const kind = enumValueOf(DeclareKind, kindArgument);
   if (kind === undefined) return failWith(`declare takes one of: ${Object.values(DeclareKind).join(", ")}`);
   const outcome = declareInLedger(resolveBoardPaths().ledgerDir, declarationRequestOf(kind, flags), new Date());
-  if (outcome.error !== undefined) return failWith(outcome.error);
+  if (outcome.error !== undefined) return failWith(describeBoardError(outcome.error));
   process.stdout.write(`muggle board: declared ${kind} on task ${outcome.taskId}\n`);
 }

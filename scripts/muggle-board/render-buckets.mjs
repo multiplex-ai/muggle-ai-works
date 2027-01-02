@@ -24,7 +24,7 @@ function zoneOf(snapshot, bucket, rect, taskCount) {
 }
 
 function noteOf(snapshot, task, bucket, rect, placement) {
-  return `<div class="note${task.status === "needs-you" ? " note-needs" : ""}" data-note="${escapeHtml(task.id)}" data-color="${escapeHtml(bucket.color)}" data-x="${rect.x + placement.x}" data-y="${rect.y + placement.y}" tabindex="0" role="button" aria-label="${escapeHtml(task.goal)}" title="Drag anywhere; drop on another bucket to move it there. Double-click opens the card.">
+  return `<div class="note${task.status === "needs-you" ? " note-needs" : ""}" data-note="${escapeHtml(task.id)}" data-color="${escapeHtml(bucket.color)}" data-x="${rect.x + placement.x}" data-y="${rect.y + placement.y}" tabindex="0" role="button" aria-label="${escapeHtml(task.goal)}" title="Drag anywhere, or move with the arrow keys; drop on another bucket to move it there. Double-click or Enter opens the card.">
     <b>${escapeHtml(task.goal)}</b>
     <span class="n-foot">${statusBadge(snapshot.vocabulary, task.status)}<span>${task.deliverables.length} deliverable${task.deliverables.length === 1 ? "" : "s"}</span></span>
   </div>`;
@@ -52,6 +52,6 @@ export function renderBucketsCanvas(snapshot, rects, placements) {
     })
     .join("");
   const height = Math.max(0, ...rects.map((rect) => rect.y + rect.height)) + 16;
-  return `<div class="tools"><button type="button" class="btn sm" data-action="new-bucket">+ New bucket</button><span class="muted hint">Drag a note anywhere inside a bucket. Dropping it on another bucket moves the task.</span></div>
+  return `<div class="tools"><button type="button" class="btn sm" data-action="new-bucket">+ New bucket</button><span class="muted hint">Drag a note anywhere inside a bucket, or focus it and use the arrow keys. Dropping it on another bucket moves the task.</span></div>
     <div class="canvas" id="buckets-canvas" data-height="${height}">${zones}${notes}</div>`;
 }

@@ -3,7 +3,7 @@ import { join } from "path";
 import { afterEach, describe, expect, it } from "vitest";
 import { declareInLedger } from "../../board/service/ledger-service.js";
 import { appendLedgerEntry, createDeclaredTaskId, deliverableIdOf, foldLedger, readDeclaredTasks } from "../../board/store/ledger-store.js";
-import { DeliverableKind, DeliverableState, LedgerEntryKind } from "../../board/types.js";
+import { BoardErrorCode, DeliverableKind, DeliverableState, LedgerEntryKind } from "../../board/types.js";
 import { makeBoardHome, minutesAgo, TEST_NOW_MS } from "./board-fixtures.js";
 
 const createdDirs: string[] = [];
@@ -63,15 +63,15 @@ describe("declareInLedger", () => {
 
   it("refuses what it cannot record, writing nothing", () => {
     const dir = ledgerDir();
-    expect(declareInLedger(dir, { kind: LedgerEntryKind.Task, goal: " " }, now).error).toMatch(/goal/);
-    expect(declareInLedger(dir, { kind: LedgerEntryKind.Task, goal: "x", taskId: "Bad Id" }, now).error).toMatch(/task id/);
-    expect(declareInLedger(dir, { kind: LedgerEntryKind.Session, sessionId: "s" }, now).error).toMatch(/name the task/);
-    expect(declareInLedger(dir, { kind: LedgerEntryKind.Session, taskId: "t" }, now).error).toMatch(/session/);
-    expect(declareInLedger(dir, { kind: LedgerEntryKind.Parent, taskId: "t" }, now).error).toMatch(/parent/);
-    expect(declareInLedger(dir, { kind: LedgerEntryKind.Deliverable, taskId: "t", state: "done" }, now).error).toMatch(/kind/);
-    expect(declareInLedger(dir, { kind: LedgerEntryKind.Deliverable, taskId: "t", deliverableKind: DeliverableKind.Milestone, title: "x", state: "merged" }, now).error).toMatch(/pending, done, failed/);
-    expect(declareInLedger(dir, { kind: LedgerEntryKind.Deliverable, taskId: "t", deliverableKind: DeliverableKind.PullRequest, state: "open" }, now).error).toMatch(/URL/);
-    expect(declareInLedger(dir, { kind: LedgerEntryKind.Deliverable, taskId: "t", deliverableKind: DeliverableKind.Spec, state: "drafting" }, now).error).toMatch(/title/);
+    expect(declareInLedger(dir, { kind: LedgerEntryKind.Task, goal: " " }, now).error).toEqual({ code: BoardErrorCode.FieldMissing, facts: { field: "goal" } });
+    expect(declareInLedger(dir, { kind: LedgerEntryKind.Task, goal: "x", taskId: "Bad Id" }, now).error).toEqual({ code: BoardErrorCode.TaskIdInvalid, facts: { taskId: "Bad Id" } });
+    expect(declareInLedger(dir, { kind: LedgerEntryKind.Session, sessionId: "s" }, now).error?.facts).toEqual({ field: "task" });
+    expect(declareInLedger(dir, { kind: LedgerEntryKind.Session, taskId: "t" }, now).error?.facts).toEqual({ field: "session" });
+    expect(declareInLedger(dir, { kind: LedgerEntryKind.Parent, taskId: "t" }, now).error?.facts).toEqual({ field: "parent" });
+    expect(declareInLedger(dir, { kind: LedgerEntryKind.Deliverable, taskId: "t", state: "done" }, now).error?.facts).toEqual({ field: "deliverableKind" });
+    expect(declareInLedger(dir, { kind: LedgerEntryKind.Deliverable, taskId: "t", deliverableKind: DeliverableKind.Milestone, title: "x", state: "merged" }, now).error).toEqual({ code: BoardErrorCode.DeliverableStateInvalid, facts: { deliverableKind: DeliverableKind.Milestone, allowed: "pending, done, failed" } });
+    expect(declareInLedger(dir, { kind: LedgerEntryKind.Deliverable, taskId: "t", deliverableKind: DeliverableKind.PullRequest, state: "open" }, now).error?.facts).toEqual({ field: "url" });
+    expect(declareInLedger(dir, { kind: LedgerEntryKind.Deliverable, taskId: "t", deliverableKind: DeliverableKind.Spec, state: "drafting" }, now).error?.facts).toEqual({ field: "title" });
     expect(readDeclaredTasks(dir)).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 import { WorkSessionAgent } from "../watch/types.js";
-import { DeliverableKind, DeliverableState, DeliverableTone, NotificationBehavior, TaskStatus, type Bucket, type BoardVocabulary } from "./types.js";
+import { BoardErrorCode, DeliverableKind, DeliverableState, DeliverableTone, NotificationBehavior, TaskStatus, type Bucket, type BoardVocabulary } from "./types.js";
 
 /** A task with no update for this long, or whose sessions are all gone, is stale. */
 export const STALE_THRESHOLD_MS = 3 * 60 * 60 * 1000;
@@ -158,4 +158,31 @@ export const BOARD_VOCABULARY: BoardVocabulary = {
     { id: NotificationBehavior.KeyMilestones, label: "Only key milestones", hint: "a deliverable completes or fails, or the task needs you" },
     { id: NotificationBehavior.FullyCompleted, label: "Only fully completed", hint: "the task and all its sub-tasks are done" },
   ],
+};
+
+/** Terminal wording per refusal code; `{name}` is filled from the error's facts. */
+export const BOARD_ERROR_MESSAGES: Readonly<Record<BoardErrorCode, string>> = {
+  [BoardErrorCode.NameMissing]: "give it a name",
+  [BoardErrorCode.NameTooLong]: "a name is at most {maxLength} characters",
+  [BoardErrorCode.ColorInvalid]: "{color} is not a color like #2b6fd9",
+  [BoardErrorCode.BucketExists]: "bucket {bucketId} exists already",
+  [BoardErrorCode.BucketNotFound]: "there is no bucket {bucketId}",
+  [BoardErrorCode.UnsortedNotDeletable]: "Unsorted cannot be deleted",
+  [BoardErrorCode.PositionInvalid]: "a position is two numbers",
+  [BoardErrorCode.OwnParent]: "a task cannot be its own parent",
+  [BoardErrorCode.TaskNotFound]: "there is no task {taskId}",
+  [BoardErrorCode.LinkCycle]: "linking {taskId} under {parentId} would make it its own ancestor",
+  [BoardErrorCode.FieldMissing]: "the {field} is missing",
+  [BoardErrorCode.FieldInvalid]: "{field} takes one of: {allowed}",
+  [BoardErrorCode.TaskIdInvalid]: "a task id uses lowercase letters, digits and dashes, not {taskId}",
+  [BoardErrorCode.DeliverableStateInvalid]: "a {deliverableKind} is one of: {allowed}",
+  [BoardErrorCode.FixtureOnly]: "sample updates exist only on a --fixture board",
+  [BoardErrorCode.RouteNotFound]: "there is nothing at {path}",
+  [BoardErrorCode.MethodNotAllowed]: "{method} is not allowed here",
+  [BoardErrorCode.TokenRequired]: "open the address muggle board printed",
+  [BoardErrorCode.WrongHost]: "the board answers only on 127.0.0.1",
+  [BoardErrorCode.WrongOrigin]: "the board answers only its own page",
+  [BoardErrorCode.BodyNotJson]: "send the request body as JSON",
+  [BoardErrorCode.BodyUnreadable]: "the request body is not valid JSON",
+  [BoardErrorCode.Internal]: "the board hit an unexpected error; its terminal shows the details",
 };

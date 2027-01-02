@@ -1,5 +1,5 @@
 // The List: see every task and find the ones that matter.
-import { accountChips, bucketChip, deliverableChip, escapeHtml, statusBadge, timeAgo, traceBlock } from "./format.mjs";
+import { accountChips, bucketChip, copyableCommand, deliverableChip, escapeHtml, statusBadge, timeAgo, traceBlock } from "./format.mjs";
 
 /** The filters a fresh List starts with. */
 export const EMPTY_FILTERS = { text: "", status: "all", bucket: "all", account: "all", isArchiveShown: false };
@@ -63,7 +63,7 @@ export function renderListRows(snapshot, filters, expandedIds, nowMs) {
   const summary = `<div class="summary" id="list-summary">${tasks.length} task${tasks.length === 1 ? "" : "s"} · ${needsYouCount} need${needsYouCount === 1 ? "s" : ""} you · what needs attention first${hiddenCount > 0 ? ` · ${hiddenCount} finished earlier hidden` : ""}</div>`;
   if (tasks.length === 0) {
     const reason = snapshot.tasks.length === 0
-      ? "No sessions, muggle-do slots or declared tasks on this machine yet. Start a session, or declare a task with <code>muggle board declare task --goal \"…\"</code>."
+      ? `Nothing to show yet. Tasks appear here on their own once an AI coding session runs on this machine. To add one yourself, run this in a terminal: ${copyableCommand('muggle board declare task --goal "Ship the CSV export"')}`
       : "No task matches these filters. Clear the filter text or pick Any status, bucket and account.";
     return `${summary}<ul class="rows"><li class="empty">${reason}</li></ul>`;
   }

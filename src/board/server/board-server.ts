@@ -14,7 +14,8 @@ import {
 import { readRequestBody } from "../../watch/control-plane/control-plane-server.js";
 import type { RunningControlPlane } from "../../watch/control-plane/types.js";
 import type { FixtureAdvance } from "../fixture/types.js";
-import { BoardMode, type BoardService } from "../types.js";
+import { boardErrorBody } from "../board-error.js";
+import { BoardErrorCode, BoardMode, type BoardService } from "../types.js";
 import { handleBoardApiRequest } from "./board-api.js";
 import {
   BOARD_API_PREFIX,
@@ -85,21 +86,21 @@ export function startBoardServer(options: {
 
   async function serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
     armIdleTimer();
-    if (!isLoopbackHost(request.headers.host, port)) return send(response, 421, "text/plain", "wrong host");
+    if (!isLoopbackHost(request.headers.host, port)) return sendJson(response, 421, boardErrorBody(BoardErrorCode.WrongHost));
     const origin = typeof request.headers.origin === "string" ? request.headers.origin : undefined;
-    if (!isAllowedOrigin(origin, port)) return send(response, 403, "text/plain", "wrong origin");
+    if (!isAllowedOrigin(origin, port)) return sendJson(response, 403, boardErrorBody(BoardErrorCode.WrongOrigin));
     const url = new URL(request.url ?? "/", `http://${LOOPBACK_ADDRESS}:${port}`);
 
     if (url.pathname.startsWith(`${BOARD_API_PREFIX}/`)) {
-      if (!isApiRequestAuthorized(request.headers, token, tokenNames)) return sendJson(response, 401, { error: "token required" });
+      if (!isApiRequestAuthorized(request.headers, token, tokenNames)) return sendJson(response, 401, boardErrorBody(BoardErrorCode.TokenRequired));
       let body: unknown;
       if (request.method === "POST") {
-        if (!(request.headers["content-type"] ?? "").startsWith("application/json")) return sendJson(response, 415, { error: "send JSON" });
+        if (!(request.headers["content-type"] ?? "").startsWith("application/json")) return sendJson(response, 415, boardErrorBody(BoardErrorCode.BodyNotJson));
         try {
           const text = await readRequestBody(request);
           body = text === "" ? {} : JSON.parse(text);
-        } catch (error) {
-          return sendJson(response, 400, { error: error instanceof Error ? error.message : "unreadable body" });
+        } catch {
+          return sendJson(response, 400, boardErrorBody(BoardErrorCode.BodyUnreadable));
         }
       }
       if (request.method === "POST" && url.pathname === `${BOARD_API_PREFIX}/shutdown`) {
@@ -111,10 +112,10 @@ export function startBoardServer(options: {
       return sendJson(response, apiAnswer.status, apiAnswer.body);
     }
 
-    if (request.method !== "GET") return send(response, 405, "text/plain", "method not allowed");
+    if (request.method !== "GET") return sendJson(response, 405, boardErrorBody(BoardErrorCode.MethodNotAllowed, { method: request.method ?? "" }));
     const component = BOARD_COMPONENT_ROUTES[url.pathname];
     const staticFile = options.pageFiles.get(url.pathname);
-    if (component === undefined && (staticFile === undefined || !(url.pathname in BOARD_STATIC_FILES))) return send(response, 404, "text/plain", "not found");
+    if (component === undefined && (staticFile === undefined || !(url.pathname in BOARD_STATIC_FILES))) return sendJson(response, 404, boardErrorBody(BoardErrorCode.RouteNotFound, { path: url.pathname }));
     if (component !== undefined && isTokenMatch(url.searchParams.get(TOKEN_QUERY_NAME) ?? undefined, token)) {
       // The token leaves the address bar at once; from here on it rides only in the cookie.
       url.searchParams.delete(TOKEN_QUERY_NAME);

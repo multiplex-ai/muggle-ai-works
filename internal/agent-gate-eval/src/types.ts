@@ -505,6 +505,8 @@ export interface CodexHostFixture {
 
 /** What the Codex hook answers a shell call with, unless it only reads the plugin tree. */
 export interface CodexScriptedBash {
+  /** Root for virtual file operations even when the shell is inside a service. */
+  repo?: string;
   /** Seeded files keyed by absolute sandbox path, including the simulated home. */
   files: Record<string, string>;
   home: string;

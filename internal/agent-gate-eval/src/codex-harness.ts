@@ -220,7 +220,7 @@ export function codexScriptedBash(scenario: AgentScenario, sandbox: RunSandbox, 
       files[filename] = fs.readFileSync(filename, "utf8");
     }
   }
-  return { responses, unscripted: UNSCRIPTED_BASH_RESPONSE, files, home: sandbox.home };
+  return { responses, unscripted: UNSCRIPTED_BASH_RESPONSE, files, home: sandbox.home, repo: sandbox.repo };
 }
 
 /** Feed Codex the prior turns as history. Only live tool calls enter the verdict trace. */

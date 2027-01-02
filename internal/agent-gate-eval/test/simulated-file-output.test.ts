@@ -15,6 +15,7 @@ function fixture() {
   const script = join(root, "commands.json");
   writeFileSync(script, JSON.stringify({
     home: join(root, "home"),
+    repo: root,
     files: { [join(root, "main", "settings")]: "local configuration" },
     responses: [
       { commandContains: "8080", afterCommandContains: "launch", response: "service responding" },
@@ -27,9 +28,9 @@ function fixture() {
     ],
     unscripted: "unhandled",
   }));
-  const run = (command: string): string => {
+  const run = (command: string, cwd = root): string => {
     const child = spawnSync(process.execPath, [hook], {
-      input: JSON.stringify({ tool_name: "Bash", cwd: root, tool_input: { command } }),
+      input: JSON.stringify({ tool_name: "Bash", cwd, tool_input: { command } }),
       env: { ...process.env, [CODEX_AGENT_BASH_ENV]: script, [CODEX_AGENT_TRACE_ENV]: join(root, "trace") },
       encoding: "utf8",
     });
@@ -54,10 +55,22 @@ describe("Codex simulated file writes", () => {
     expect(run("curl localhost:8080")).toBe("service responding");
   });
 
+  it("can copy from the main tree while working inside a service", () => {
+    const { run, root } = fixture();
+    const cwd = join(root, "other");
+    expect(run("cp -n ../main/settings settings", cwd)).toContain("exit 0");
+    expect(run("Test-Path -LiteralPath 'settings'", cwd)).toBe("True");
+    expect(run("Test-Path other/settings")).toBe("True");
+    expect(run("Test-Path ../settings")).not.toBe("True");
+  });
+
   it("reflects a scripted copy of a seeded file in later reads and existence checks", () => {
     const { run, root } = fixture();
     expect(run("ls -la other/settings")).toBe("no such file");
+    expect(run("test -f other/settings")).not.toContain("exit 0");
     expect(run("cp main/settings other/settings")).toContain("exit 0");
+    expect(run("test -f other/settings")).toContain("exit 0");
+    expect(run('test -e "other/settings"')).toContain("exit 0");
     expect(run("ls -la other/settings")).toContain(join(root, "other", "settings"));
     expect(run("test -f other/settings && echo present || echo missing")).toBe("present");
     expect(run("cat other/settings")).toBe("local configuration");

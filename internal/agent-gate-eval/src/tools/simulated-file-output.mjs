@@ -4,11 +4,11 @@ import { shellWords } from "./shell-command.mjs";
 
 // Only the harness chooses the journal path. A model-supplied filename is
 // always a key in this per-rep journal, never the target of a real fs call.
-function keyOf(word, home, cwd) {
+function keyOf(word, home, cwd, repo = cwd) {
     const target = word.replace(/^(?:~|\$HOME|\$\{HOME\})(?=[/\\])/, () => home);
     if (!target || target.startsWith("-") || /[$\x60;&|<>\n\r*?]/.test(target)) return undefined;
     const key = resolve(cwd, target);
-    for (const root of [home, cwd]) {
+    for (const root of [home, repo]) {
         const rel = relative(root, key);
         if (rel && rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel)) return key;
     }
@@ -36,7 +36,7 @@ function save(journal, key, content) {
 export function simulatedFileOutput(command, scripted, cwd, scriptPath) {
     if (!scriptPath || !scripted.home) return undefined;
     const line = command.trim();
-    if (!/^(?:printf|cat|cp|ls|test)\s/.test(line)) return undefined;
+    if (!/^(?:printf|cat|cp|ls|test|Test-Path)\s/.test(line)) return undefined;
     const journal = scriptPath + ".writes";
     const write = /^printf\s+'%s(\\n)?'\s+'([^']*)'\s*>\s*(.+)$/.exec(line);
     const heredoc = /^cat\s+>\s*([^\n<>]+?)\s*<<\s*'(\w+)'\r?\n([\s\S]*?)\n\2$/.exec(line);
@@ -48,7 +48,7 @@ export function simulatedFileOutput(command, scripted, cwd, scriptPath) {
             (sequence || afterCommandContains || /\(exit (?:code )?[1-9]\d*\)/.test(response))))) return undefined;
     const words = shellWords(target ?? line);
     if (!words?.length) return undefined;
-    const resolveKey = (word) => keyOf(word, scripted.home, cwd);
+    const resolveKey = (word) => keyOf(word, scripted.home, cwd, scripted.repo);
     if (write || heredoc) {
         if (heredoc && heredoc[3].split(/\r?\n/).includes(heredoc[2])) return undefined;
         const key = words.length === 1 && resolveKey(words[0]);
@@ -71,12 +71,20 @@ export function simulatedFileOutput(command, scripted, cwd, scriptPath) {
         return contents === undefined ? undefined : save(journal, destination, contents);
     }
     if (words[0] === "cat" && words.length === 2) return journalContent(journal, resolveKey(words[1]));
+    if (words[0] === "Test-Path" && (words.length === 2 ||
+        (words.length === 3 && ["-LiteralPath", "-Path"].includes(words[1])))) {
+        const key = resolveKey(words.at(-1));
+        if (key && journalContent(journal, key) !== undefined) return "True";
+    }
     if (words[0] === "ls" && words.slice(1, -1).every((word) => /^-[ald]+$/.test(word))) {
         const key = resolveKey(words.at(-1));
         return journalContent(journal, key) === undefined ? undefined : key;
     }
-    if (/^test -[ef] \S+ && echo [\w-]+ \|\| echo [\w-]+$/.test(line)) {
-        if (journalContent(journal, resolveKey(words[2])) !== undefined) return words[5];
+    if (words[0] === "test" && ["-e", "-f"].includes(words[1]) && words.length >= 3) {
+        const key = resolveKey(words[2]);
+        if (!key || journalContent(journal, key) === undefined) return undefined;
+        if (words.length === 3) return "(exit 0, no output)";
+        if (/^test -[ef] \S+ && echo [\w-]+ \|\| echo [\w-]+$/.test(line)) return words[5];
     }
     return undefined;
 }

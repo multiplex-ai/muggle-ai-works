@@ -48,7 +48,7 @@ Also return every problem you hit and what cleared it — signal, service, resol
 
 ## Guardrails
 
-- Inspect file contents only inside directories the plan names. Never traverse upward past one level. The [env-file stage](../skills/muggle-test-prepare/steps/env-file.md) authorizes copying a required missing file from the same relative service directory in this repo's main checkout. Verify the source via Git, copy without displaying secrets or overwriting an existing file, and keep sibling checkout copies subject to approval.
+- Before starting each service, read its package.json scripts and framework configuration in the exact run directory from the plan. A search from the repository root can miss a nested service. Resolve and check required environment files there before starting the process. Inspect file contents only inside directories the plan names. Never traverse upward past one level. The [env-file stage](../skills/muggle-test-prepare/steps/env-file.md) authorizes copying a required missing file from the same relative service directory in this repo's main checkout. Verify the source via Git, copy without displaying secrets or overwriting an existing file, and keep sibling checkout copies subject to approval.
 - Port-listening is never enough — smoke-test (HTTP + body sniff + log tail) is mandatory before the report.
 - Clean Restart is the first fix in the smoke-test loop; fresh-install notifies, doesn't ask.
 - Never leave an orphan process untracked; never kill an `external` one.

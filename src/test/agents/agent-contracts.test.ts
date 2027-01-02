@@ -225,7 +225,7 @@ describeWithShippedScenarios("behavioral eval coverage", () => {
     stems.map((stem) => [stem, loadAgentScenarioFile(path.join(scenariosDir, `${stem}.json`)).target]),
   );
 
-  it.each(["test-prepare-runner", "visual-walkthrough-builder", "acceptance-tester"])(
+  it.each(agentFiles.map((agentFile) => path.basename(agentFile, ".md")))(
     "execution agent %s has behavioral scenarios",
     (agentName) => {
       const agentTargets = Array.from(targetsByStem.values()).filter(

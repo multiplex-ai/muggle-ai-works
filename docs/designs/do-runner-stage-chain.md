@@ -32,7 +32,7 @@ This stream invokes `do-pr-runner` and the acceptance-tester lane by name and de
 
 1. `autoRunInBackground=always` on a forward or resume cycle no longer dispatches `do-runner`. The main session dispatches the chain's first agent for the slot's next stage and ends its turn.
 2. Each agent reads `handoff.md`, the slot files it names, and its own stage files — nothing else. It runs its stages exactly as an in-session cycle does, writes every marker, holds every Definition of Done gate, appends its `handoff.md` section, and ends with a `DO-RUNNER REPORT` block.
-3. On each completion notification, the main session reads the report only — never the handoff or the transcript — acts on it (arms a watch when the report names a new PR), and dispatches the agent the report's `Next:` line names, with a brief of five lines.
+3. On each completion notification, the main session reads the report only — never the handoff or the transcript — acts on it (arms a watch when the report names a new PR), and dispatches the next agent with a brief of five lines.
 4. The main session stays the only place that arms watchers and runs Stage 8, as today.
 
 ### Chain
@@ -42,13 +42,13 @@ This stream invokes `do-pr-runner` and the acceptance-tester lane by name and de
 | 1 | `do-design-runner` (opus) | 1, 2, 2.5 | a forward cycle starts |
 | — | main session | — | arms the design PR's watch; the merge's cleanup dispatches `resume slug=<slug>` |
 | 2 | `do-build-runner` (opus) | 3, 4, 5 | a resume finds Stage 3 not done, or step 1 reports `Design: finalized` (spec supplied, trivial change) |
-| 3 | `do-pr-runner` (sonnet, stream 4) | 5.5 | step 2 reports `Next: do-pr-runner stage=5.5` |
+| 3 | `do-pr-runner` `Phase: open` (sonnet, stream 4) | 5.5 | step 2 reports done |
 | — | main session | — | arms the new PR's watch, held |
-| 4 | acceptance-tester lane (stream 2) | 6, 7.5 | step 3 reports `Next: acceptance-lane` |
-| 5 | `do-pr-runner` (sonnet, stream 4) | 7 | the lane reports `Next: do-pr-runner stage=7` |
-| 6 | main session | 8 | step 5 reports `Next: stage-8` |
+| 4 | acceptance-tester lane (stream 2) | 6, 7.5 | step 3 reports its PRs |
+| 5 | `do-pr-runner` `Phase: report` (sonnet, stream 4) | 7, audit trail | the lane reports `Next: do-pr-runner` |
+| 6 | main session | 8 | step 5 reports; it prints the audit-trail blocks from `## Report` verbatim |
 
-A resume enters at the agent that owns the slot's first stage with no `done` marker in `iterations/<NNN>.md`. A section's `Next:` may name any chain agent, so the lane can route a Stage 7.5 repair back to `do-build-runner stage=repair`; the main session dispatches whatever `Next:` names from the fixed set above and never decides routing itself.
+The order is fixed; the main session routes by it, not by reading the handoff. A resume enters at the agent that owns the slot's first stage with no `done` marker in `iterations/<NNN>.md`. The one branch is the lane's: its `Next:` line is `do-pr-runner` or `do-build-runner stage=repair`, so a Stage 7.5 repair goes back through the build agent and then the lane again. The lane's final report repeats that `Next:` line, so the session still routes from the report alone.
 
 Wave and stream grouping is unchanged: `do-design-runner` runs pre-flight for the request, and a request it splits into several changes gets one slot, one `handoff.md` and one chain per change. Its report lists each slug; the main session runs each chain independently. The stack-lease rules of `background-e2e.md` still serialize local runs across them.
 
@@ -68,7 +68,7 @@ Wave and stream grouping is unchanged: `do-design-runner` runs pre-flight for th
 - Task: <user's words, verbatim>
 - User decisions: <stated in the conversation, verbatim, or none>
 
-## do-design-runner — Stages 1–2.5
+## Design
 - Status: done | blocked — <stage> — <blocker>
 - Slot files: state.md, requirements.md, design.md (absolute paths)
 - Design: pending — <design PR url> | finalized — <reason>
@@ -77,29 +77,33 @@ Wave and stream grouping is unchanged: `do-design-runner` runs pre-flight for th
 - Open decisions: <ids with their PR, or none>
 - Next: wait-merge | do-build-runner
 
-## do-build-runner — Stages 3–5
+## Build
 - Status: done | blocked — <stage> — <blocker>
-- Worktrees: <owner/repo> → <absolute path> (branch <branch>, base <base>, head <sha>)
+- Goal: see requirements.md `**Goal:**`
+- Acceptance criteria: see requirements.md `**Acceptance Criteria:**`
+- Validation: see state.md `- Validation:`
+- Worktrees: <owner/repo> → <absolute path> (branch <branch>, PR target <base>, head <sha>), one per repo
+- Change summary: <owner/repo> → <one paragraph for the PR's `## Changes`, gaps named>, one per repo
 - Commits: <short sha> <subject>, one per line
-- Unit: <command> — PASS | FAIL (exit <n>)
+- Unit: <command> — PASS | FAIL (exit <n>) — <iterations/<NNN>.md marker line>
 - e2eScope: <iterations/<NNN>.md line holding Stage 4's scope>
 - DoD 5.5: <each line: held | waived — <reason>>
-- Next: do-pr-runner stage=5.5
 
-## do-pr-runner — Stage 5.5
-- Status, PR url and number per repo, head sha, prs.json and last_seen.json seeded (hold set)
-- Next: acceptance-lane
+## PR
+<written by do-pr-runner Phase: open; stream 4 owns its lines: repo, number, URL, head SHA, slot directory, one line per PR>
 
-## acceptance-lane — Stages 6–7.5
-- Status, verdict with runIds or SKIPPED <code>, Stage 7.5 clearance
-- Next: do-pr-runner stage=7 | do-build-runner stage=repair
+## E2E
+- Status: done | blocked — <stage> — <blocker>
+- E2E report: <absolute path of the acceptance report> | none
+- Skip code: <CODE: detail> | none
+- Stage 7.5: green | waived — <reason> | decision-pending
+- Next: do-pr-runner | do-build-runner stage=repair
 
-## do-pr-runner — Stage 7
-- Status, walkthrough comment url, title, audit-trail block path
-- Next: stage-8
+## Report
+<written by do-pr-runner Phase: report; stream 4 owns it: audit-trail blocks and the open-prs/forward.md Output lines>
 ```
 
-Streams 2 and 4 own what their sections carry beyond `Status:` and `Next:`; the headings and those two lines are the contract, because the main session routes on them.
+The section headings and the field names above are the contract: `do-pr-runner` reads `Goal`, `Acceptance criteria`, `Validation`, `Worktrees` and `Change summary` in `Phase: open`, and `E2E report`, `Skip code`, `Unit` and `Stage 7.5` in `Phase: report`, and returns `needs-input: <field>` when one is missing. Stream 2 owns how the lane fills `## E2E`; stream 4 owns `## PR` and `## Report`.
 
 ### Agent contract
 
@@ -108,7 +112,7 @@ Every chain agent:
 - Takes `Slug:` and `Branch:` from its brief; every branch it creates starts with that `Branch:` value, as `do-runner` does today.
 - Never asks: `frontloadQuestions` is `always` whatever the preferences line says; a user decision is a `muggle decision post` on the PR.
 - Arms no watcher, dispatches no agent, never merges, never re-invokes itself.
-- Writes its `handoff.md` section as its last file write, then ends with:
+- Writes its `handoff.md` section as its last file write, then ends with a report block. `do-design-runner` and `do-build-runner` end with:
 
 ```
 DO-RUNNER REPORT
@@ -118,16 +122,16 @@ Slot: <absolute session directory>
 Stopped at: <last stage done | <stage> — <blocker>>
 PRs:
 - <url> (slot <absolute slot dir>, base <branch>) | none
-Next: <the section's Next: value>
+Next: wait-merge | do-build-runner | do-pr-runner
 Open decisions: <decision ids with their PR, or none>
 ```
 
-The report heading stays `DO-RUNNER REPORT` so the guardrail that tells a foreground dispatch from a background one keeps one marker.
+`do-pr-runner` ends with its own `DO-PR-RUNNER REPORT` block (stream 4). The guardrail that tells a foreground dispatch from a background one accepts both headings.
 
 ### Brief
 
 ```
-Agent: <name> [stage=<n>]
+Agent: <name> [Phase: open | report] [stage=repair]
 Slug: <slug>
 Branch: <branch prefix>
 Slot: <absolute session directory>
@@ -140,6 +144,7 @@ Everything else is in `handoff.md`. The first dispatch writes the `## Chain` sec
 
 - No report: dispatch the same agent once more with the same brief; its stages resume from the first stage with no `done` marker. A second miss: the main session runs those stages itself, as today's no-report fallback does.
 - `Status: blocked`: arm the watch of any PR the report names and relay the blocker, as today's blocker branch does.
+- `needs-input: <field>` from `do-pr-runner`: the section that owns the field is incomplete. Re-dispatch that section's agent once; a second miss runs the stage in the session.
 
 ## What changes where
 
@@ -152,7 +157,7 @@ Everything else is in `handoff.md`. The first dispatch writes the `## Chain` sec
 | `plugin/skills/_shared/background-run.md` | Adds a `Chained agents` section: a skill may split its background work into agents that hand off through a file, the session dispatching each from the last report. |
 | `plugin/skills/muggle-do/SKILL.md` | `autoRunInBackground` row and the "Every PR is watched" paragraph name the chain instead of `do-runner`. |
 | `plugin/skills/muggle-do/SKILL.md`, `do/pre-flight.md` `mandatoryStages` | Unchanged. A chain agent opens only its own stage files; the Stop gate's per-route set is stream 3's concern. |
-| `src/guardrails/constants.ts` | `DO_RUNNER_SUBAGENT_TYPE` matches `do-runner`, `do-design-runner`, `do-build-runner` and `do-pr-runner`, bare or namespaced. |
+| `src/guardrails/constants.ts` | `DO_RUNNER_SUBAGENT_TYPE` matches `do-design-runner`, `do-build-runner` and `do-pr-runner`, bare or namespaced (today it matches only `do-runner`, so the Stop gates would not set the chain's PRs aside by `Branch:` prefix). The report-marker check accepts `DO-RUNNER REPORT` and `DO-PR-RUNNER REPORT`. |
 | `plugin/scripts/guardrail-record-delegation.sh` | Field match covers the chain agents. |
 | `src/guardrails/buildFollowthrough.ts`, `src/guardrails/ownership/constants.ts` | Chain agents take the build over and count as Muggle agents, as `do-runner` does. |
 | `plugin/hooks/README.md`, `plugin/skills/CLAUDE.md`, `plugin/skills/_shared/run-handover.md` | References to `do-runner` name the chain agents. |
@@ -167,7 +172,8 @@ Everything else is in `handoff.md`. The first dispatch writes the `## Chain` sec
 - **The main session reads only the report.** Reading `handoff.md` or transcripts in the session would move the cost there. Rejected: the session summarizing each section.
 - **The session arms each PR's watch when the report that names it lands.** The PR is watched from Stage 5.5, as an in-session cycle does, instead of after Stage 7.5 as `do-runner` leaves it. Rejected: arming all at the end.
 - **`do-runner` is deleted.** Keeping it as a fallback keeps the expensive path alive and two procedures to maintain; the missing-report fallback already runs stages in the session. Rejected: `do-runner` as an alternate single-agent mode.
-- **One report heading for every chain agent.** The foreground/background guardrail keys on `DO-RUNNER REPORT`; an `Agent:` line tells them apart. Rejected: a heading per agent and a marker list.
+- **Guardrail matches every chain agent by subagent type and `Branch:` prefix.** Each dispatch is recorded as a build delegation, as `do-runner`'s is, so the walkthrough and watch Stop gates set the chain's PRs aside until the report naming them lands. Rejected: recording only the first dispatch, which leaves later PRs unrecognized once its window closes.
+- **Fixed order, one branch.** The main session routes by the chain order and the agent's phase; only the lane's `Next:` chooses between report and repair. Rejected: every section naming its successor, which makes routing depend on each stream's output.
 - **Watcher-dispatched modes stay in the session.** Address-reviews, fix-ci, rebase and cleanup are short and need the session's watch; only forward and resume chain. Rejected: chaining watcher cycles.
 
 ## Verification

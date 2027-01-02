@@ -178,6 +178,7 @@ Every command is a skill with a short alias; both spellings work. In Codex, use 
 | `/muggle:muggle-login` | `/mlogin` | Sign in, or switch accounts |
 | `/muggle:muggle-logout` | `/mlogout` | Sign out |
 | `/muggle:muggle-run-view` | `/mrun` | View a local run's steps and frames |
+| `/muggle:muggle-board` | `/mboard` | See every session's tasks in deliverables |
 | `/muggle:muggle-cleanup` | `/mcleanup` | Remove old runner versions |
 | `/muggle:muggle-register` | `/mregister` | Create a new account from the terminal |
 | `/muggle:muggle-project-create` | `/mproject` | Start a project for a site: scan it and approve its core flows |

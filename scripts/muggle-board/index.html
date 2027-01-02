@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="muggle-board-token" content="__MUGGLE_BOARD_TOKEN__">
+    <title>__MUGGLE_BOARD_TITLE__</title>
+    <link rel="stylesheet" href="/board.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body data-component="__MUGGLE_BOARD_COMPONENT__">
+    <div id="board-root" class="board-root">
+      <header class="bar">
+        <h1>__MUGGLE_BOARD_TITLE__</h1>
+        <nav id="board-nav" class="nav" aria-label="Board windows"></nav>
+      </header>
+      __MUGGLE_BOARD_MODE_BANNER__
+      <p id="board-status" class="status" role="status" aria-live="polite"></p>
+      <main id="board-main" class="board-main"><p class="empty">Loading the board…</p></main>
+      <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+      <dialog id="graph-dialog" class="graph-dialog" aria-labelledby="graph-dialog-title">
+        <div class="dialog-head"><b id="graph-dialog-title">Graph <span class="purpose">how tasks relate</span></b><button type="button" class="win-x" data-action="close-graph" aria-label="Close the graph">✕</button></div>
+        <div id="graph-host" class="graph-host"></div>
+      </dialog>
+    </div>
+  </body>
+</html>

@@ -34,8 +34,8 @@ export function loadPageFiles(pageDir: string): Map<string, string> {
   return new Map(Object.entries(PAGE_FILES).map(([route, fileName]) => [route, readFileSync(join(pageDir, fileName), "utf-8")]));
 }
 
-
-function readBody(request: IncomingMessage): Promise<string> {
+/** A request's body as text, refused past `MAX_REQUEST_BODY_BYTES`. */
+export function readRequestBody(request: IncomingMessage): Promise<string> {
   return new Promise((resolveBody, rejectBody) => {
     const chunks: Buffer[] = [];
     let byteCount = 0;
@@ -116,7 +116,7 @@ export function startControlPlane(options: {
       if (request.method === "POST") {
         if (!(request.headers["content-type"] ?? "").startsWith("application/json")) return sendJson(response, 415, { error: "send JSON" });
         try {
-          const text = await readBody(request);
+          const text = await readRequestBody(request);
           body = text === "" ? {} : JSON.parse(text);
         } catch (error) {
           return sendJson(response, 400, { error: error instanceof Error ? error.message : "unreadable body" });

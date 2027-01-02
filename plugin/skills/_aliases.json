@@ -21,6 +21,7 @@
         "mlogin",
         "mlogout",
         "mrun",
+        "mboard",
         "mcleanup",
         "mbugreport",
         "mtaste",

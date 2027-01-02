@@ -25,6 +25,7 @@
     "scripts/zip-archive-extract.mjs",
     "scripts/release-integrity",
     "scripts/muggle-watch",
+    "scripts/muggle-board",
     "config/runtime-targets.json",
     "NOTICE"
   ],

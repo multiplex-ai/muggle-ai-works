@@ -39,26 +39,33 @@ export function isTokenMatch(candidate: string | undefined, token: string): bool
   return candidateBytes.length === tokenBytes.length && timingSafeEqual(candidateBytes, tokenBytes);
 }
 
-/** The token cookie's value in a `Cookie` header, if it carries one. */
-export function tokenCookieOf(cookieHeader: string | undefined): string | undefined {
+/** The token cookie's value in a `Cookie` header, if it carries one; `cookieName` defaults to the control plane's. */
+export function tokenCookieOf(cookieHeader: string | undefined, cookieName: string = TOKEN_COOKIE_NAME): string | undefined {
   for (const part of (cookieHeader ?? "").split(";")) {
     const [name, ...valueParts] = part.trim().split("=");
-    if (name === TOKEN_COOKIE_NAME) return valueParts.join("=");
+    if (name === cookieName) return valueParts.join("=");
   }
   return undefined;
 }
 
-/** Whether an API request carries the token both in its cookie and in its header, as the page sends it. */
-export function isApiRequestAuthorized(headers: Record<string, string | string[] | undefined>, token: string): boolean {
-  const headerToken = headers[TOKEN_HEADER_NAME];
+/**
+ * Whether an API request carries the token both in its cookie and in its header, as the page sends it.
+ * The cookie and header names default to the control plane's.
+ */
+export function isApiRequestAuthorized(
+  headers: Record<string, string | string[] | undefined>,
+  token: string,
+  names: { cookieName: string; headerName: string } = { cookieName: TOKEN_COOKIE_NAME, headerName: TOKEN_HEADER_NAME },
+): boolean {
+  const headerToken = headers[names.headerName];
   const cookieHeader = headers.cookie;
   return (
     isTokenMatch(typeof headerToken === "string" ? headerToken : undefined, token) &&
-    isTokenMatch(tokenCookieOf(typeof cookieHeader === "string" ? cookieHeader : undefined), token)
+    isTokenMatch(tokenCookieOf(typeof cookieHeader === "string" ? cookieHeader : undefined, names.cookieName), token)
   );
 }
 
 /** The cookie that hands the page its token: this server only, never readable by script, never sent cross-site. */
-export function tokenCookieHeader(token: string): string {
-  return `${TOKEN_COOKIE_NAME}=${token}; HttpOnly; SameSite=Strict; Path=/`;
+export function tokenCookieHeader(token: string, cookieName: string = TOKEN_COOKIE_NAME): string {
+  return `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/`;
 }

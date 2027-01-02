@@ -7,6 +7,8 @@ import { Command } from "commander";
 import { getLogger } from "@muggleai/mcp";
 import { EVAL_RECORD_FLAG } from "../../../../src/server/eval-recording/constants.js";
 import {
+  boardCommand,
+  boardDeclareCommand,
   buildPrSectionCommand,
   checkoutFreshnessCommand,
   ciInstallCommand,
@@ -215,6 +217,34 @@ function createProgram (): Command {
     .option("--open", "Open the rendered page in the default browser (implies --html)")
     .option("--out-dir <dir>", "Directory to write the page into (default: current directory)")
     .action(runViewCommand);
+
+  const board = program
+    .command("board")
+    .description("Serve the Workstream Board: every Claude and OpenAI session's tasks in deliverables, on a random 127.0.0.1 port")
+    .option("--view <component>", "The component to open: list (default), graph, buckets or card")
+    .option("--task <id>", "With --view card: the task the card shows")
+    .option("--open", "Open it in a compact app window, or the default browser when no Chromium-family browser is installed")
+    .option("--browser-tab", "With --open: use a normal browser tab instead of an app window")
+    .option("--stop", "Stop the running board")
+    .option("--idle-minutes <minutes>", "Minutes after the last window closes before it stops itself (default 3)")
+    .option("--fixture", "Serve a seeded sample home from a temp folder instead of this machine's sessions, for browser tests")
+    .option("--port <port>", "With --fixture: listen on this port (default 47871)")
+    .option("--token <token>", "With --fixture: use this token (32+ URL-safe characters) instead of a fresh one")
+    .option("--allow-open", "With --fixture: let --open open the address")
+    .action(boardCommand);
+
+  board
+    .command("declare")
+    .argument("<kind>", "task, milestone, spec, pr, join or parent")
+    .description("Record a task, a deliverable at its latest state, a parent link, or a session joining a task, in the task's ledger")
+    .option("--task <id>", "The task's ledger id (declare task generates one when unset)")
+    .option("--goal <goal>", "declare task: the goal the task exists for")
+    .option("--title <title>", "The milestone's or spec's title")
+    .option("--state <state>", "milestone: pending|done|failed; spec: drafting|in-review|approved; pr: open|e2e-passing|e2e-failing|merged|closed")
+    .option("--url <url>", "The deliverable itself: a PR or spec URL, or a file path")
+    .option("--parent <id>", "The parent task's id, or none to unlink")
+    .option("--session <id>", "The session joining the task")
+    .action(boardDeclareCommand);
 
   program
     .command("pr-walkthrough-check")

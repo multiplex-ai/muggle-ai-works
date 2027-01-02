@@ -125,6 +125,10 @@ The hardest routing lives at the boundaries between siblings; each entrance belo
 **Engage when:** the user wants to see what a local Muggle run did — "muggle run-view", "show my last local run", "view the frames from that run".
 **Boundary:** a CI run, or a run on the dashboard, is not a local run.
 
+## muggle-board
+**Engage when:** the user wants to see where all their agent sessions' tasks stand, or record a task's milestone — "muggle board", "where do all my sessions stand", "which of my tasks need me", "mark the backfill done on the board".
+**Boundary vs `muggle-status`:** the health of the Muggle install is status; the state of the user's own tasks is the board.
+
 ## muggle-cleanup
 **Engage when:** the user wants old Muggle runner versions or obsolete skills removed — "muggle cleanup", "free disk space from old muggle versions".
 **Boundary:** cleanup after a merged PR and clearing project caches are not Muggle version cleanup.

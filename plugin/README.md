@@ -66,6 +66,7 @@ Type `muggle` to discover the full command family.
 | `/muggle:muggle-login` | `/mlogin` | Sign in to Muggle AI, or switch accounts. |
 | `/muggle:muggle-logout` | `/mlogout` | Sign out and clear stored credentials. |
 | `/muggle:muggle-run-view` | `/mrun` | View a local run's steps beside the frames they produced. |
+| `/muggle:muggle-board` | `/mboard` | Open the Workstream Board: every Claude and OpenAI session's tasks in PRs, specs and milestones, refreshing live. |
 | `/muggle:muggle-cleanup` | `/mcleanup` | Remove old browser test runner versions and obsolete skills. |
 | `/muggle:muggle-register` | `/mregister` | Create a new Muggle AI account with an email and password, no browser needed, and store its API key. |
 | `/muggle:muggle-project-create` | `/mproject` | Create the project for a site (or reuse yours), scan the live site, approve its core flows so their tests get written, and point this repo at it. |

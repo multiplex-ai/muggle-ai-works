@@ -218,7 +218,7 @@ describe("the fallback to Studio's runtime folder", () => {
     expect(answer.runProgress.latestStep).toBeNull();
     expect(path.basename(answer.runProgress.framePath as string)).toBe("b_screenshot.jpg");
     expect(answer.runProgress.stepTextUnavailableReason).toBe(
-      "Step text unavailable: the run has no cloud record (You are signed out). Newest frame from Studio's runtime folder; it carries the action marker.",
+      "Step text unavailable: the run has no cloud record (You are signed out). Newest frame from Studio's runtime folder, not a clean capture: it may show the action marker.",
     );
     expect(harness.execute).not.toHaveBeenCalled();
   });

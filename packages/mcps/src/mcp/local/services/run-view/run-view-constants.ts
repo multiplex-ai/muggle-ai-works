@@ -84,8 +84,8 @@ export const NO_RUNTIME_FRAME_NOTE = "No frame: Studio has captured none for thi
 /** Frame note when the latest step's clean frame could not be fetched; the fetch's error follows. */
 export const FRAME_FETCH_FAILED_NOTE = "No frame: the latest step's clean frame could not be fetched";
 
-/** Sentence marking a fallback frame, which carries the action marker because no clean capture runs without a record. */
-export const FALLBACK_FRAME_NOTE = "Newest frame from Studio's runtime folder; it carries the action marker.";
+/** Sentence marking a fallback frame: no clean capture runs without a record, so the frame may show the action marker. */
+export const FALLBACK_FRAME_NOTE = "Newest frame from Studio's runtime folder, not a clean capture: it may show the action marker.";
 
 /** How each in-progress run status reads in an answer. */
 export const RUN_PROGRESS_STATUS_LABELS: Readonly<Record<RunProgressStatusEnum, string>> = {

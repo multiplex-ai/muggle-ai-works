@@ -94,7 +94,7 @@ export async function readNewestRuntimeFrameAsync(runId: string): Promise<Progre
     return { frameUnavailableReason: NO_RUNTIME_DIR_NOTE };
   }
   const screenshotDir = path.join(runtimeDir, RUNTIME_SCREENSHOT_DIR_NAME);
-  // The marked frames only: they exist for every run, so the answer's note that the frame carries the marker holds.
+  // The marked frames only: they exist for every run, with or without a record.
   const frameNames = (await fs.readdir(screenshotDir).catch(() => [] as string[])).filter(
     (fileName) => fileName.endsWith(SCREENSHOT_FILE_EXTENSION) && !fileName.endsWith(CLEAN_FRAME_FILE_SUFFIX),
   );

@@ -14,10 +14,11 @@ The watcher's one-line nudge to the loop owner, emitted **once**, on the tick th
 
 ## By reason
 
-- **`reviews_escalated`** — an ambiguous review awaits your direction:
+- **`reviews_escalated`** — an ambiguous review awaits your direction. Its `review-<id>` decision is the PR's copy:
   ```
-  ⏳ acme/widget#142 awaiting you (2h): pick a direction on ambiguous review #<id> from <login>. → reply on the review: <review-url>
+  ⏳ acme/widget#142 awaiting you (2h): pick an interpretation of review #<id> from <login> — answer the decision on the PR or in its thread. → <decision-url>
   ```
+  On GitLab, where no decision is posted, the reference is the discussion: `→ reply on the discussion: <discussion-url>`.
 - **`conflict_escalated`** — a rebase the loop gave up on:
   ```
   ⏳ acme/widget#142 awaiting you (2h): rebase conflict on <short-sha> — answer the decision on the PR (resolve | fix-myself | stop). → <decision-url>

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { PR_HEAD_PROJECTION } from "../../pr-decision/constants.js";
-import type { GithubIssueComment } from "../../pr-decision/types.js";
+import type { GithubIssueComment, GithubReviewComment } from "../../pr-decision/types.js";
 import type { GhRunner } from "../../pr-walkthrough/types.js";
 
 /** A PR's conversation as a fake `gh` serves it, and every body posted to it. */
@@ -25,6 +25,14 @@ export interface FakePullRequest {
   isHeadBranchDeleted: boolean;
   /** GitHub cut every file's text short. */
   isBlobTruncated: boolean;
+  /** The PR's review comments, thread roots and replies alike, oldest first. */
+  reviewComments: GithubReviewComment[];
+  /** Every body posted as a review-thread reply, in order. */
+  threadReplyBodies: string[];
+  /** Review comment ids whose reply post GitHub refuses. */
+  refusedThreadIds: number[];
+  isReviewListingRefused: boolean;
+  nextReviewCommentId: number;
 }
 
 export const FAKE_REPO = "acme/web";
@@ -49,15 +57,23 @@ export function createFakePullRequest(): FakePullRequest {
     isFileReadRefused: false,
     isHeadBranchDeleted: false,
     isBlobTruncated: false,
+    reviewComments: [],
+    threadReplyBodies: [],
+    refusedThreadIds: [],
+    isReviewListingRefused: false,
+    nextReviewCommentId: 9000,
   };
 }
 
 /**
- * A `gh` stand-in answering the issue-comment listing, comment posts, the PR author and head lookups, and the
- * GraphQL file read at the head commit (or head branch, while it exists) from `pullRequest`.
+ * A `gh` stand-in answering the issue-comment listing, comment posts, the review-comment listing and thread replies,
+ * the PR author and head lookups, and the GraphQL file read at the head commit (or head branch, while it exists) from
+ * `pullRequest`.
  */
 export function fakeGhRunner(pullRequest: FakePullRequest): GhRunner {
   const commentsPath = `repos/${FAKE_REPO}/issues/${FAKE_PR_NUMBER}/comments`;
+  const reviewCommentsPath = `repos/${FAKE_REPO}/pulls/${FAKE_PR_NUMBER}/comments`;
+  const threadReplyPath = new RegExp(`^${reviewCommentsPath}/(\\d+)/replies$`);
   const [fakeOwner, fakeName] = FAKE_REPO.split("/");
   return (args, input) => {
     if (args[1] === "graphql") {
@@ -79,6 +95,28 @@ export function fakeGhRunner(pullRequest: FakePullRequest): GhRunner {
     if (args.includes(`repos/${FAKE_REPO}/pulls/${FAKE_PR_NUMBER}`) && args.includes(PR_HEAD_PROJECTION)) {
       if (pullRequest.isHeadRefRefused) return null;
       return `${JSON.stringify({ branch: pullRequest.headRef, commitSha: pullRequest.headSha })}\n`;
+    }
+    if (args.includes("--paginate") && args.includes(reviewCommentsPath)) {
+      return pullRequest.isReviewListingRefused ? null : JSON.stringify(pullRequest.reviewComments);
+    }
+    const threadReplyMatch = args.includes("POST") ? args.map((arg) => threadReplyPath.exec(arg)).find(Boolean) : undefined;
+    if (threadReplyMatch) {
+      const repliedToId = Number(threadReplyMatch[1]);
+      const repliedTo = pullRequest.reviewComments.find((comment) => comment.id === repliedToId);
+      if (!repliedTo || pullRequest.refusedThreadIds.includes(repliedToId)) return null;
+      const body = (JSON.parse(input ?? "{}") as { body: string }).body;
+      const commentId = pullRequest.nextReviewCommentId;
+      pullRequest.nextReviewCommentId += 1;
+      pullRequest.threadReplyBodies.push(body);
+      pullRequest.reviewComments.push({
+        id: commentId,
+        body: body,
+        in_reply_to_id: repliedTo.in_reply_to_id ?? repliedTo.id,
+        created_at: "2026-12-01T10:00:00Z",
+        author_association: "OWNER",
+        user: { login: "loop-account", type: "User" },
+      });
+      return JSON.stringify({ id: commentId, in_reply_to_id: repliedTo.in_reply_to_id ?? repliedTo.id });
     }
     if (args.includes("--paginate") && args.includes(commentsPath)) {
       return pullRequest.isListingRefused ? null : JSON.stringify(pullRequest.comments);

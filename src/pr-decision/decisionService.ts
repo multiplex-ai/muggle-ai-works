@@ -24,8 +24,16 @@ import {
   upsertDocumentDecision,
 } from "./decisionDocument.js";
 import { isRepoRelativePath, readWorkingTreeDocument, writeWorkingTreeDocument } from "./decisionDocumentStore.js";
-import { issueCommentUrl, listIssueComments, postIssueComment, readPrHead, readRepoFileAtRevision } from "./decisionGithub.js";
-import { renderChatDecisionLines, renderReceiptOpening } from "./decisionLines.js";
+import {
+  issueCommentUrl,
+  listIssueComments,
+  listReviewComments,
+  postIssueComment,
+  postReviewCommentReply,
+  readPrHead,
+  readRepoFileAtRevision,
+} from "./decisionGithub.js";
+import { renderChatDecisionLines, renderReceiptOpening, renderThreadCopyBody } from "./decisionLines.js";
 import { listLinearComments, postLinearComment, readLinearIssue } from "./decisionLinear.js";
 import { resolveChannelPreference } from "./decisionPreferences.js";
 import { readDecisionSlotState } from "./decisionSlotState.js";
@@ -53,6 +61,7 @@ import {
   type DecisionRecord,
   type DecisionSlotState,
   type GithubIssueComment,
+  type GithubReviewComment,
   type LinearComment,
   type LinearFailure,
   type LinearIssue,
@@ -87,13 +96,16 @@ function validatePostRequest(request: DecisionPostRequest): void {
     }
     if (request.fallbackReason.trim() === "") throw new DecisionRequestError("--fallback-reason is empty");
   }
+  if (request.threadCommentIds.length > 0 && request.channelOverride !== DecisionChannel.PullRequest) {
+    throw new DecisionRequestError("--thread copies the decision into review threads of the pull request: use --channel pr");
+  }
 }
 
 type SettledFieldName = "state" | "choice" | "choiceText" | "answeredBy" | "answeredAtEpochSeconds";
-type TicketFieldName = "ticketIssueId" | "ticketIdentifier" | "ticketCommentId" | "ticketUrl";
+type OptionalFieldName = "ticketIssueId" | "ticketIdentifier" | "ticketCommentId" | "ticketUrl" | "threadCommentIds";
 
 function openRecord(
-  fields: Omit<DecisionRecord, SettledFieldName | TicketFieldName> & Partial<Pick<DecisionRecord, TicketFieldName>>,
+  fields: Omit<DecisionRecord, SettledFieldName | OptionalFieldName> & Partial<Pick<DecisionRecord, OptionalFieldName>>,
 ): DecisionRecord {
   return {
     state: DecisionState.Open,
@@ -115,6 +127,7 @@ function openRecord(
     ticketIdentifier: fields.ticketIdentifier ?? null,
     ticketCommentId: fields.ticketCommentId ?? null,
     ticketUrl: fields.ticketUrl ?? null,
+    threadCommentIds: fields.threadCommentIds ?? [],
   };
 }
 
@@ -263,8 +276,9 @@ function postToPullRequest(
     documentPath: null,
     fallbackFrom: resolved.fallbackFrom,
     fallbackReason: resolved.fallbackReason,
+    threadCommentIds: request.threadCommentIds,
   };
-  const outcomeOf = (commentId: number, url: string, isExisting: boolean): DecisionPostOutcome => ({
+  const outcomeOf = (commentId: number, url: string, isExisting: boolean, warnings: string[] = []): DecisionPostOutcome => ({
     decisionId: request.decisionId,
     channel: DecisionChannel.PullRequest,
     posted: { commentId: commentId, url: url },
@@ -273,7 +287,7 @@ function postToPullRequest(
     fallbackFrom: resolved.fallbackFrom,
     fallbackReason: resolved.fallbackReason,
     isExisting: isExisting,
-    warnings: [],
+    warnings: warnings,
     chatQuestionLines: [],
   });
   const alreadyPosted = findPostedDecisionComment(comments, request.decisionId, slotSlug);
@@ -302,7 +316,19 @@ function postToPullRequest(
   const posted = postIssueComment(pr, renderDecisionComment(spec), deps.runGh);
   if (!posted) throw new DecisionRequestError(`could not post the decision comment on ${prKey}`);
   writeDecisionRecord(request.slotPath, prKey, request.decisionId, openRecord({ ...spec, ...channelFields, commentId: posted.commentId }));
-  return outcomeOf(posted.commentId, posted.url, false);
+  return outcomeOf(posted.commentId, posted.url, false, postThreadCopies(request, posted.url, pr, deps));
+}
+
+// Posted after the record is written, so a re-post of the id finds it and copies nothing twice. A refused copy is a
+// warning: the decision comment stands and is answerable on its own.
+function postThreadCopies(request: DecisionPostRequest, decisionUrl: string, pr: PrCoordinates, deps: DecisionDeps): string[] {
+  const copyBody = signLoopBody(renderThreadCopyBody({ question: request.question, options: request.options }, decisionUrl));
+  return request.threadCommentIds
+    .filter((reviewCommentId) => !postReviewCommentReply(pr, reviewCommentId, copyBody, deps.runGh))
+    .map(
+      (reviewCommentId) =>
+        `could not copy decision ${request.decisionId} into the thread of review comment ${reviewCommentId}; it is answerable on the decision comment`,
+    );
 }
 
 function postToDocument(
@@ -468,8 +494,11 @@ function removeSpecBlock(
  * must push), or as a comment on the Linear issue the slot's ticket names. Every post but chat records the decision
  * open in the slot's `last_seen.json`.
  *
+ * With `--channel pr`, each `--thread` review comment gets a loop-signed copy of the decision in its thread, and the
+ * record names those comments so `read` takes a `/muggle` reply there as an answer.
+ *
  * Idempotent per decision id: an id the slot already records, or whose comment is already on the PR, is returned as
- * it stands whatever the current preferences. The one re-post is `--channel pr` with `--fallback-reason` for an open
+ * it stands whatever the current preferences, and no thread copy is posted again. The one re-post is `--channel pr` with `--fallback-reason` for an open
  * spec decision whose push failed; it removes the spec block from the working tree, or warns where it is left when
  * no checkout holds it, and replaces the record.
  * @throws {DecisionRequestError} When the request is malformed, or the PR, its head branch, the spec document at the
@@ -697,7 +726,7 @@ function settleTicketDecision(
 
 /**
  * Reads the answers to a slot's decisions and records each one answered or defaulted. A PR-comment decision is read
- * from the PR's comments and gets a receipt, posted before its record is written so a failed post leaves it open for
+ * from the PR's comments, and from the review threads carrying its copy, and gets a receipt, posted before its record is written so a failed post leaves it open for
  * the next read. A spec-document decision is read from its block at the PR's head commit, and marked settled in the
  * working tree's copy, which the agent commits. A ticket decision is read from its Linear issue's comments and gets a
  * receipt in its thread. A decision this read cannot settle, or a top-level reply on an issue that cannot say which
@@ -725,6 +754,17 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
   if (comments === null) providerProblems.push(`could not read the comments of ${prKey}`);
   if (isAnySpecOpen && head === null) providerProblems.push(`could not read the head branch of ${prKey}; its spec decisions stay open`);
   const eligibility = { prAuthorLogin: isAnyCommentRead && comments !== null ? readPrAuthorLogin(pr, deps.runGh) : null };
+  const threadedDecisionIds = decisionIds.filter((decisionId) => {
+    const record = records[decisionId];
+    return record?.state === DecisionState.Open && record.channel === DecisionChannel.PullRequest && record.threadCommentIds.length > 0;
+  });
+  const reviewComments: GithubReviewComment[] | null =
+    threadedDecisionIds.length > 0 && comments !== null ? listReviewComments(pr, deps.runGh) : [];
+  if (reviewComments === null) {
+    for (const decisionId of threadedDecisionIds) {
+      warnings.push(`could not read the review comments of ${prKey}; decision ${decisionId} is read from the conversation only`);
+    }
+  }
   const documentContext = documentReadContext(request, pr, head, comments ?? [], eligibility, warnings);
   const ticketContext: TicketReadContext = {
     prKey: prKey,
@@ -756,7 +796,7 @@ export function readDecisions(request: DecisionReadRequest, deps: DecisionDeps):
       readouts.push({ decisionId: decisionId, record: record });
       continue;
     }
-    const resolved = resolveDecisionRecord(record, decisionId, comments, eligibility, deps.nowEpochSeconds());
+    const resolved = resolveDecisionRecord(record, decisionId, comments, eligibility, deps.nowEpochSeconds(), reviewComments ?? []);
     if (resolved.state === DecisionState.Open) {
       readouts.push({ decisionId: decisionId, record: resolved });
       continue;

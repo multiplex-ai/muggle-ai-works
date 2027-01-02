@@ -4,6 +4,7 @@ import { PR_HEAD_PROJECTION, REPO_FILE_AT_REVISION_QUERY } from "./constants.js"
 import {
   RepoFileReadStatus,
   type GithubIssueComment,
+  type GithubReviewComment,
   type PostedDecisionComment,
   type PrHead,
   type RepoFileRead,
@@ -37,6 +38,39 @@ export function listIssueComments(pr: PrCoordinates, runGh: GhRunner): GithubIss
   return comments.filter(
     (comment): comment is GithubIssueComment => typeof comment?.id === "number" && typeof comment.body === "string",
   );
+}
+
+/** Replies under a PR review comment, in its thread; whether GitHub took the reply. */
+export function postReviewCommentReply(pr: PrCoordinates, reviewCommentId: number, body: string, runGh: GhRunner): boolean {
+  const response = runGh(
+    ["api", "--method", "POST", `repos/${pr.repo}/pulls/${pr.prNumber}/comments/${reviewCommentId}/replies`, "--input", "-"],
+    JSON.stringify({ body: body }),
+  );
+  try {
+    const created = JSON.parse(response ?? "null") as { id?: unknown } | null;
+    return typeof created?.id === "number";
+  } catch {
+    return false;
+  }
+}
+
+/** Every review comment on a PR, thread roots and replies, oldest first, or null when the listing could not be read. */
+export function listReviewComments(pr: PrCoordinates, runGh: GhRunner): GithubReviewComment[] | null {
+  let response: string | null;
+  try {
+    response = runGh(["api", "--paginate", `repos/${pr.repo}/pulls/${pr.prNumber}/comments`]);
+  } catch {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(response ?? "null") as unknown;
+    if (!Array.isArray(parsed)) return null;
+    return parsed.filter(
+      (comment): comment is GithubReviewComment => typeof comment?.id === "number" && typeof comment.body === "string",
+    );
+  } catch {
+    return null;
+  }
 }
 
 /** The pull request's head branch and commit, or null when either could not be read. */

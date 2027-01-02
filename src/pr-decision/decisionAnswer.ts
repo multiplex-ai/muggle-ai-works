@@ -18,6 +18,7 @@ import {
   type DecisionAnswer,
   type DecisionRecord,
   type GithubIssueComment,
+  type GithubReviewComment,
   type ReplyAnswer,
 } from "./types.js";
 
@@ -87,26 +88,62 @@ function isReplyForRecord(reply: ReplyAnswer, record: DecisionRecord, decisionId
   return record.channel === DecisionChannel.PullRequest;
 }
 
+function answerOfReply(
+  record: DecisionRecord,
+  decisionId: string,
+  comment: GithubIssueComment,
+  eligibility: AnswerEligibility,
+): DecisionAnswer | null {
+  if (!isEligibleAnswerComment(comment, eligibility)) return null;
+  const reply = parseReplyAnswer(comment.body);
+  if (!reply || !isReplyForRecord(reply, record, decisionId)) return null;
+  if (reply.choice !== null && !isOptionOf(record, reply.choice)) return null;
+  return {
+    choice: reply.choice,
+    choiceText: reply.choice === null ? reply.otherText : record.options[reply.choice - 1],
+    answeredBy: comment.user?.login ?? null,
+    answeredAtEpochSeconds: epochSecondsOf(comment.created_at) ?? 0,
+  };
+}
+
 function replyAnswers(
   record: DecisionRecord,
   decisionId: string,
   comments: GithubIssueComment[],
   eligibility: AnswerEligibility,
 ): DecisionAnswer[] {
-  const answers: DecisionAnswer[] = [];
-  for (const comment of comments) {
-    if (comment.id <= record.commentId || !isEligibleAnswerComment(comment, eligibility)) continue;
-    const reply = parseReplyAnswer(comment.body);
-    if (!reply || !isReplyForRecord(reply, record, decisionId)) continue;
-    if (reply.choice !== null && !isOptionOf(record, reply.choice)) continue;
-    answers.push({
-      choice: reply.choice,
-      choiceText: reply.choice === null ? reply.otherText : record.options[reply.choice - 1],
-      answeredBy: comment.user?.login ?? null,
-      answeredAtEpochSeconds: epochSecondsOf(comment.created_at) ?? 0,
-    });
-  }
-  return answers;
+  return comments
+    .filter((comment) => comment.id > record.commentId)
+    .map((comment) => answerOfReply(record, decisionId, comment, eligibility))
+    .filter((answer): answer is DecisionAnswer => answer !== null);
+}
+
+// A reply in a thread names the thread's root in `in_reply_to_id`, whichever comment of the thread it answered, so a
+// copy posted under a later reply is matched by that reply's root. Review-comment ids are a sequence of their own,
+// so the decision comment's time, not its id, says which replies came after it.
+function threadReplyAnswers(
+  record: DecisionRecord,
+  decisionId: string,
+  decisionComment: GithubIssueComment | undefined,
+  reviewComments: GithubReviewComment[],
+  eligibility: AnswerEligibility,
+): DecisionAnswer[] {
+  const postedAtEpochSeconds = epochSecondsOf(decisionComment?.created_at);
+  if (record.threadCommentIds.length === 0 || postedAtEpochSeconds === null) return [];
+  const threadRootIds = new Set(
+    record.threadCommentIds.map(
+      (commentId) => reviewComments.find((comment) => comment.id === commentId)?.in_reply_to_id ?? commentId,
+    ),
+  );
+  return reviewComments
+    .filter(
+      (comment) =>
+        comment.in_reply_to_id !== undefined &&
+        threadRootIds.has(comment.in_reply_to_id) &&
+        (epochSecondsOf(comment.created_at) ?? 0) >= postedAtEpochSeconds,
+    )
+    .map((comment) => answerOfReply(record, decisionId, comment, eligibility))
+    .filter((answer): answer is DecisionAnswer => answer !== null);
 }
 
 // Ties go to the later candidate: a reply posted the same second as a tick was typed after seeing it.
@@ -161,8 +198,10 @@ export function newestReplyAnswer(
 
 /**
  * The record after reading the PR: answered by the newest eligible answer — a single ticked box in the decision
- * comment, or a `/muggle` reply posted after it (bare, or naming `decisionId`) — else defaulted once its default's
- * deadline has passed, else unchanged. A record already settled is returned as it is.
+ * comment, or a `/muggle` reply posted after it (bare, or naming `decisionId`) in the conversation or in a review
+ * thread carrying the decision's copy — else defaulted once its default's deadline has passed, else unchanged. A
+ * record already settled is returned as it is.
+ * @param reviewComments - The PR's review comments, read for replies in the decision's threads; empty when it has none.
  */
 export function resolveDecisionRecord(
   record: DecisionRecord,
@@ -170,12 +209,14 @@ export function resolveDecisionRecord(
   comments: GithubIssueComment[],
   eligibility: AnswerEligibility,
   nowEpochSeconds: number,
+  reviewComments: GithubReviewComment[] = [],
 ): DecisionRecord {
   if (record.state !== DecisionState.Open) return record;
   const decisionComment = comments.find((comment) => comment.id === record.commentId);
   const newest = newestAnswer([
     tickedAnswer(record, decisionComment),
     ...replyAnswers(record, decisionId, comments, eligibility),
+    ...threadReplyAnswers(record, decisionId, decisionComment, reviewComments, eligibility),
   ]);
   return settleDecisionRecord(record, newest, nowEpochSeconds);
 }

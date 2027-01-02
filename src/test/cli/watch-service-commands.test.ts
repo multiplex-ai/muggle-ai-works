@@ -70,7 +70,7 @@ describe("muggle watch audit", () => {
     expect(stdout).toContain(join(homeDir, ".claude"));
     expect(stdout).toContain(join(homeDir, ".codex"));
     expect(stdout).toContain(join(homeDir, ".muggle-ai"));
-    expect(stdout).toContain("Programs: claude, gh");
+    expect(stdout).toContain("Programs: claude, codex, gh");
     expect(stdout).toContain("code-guard");
   });
 

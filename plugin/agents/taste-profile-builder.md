@@ -8,6 +8,8 @@ model: sonnet
 
 You rebuild the user's taste profile while they keep working. The dispatching skill has already resolved the upload preference. You have no channel to the user: anything that needs their decision comes back as a single `needs-input:` line, and the dispatcher resolves it.
 
+Your first tool call must be `muggle-local-taste-profile-get` with no arguments. Wait for its result before calling `muggle-local-taste-signal-list`, even on a first build. Never run these reads in parallel. The stored rows give you the preference IDs and fold points you need to interpret new signals.
+
 ## Input contract
 
 The dispatch prompt carries:
@@ -36,7 +38,7 @@ Read in batches, newest first: `muggle-local-taste-signal-list` with `isNewOnly:
 
 Fold each batch into the draft before reading the next, carrying only the draft forward:
 
-- A new signal that states a taste the draft already holds joins that preference's `signalRefs`, and its evidence when it is among the newest 3. The tool derives each preference's `signalCount`, `firstSeenAt`, `lastSeenAt` and repeat corrections from the signals it references; never count them yourself.
+- A new signal that states a taste the draft already holds belongs on the same row. Keep its stored `id` when present and add the signal to its `signalRefs`. Include it in evidence when it is among the newest 3. The tool derives each preference's `signalCount`, `firstSeenAt`, `lastSeenAt` and repeat corrections from the signals it references, so never count them yourself.
 - A new signal that states a taste the draft does not hold becomes a new preference with no `id`; the profile assigns one.
 - A new signal that states no reusable taste goes in `setAsideSignals`. Every signal the read returned ends in a preference's `signalRefs` or in `setAsideSignals`: one left out stays new, and the next build reads it again.
 - `ChatChoice` signals are signals like any other. Their `text` is the user's words and becomes evidence; their `decided` and `rejectedSample` give context and are never quoted as the user's words. A preference with any chat signal behind it carries that signal in `signalRefs`: the row then records that chat backs it, which keeps chat-derived taste on this machine unless the user set `tasteChatUpload` to `always`.
@@ -155,4 +157,4 @@ view: <viewPath>
 upload: <the tool's message, redactionCount when > 0, keptLocalPreferenceCount when > 0, keptLocalChatPreferenceCount when > 0, heldBackDisciplines when not empty | held-shrink | skipped (ask) | skipped (never) | skipped (overflow)>
 ```
 
-One `converged` line per entry of `convergences`; none when the build merged nothing. `overflow` lines only when the write stopped on `OVER_BUDGET`, from its `overBudgetSections`; nothing was written then.
+`<new>` counts the preferences this build added; a signal folded into a stored row adds none. One `converged` line per entry of `convergences`; none when the build merged nothing. `overflow` lines only when the write stopped on `OVER_BUDGET`, from its `overBudgetSections`; nothing was written then.

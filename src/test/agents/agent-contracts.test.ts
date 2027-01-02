@@ -87,6 +87,28 @@ describe("test-prepare-runner contract", () => {
     expect(body).toContain("needs-input:");
   });
 
+  it("blocks an unresolved target before any execution stage", () => {
+    const input = body.split("## Stages")[0];
+    expect(input).toMatch(/needs-input: [^\n]*dev-server URL/);
+    expect(input).toMatch(/before (?:any )?port probes/i);
+  });
+
+  it("ties service startup, PID tracking and the smoke-test log to the same checkout", () => {
+    const tracking = body.split("## PID tracking")[1]?.split("## Output contract")[0];
+    expect(tracking).toContain("prepare/logs/<source-key>/<name>.log");
+    expect(tracking).toContain("prepare/running/<source-key>.json");
+    expect(tracking).toMatch(/before (?:the )?smoke test/i);
+  });
+
+  it("requires HTTP evidence independent of a clean startup log after each restart", () => {
+    const smoke = fs.readFileSync(path.join(agentsDir, "../skills/muggle-test-prepare/steps/smoke-test.md"), "utf8");
+    for (const instructions of [body, smoke]) {
+      expect(instructions).toMatch(/standalone GET/i);
+      expect(instructions).toMatch(/log in a (?:\*\*)?separate tool call/i);
+    }
+    expect(body).toMatch(/persistent HTTP failure requires .*DEGRADED/i);
+  });
+
   it("runs the execute-phase stage files of muggle-test-prepare", () => {
     for (const stage of [
       "check-running", "env-file", "start-commands", "fresh-install",
@@ -105,12 +127,37 @@ describe("visual-walkthrough-builder contract", () => {
     expect(parseFrontmatter(agentPath).model).toBe("sonnet");
   });
 
-  it("renders via the CLI and honors the three modes", () => {
+  it("renders via the CLI and honors the four modes", () => {
     expect(body).toContain("muggle build-pr-section");
     expect(body).toContain("post");
     expect(body).toContain("render-for-new-pr");
     expect(body).toContain("embed");
+    expect(body).toContain("status");
     expect(body).toContain("needs-input:");
+  });
+
+  it("checks each step before rendering, even in an inline report", () => {
+    const preflight = body.split("## Render")[0];
+    expect(preflight).toContain("tests[].steps[].screenshotUrl");
+    expect(preflight).toMatch(/needs-input: tests\[\d+\]\.steps\[\d+\]\.screenshotUrl/);
+  });
+
+  it("retrieves published evidence even for inconclusive runs without a test script", () => {
+    const assembly = fs.readFileSync(path.join(skillsDir, "muggle-pr-visual-walkthrough", "e2e-report-assembly.md"), "utf8");
+    const instructions = body.split("## Render")[0];
+    expect(instructions).toContain("muggle-local-run-result-get");
+    for (const guide of [instructions, assembly]) {
+      expect(guide).toMatch(/cloudTestScriptId[^\n]*cloudActionScriptId[^\n]*muggle-remote-action-script-get[^\n]*inconclusive/i);
+      expect(guide).toContain("operation.screenshotUrl");
+    }
+    expect(instructions).toMatch(/inconclusive[^\n]*`reason`/i);
+    expect(instructions).toMatch(/empty step list[^\n]*no steps/i);
+  });
+
+  it("treats an empty status lookup as a completed no-op", () => {
+    const status = body.split("**Mode D (`status`)**")[1]?.split("<!-- muggle-pr-walkthrough-cycle -->")[0];
+    expect(status).toContain("No walkthrough comment found.");
+    expect(status).toContain("needs-input:");
   });
 });
 
@@ -159,6 +206,18 @@ describe("do-runner contract", () => {
 describe("acceptance-tester contract", () => {
   const agentPath = path.join(agentsDir, "acceptance-tester.md");
   const body = fs.readFileSync(agentPath, "utf8");
+
+  it("stops before the test summary when another local run owns the browser", () => {
+    const preflight = body.split("Before counting outcomes")[0];
+    expect(preflight).toMatch(/muggle-local-run-result-list[^\n]*BLOCKED — another local run in flight/);
+    expect(preflight).toMatch(/no test summary or verdict/i);
+  });
+
+  it("classifies a disputed verdict from the recorded steps before counting outcomes", () => {
+    const policy = body.split("**Section 2")[0];
+    expect(policy).toContain("muggle-local-run-steps-get");
+    expect(policy).toMatch(/contradict[^\n]*INCONCLUSIVE[^\n]*Reason:/i);
+  });
 
   it("lists only skills that exist", () => {
     const listedSkills = Array.from(body.matchAll(/^\| `(muggle-[a-z-]+)` \|/gm), (match) => match[1]);

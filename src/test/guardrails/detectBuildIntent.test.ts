@@ -22,6 +22,8 @@ describe("detectBuildIntent", () => {
   it("ignores slash commands, which isMuggleDoForwardInvocation judges instead", () => {
     expect(detectBuildIntent("/muggle-do address reviews 1 on https://github.com/o/r/pull/2")).toBe(false);
     expect(detectBuildIntent("/mdo implement a dark-mode toggle")).toBe(false);
+    expect(detectBuildIntent("$muggle:muggle-ci-install add the walkthrough check")).toBe(false);
+    expect(detectBuildIntent("$muggle:muggle-test check my build")).toBe(false);
   });
 });
 

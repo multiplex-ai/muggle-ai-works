@@ -150,6 +150,7 @@ export interface WatchSlotRecord {
   slug: string;
   slotDir: string;
   ownerSessionId?: string;
+  ownerAgent?: WorkSessionAgent;
   heartbeatMtimeMs?: number;
   /** Whether the slot opted into out-of-session recovery via `watch-registration.json`. */
   isRegistered: boolean;
@@ -281,6 +282,7 @@ export interface WatchSlotAssessment {
   loopAgeMs?: number;
   heartbeatAgeMs?: number;
   ownerSessionId?: string;
+  ownerAgent?: WorkSessionAgent;
   /** Undefined when the owner is unknown or the session listing could not be read. */
   isOwnerSessionActive?: boolean;
   /**
@@ -339,6 +341,8 @@ export interface WatchFinding {
 
 /** Where waking one owner session for its PR's report stands this tick. */
 export enum WatcherRecoveryOutcome {
+  /** A Codex turn was launched. The owner acknowledges the report by draining and rearming. */
+  WakeStarted = "wake-started",
   /** Planned and not yet run; the executor turns it into one of the outcomes below. */
   ResumeDue = "resume-due",
   Resumed = "resumed",
@@ -378,6 +382,7 @@ export interface OwnerOfflineNotice {
 /** One owner session woken for one PR its loop reported on, and how the wake went. */
 export interface WatcherRecovery {
   ownerSessionId: string;
+  ownerAgent?: WorkSessionAgent;
   slotSlug: string;
   slotDir: string;
   prNumber: number;
@@ -507,6 +512,8 @@ export type ServiceLoopLauncher = (slotDir: string, pr: SlotPr, baseBranch: stri
 /** The edges `executeWatcherRecoveries` acts through. */
 export interface RecoveryExecutionDeps {
   runCommand: CommandRunner;
+  platform?: NodeJS.Platform;
+  codexOwners?: ReadonlyMap<string, CodexSessionRecord>;
   claudeProjectsDir: string;
   nowMs: number;
   /** Whether Claude will bring a stopped session back in `cwd`. */
@@ -662,6 +669,7 @@ export interface LimitResumeReport {
 
 /** The kinds of line `events.jsonl` holds. */
 export enum WatchEventKind {
+  WakeStarted = "wake-started",
   Raised = "raised",
   Cleared = "cleared",
   Resumed = "resumed",
@@ -821,6 +829,8 @@ export interface CommandOutcome {
 /** Where a spawned command runs. */
 export interface CommandOptions {
   cwd?: string;
+  /** Return when the process starts. Its caller handles acknowledgment separately. */
+  detached?: boolean;
   /** Overrides the runner's default timeout. */
   timeoutMs?: number;
   /** Append stderr to the returned output, for a command whose failures only say why there. */

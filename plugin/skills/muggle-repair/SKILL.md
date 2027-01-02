@@ -1,7 +1,7 @@
 ---
 name: muggle-repair
 model: haiku
-description: Diagnose and fix a broken Muggle AI installation. Use when user types muggle repair or asks to fix Muggle Test setup.
+description: "Fix a broken Muggle installation or get Muggle working again. Invoke muggle-repair first for requests to diagnose and fix, repair if needed, reinstall broken components, or restore a failing Muggle MCP connection. This skill already checks status, repairs what it can and verifies the result. Use muggle-status for a check alone. Applies only to Muggle setup."
 ---
 
 # Muggle Test Repair

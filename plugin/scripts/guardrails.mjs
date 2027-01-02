@@ -1,6 +1,6 @@
 import { spawnSync, spawn, execFileSync } from 'child_process';
 import * as fs from 'fs';
-import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, statSync, writeSync, unlinkSync, renameSync, appendFileSync } from 'fs';
+import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, statSync, writeSync, unlinkSync, renameSync } from 'fs';
 import * as os from 'os';
 import { freemem, homedir, hostname, tmpdir } from 'os';
 import * as path2 from 'path';
@@ -80,7 +80,7 @@ var UTF8_BYTE_ORDER_MARK_PREFIX = new RegExp(`^${String.fromCharCode(65279)}`);
 var EXTERNAL_TRUE_JSON = /"external"\s*:\s*true/i;
 var LEASE_BYPASS_DENIAL = "Blocked: this write would keep local services alive past their stack lease. A service prepare launched (its tracking entry has a `log` or `launcherPid`) is prepare's to stop: marking it `external: true`, or moving its `startedAt` forward, only leaves servers running with no job on them \u2014 and the lease ignores the flag on a launched service anyway. Backend runs the local stack executes (a bulk replay or generation dispatched by a local prompt-service) already count as lease activity, so nothing needs bypassing. Start services only when the run is ready, and on a failed run release the stack (`muggle stack release --cwd <checkout>`) before debugging; claim again when the next run is ready.";
 var HOOK_HOST_ENV_VAR = "MUGGLE_HOOK_HOST";
-var NEXT_OPTIONS_OFFER_TOOL_NAMES = ["AskUserQuestion", "request_user_input"];
+var NEXT_OPTIONS_OFFER_TOOL_NAMES = ["AskUserQuestion", "request_user_input", "request_user_input_async"];
 var FILE_PRINTING_PROGRAMS = [
   "cat",
   "sed",
@@ -3101,6 +3101,27 @@ function hashWatchQosIdentity(identity, salt) {
 function resolveWatchQosSalt() {
   return getInstallId();
 }
+
+// src/service-isolation/guarded-fs.ts
+function pathOf(target) {
+  if (typeof target === "string") return target;
+  if (target instanceof URL) return fileURLToPath(target);
+  if (Buffer.isBuffer(target)) return target.toString("utf-8");
+  return void 0;
+}
+function assertTargetAllowed(target, access) {
+  pathOf(target);
+}
+function guarded(original, access) {
+  const call = original;
+  return ((...args) => {
+    assertTargetAllowed(args[0]);
+    return call(...args);
+  });
+}
+var readFileSync10 = guarded(fs.readFileSync);
+var appendFileSync2 = guarded(fs.appendFileSync);
+var mkdirSync4 = guarded(fs.mkdirSync);
 function resolveWatchQosPaths(watchQosDir = join(getDataDir(), WATCH_QOS_DIR_NAME)) {
   return {
     ledgerFile: join(watchQosDir, WATCH_QOS_LEDGER_FILE_NAME),
@@ -3144,7 +3165,7 @@ function parseWatchQosLedgerLine(line) {
 }
 function readLedgerLines(filePath) {
   try {
-    return readFileSync(filePath, "utf-8").split("\n");
+    return readFileSync10(filePath, "utf-8").split("\n");
   } catch {
     return [];
   }
@@ -3163,8 +3184,8 @@ function findWatchQosRecord(paths, signal, subjectId, headId) {
 function appendWatchQosRecord(paths, record) {
   const dedupKey = watchQosDedupKey(record);
   if (readWatchQosRecords(paths).some((existing) => watchQosDedupKey(existing) === dedupKey)) return false;
-  mkdirSync(dirname(paths.ledgerFile), { recursive: true });
-  appendFileSync(paths.ledgerFile, `${JSON.stringify(record)}
+  mkdirSync4(dirname(paths.ledgerFile), { recursive: true });
+  appendFileSync2(paths.ledgerFile, `${JSON.stringify(record)}
 `);
   return true;
 }
@@ -3323,6 +3344,13 @@ var DEFAULT_PREFERENCES = {
   ["tasteReviewCollection" /* TasteReviewCollection */]: "ask" /* Ask */,
   ["autoRunInBackground" /* AutoRunInBackground */]: "ask" /* Ask */,
   ["autoBuildAfterDesign" /* AutoBuildAfterDesign */]: "always" /* Always */,
+  ["watchRestoreSessions" /* WatchRestoreSessions */]: "ask" /* Ask */,
+  ["watchRelinkRemoteControl" /* WatchRelinkRemoteControl */]: "always" /* Always */,
+  ["watchAlignTitles" /* WatchAlignTitles */]: "ask" /* Ask */,
+  ["watchArmPullRequests" /* WatchArmPullRequests */]: "ask" /* Ask */,
+  ["watchRestartReapedWork" /* WatchRestartReapedWork */]: "ask" /* Ask */,
+  ["watchNudgeSessions" /* WatchNudgeSessions */]: "ask" /* Ask */,
+  ["watchMonitorLocalE2e" /* WatchMonitorLocalE2e */]: "ask" /* Ask */,
   ["watcherLifetime" /* WatcherLifetime */]: "7d" /* SevenDays */,
   ["maxCatchUpRebases" /* MaxCatchUpRebases */]: "20" /* TwentyRebases */
 };
@@ -3404,6 +3432,13 @@ var PREFERENCE_ALLOWED_VALUES = {
   ["tasteReviewCollection" /* TasteReviewCollection */]: ALWAYS_ASK_NEVER,
   ["autoRunInBackground" /* AutoRunInBackground */]: ALWAYS_ASK_NEVER,
   ["autoBuildAfterDesign" /* AutoBuildAfterDesign */]: ALWAYS_ASK_NEVER,
+  ["watchRestoreSessions" /* WatchRestoreSessions */]: ALWAYS_ASK_NEVER,
+  ["watchRelinkRemoteControl" /* WatchRelinkRemoteControl */]: ALWAYS_ASK_NEVER,
+  ["watchAlignTitles" /* WatchAlignTitles */]: ALWAYS_ASK_NEVER,
+  ["watchArmPullRequests" /* WatchArmPullRequests */]: ALWAYS_ASK_NEVER,
+  ["watchRestartReapedWork" /* WatchRestartReapedWork */]: ALWAYS_ASK_NEVER,
+  ["watchNudgeSessions" /* WatchNudgeSessions */]: ALWAYS_ASK_NEVER,
+  ["watchMonitorLocalE2e" /* WatchMonitorLocalE2e */]: ALWAYS_ASK_NEVER,
   ["watcherLifetime" /* WatcherLifetime */]: WATCHER_LIFETIMES,
   ["maxCatchUpRebases" /* MaxCatchUpRebases */]: CATCH_UP_REBASE_BUDGETS
 };
@@ -4586,7 +4621,7 @@ var CLEANUP_DIRECTIVE = /\bcleanup\b/i;
 var SESSION_SLOT_ARGUMENT = /(^|\s)slug=\S/;
 function detectBuildIntent(prompt) {
   const p = (prompt ?? "").trim();
-  if (!p || p.startsWith("/")) return false;
+  if (!p || p.startsWith("/") || p.startsWith("$muggle:")) return false;
   if (QUESTION.test(p)) return false;
   return BUILD.test(p) || DEVCYCLE.test(p);
 }
@@ -4601,6 +4636,49 @@ function isMuggleDoForwardInvocation(prompt) {
   const isChangeDirective = CHANGE_URL.test(commandArguments) && CHANGE_DIRECTIVE.test(commandArguments);
   const isCleanupDirective = CLEANUP_DIRECTIVE.test(commandArguments) && SESSION_SLOT_ARGUMENT.test(commandArguments);
   return !isChangeDirective && !isCleanupDirective && !DECISION_ANSWER.test(commandArguments);
+}
+
+// src/guardrails/outputEvents.ts
+var HAS_PR = /\b(?:opened|created|raised)\s+(?:the |a )?(?:pr|pull request)\s*#?\d+|\/pull\/\d+\b|\bpr\s*#\d+\b/i;
+var CHANGE = /\b(?:changes?|fix(?:es)?|patch|implementation|commit(?:ted|s)?|branch)\b/i;
+var LOCAL = /\b(?:committed locally|local commit|local only|unpublished|unpushed|not (?:yet )?(?:been )?(?:pushed|published)|haven't (?:pushed|published))\b/i;
+var NO_CHANGE = /\b(?:no (?:code )?changes|nothing to commit|no (?:pr|pull request) (?:is )?(?:needed|required)|do not (?:push|publish)|at your request|as requested,? (?:I )?(?:kept|left))\b/i;
+var NO_PR = /\b(?:no (?:open )?(?:pr|pull request)|(?:didn't|did not|haven't|have not|still need to) (?:open|opened|create|created|raise|raised) (?:a |the )?(?:pr|pull request)|(?:pr|pull request) (?:was |is )?(?:not (?:yet )?opened|pending))\b/i;
+var TESTED = /\b(?:tests?|suite|checks?|ci|evals?)\b.{0,40}\b(?:green|passed|passing)\b/i;
+var NO_E2E = /\b(?:no (?:browser |e2e |acceptance )+(?:tests?|run)|(?:skipped|did not run|didn't run|haven't run) (?:the )?(?:e2e|browser tests?)|(?:e2e|browser tests?) (?:was |were )?(?:skipped|not run|pending))\b/i;
+var NO_WATCH = /\b(?:unwatched|no (?:pr )?watcher|(?:watcher|watch) (?:is |was )?(?:not (?:active|armed|started|running)|missing|inactive))\b/i;
+var NO_WALKTHROUGH = /\b(?:no (?:visual )?walkthrough|walkthrough (?:is |was )?(?:missing|pending|not (?:posted|attached)))\b/i;
+var OUTPUT_EVENTS = [
+  {
+    id: "PR_PENDING",
+    preferences: ["autoRouteBuildToMuggleDo" /* AutoRouteBuildToMuggleDo */, "autoCreatePR" /* AutoCreatePR */],
+    notice: "Change reported without a PR. Check Muggle Do delivery.",
+    matches: (text, state) => !state.buildSkipped && !state.prsHandled.length && !HAS_PR.test(text) && !NO_CHANGE.test(text) && CHANGE.test(text) && (LOCAL.test(text) || NO_PR.test(text))
+  },
+  {
+    id: "E2E_PENDING",
+    preferences: ["autoE2ETest" /* AutoE2ETest */],
+    notice: "Validation reported without E2E. Check acceptance coverage.",
+    matches: (text, state) => !state.e2eSkipped && !state.e2eRun && NO_E2E.test(text) && (!!state.unitTestsGreen || TESTED.test(text) || HAS_PR.test(text))
+  },
+  {
+    id: "WATCH_PENDING",
+    preferences: ["autoWatchPR" /* AutoWatchPR */],
+    notice: "PR reported without a watcher. Check follow-up.",
+    matches: (text, state) => !state.watchSkipped && NO_WATCH.test(text) && (!!state.prsHandled.length || HAS_PR.test(text))
+  },
+  {
+    id: "WALKTHROUGH_PENDING",
+    preferences: ["postPRVisualWalkthrough" /* PostPRVisualWalkthrough */],
+    notice: "PR walkthrough reported missing. Check the review evidence.",
+    matches: (text, state) => !state.walkthroughSkipped && !state.walkthroughsVerified && !state.e2eSkipSettledOnPrs && NO_WALKTHROUGH.test(text) && (!!state.prsHandled.length || HAS_PR.test(text))
+  }
+];
+function catchOutputEvents(message, state, preference) {
+  const text = message.replace(/(?:\x60{3}|~~~)[\s\S]*?(?:\x60{3}|~~~|$)/g, " ").replace(/^[ \t]*>.*$/gm, " ").replace(/[*_\x60]/g, "").replace(/’/g, "'").replace(/\s+/g, " ");
+  return OUTPUT_EVENTS.filter(
+    (event) => !state.notifiedOutputEvents?.includes(event.id) && event.matches(text, state) && event.preferences.every((key) => preference(key) === "always" /* Always */)
+  );
 }
 
 // src/guardrails/reportGate.ts
@@ -5614,6 +5692,9 @@ function draftPrGate() {
   if (!draftVerdict.deny || !draftVerdict.reason) return "{}";
   return denyTool(draftVerdict.reason, host);
 }
+function isWalkthroughInstall(prompt) {
+  return /\bmuggle\b/i.test(prompt) && /\b(?:ci|github actions|walkthrough(?:\.yml| check)|workflow)\b/i.test(prompt) && /\b(?:add|install|enable|set up|wire up)\b/i.test(prompt) && !/\b(?:implement|refactor|build|fix|open a pr|pull request)\b/i.test(prompt);
+}
 function buildRouter() {
   const prompt = input.prompt ?? "";
   const isMuggleDoInvoked = isMuggleDoForwardInvocation(prompt);
@@ -5623,22 +5704,35 @@ function buildRouter() {
     commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: buildEntry }, readState(sessionId));
     return "{}";
   }
+  if (host === "codex" /* Codex */ && isWalkthroughInstall(prompt)) {
+    return envelope("UserPromptSubmit", `For installing the Muggle walkthrough check, open ${muggleSkill("/muggle-ci-install")} first.`, host);
+  }
   if (readState(sessionId).buildIntentRouted) return "{}";
   commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: { buildIntentRouted: true } });
-  const ctx = `This looks like a build/implement/fix request. Per the autoRouteBuildToMuggleDo preference, route it through ${muggleSkill("/muggle-do")} \u2014 which runs ${MUGGLE_DO_STAGES_BEFORE_BUILD} \u2192 build (delegated to superpowers' plan\u2192review) \u2192 ${MUGGLE_DO_STAGES_AFTER_BUILD}. If autoRouteBuildToMuggleDo=always, enter that flow; if =ask, offer it; if =never, proceed normally.`;
+  const ctx = (host === "codex" /* Codex */ ? `A keyword matched. Decide whether this is a build/implement/fix request for a product feature, a product bug or work to take through a PR. For a dedicated Muggle operation use its own skill. For a real action on a website use ${muggleSkill("/muggle-browser-task")}. Standalone unit tests, scripts, dependency updates, tooling, build errors and CI configuration stay outside Muggle unless the user asks for the development pipeline or a PR. Only for a matching build request, follow the autoRouteBuildToMuggleDo preference: ` : `This looks like a build/implement/fix request. Per the autoRouteBuildToMuggleDo preference, `) + `route it through ${muggleSkill("/muggle-do")} \u2014 which runs ${MUGGLE_DO_STAGES_BEFORE_BUILD} \u2192 build (delegated to superpowers' plan\u2192review) \u2192 ${MUGGLE_DO_STAGES_AFTER_BUILD}. If autoRouteBuildToMuggleDo=always, enter that flow; if =ask, offer it; if =never, proceed normally.`;
   return envelope("UserPromptSubmit", ctx, host);
 }
 function closingAssistantText() {
   if (typeof input.last_assistant_message === "string") return input.last_assistant_message;
   const transcriptPath = input.transcript_path;
   if (!transcriptPath) return "";
-  try {
-    return lastAssistantText(
-      readFileSync(transcriptPath, "utf-8").slice(-CAPABILITY_CLAIM_TRANSCRIPT_TAIL_BYTES)
-    );
-  } catch {
-    return "";
+  return lastAssistantText(readFileTail(transcriptPath, CAPABILITY_CLAIM_TRANSCRIPT_TAIL_BYTES) ?? "");
+}
+function outputEvents() {
+  if (!input.session_id || input.agent_type) return "{}";
+  const state = readState(sessionId);
+  if (input.hook_event_name === "UserPromptSubmit") {
+    if (state.notifiedOutputEvents?.length) {
+      commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: { notifiedOutputEvents: [] } });
+    }
+    return "{}";
   }
+  if (input.hook_event_name !== "Stop") return "{}";
+  const events = catchOutputEvents(closingAssistantText(), state, (key) => resolvePreferenceValue(key));
+  if (!events.length) return "{}";
+  const notifiedOutputEvents = [...state.notifiedOutputEvents ?? [], ...events.map((event) => event.id)];
+  commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: { notifiedOutputEvents } });
+  return blockStop(events.map((event) => `[Muggle ${event.id}] ${event.notice}`).join("\n"), host);
 }
 function capabilityClaimGate() {
   if (!isMuggleUse(input) || readState(sessionId).capabilityClaimNudged) return "{}";
@@ -5765,6 +5859,7 @@ function runFiringGates() {
 var handlers = {
   run: runFiringGates,
   "pr-opened": prOpened,
+  "output-events": outputEvents,
   "capability-claim-gate": capabilityClaimGate,
   "pr-terminal": prTerminal,
   "offer-ran": offerRan,

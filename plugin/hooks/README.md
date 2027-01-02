@@ -25,6 +25,7 @@ A guardrail speaks, blocks or posts only about work Muggle owns, where the user'
 | `session-maintenance.sh` | Nothing visible: the hourly upkeep `ensure-electron-app.sh` starts | — |
 | `reconcile-stale-watchers.sh` | Nothing, unless this session owns an open PR's watch | — |
 | `guardrail-build-router.sh` | One suggestion to use Muggle, on the first build-like prompt. Advice only: it arms no hold | `autoRouteBuildToMuggleDo=never` tells the agent to proceed normally |
+| `guardrail-output-events.sh` | One short agent notification per matching event per turn, based on the closing reply | Set any preference for the event to `ask` or `never` (see [Output events](#output-events)) |
 | `guardrail-draft-pr-gate.sh` | Opening a draft PR is refused | — |
 | `guardrail-resolve-gate.sh` | Resolving a review thread is refused | — |
 | `guardrail-reaped-work-gate.sh` | The turn is held until background work stopped for low memory restarts, whoever started it | The user types `HOLD REAPED WORK` |
@@ -135,6 +136,7 @@ Pre-filters are bash builtins only (`guardrail-lib.sh`), so an irrelevant event 
 | `Stop` | `guardrail-stage-gate.sh` | **enforce** | a skill invoked this session declared `mandatoryStages` and one of those files was never opened | — | **block** the turn until the stages are read or a `MUGGLE_STAGE_SKIP` marker records a legitimate skip (releases after 3 blocks) |
 | `Stop` | `guardrail-debug-path-gate.sh` | **enforce** | a local execution returned a non-passing run this session and nothing routed it through `_shared/debug-failed-run.md` | — | **block** the turn until the run is diagnosed (its `*-failure-classified` emit or feedback naming it) or a `MUGGLE_DEBUG_SKIP: <runId> <reason>` marker clears that run (releases after 3 blocks, leaving the PR's walkthrough comment unsettled). Quiet while a background acceptance-tester is in flight — its failed runs land in this session's state and it debugs them itself |
 | `Stop` | `guardrail-comment-reply-gate.sh` | **enforce** | this session claimed a review thread and left one of its comments uncovered | — | **block** the turn until each comment gets its threaded reply per `do/per-comment-replies.md` or a `MUGGLE_REPLY_SKIP: <comment-id> <reason>` marker defers it (releases after 3 blocks). The claim is the signal, not a push, so a round that answers a question with no code change is caught too; a thread another session claimed never blocks this one |
+| `Stop`, `UserPromptSubmit` | `guardrail-output-events.sh` | advise | the closing message reports a pending action | [Output events](#output-events) | notify the agent once per event and reset on the next user prompt |
 | `Stop` | `guardrail-capability-claim.sh` | **enforce** | during Muggle use, the closing turn tells the user a login- or code-gated flow can't be tested, reached, or verified | — | **block** once, citing `_shared/identity-and-inbox.md`: the managed profile's live inbox, provisioned number, stored TOTP secret, credentials, and CAPTCHA solver clear exactly that blocker. Reads the claim out of the transcript, since a Stop payload carries no message text. Per-sentence matching, and a sentence naming a voice call, an OAuth-only provider, or a deployment with no number provisioned never fires — those limits are real. Nudges once per session, then stays quiet, so a misread costs one turn |
 | `PreToolUse` (AskUserQuestion) | `guardrail-ask-question-gate.sh` | **enforce** | a muggle-do slot is active for the session or its working tree, or the session is doing Muggle work and the user's own preferences set `chatQuestions=never` | `chatQuestions` | **deny** the question: with a slot, post it on the PR with `muggle decision post`; otherwise take the best-effort default and record it, or state a user-only decision as `Open:` |
 | `Stop` | `guardrail-question-gate.sh` | **enforce** | the closing message's last line ends on `?` or opens with `needs input:` while a slot is active, or during Muggle work under `chatQuestions=never` | `chatQuestions` | **block** the turn until it ends on a report — the question posted as a PR decision with a slot, else defaulted or stated as `Open:` (releases after 3 blocks) |
@@ -142,6 +144,21 @@ Pre-filters are bash builtins only (`guardrail-lib.sh`), so an irrelevant event 
 | `UserPromptSubmit` | `guardrail-end-muggle-work.sh` | record | the user sent a prompt (not a background task's notification) while the session was marked as doing Muggle work | — | empty the marker, in-shell |
 | `UserPromptSubmit` | `guardrail-build-router.sh` | advise | a build/implement/fix request (first one this session), or a direct `/muggle-do` / `/mdo` forward invocation | `autoRouteBuildToMuggleDo` | route the work through `muggle-do` (build delegated to superpowers); a direct invocation gets no advice and enters Muggle's build cycle, which arms the build follow-through Stop gate. The advice alone arms nothing |
 | `Stop` | `guardrail-build-followthrough-gate.sh` | **enforce** | Muggle's build cycle was entered this session — `muggle-do` invoked with a task, or its first stage file opened — and no PR was opened. A `muggle:do-runner` that takes the build over clears it | — | **block** the turn until the work reaches a PR or a `MUGGLE_BUILD_SKIP` marker records a legitimate skip (releases after 3 blocks) |
+
+## Output events
+
+The [event catalog](../../src/guardrails/outputEvents.ts) defines four notices. Each requires all listed preferences to resolve to `always`. Shipped defaults apply in a new profile.
+
+| Event | What the assistant reports | Preferences |
+| :--- | :--- | :--- |
+| `PR_PENDING` | Changes remain local or a PR has yet to open | `autoRouteBuildToMuggleDo`, `autoCreatePR` |
+| `E2E_PENDING` | Validation passed or a PR exists, but browser testing was omitted | `autoE2ETest` |
+| `WATCH_PENDING` | A PR has no active watcher | `autoWatchPR` |
+| `WALKTHROUGH_PENDING` | A PR lacks its walkthrough | `postPRVisualWalkthrough` |
+
+At Stop, the hook reads the assistant’s closing message or the latest assistant prose in the transcript tail. It ignores fenced examples and quoted lines. Recorded outcomes can suppress a notice. An E2E skip alone cannot suppress a missing PR notice.
+
+The hook sends a brief, fixed message to the agent through the host’s Stop continuation. The agent checks the evidence, user instructions and preferences before acting. A match grants no permission to publish, test or modify anything. The hook records only event IDs for deduplication and clears them on the next user prompt.
 
 ## Muggle work state
 

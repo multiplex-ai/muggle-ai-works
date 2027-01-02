@@ -61,8 +61,10 @@ Then:
 
 1. Call `muggle-remote-workflow-list-website-scan-runtimes` for the project. A runtime still `PENDING`, `QUEUED` or `RUNNING` is **followed**, never restarted: go to item 3 with its id.
 2. Say `Scanning the site and writing tests for the flows it finds uses your tokens.`, then call `muggle-remote-workflow-start-website-scan` with the project id, the address, and `description` `Find the user flows worth testing on <host>`. A refusal for an empty wallet stops here: keep the project, and raise the `wallet` request per [owner requests](../_shared/decisions/owner-requests.md).
-3. Call `muggle-remote-workflow-get-website-scan-latest-run` with the runtime id about every 30 seconds until its status is `COMPLETED`, `FAILED` or `CANCELLED`. Report progress every few calls. The scan stops on its own within 20 minutes; past that, report that it is still running and that rerunning this skill picks it up.
+3. Call `muggle-remote-workflow-get-website-scan-latest-run` with `workflowRuntimeId` set to the id of the existing or newly started runtime about every 30 seconds until its status is `COMPLETED`, `FAILED` or `CANCELLED`. Report progress every few calls. The scan stops on its own within 20 minutes; past that, report that it is still running and that rerunning this skill picks it up.
 4. `FAILED` with `scanOutcome: "blocked"` — the site refused the scan (a bot wall, a login in front of every page). Approve nothing. Report the reason, that the site's login can be added on the project page, and that rerunning this skill after that scans again. `FAILED` otherwise, or `CANCELLED` — report the status and its reason, approve nothing.
+
+Only a `COMPLETED` scan can proceed to steps 7 and 8. For a blocked, failed or cancelled scan, skip directly to step 9 even when `chatQuestions=never`.
 
 ### 7. Pick the core flows
 
@@ -83,7 +85,7 @@ Approving a flow starts writing its tests on its own: the backend runs one test 
 
 ### 9. Point the repo at the project
 
-Call `muggle-local-last-project-set` with the working directory, the project id, its URL and its name, so `mtest`, `mtestlocal` and `mdo` use the project without asking.
+For both new and reused projects, call `muggle-local-last-project-set` before reporting. If you approved flows, wait for the approval call to return, then save the project even if it was already selected. Pass the working directory, project id, URL and name so `mtest`, `mtestlocal` and `mdo` use the project without asking.
 
 ### 10. Report
 

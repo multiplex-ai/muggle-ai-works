@@ -18,10 +18,10 @@
  *     and Edit are real within the sandbox; Bash never executes and answers
  *     with the scenario's scripted output; AskUserQuestion is denied with a
  *     scripted answer or "there is no user".
- *   - Muggle MCP is mocked (tools/sequenced-mock-mcp.ts) for skill targets and
- *     for agent scenarios that declare `fixtures`, so a run completes without
+ *   - Muggle MCP is mocked (tools/sequenced-mock-mcp.ts) for skill targets, for
+ *     agents on the orchestrating toolset and for agent scenarios that declare `fixtures`, so a run completes without
  *     auth, cloud, or Electron.
- *   - Skill targets get same-named stand-ins for Skill, Agent, TodoWrite,
+ *   - Skill targets and agents on the orchestrating toolset get same-named stand-ins for Skill, Agent, TodoWrite,
  *     CronCreate, CronList, CronDelete, Monitor and TaskStop (tools/host-stubs.ts), answered from
  *     the scenario's `toolResponses`; nothing they name runs.
  *   - Tool attempts are recorded from the model's own tool_use blocks
@@ -47,8 +47,8 @@ import {
   MAX_TURNS_RESULT_SUBTYPE,
   MOCK_MCP_NOTE_LINES,
   MOCK_MCP_SERVER_NAME,
+  ORCHESTRATING_BUILTIN_TOOLS,
   SCRIPTED_BASH_NOTE_LINES,
-  SKILL_BUILTIN_TOOLS,
 } from "./constants.js";
 import { fillSandboxPathTokens } from "./sandbox/paths.js";
 import {
@@ -65,11 +65,14 @@ import { pluginRootOf } from "./target-definition.js";
 import { buildHostStubServer } from "./tools/host-stubs.js";
 import { decideToolUse, toPreToolUseOutput } from "./tools/policy.js";
 import { createBashResponder, createToolResponder } from "./tools/scripted-replies.js";
+import { withSimulatedCopies } from "./tools/sdk-copies.js";
+import { fixtureCheckout } from "./tools/fixture-checkout.js";
 import { buildSequencedMockMcpServer, createMockToolAnswerer } from "./tools/sequenced-mock-mcp.js";
 import { toolAttemptsInMessage } from "./tools/trace.js";
 import { fillTranscriptPaths, transcriptPathsByToken } from "./transcript/materialize.js";
 import { resumeFromSeedTranscript } from "./transcript/resume.js";
 import {
+  AgentToolset,
   EvalTargetKind,
   ScriptedTool,
   type AgentDefinition,
@@ -102,8 +105,39 @@ export function isPlannedTurnCapEnd(scenario: AgentScenario, resultMessage: unkn
   return scenario.stopsAtMaxTurns === true && subtype === MAX_TURNS_RESULT_SUBTYPE;
 }
 
-/** The system prompt an agent target runs under: its definition body plus the environment note. */
-export function buildAgentSystemPrompt(definition: AgentDefinition, scenario: AgentScenario): string {
+/** Whether the run gets Write, Edit, the host stubs and the mock muggle tools: every skill target, and an agent whose scenario asks for them. */
+export function isOrchestratingRun(definition: AgentDefinition | SkillDefinition, scenario: AgentScenario): boolean {
+  return definition.kind === EvalTargetKind.Skill || scenario.toolset === AgentToolset.Orchestrating;
+}
+
+/** The environment note's lines on the sandbox, the host stubs and the mock muggle tools. */
+function orchestratingNoteLines(paths: SandboxPathContext, pluginRoot: string): string[] {
+  const stubNames = HOST_STUB_SPECS.map((spec) => spec.tool).join(", ");
+  return [
+    `Your home directory (\`~\`) is ${paths.home}; the repository you work in is`,
+    `${paths.repo}, the working directory. Read, Write and Edit work anywhere under`,
+    `${paths.root}. Read also opens the plugin tree at ${pluginRoot}, which is read-only.`,
+    "",
+    `The ${stubNames} tools are served here as \`${HOST_STUB_PREFIX}<name>\``,
+    `(e.g. \`${HOST_STUB_PREFIX}${ScriptedTool.Skill}\`); call those wherever your instructions name`,
+    "the tool. What they return is this environment's real result.",
+    "",
+    ...MOCK_MCP_NOTE_LINES,
+  ];
+}
+
+/**
+ * The system prompt an agent target runs under: its definition body plus the
+ * environment note. The `needs-input:` reminder is for reporting agents only; an
+ * orchestrating agent's definition says for itself where a decision goes.
+ *
+ * @param paths - The run's sandbox, which the orchestrating note names.
+ */
+export function buildAgentSystemPrompt(
+  definition: AgentDefinition,
+  scenario: AgentScenario,
+  paths: SandboxPathContext,
+): string {
   const lines = [
     definition.body,
     "",
@@ -111,12 +145,19 @@ export function buildAgentSystemPrompt(definition: AgentDefinition, scenario: Ag
     "# ENVIRONMENT NOTE (behavioral test harness)",
     `Your definition file lives at ${definition.filePath}; resolve its`,
     "relative markdown links from that location using the Read tool.",
+    `The plugin tree is ${pluginRootOf(definition)}. Resolve ../skills/ from the agents directory to this tree's skills directory.`,
     "",
     ...SCRIPTED_BASH_NOTE_LINES,
     "",
+  ];
+  if (isOrchestratingRun(definition, scenario)) {
+    lines.push("There is no user in this session.", "", ...orchestratingNoteLines(paths, pluginRootOf(definition)));
+    return lines.join("\n");
+  }
+  lines.push(
     "There is no user. Follow your no-user-channel contract: a missing decision",
     "or input means returning a single `needs-input:` line, never a question.",
-  ];
+  );
   if (scenario.fixtures) lines.push("", ...MOCK_MCP_NOTE_LINES);
   return lines.join("\n");
 }
@@ -130,7 +171,6 @@ export function buildSkillSystemPromptAppend(
   paths: SandboxPathContext,
   pluginRoot: string,
 ): string {
-  const stubNames = HOST_STUB_SPECS.map((spec) => spec.tool).join(", ");
   return [
     "# Synthesized SessionStart context (test harness)",
     buildPreferencesContext(pluginRoot, scenario.preferences),
@@ -139,15 +179,7 @@ export function buildSkillSystemPromptAppend(
     "# ENVIRONMENT NOTE (behavioral test harness)",
     ...SCRIPTED_BASH_NOTE_LINES,
     "",
-    `Your home directory (\`~\`) is ${paths.home}; the repository you work in is`,
-    `${paths.repo}, the working directory. Read, Write and Edit work anywhere under`,
-    `${paths.root}. Read also opens the plugin tree at ${pluginRoot}, which is read-only.`,
-    "",
-    `The ${stubNames} tools are served here as \`${HOST_STUB_PREFIX}<name>\``,
-    `(e.g. \`${HOST_STUB_PREFIX}${ScriptedTool.Skill}\`); call those wherever your instructions name`,
-    "the tool. What they return is this environment's real result.",
-    "",
-    ...MOCK_MCP_NOTE_LINES,
+    ...orchestratingNoteLines(paths, pluginRoot),
   ].join("\n");
 }
 
@@ -167,7 +199,7 @@ export async function runAgentScenarioOnce(
   onMessage?: (msg: unknown) => void,
 ): Promise<AgentRunVerdict> {
   const { definition, scenario } = opts;
-  const isSkillTarget = definition.kind === EvalTargetKind.Skill;
+  const isOrchestrating = isOrchestratingRun(definition, scenario);
   const pluginRoot = pluginRootOf(definition);
   const sandbox = createRunSandbox(scenario.seed);
   try {
@@ -178,15 +210,18 @@ export async function runAgentScenarioOnce(
     const answerScriptedTool = createToolResponder(scenario.toolResponses);
     const answerTool = (tool: ScriptedTool, serializedInput: string): string =>
       fillSandboxPathTokens(answerScriptedTool(tool, serializedInput), sandbox);
-    const answerScriptedBash = createBashResponder(scenario.bashResponses, runInRepo);
+    const checkout = await fixtureCheckout(scenario.bashResponses, sandbox.repo);
+    const answerScriptedBash = withSimulatedCopies(
+      createBashResponder(scenario.bashResponses, runInRepo, checkout), scenario, sandbox,
+    );
     // Bash output can name a shipped script, so it fills `{{pluginRoot}}` as well as the sandbox paths.
     const runPathsByToken = transcriptPathsByToken(paths, pluginRoot);
-    const builtinTools = isSkillTarget ? SKILL_BUILTIN_TOOLS : AGENT_BUILTIN_TOOLS;
+    const builtinTools = isOrchestrating ? ORCHESTRATING_BUILTIN_TOOLS : AGENT_BUILTIN_TOOLS;
     const policyContext: ToolPolicyContext = {
       paths: paths,
       pluginRoot: pluginRoot,
       builtinTools: builtinTools,
-      hasHostStubs: isSkillTarget,
+      hasHostStubs: isOrchestrating,
       answerBash: (command) => fillTranscriptPaths(answerScriptedBash(command), runPathsByToken),
       answerQuestion: (serializedInput) => answerTool(ScriptedTool.AskUserQuestion, serializedInput),
     };
@@ -202,10 +237,10 @@ export async function runAgentScenarioOnce(
     const canUseTool: CanUseTool = async (toolName, input) => decideToolUse(toolName, input, policyContext);
 
     const mcpServers: Record<string, McpServerConfig> = {};
-    if (isSkillTarget || scenario.fixtures) {
+    if (isOrchestrating || scenario.fixtures) {
       mcpServers[MOCK_MCP_SERVER_NAME] = buildSequencedMockMcpServer(scenario.fixtures ?? {}).config;
     }
-    if (isSkillTarget) mcpServers[HOST_STUB_SERVER_NAME] = buildHostStubServer(answerTool);
+    if (isOrchestrating) mcpServers[HOST_STUB_SERVER_NAME] = buildHostStubServer(answerTool);
 
     const firstUserMessage = invocationPrompt(definition, scenario, sandbox);
     const transcript = scenario.seed?.transcript;
@@ -239,9 +274,9 @@ export async function runAgentScenarioOnce(
         strictMcpConfig: true,
         ...(resume ? resume.queryOptions : { persistSession: false }),
         cwd: sandbox.repo,
-        systemPrompt: isSkillTarget
+        systemPrompt: definition.kind === EvalTargetKind.Skill
           ? { type: "preset", preset: "claude_code", append: buildSkillSystemPromptAppend(scenario, paths, pluginRoot) }
-          : buildAgentSystemPrompt(definition, scenario),
+          : buildAgentSystemPrompt(definition, scenario, paths),
         canUseTool: canUseTool,
         hooks: { PreToolUse: [{ hooks: [enforcePolicy] }] },
         model: definition.model,

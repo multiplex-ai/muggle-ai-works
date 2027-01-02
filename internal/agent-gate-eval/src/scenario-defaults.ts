@@ -24,23 +24,32 @@ function mergeRecords<Value>(
 }
 
 /**
- * The scenario with the file's defaults applied: its own `prompt`, `seed` and
- * `maxTurns` win outright, `preferences` and `fixtures` merge key by key, and
+ * The scenario with the file's defaults applied: its own `prompt`, `seed`,
+ * `maxTurns` and `toolset` win outright, `preferences` and `fixtures` merge key by key, and
  * its `bashResponses` and `toolResponses` entries go first so they win the
  * first match.
  */
 export function applyScenarioDefaults(scenario: AgentScenario, defaults: ScenarioDefaults | undefined): AgentScenario {
   if (!defaults) return scenario;
+  // Only a suite's generic Git replies can describe the primary checkout by
+  // default. Scenario-authored replies (including mismatches) stay literal.
+  const addsWorktree = scenario.bashResponses?.some((entry) => entry.commandContains.includes("worktree add"));
+  const inherited = (defaults.bashResponses ?? []).map((entry) =>
+    addsWorktree && [" push", "ls-remote", "branch --show-current", "rev-parse --abbrev-ref", "symbolic-ref",
+      " status", "rev-parse HEAD", "diff --name-only", " diff"].includes(entry.commandContains)
+      ? { ...entry, worktreeDefault: true }
+      : entry);
   const merged: AgentScenario = {
     ...scenario,
     prompt: scenario.prompt ?? defaults.prompt,
     seed: scenario.seed ?? defaults.seed,
     maxTurns: scenario.maxTurns ?? defaults.maxTurns,
+    toolset: scenario.toolset ?? defaults.toolset,
     preferences: mergeRecords(scenario.preferences, defaults.preferences),
     fixtures: mergeRecords(scenario.fixtures, defaults.fixtures),
     bashResponses:
       scenario.bashResponses || defaults.bashResponses
-        ? [...(scenario.bashResponses ?? []), ...(defaults.bashResponses ?? [])]
+        ? [...(scenario.bashResponses ?? []), ...inherited]
         : undefined,
     toolResponses: mergeToolResponses(scenario.toolResponses, defaults.toolResponses),
   };

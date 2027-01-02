@@ -90,6 +90,20 @@ function executionDeps(
 }
 
 describe("isOwnerWakeDue", () => {
+  it("requires exact idle Codex ownership and keeps the two hosts' usage limits independent", () => {
+    const slot = reportedSlot("csv", "codex-owner", { ownerAgent: WorkSessionAgent.Codex });
+    const owner = { sessionId: "codex-owner", agent: WorkSessionAgent.Codex, turnStatus: ClaudeTurnStatus.Idle };
+    expect(isOwnerWakeDue(slot)).toBe(false);
+    expect(isOwnerWakeDue(slot, { ...owner, sessionId: "codex-other" })).toBe(false);
+    expect(isOwnerWakeDue(slot, { ...owner, turnStatus: undefined })).toBe(false);
+    expect(isOwnerWakeDue(slot, { ...owner, turnStatus: ClaudeTurnStatus.Waiting })).toBe(false);
+    expect(isOwnerWakeDue(slot, liveOwner(owner.sessionId))).toBe(false);
+    const sessions = new Map([[owner.sessionId, owner]]);
+    expect(planWatcherRecoveries([slot], {}, NOW_MS, false, sessions, true)[0].outcome).toBe(WatcherRecoveryOutcome.ResumeDue);
+    expect(planWatcherRecoveries([slot], {}, NOW_MS, false, sessions, false, new Set([owner.sessionId]))[0].outcome)
+      .toBe(WatcherRecoveryOutcome.AwaitingUsageLimitReset);
+  });
+
   it("wakes an ended owner only for a registered slot's finished report on a PR still open", () => {
     expect(isOwnerWakeDue(reportedSlot("a", "o1"))).toBe(true);
     expect(isOwnerWakeDue(reportedSlot("a", "o1", { isRegistered: false }))).toBe(false);

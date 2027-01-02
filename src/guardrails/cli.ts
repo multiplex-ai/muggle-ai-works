@@ -191,6 +191,7 @@ import { commitThread, readLedger } from "./ledger/store.js";
 import { claimThread, coverComments, refreshHumanComments, uncoveredComments } from "./ledger/obligations.js";
 import { detectBuildIntent, isMuggleDoForwardInvocation } from "./detectBuildIntent.js";
 import { callFailed } from "./callOutcome.js";
+import { catchOutputEvents } from "./outputEvents.js";
 import { evaluateReportPost } from "./reportGate.js";
 import { evaluateReviewThreadResolve } from "./reviewThreadResolve.js";
 import { evaluateDraftPr } from "./draftPr.js";
@@ -1195,6 +1196,12 @@ function draftPrGate(): string {
   return denyTool(draftVerdict.reason, host);
 }
 
+function isWalkthroughInstall(prompt: string): boolean {
+  return /\bmuggle\b/i.test(prompt) && /\b(?:ci|github actions|walkthrough(?:\.yml| check)|workflow)\b/i.test(prompt)
+    && /\b(?:add|install|enable|set up|wire up)\b/i.test(prompt)
+    && !/\b(?:implement|refactor|build|fix|open a pr|pull request)\b/i.test(prompt);
+}
+
 function buildRouter(): string {
   const prompt = input.prompt ?? "";
   const isMuggleDoInvoked = isMuggleDoForwardInvocation(prompt);
@@ -1205,10 +1212,20 @@ function buildRouter(): string {
     commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: buildEntry }, readState(sessionId));
     return "{}";
   }
+  // Installing the existing walkthrough check is a dedicated operation.
+  // A generic "add" must not consume the session's first real build offer.
+  if (host === HostId.Codex && isWalkthroughInstall(prompt)) {
+    return envelope("UserPromptSubmit", `For installing the Muggle walkthrough check, open ${muggleSkill("/muggle-ci-install")} first.`, host);
+  }
   if (readState(sessionId).buildIntentRouted) return "{}";
   commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { buildIntentRouted: true } });
   const ctx =
-    `This looks like a build/implement/fix request. Per the autoRouteBuildToMuggleDo preference, ` +
+    (host === HostId.Codex
+      ? `A keyword matched. Decide whether this is a build/implement/fix request for a product feature, a product bug or work to take through a PR. ` +
+        `For a dedicated Muggle operation use its own skill. For a real action on a website use ${muggleSkill("/muggle-browser-task")}. ` +
+        `Standalone unit tests, scripts, dependency updates, tooling, build errors and CI configuration stay outside Muggle unless the user asks for the development pipeline or a PR. ` +
+        `Only for a matching build request, follow the autoRouteBuildToMuggleDo preference: `
+      : `This looks like a build/implement/fix request. Per the autoRouteBuildToMuggleDo preference, `) +
     `route it through ${muggleSkill("/muggle-do")} — which runs ${MUGGLE_DO_STAGES_BEFORE_BUILD} → build ` +
     `(delegated to superpowers' plan→review) → ${MUGGLE_DO_STAGES_AFTER_BUILD}. ` +
     `If autoRouteBuildToMuggleDo=always, enter that flow; if =ask, offer it; if =never, proceed normally.`;
@@ -1222,13 +1239,26 @@ function closingAssistantText(): string {
   if (typeof input.last_assistant_message === "string") return input.last_assistant_message;
   const transcriptPath = input.transcript_path;
   if (!transcriptPath) return "";
-  try {
-    return lastAssistantText(
-      readFileSync(transcriptPath, "utf-8").slice(-CAPABILITY_CLAIM_TRANSCRIPT_TAIL_BYTES),
-    );
-  } catch {
-    return "";
+  return lastAssistantText(readFileTail(transcriptPath, CAPABILITY_CLAIM_TRANSCRIPT_TAIL_BYTES) ?? "");
+}
+
+// Feed a short notice back into the same chat. A Stop continuation has no
+// authority to perform the work itself. The agent decides what is appropriate.
+function outputEvents(): string {
+  if (!input.session_id || input.agent_type) return "{}";
+  const state = readState(sessionId);
+  if (input.hook_event_name === "UserPromptSubmit") {
+    if (state.notifiedOutputEvents?.length) {
+      commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { notifiedOutputEvents: [] } });
+    }
+    return "{}";
   }
+  if (input.hook_event_name !== "Stop") return "{}";
+  const events = catchOutputEvents(closingAssistantText(), state, (key) => resolvePreferenceValue(key));
+  if (!events.length) return "{}";
+  const notifiedOutputEvents = [...(state.notifiedOutputEvents ?? []), ...events.map((event) => event.id)];
+  commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { notifiedOutputEvents: notifiedOutputEvents } });
+  return blockStop(events.map((event) => `[Muggle ${event.id}] ${event.notice}`).join("\n"), host);
 }
 
 function capabilityClaimGate(): string {
@@ -1436,6 +1466,7 @@ function runFiringGates(): string {
 const handlers: Record<string, () => string> = {
   run: runFiringGates,
   "pr-opened": prOpened,
+  "output-events": outputEvents,
   "capability-claim-gate": capabilityClaimGate,
   "pr-terminal": prTerminal,
   "offer-ran": offerRan,

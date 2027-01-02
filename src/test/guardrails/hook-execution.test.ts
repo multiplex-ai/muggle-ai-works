@@ -870,9 +870,42 @@ describe("guardrail hook execution under Codex (cli entry)", () => {
       home: home,
       cliArgs: [sub],
       stdin: JSON.stringify(payload),
-      env: { ...process.env, MUGGLE_HOOK_HOST: hookHost },
+      env: { ...process.env, MUGGLE_HOOK_HOST: hookHost, CLAUDE_PLUGIN_ROOT: dirname(SCRIPTS) },
     }).stdout;
   }
+
+  it("reports an output event once, resets on user input, and keeps raw prose out of hook state", () => {
+    const session = { session_id: "output-events" };
+    const stop = { ...session, hook_event_name: "Stop",
+      last_assistant_message: "The fixes remain unpublished. No PR was opened. Private example 1234." };
+    const result = JSON.parse(runHook("output-events", stop));
+    expect(result.decision).toBe("block");
+    expect(result.reason).toContain("[Muggle PR_PENDING]");
+    expect(result.reason).not.toContain("Private example");
+    expect(readFileSync(guardrailStateFile(home, session.session_id), "utf8")).not.toContain("Private example");
+    expect(runHook("output-events", stop)).toBe("{}");
+    expect(runHook("output-events", { ...session, hook_event_name: "UserPromptSubmit", prompt: "continue" })).toBe("{}");
+    expect(runHook("output-events", stop)).toContain("PR_PENDING");
+  });
+
+  it("uses Claude assistant prose, excluding user and tool content", () => {
+    const transcript = join(home, "events.jsonl");
+    const event = { session_id: "output-transcript", transcript_path: transcript, hook_event_name: "Stop" };
+    writeFileSync(transcript, [
+      { type: "user", message: { content: "The fix is committed locally." } },
+      { type: "assistant", message: { content: [{ type: "tool_use", input: "The fix is committed locally." }] } },
+    ].map((line) => JSON.stringify(line)).join("\n"));
+    expect(runHook("output-events", event, "claude")).toBe("{}");
+    writeFileSync(transcript, JSON.stringify({ type: "assistant", message: { content: "PR #42 has no watcher." } }));
+    expect(runHook("output-events", event, "claude")).toContain("WATCH_PENDING");
+  });
+
+  it("respects the user's PR preference on a fresh hook home", () => {
+    mkdirSync(join(home, ".muggle-ai"), { recursive: true });
+    writeFileSync(join(home, ".muggle-ai", "preferences.json"), JSON.stringify({ preferences: { autoCreatePR: "never" } }));
+    expect(runHook("output-events", { session_id: "manual-pr", hook_event_name: "Stop",
+      last_assistant_message: "The fix is committed locally." })).toBe("{}");
+  });
 
   it("pr-opened: reads the PR url out of Codex's string output and names the skill as Codex spells it", () => {
     const parsed = JSON.parse(
@@ -928,14 +961,14 @@ describe("guardrail hook execution under Codex (cli entry)", () => {
     ).toBe("{}");
   });
 
-  it("offer-ran: Codex's request_user_input clears a pending handoff", () => {
+  it.each(["request_user_input", "request_user_input_async"])("offer-ran: Codex's %s clears a pending handoff", (tool) => {
     runHook("pr-terminal", {
       session_id: "cx-ask",
       tool_name: "Bash",
       tool_input: { command: "gh pr close 12" },
       tool_response: "✓ Closed pull request o/r#12 (stale)\n",
     });
-    expect(runHook("offer-ran", { session_id: "cx-ask", tool_name: "request_user_input" })).toBe("{}");
+    expect(runHook("offer-ran", { session_id: "cx-ask", tool_name: tool })).toBe("{}");
     expect(runHook("terminal-gate", { session_id: "cx-ask", last_assistant_message: "Done." })).toBe("{}");
   });
 

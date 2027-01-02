@@ -480,6 +480,17 @@ describe("a project answer resumes the cycle", () => {
     expect(report).not.toContain("one report per `(projectId, url)` entry");
   });
 
+  it("upgrades a single-project resume only on confirmed routing before deciding the slot is incomplete", () => {
+    const stage = readSkillFile("do/e2e-acceptance.md");
+    const upgrade = stage.indexOf("singular `Muggle Test project:`");
+    expect(upgrade).toBeGreaterThan(0);
+    expect(upgrade).toBeLessThan(stage.indexOf("Missing any → seeding bug"));
+    expect(stage).toContain("all entries name that same project");
+    expect(stage).toContain("exact project id and URL against `muggle-remote-project-list`");
+    expect(stage).toContain("On missing or conflicting evidence, keep the original state and halt");
+    expect(stage).toContain("Never replace existing per-area or `open:` entries");
+  });
+
   it("does not treat an all-open projects field as a missing required field", () => {
     const contextFile = readSkillFile("_shared/resolve-e2e-validation-context.md");
 

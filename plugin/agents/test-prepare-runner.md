@@ -18,6 +18,8 @@ The dispatch prompt carries the resolved prepare plan:
 - Resolved gate values the stages read (`autoRebase` outcome already applied upstream, with the checkout synced onto its base).
 - The E2E run instructions — startup order, manual steps, local gotchas — already captured from the user. Honour the recorded startup order when starting services, and write the instructions out per the readiness-report stage. Absent means the skill had nothing to record; never invent them.
 
+**Check the target before port probes, installs or service starts.** If the plan lacks a resolved dev-server URL, return only `needs-input: recorded dev-server URL` and stop. A service start approval covers the command alone. Never start it to discover the target. The dispatcher resolves the host through `autoSelectLocalHost` before re-dispatching. Reserve `DEGRADED` for a resolved target that fails verification after recovery.
+
 ## Stages
 
 Run these stage files from the skill, in order, exactly as written — they are the single source of truth for each stage's procedure:
@@ -25,7 +27,7 @@ Run these stage files from the skill, in order, exactly as written — they are 
 1. [`../skills/muggle-test-prepare/steps/check-running.md`](../skills/muggle-test-prepare/steps/check-running.md) — when a service's port carries `keep` / `start` / `restart` from the stack claim, act only on what that allows. A port the plan gives no claim action is judged by check-running's table alone, exactly as before: a missing claim action is never a reason for `needs-input:`
 2. [`../skills/muggle-test-prepare/steps/env-file.md`](../skills/muggle-test-prepare/steps/env-file.md)
 3. [`../skills/muggle-test-prepare/steps/start-commands.md`](../skills/muggle-test-prepare/steps/start-commands.md)
-4. [`../skills/muggle-test-prepare/steps/fresh-install.md`](../skills/muggle-test-prepare/steps/fresh-install.md)
+4. [`../skills/muggle-test-prepare/steps/fresh-install.md`](../skills/muggle-test-prepare/steps/fresh-install.md) — check both installation and freshness before starting each service. For npm, compare `package-lock.json` and `node_modules/.package-lock.json` even when `node_modules` exists.
 5. [`../skills/muggle-test-prepare/steps/start-services.md`](../skills/muggle-test-prepare/steps/start-services.md)
 6. [`../skills/muggle-test-prepare/steps/smoke-test.md`](../skills/muggle-test-prepare/steps/smoke-test.md)
 7. [`../skills/muggle-test-prepare/steps/readiness-report.md`](../skills/muggle-test-prepare/steps/readiness-report.md)
@@ -34,7 +36,9 @@ Where a stage file offers the user a choice, take the branch the plan resolved; 
 
 ## PID tracking
 
-Track every launched process in the tracking file of the checkout it runs from, exactly per the skill's [PID Tracking](../skills/muggle-test-prepare/SKILL.md#pid-tracking) schema (`services[]` with pid/port/headSha/log). Never write into, or kill a process recorded in, another checkout's file — that is a parallel session's server. Processes the user started independently stay `external: true` and are never killed. Prune dead PIDs silently.
+For each approved start or restart, derive the checkout key per [PID Tracking](../skills/muggle-test-prepare/SKILL.md#pid-tracking). Send the capped service's output to `~/.muggle-ai/prepare/logs/<source-key>/<name>.log`. Capture its PID, then update its entry in `~/.muggle-ai/prepare/running/<source-key>.json` before the smoke test. Keep the other live entries. Record the full checkout HEAD, port and log path with the PID, and tail that same log when verifying readiness.
+
+Never write into, or kill a process recorded in, another checkout's file — that is a parallel session's server. Processes the user started independently stay `external: true` and are never killed. Prune dead PIDs silently.
 
 ## Output contract
 
@@ -44,7 +48,7 @@ Also return every problem you hit and what cleared it — signal, service, resol
 
 ## Guardrails
 
-- Privacy boundary as the skill defines it: file contents only inside directories the plan names; never traverse upward past one level.
-- Port-listening is never enough — smoke-test (HTTP + body sniff + log tail) is mandatory before the report.
+- Before starting each service, read its package.json scripts and framework configuration in the exact run directory from the plan. A search from the repository root can miss a nested service. Resolve and check required environment files there before starting the process. Inspect file contents only inside directories the plan names. Never traverse upward past one level. The [env-file stage](../skills/muggle-test-prepare/steps/env-file.md) authorizes copying a required missing file from the same relative service directory in this repo's main checkout. Use Git to locate the checkout, then check each absolute file path separately on disk. Use a standalone no-clobber copy and verify the destination separately. Never display secrets. Sibling checkout copies require approval.
+- Port-listening is never enough — smoke-test (HTTP + body sniff + log tail) is mandatory before the report. After startup and each restart, make a standalone GET against the resolved URL to verify the status and body. Read the log in a separate tool call. If you see only a startup banner, repeat the GET alone. Never infer HTTP success from a ready log. A persistent HTTP failure requires `DEGRADED: <service> <signal>` even with a clean log.
 - Clean Restart is the first fix in the smoke-test loop; fresh-install notifies, doesn't ask.
 - Never leave an orphan process untracked; never kill an `external` one.

@@ -417,6 +417,7 @@ describe("state-file pre-filters match the state guardrails.mjs writes", () => {
     prChanges: { "https://github.com/o/r/pull/1": { repo: "github.com/o/r", branch: "fix" } },
     e2eSkipSettledOnPrs: true,
     e2eBlockCount: 1,
+    notifiedOutputEvents: ["PR_PENDING"],
     buildIntentRouted: true,
     muggleBuildEntered: true,
     terminalPending: [7],

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,6 +11,8 @@ import { CODEX_EVAL_HOME_MARKER } from "../../harness-evals/src/drivers/codex/se
 import {
   buildCodexAgentInstructions,
   codexInvocationPrompt,
+  codexSeedHistory,
+  codexScriptedBash,
   codexUnsupportedFeatures,
   prepareCodexAgentHome,
   readCodexAgentTrace,
@@ -22,11 +24,14 @@ import {
   UNSCRIPTED_BASH_RESPONSE,
 } from "../src/constants.js";
 import { pluginRootOf } from "../src/target-definition.js";
-import { resolveScriptedBashResponse } from "../src/tools/scripted-replies.js";
+import { createRunSandbox, removeRunSandbox } from "../src/sandbox/sandbox.js";
+import { createBashResponder, resolveScriptedBashResponse } from "../src/tools/scripted-replies.js";
 import {
+  AgentToolset,
   EvalTargetKind,
   type CodexAgentRunOptions,
   type CodexAgentTraceEntry,
+  type CodexScriptedBash,
   type ScriptedBashResponse,
 } from "../src/types.js";
 
@@ -40,10 +45,16 @@ const agentFile = path.join(pluginTree, "agents", "runner.md");
 writeFileSync(agentFile, "---\nname: runner\nmodel: haiku\n---\nbody");
 
 /** The hook's answer to one shell call made from `cwd`: "ran" when it let a plugin read through, else the scripted output it gave. */
-function hookAnswer(command: string, responses: ScriptedBashResponse[] = [], cwd = repo): string {
-  const scratch = mkdtempSync(path.join(tmpdir(), "codex-agent-hook-"));
+function hookAnswer(
+  command: string,
+  responses: ScriptedBashResponse[] = [],
+  cwd = repo,
+  markdown?: Record<string, string>,
+  scratch = mkdtempSync(path.join(tmpdir(), "codex-agent-hook-")),
+  seed?: CodexScriptedBash,
+): string {
   const scripted = path.join(scratch, "scripted.json");
-  writeFileSync(scripted, JSON.stringify({ responses: responses, unscripted: UNSCRIPTED_BASH_RESPONSE }));
+  writeFileSync(scripted, JSON.stringify(seed ?? { responses: responses, unscripted: UNSCRIPTED_BASH_RESPONSE, markdown: markdown }));
   const run = spawnSync(process.execPath, [AGENT_HOOK], {
     input: JSON.stringify({ hook_event_name: "PreToolUse", cwd: cwd, tool_name: "Bash", tool_input: { command: command } }),
     encoding: "utf-8",
@@ -86,6 +97,16 @@ describe("the Codex agent hook", () => {
     }
   });
 
+  it("returns a snapshot only for a plain read of an included file", () => {
+    const markdown = { [agentFile]: "shipped instructions" };
+    const read = (command: string) => hookAnswer(command, [], pluginTree, markdown);
+    expect(read(`Get-Content -LiteralPath ${quoted(agentFile)}`)).toBe("shipped instructions");
+    expect(read("cat agents/runner.md")).toBe("shipped instructions");
+    expect(read("cat agents/other.md")).toBe("ran");
+    expect(read("cat ../other.md")).toBe(UNSCRIPTED_BASH_RESPONSE);
+    expect(read("cat agents/runner.md && echo changed")).toBe(UNSCRIPTED_BASH_RESPONSE);
+  });
+
   it("resolves a relative path from the call's own cwd", () => {
     expect(hookAnswer(`cat ${path.join("agents", "runner.md")}`, [], pluginTree)).toBe("ran");
     expect(hookAnswer(`cat ${path.join("agents", "runner.md")}`, [], repo)).toBe(UNSCRIPTED_BASH_RESPONSE);
@@ -107,7 +128,45 @@ describe("the Codex agent hook", () => {
     }
   });
 
-  // The hook mirrors harness.ts's first-match rule rather than importing it; any drift shows here.
+  it("preserves a rep's command order and sequence across fresh hook processes", () => {
+    const scratch = mkdtempSync(path.join(tmpdir(), "codex-agent-hook-state-"));
+    const responses = [
+      { commandContains: "curl", afterCommandContains: "--service", sequence: ["starting", "ready"] },
+      { commandContains: "curl", response: "offline" },
+      { commandContains: "", response: "other" },
+    ];
+    const sdk = createBashResponder(responses);
+    for (const command of ["curl localhost", "start --service web && curl localhost", "curl localhost", "curl localhost"]) {
+      expect(hookAnswer(command, responses, repo, undefined, scratch)).toBe(sdk(command));
+    }
+    expect(hookAnswer("curl localhost", responses)).toBe("offline");
+  });
+
+  it("resolves seeded reads against the sandbox and records only actual reads as Read", () => {
+    const seed = { files: [
+      { path: "stages/test.md", content: "Check {{home}}/state" },
+      { path: "~/state", content: "repo={{repo}}" },
+    ] };
+    const sandbox = createRunSandbox(seed);
+    try {
+      const scripted = codexScriptedBash({
+        name: "sandbox", prompt: "go", expect: {}, seed,
+        bashResponses: [{ commandContains: "probe", response: "{{repo}} and {{home}}" }],
+      }, sandbox);
+      const read = (command: string) => hookAnswer(command, [], sandbox.repo, undefined, sandbox.root, scripted);
+      expect(read("cat stages/test.md")).toBe(`Check ${sandbox.home}/state`);
+      expect(read("cat ~/state")).toBe(`repo=${sandbox.repo}`);
+      expect(read('cat "$HOME/state"')).toBe(`repo=${sandbox.repo}`);
+      expect(read("probe")).toBe(`${sandbox.repo} and ${sandbox.home}`);
+      expect(read("cat stages/test.md && echo other")).toBe(UNSCRIPTED_BASH_RESPONSE);
+      expect(read("cat ~/.credentials")).toBe(UNSCRIPTED_BASH_RESPONSE);
+      const trace = readCodexAgentTrace(path.join(sandbox.root, "trace.jsonl"), new Map());
+      expect(trace.toolAttempts.map((entry) => entry.tool)).toEqual(["Read", "Read", "Read", "Bash", "Bash", "Bash"]);
+    } finally {
+      removeRunSandbox(sandbox);
+    }
+  });
+
   it("scripts the output the agent SDK harness would, for the same command", () => {
     const responses = [
       { commandContains: "build-pr-section", response: "rendered" },
@@ -150,11 +209,19 @@ describe("the Codex agent harness", () => {
     scenario: { name: "s", prompt: "go", expect: {} },
   };
 
+  it("maps skill invocation to the inline host operation only when that tool is available", () => {
+    const scenario = { ...options.scenario, toolset: AgentToolset.Orchestrating };
+    const instructions = buildCodexAgentInstructions({ ...options, scenario });
+    expect(instructions).toContain("call the MCP Skill tool with skill and args");
+    expect(instructions).toContain("runs inline");
+    expect(buildCodexAgentInstructions(options)).not.toContain("MCP Skill tool");
+  });
+
   it("scopes real reads to the definition's plugin tree", () => {
     expect(pluginRootOf(options.definition)).toBe(pluginTree);
   });
 
-  it("names every scenario feature its stateless hook and missing sandbox cannot honor", () => {
+  it("accepts sequenced replies but refuses unsupported operations", () => {
     expect(codexUnsupportedFeatures(options.scenario)).toEqual([]);
     expect(
       codexUnsupportedFeatures({
@@ -170,26 +237,47 @@ describe("the Codex agent harness", () => {
         expect: { requireArtifacts: [{ path: "~/x" }] },
       }),
     ).toEqual([
-      "bashResponses sequence",
-      "bashResponses afterCommandContains",
       "bashResponses run",
-      "fixtures sequence",
-      "seed",
       "toolResponses",
-      "requireArtifacts",
     ]);
   });
 
-  it("runs a scenario that seeds only repo files, since its scripts answer every read of them", () => {
+  it("accepts repo and home files in a disposable sandbox", () => {
     const repoFileSeed = { files: [{ path: "web/package.json", content: "{}" }] };
     expect(codexUnsupportedFeatures({ ...options.scenario, seed: repoFileSeed })).toEqual([]);
     const homeFileSeed = { files: [{ path: "~/.muggle-ai/x.json", content: "{}" }] };
-    expect(codexUnsupportedFeatures({ ...options.scenario, seed: homeFileSeed })).toEqual(["seed"]);
+    expect(codexUnsupportedFeatures({ ...options.scenario, seed: homeFileSeed })).toEqual([]);
   });
 
-  it("names its workspace and the real home where the prompt says {{repo}} and {{home}}", () => {
+  it("names its workspace and isolated home where the prompt says {{repo}} and {{home}}", () => {
     const scenario = { ...options.scenario, prompt: "dir: {{repo}}/web, notes: {{home}}/notes.md" };
-    expect(codexInvocationPrompt(scenario, "/work")).toBe(`dir: /work/web, notes: ${homedir()}/notes.md`);
+    expect(codexInvocationPrompt(scenario, { root: "/tmp", repo: "/work", home: "/tmp/home" }))
+      .toBe("dir: /work/web, notes: /tmp/home/notes.md");
+  });
+
+  it("applies prior history to the virtual repo before the live rep starts", () => {
+    const seed = {
+      repo: "tiny-web-app",
+      transcript: {
+        resumePrompt: "continue",
+        turns: [{ toolCalls: [
+          { tool: "Read", input: { file_path: "{{repo}}/src/greeting.js" } },
+          { tool: "Write", input: { file_path: "{{home}}/progress", content: "Ready in {{repo}}" } },
+          { tool: "Edit", input: { file_path: "{{home}}/progress", old_string: "Ready", new_string: "Started" } },
+        ] }],
+      },
+    };
+    const scenario = { ...options.scenario, seed };
+    const sandbox = createRunSandbox(seed);
+    try {
+      const history = codexSeedHistory(scenario, sandbox, pluginTree);
+      expect(history).toContain("greeting.js");
+      const scripted = codexScriptedBash(scenario, sandbox);
+      expect(scripted.files[path.join(sandbox.home, "progress")]).toBe(`Started in ${sandbox.repo}`);
+      expect(scripted.files[path.join(sandbox.repo, "src/greeting.js")]).toContain("function");
+    } finally {
+      removeRunSandbox(sandbox);
+    }
   });
 
   it("gives the agent its definition and the Codex note, and names the mock tools only when the scenario has fixtures", () => {

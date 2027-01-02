@@ -80,12 +80,19 @@ state_projection="$(cat "${script_dir}/pr-watch-state.jq")"
 # With is_service_kept other than 1 the slot is claimed but not registered.
 claim_slot_owner() {
     local is_service_kept="$1"
-    local claimed_at
-    [ -n "$owner_session" ] || owner_session="${CLAUDE_CODE_SESSION_ID:-}"
+    local claimed_at prior_codex=""
+    [ -n "$owner_session" ] || owner_session="${CLAUDE_CODE_SESSION_ID:-${CODEX_SESSION_ID:-}}"
     if [ -n "$owner_session" ]; then
         claimed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-        printf '{\n  "session_id": "%s",\n  "claimed_at": "%s"\n}\n' \
-            "$owner_session" "$claimed_at" > "${slot}/owner.json"
+        # Keep the host when the service re-arms the same owner outside its session.
+        if [ -s "$slot/owner.json" ]; then
+            prior_codex="$(node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8")); if(o.host==="codex")process.stdout.write(o.session_id)' < "$slot/owner.json" 2>/dev/null || true)"
+        fi
+        if [ "$owner_session" = "${CODEX_SESSION_ID:-}" ] || [ "$owner_session" = "$prior_codex" ]; then
+            printf '{\n  "session_id": "%s",\n  "host": "codex",\n  "claimed_at": "%s"\n}\n' "$owner_session" "$claimed_at" > "$slot/owner.json"
+        else
+            printf '{\n  "session_id": "%s",\n  "claimed_at": "%s"\n}\n' "$owner_session" "$claimed_at" > "$slot/owner.json"
+        fi
         # Register the slot with the muggle watch service, which restarts the loop
         # outside every session if it dies and wakes this owner only when that loop
         # reports on this PR. It lives in the slot, so a stop rename or a finalize
@@ -93,12 +100,35 @@ claim_slot_owner() {
         [ "$is_service_kept" = "1" ] && printf '{\n  "registered_at": "%s",\n  "registered_by": "pr-watch-arm"\n}\n' \
             "$claimed_at" > "${slot}/watch-registration.json"
     else
-        echo "pr-watch-arm: no --owner and CLAUDE_CODE_SESSION_ID unset — slot left unowned, reconcile cannot re-arm it" >&2
+        echo "pr-watch-arm: no --owner or host session id — slot left unowned, reconcile cannot re-arm it" >&2
     fi
     return 0
 }
 
 mkdir -p "$slot"
+
+# A Codex owner arms without entering pr-watch-loop.sh. Acknowledge only
+# reports that preceded this drain, never an event arriving during the fetch.
+owner_drain=""
+queued_before=""
+output_before=""
+if [ "$exec_loop" -eq 0 ] && [ -n "${CODEX_SESSION_ID:-}" ] && [ -z "${MUGGLE_PR_WATCH_LISTENER:-}" ] \
+    && [ "${owner_session:-${CLAUDE_CODE_SESSION_ID:-$CODEX_SESSION_ID}}" = "$CODEX_SESSION_ID" ]; then
+    owner_drain=1
+    [ ! -s "$slot/watch-service.queued.out" ] || queued_before="$(cat "$slot/watch-service.queued.out")"
+    [ ! -s "$slot/watch-service.out" ] || output_before="$(cat "$slot/watch-service.out")"
+fi
+
+acknowledge_owner_report() {
+    local file="$1" before="$2"
+    [ -n "$owner_drain" ] && [ -n "$before" ] && [ -s "$file" ] || return 0
+    case $'\n'"$before" in
+        *$'\nEVENT pr='"$pr_number "*|*$'\nTERMINAL pr='"$pr_number "*) ;;
+        *) return 0 ;;
+    esac
+    [ "$(cat "$file")" = "$before" ] || return 0
+    mv -f "$file" "$slot/watch-service.delivered.out"
+}
 
 pinned_token="$(gh auth token 2>/dev/null)"
 [ -n "$pinned_token" ] && export GH_TOKEN="$pinned_token"
@@ -366,6 +396,8 @@ watch_record_due_work "$slot" "$head_sha" "$recorded_rebase_due_key" "$ci_red_he
 [ -n "$ci_red_head" ] && watch_qos_record ci-red-observed "$repo" "$pr_number" "$ci_red_head"
 
 claim_slot_owner 1
+acknowledge_owner_report "$slot/watch-service.queued.out" "$queued_before"
+acknowledge_owner_report "$slot/watch-service.out" "$output_before"
 
 watch_qos_record watch-armed "$repo" "$pr_number"
 echo "ARMED pr=$pr_number watermark seeded at ${slot}/watch-watermark.env"

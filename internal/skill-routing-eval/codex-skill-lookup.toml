@@ -1,0 +1,3 @@
+# Headless routing can read a skill, without granting access to any other MCP operation.
+[plugins."muggle@muggle-works".mcp_servers.muggle.tools."muggle-local-skill-get"]
+approval_mode = "approve"

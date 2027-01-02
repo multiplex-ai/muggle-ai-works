@@ -110,7 +110,7 @@ jobs:
           fi
           if git diff --name-only "$base...HEAD" -- \
                plugin/.codex-plugin/ .agents/plugins/ plugin/.codex-mcp.json plugin/hooks/codex-hooks.json \
-               'plugin/skills/*/agents/openai.yaml' | grep -q .; then
+               plugin/scripts/ensure-electron-app.sh 'plugin/skills/*/agents/openai.yaml' | grep -q .; then
             full "Codex packaging changed"
           fi
           # Routing reads only a skill's frontmatter, minus `model:`.
@@ -196,7 +196,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$CODEX_HOME" "$CLEAN_CWD"
           bash .github/actions/resolve-codex-auth/seed-home.sh "$CODEX_HOME"
-          python internal/skill-routing-eval/codex_session.py prepare --codex-home "$CODEX_HOME"
+          python internal/skill-routing-eval/codex_session.py prepare --codex-home "$CODEX_HOME" --approve-skill-lookup
           codex plugin list
           codex plugin list | grep -Eq 'muggle@muggle-works +installed, enabled' \
             || { echo "muggle plugin failed to install/enable" >&2; exit 1; }
@@ -505,7 +505,8 @@ jobs:
 
   codex-agent-gate-eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Run every agent suite, including the full do-runner cycles, in sequence.
+    timeout-minutes: 180
     env:
       AGENT_RUNS: ${{ inputs.agent_runs || '5' }}
       AGENT_CONCURRENCY: ${{ inputs.agent_concurrency || '8' }}

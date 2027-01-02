@@ -1,11 +1,12 @@
 /**
  * Programs the standing service may start. `claude` restarts and lists
- * sessions; `gh` reads pull requests and arms watches; `bash` runs the shipped
+ * sessions, `codex` resumes an idle PR owner, `gh` reads pull requests and arms watches, and `bash` runs the shipped
  * PR watch arm script; the process-table and notification helpers are
  * `powershell.exe`/`where` on Windows and `ps`/`osascript`/`notify-send` elsewhere.
  */
 export const SERVICE_EXECUTABLE_ALLOWLIST: readonly string[] = [
   "claude",
+  "codex",
   "gh",
   "bash",
   "powershell.exe",

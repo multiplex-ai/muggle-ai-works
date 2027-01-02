@@ -42,7 +42,22 @@ describe.skipIf(!CODEX_BIN)("headless muggle runs in a real Codex", () => {
 
   it("refuses a muggle MCP call until its tools are approved, and runs it once they are", async () => {
     await session.exec("$muggle:muggle-status check my install", callStatus, "read-only");
-    expect(statusOutput).toContain("MCP tool call requires approval, but approval policy is never");
+    expect(statusOutput).toMatch(
+      /MCP tool call (?:requires approval, but approval policy is never|cancelled: interactive approval is unavailable in exec mode)/,
+    );
+    expect(statusOutput).not.toContain("Muggle Test Local Status");
+
+    // The route tracer sees a request before approval. Verify the eval can
+    // actually read the selected skill, while other MCP calls remain denied.
+    const lookupToml = readFileSync(join(REPO_ROOT, "internal/skill-routing-eval/codex-skill-lookup.toml"), "utf8");
+    appendFileSync(join(session.codexHome, "config.toml"), `\n${lookupToml}`);
+    const lookup = await session.exec("$muggle:muggle-status check my install", (_request, index) => {
+      if (index === 0) return muggleToolCall("fetch", "muggle-local-skill-get", { name: "muggle-status" });
+      if (index === 1) return muggleToolCall("check", STATUS_TOOL, {});
+      return assistantMessage("Done.");
+    }, "read-only");
+    expect(toolCallOutput(lookup.requests[1], "fetch"), lookup.stderr.slice(-1500)).toContain("name: muggle-status");
+    expect(toolCallOutput(lookup.requests[2], "check")).toContain("approval");
 
     appendFileSync(join(session.codexHome, "config.toml"), `\n${readmeHeadlessToml()}`);
     await session.exec("$muggle:muggle-status check my install", callStatus, "read-only");

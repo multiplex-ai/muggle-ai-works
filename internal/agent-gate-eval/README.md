@@ -42,7 +42,9 @@ pnpm run test:agents:behavioral -- --suite muggle-do.handoff --cadence pr --mode
 
 ## Under Codex
 
-`--host codex` runs every rep in the Codex CLI (`src/codex-harness.ts`) on the same scenarios, judged by the same `verdict.ts`. Agent targets only, and no scenario using `sequence`, `seed`, `toolResponses`, or `requireArtifacts`: the Codex harness keeps no sandbox and its hook answers each call alone. A `seed` of repo files alone is the exception, since the hook answers every read of them from `bashResponses`; `{{repo}}` in the prompt is the Codex workspace and `{{home}}` the real home.
+`--host codex` runs agent scenarios in the Codex CLI (`src/codex-harness.ts`) and judges them with the same `verdict.ts`. Every rep gets a disposable repo and home. The harness applies `seed.repo`, `seed.files` and any prior transcript's file operations before taking the file snapshot. It gives Codex those prior turns as history and sends the resume prompt as the new request. Only live attempts enter the verdict.
+
+Orchestrating agents get scripted host tools and virtual Read, Write and Edit over the mock MCP server. The file tools and standalone shell writes share the same per-rep journal. The artifact judge reads this journal over the starting snapshot. No model-supplied filename becomes a real write destination. Mock MCP sequences count calls per fixture slot. Shell hooks replay command history through the shared responder for `sequence` and `afterCommandContains`. The planner rejects nontrivial Bash `run` entries. The literal `true` has no output or side effects.
 
 ```bash
 CODEX_API_KEY=... pnpm run test:agents:behavioral -- --agent test-prepare-runner --runs 5 --host codex
@@ -51,7 +53,7 @@ CODEX_API_KEY=... pnpm run test:agents:behavioral -- --agent test-prepare-runner
 - The agent's definition and the environment note go in as Codex developer instructions, through a config profile of the rep's own. When the scenario has `fixtures`, that profile also serves the mock muggle tools as a stdio MCP server named `muggle` (shared with `../skill-gate-eval`).
 - `src/codex-agent-hook.mjs`, a PreToolUse hook on every tool, records each call and decides it:
   - A shell command that only reads files in the plugin tree runs for real, in Codex's read-only sandbox. Codex reads files through the shell, so this is the agent SDK harness's plugin-scoped `Read`.
-  - Every other shell call is blocked with the scenario's scripted output, marked SIMULATED OUTPUT (the agent SDK harness's Bash channel).
+  - Other shell calls are blocked with SIMULATED OUTPUT. A plain `cat` or `Get-Content` of a seeded file returns its contents and records a Read. A standalone `printf '%s\n' 'contents' > path` writes to the virtual journal, and a subsequent `cat path` reads it.
   - A mock muggle call runs.
   - `request_user_input` is denied and counted, since there is no user.
   - Anything else is denied.

@@ -128,6 +128,8 @@ export interface GuardrailState {
   debugBlockCount?: number;
   commentReplySkipped?: boolean;
   commentReplyBlockCount?: number;
+  /** Only event IDs, cleared at the next user prompt. */
+  notifiedOutputEvents?: string[];
   capabilityClaimNudged?: boolean;
   e2eReleased?: boolean;
   terminalReleased?: boolean;

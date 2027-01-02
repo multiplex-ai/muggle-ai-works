@@ -15,13 +15,16 @@ The dispatch prompt carries:
 - `preferenceIds` — optional. Default: the 20 preferences with the highest `signalCount`, plus every one whose effect is `isNotTakingHold`.
 - `includeStudio` — `true` only when the user asked for Studio runs; each one bills their wallet. Default `false`.
 
-## Ceiling
-
-At most 3 situations per preference and 60 in all. Past 60, keep the preferences in the order above and drop the rest; the report names what was left out.
-
 ## Read
 
-`muggle-local-taste-profile-get` with no `disciplines`: the profile's rows, each preference's `id`, and `effectSummary`; then again with `contextPreferenceIds` naming the chosen preferences, for their `examples` and evidence. Then `muggle-local-taste-signal-list` in batches of 40, newest first, until every chosen preference has its signals or the journal ends.
+1. Call `muggle-local-taste-profile-get` with no `disciplines`. Wait for the rows and `effectSummary`.
+2. With explicit `preferenceIds`, use only those IDs. Otherwise take the top 20 rows by `signalCount`, then scan **all** entries in `effectSummary.preferenceEffects`. Append every preference ID whose entry has `isNotTakingHold: true`, even outside the top 20. For example, two additional flagged rows give 22 IDs.
+3. Call `muggle-local-taste-profile-get` again with the entire deduplicated union of IDs in one `contextPreferenceIds` array. Check that every selected ID is included before requesting examples and evidence. Apply the limit of 60 situations only after reading context.
+4. Call `muggle-local-taste-signal-list` in batches of 40, newest first, until every chosen preference has its signals or the journal ends.
+
+## Ceiling
+
+At most 3 situations per preference and 60 in all. Past 60, keep the preferences in the order above and drop the rest. The report names what was left out.
 
 ## Situations
 

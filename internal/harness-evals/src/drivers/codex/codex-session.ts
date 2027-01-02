@@ -1,3 +1,5 @@
+import { SKILL_GET_TOOL_NAME } from "../../../../../src/server/skill-resources/constants.js";
+import { listServedSkills } from "../../../../../src/server/skill-resources/skill-resources.js";
 import type {
   IHarnessCommandLine,
   IHarnessToolCall,
@@ -56,13 +58,21 @@ export function readCodexSession (sessionOutput: IHeadlessSessionOutput): IHeadl
   };
 }
 
+const skillGetTool = `mcp__muggle__${SKILL_GET_TOOL_NAME.replaceAll("-", "_")}`;
+let servedSkillNames: Set<string> | undefined;
+
 /**
- * The skill a Codex tool call opened: Codex has no skill tool, so reading a skill's SKILL.md, through the shell or a
- * file tool, is how it opens one.
+ * Codex can open a SKILL.md directly or request it by name from the Works server.
+ * Only count names the server actually serves. A listing or a support file is not a route.
  *
  * Output shape: `{ tool: "Bash", arguments: { command: "sed -n '1,200p' /x/skills/muggle-test/SKILL.md" } }` → `"muggle-test"`
  */
 export function codexSkillOpenedBy (toolCall: IHarnessToolCall): string | undefined {
+  if (toolCall.tool === skillGetTool) {
+    const name = toolCall.arguments.name;
+    servedSkillNames ??= new Set(listServedSkills().map((skill) => skill.name));
+    return typeof name === "string" && servedSkillNames.has(name) ? name : undefined;
+  }
   for (const inputKey of CODEX_PATH_BEARING_INPUT_KEYS) {
     const skillFileMatch = CODEX_SKILL_FILE_PATTERN.exec(String(toolCall.arguments[inputKey] ?? ""));
     if (skillFileMatch) return skillFileMatch[1];

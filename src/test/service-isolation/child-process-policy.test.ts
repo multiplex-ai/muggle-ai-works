@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe("program allowlist", () => {
   it("names the programs the service starts and nothing else", () => {
-    expect([...SERVICE_EXECUTABLE_ALLOWLIST]).toEqual(["claude", "gh", "bash", "powershell.exe", "where", "ps", "osascript", "notify-send"]);
+    expect([...SERVICE_EXECUTABLE_ALLOWLIST]).toEqual(["claude", "codex", "gh", "bash", "powershell.exe", "where", "ps", "osascript", "notify-send"]);
   });
 
   it("compares a program by base name, case and Windows suffix aside", () => {
@@ -24,6 +24,8 @@ describe("program allowlist", () => {
     expect(isExecutableAllowed("C:\\Program Files\\Git\\bin\\bash.exe")).toBe(true);
     expect(isExecutableAllowed("/usr/local/bin/claude")).toBe(true);
     expect(isExecutableAllowed("claude.cmd")).toBe(true);
+    expect(isExecutableAllowed("C:\\Program Files\\OpenAI\\codex.exe")).toBe(true);
+    expect(isExecutableAllowed("codex-helper.exe")).toBe(false);
     for (const refused of ["schtasks.exe", "cmd.exe", "curl", "npm", "node", "rundll32.exe", "runas"]) {
       expect(isExecutableAllowed(refused)).toBe(false);
     }

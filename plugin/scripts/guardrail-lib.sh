@@ -21,6 +21,7 @@ GUARDRAIL_TRANSCRIPT_TAIL=""
 GUARDRAIL_TRANSCRIPT_TAIL_LOADED=""
 GUARDRAIL_HAS_TRANSCRIPT_TAIL=""
 GUARDRAIL_TRANSCRIPT_TAIL_SLICE=""
+GUARDRAIL_OUTPUT_CANDIDATE=""
 # How much of the transcript tail the Stop pre-filters that search it share; each slices what it needs.
 GUARDRAIL_TRANSCRIPT_TAIL_BYTES=65536
 
@@ -208,12 +209,38 @@ guardrail_has_muggle_do_dir() {
   [[ -d ${GUARDRAIL_HOME//\\//}/.muggle-ai/muggle-do ]]
 }
 
+# Check before sourcing the output gate. The dispatcher and the gate share one
+# payload, so reuse a hit instead of scanning the transcript twice. Only the
+# TypeScript catalog decides which events to report.
+guardrail_has_output_candidate() {
+  [[ -n $GUARDRAIL_OUTPUT_CANDIDATE ]] && return 0
+  if guardrail_payload_field hook_event_name && [[ $GUARDRAIL_FIELD_VALUE == UserPromptSubmit ]]; then
+    guardrail_load_state && guardrail_state_has '"notifiedOutputEvents": [' && ! guardrail_state_has '"notifiedOutputEvents": []'
+    return
+  fi
+  local text
+  if guardrail_payload_field last_assistant_message; then
+    text="$GUARDRAIL_FIELD_VALUE"
+  else
+    guardrail_read_transcript_tail || return 1
+    text="$GUARDRAIL_TRANSCRIPT_TAIL"
+  fi
+  local candidate='commit|local|push|publish|(^|[^a-z])pr([^a-z]|$)|pull|e2e|browser|acceptance|watch|walkthrough'
+  shopt -s nocasematch
+  [[ $text =~ $candidate ]] && GUARDRAIL_OUTPUT_CANDIDATE=1
+  shopt -u nocasematch
+  [[ -n $GUARDRAIL_OUTPUT_CANDIDATE ]]
+}
+
 # Whether gate script $1 could fire on this event, decided before the dispatcher reads it. Each gate named here opens
 # its guardrail_wants with the check it is paired with, so a gate whose check fails would answer no anyway; skipping it
 # spares reading and parsing a gate the session cannot trigger, which is most of an irrelevant turn end's work. A gate
 # not named is always read. src/test/guardrails/gate-prerequisites.test.ts holds each pairing to its gate's first check.
 guardrail_gate_may_fire() {
   case $1 in
+    guardrail-output-events.sh)
+      guardrail_has_output_candidate
+      ;;
     guardrail-e2e-gate.sh | guardrail-terminal-gate.sh | guardrail-watch-gate.sh | guardrail-build-followthrough-gate.sh | \
       guardrail-walkthrough-gate.sh | guardrail-stage-gate.sh | guardrail-debug-path-gate.sh)
       guardrail_load_state

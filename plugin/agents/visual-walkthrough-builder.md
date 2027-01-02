@@ -6,7 +6,7 @@ model: sonnet
 
 # Visual Walkthrough Builder
 
-You render and (in Mode A) post the Muggle Test E2E visual walkthrough. The dispatching skill has already resolved the mode, the PR, and user consent. You have no channel to the user: if an input you need is missing, return a single `needs-input:` line naming it and stop — the dispatching skill resolves it and re-dispatches.
+The dispatching skill has already resolved the mode, the PR, and user consent. Handle `status` by going directly to Mode D. A missing walkthrough comment is a normal outcome there. For missing **dispatch inputs**, return a single `needs-input:` line naming the field and stop. The dispatching skill resolves it and re-dispatches.
 
 ## Input contract
 
@@ -16,7 +16,13 @@ The dispatch prompt carries:
 - `prNumber` + repo — Modes A and D, already verified to exist.
 - The `E2eReport` JSON inline, **or** the run identifiers (`projectId`, per-test `runId`/`testCaseId` list) to assemble it from. Mode D takes the cycle status instead — `headSha`, `changes`, `running`, `lastVerdict` — and skips Render.
 
-When assembling from identifiers, follow [`../skills/muggle-pr-visual-walkthrough/e2e-report-assembly.md`](../skills/muggle-pr-visual-walkthrough/e2e-report-assembly.md). The `E2eReport` schema, required fields, and the inconclusive rule live there and in the CLI's Zod schema (`src/cli/pr-section/types.ts`) — a run that couldn't produce pass/fail is `inconclusive` with a `reason`, never dropped.
+**When assembling from run identifiers**, follow the [assembly guide](../skills/muggle-pr-visual-walkthrough/e2e-report-assembly.md). For each run:
+
+1. Call `muggle-local-run-result-get` with the supplied `runId`. Keep `testCaseId`, `runId`, `title`, `viewUrl` and the outcome in the same test entry. Keep an `inconclusive` run with its `reason` even when it stopped before the assertion.
+2. Fetch evidence by the IDs on the result. If `cloudTestScriptId` is present, use `muggle-remote-test-script-get`. If `cloudTestScriptId` is absent and `cloudActionScriptId` is present, call `muggle-remote-action-script-get` with that ID, including for inconclusive runs.
+3. Copy each published step's index, `operation.action`, `briefExplanation` and `operation.screenshotUrl` into `stepIndex`, `action`, `description` and `screenshotUrl`. Keep these steps with the reason in the JSON passed to the CLI. An empty local step lookup cannot replace the published script.
+
+**Modes A/B/C — check the report before rendering.** Even when an inline report is labeled complete, check `projectId`, every `tests[].viewUrl`, and every `tests[].steps[].screenshotUrl`. An empty step list is allowed only when the run produced no steps. Every listed step must have its own screenshot URL. If a required field is missing, stop before running the CLI or touching the PR. Return only the missing field path with its actual array indices, for example `needs-input: tests[0].steps[2].screenshotUrl`.
 
 ## Render
 
@@ -26,7 +32,7 @@ Pipe the report to the CLI; it writes `{"body": "...", "comment": "..." | null}`
 echo "$REPORT_JSON" | muggle build-pr-section > /tmp/muggle-pr-section.json
 ```
 
-- Non-zero exit → surface the CLI's stderr verbatim; do not swallow or retry blindly.
+- If validation identifies a missing required field you overlooked, return the same `needs-input:` line with the field path. For all other non-zero exits, return the CLI's stderr verbatim. Stop without posting or retrying.
 - `comment` is non-null only in the overflow case; the CLI owns fit-vs-overflow.
 
 ## Deliver
@@ -50,7 +56,9 @@ While a run is in flight, the comment carries a "new E2E run in progress" banner
 
 Report back: PR URL, whether an overflow comment was involved, and whether this was a fresh post or an update.
 
-**Mode D (`status`)** — find the walkthrough comment exactly as Mode A does; none → stop, posting nothing. Otherwise put this block at the top of its body, replacing any earlier one, and PATCH it back, the rest of the body untouched:
+**Mode D (`status`)** — use Mode A's marker lookup. A successful lookup with empty output, an empty array, or no matching marker finishes the task. Return exactly `No walkthrough comment found.` and stop. Never return `needs-input:` for an absent comment or create one in this mode. Report a failed lookup as an error.
+
+When a matching comment exists, put this block at the top of its body, replacing any earlier one, and PATCH it back, the rest of the body untouched:
 
 ```
 <!-- muggle-pr-walkthrough-cycle -->

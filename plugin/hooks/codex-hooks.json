@@ -52,7 +52,7 @@
         ]
       },
       {
-        "matcher": "request_user_input",
+        "matcher": "request_user_input|request_user_input_async",
         "hooks": [
           {
             "type": "command",
@@ -132,7 +132,7 @@
         ]
       },
       {
-        "matcher": "request_user_input",
+        "matcher": "request_user_input|request_user_input_async",
         "hooks": [
           {
             "type": "command",
@@ -150,11 +150,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env MUGGLE_HOOK_HOST=codex bash \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-e2e-gate.sh guardrail-terminal-gate.sh guardrail-watch-gate.sh guardrail-watch-follow-through-gate.sh guardrail-build-after-design-gate.sh guardrail-reaped-work-gate.sh guardrail-build-followthrough-gate.sh guardrail-walkthrough-gate.sh guardrail-comment-reply-gate.sh guardrail-stage-gate.sh guardrail-debug-path-gate.sh guardrail-question-gate.sh guardrail-capability-claim.sh guardrail-taste-check.sh",
+            "command": "env MUGGLE_HOOK_HOST=codex bash \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-output-events.sh guardrail-e2e-gate.sh guardrail-terminal-gate.sh guardrail-watch-gate.sh guardrail-watch-follow-through-gate.sh guardrail-build-after-design-gate.sh guardrail-reaped-work-gate.sh guardrail-build-followthrough-gate.sh guardrail-walkthrough-gate.sh guardrail-comment-reply-gate.sh guardrail-stage-gate.sh guardrail-debug-path-gate.sh guardrail-question-gate.sh guardrail-capability-claim.sh guardrail-taste-check.sh",
             "async": false,
             "timeout": 10,
             "statusMessage": "Muggle Works: Check completion requirements",
-            "commandWindows": "node \"${CLAUDE_PLUGIN_ROOT}\\scripts\\codex-hook-windows.mjs\" \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-e2e-gate.sh guardrail-terminal-gate.sh guardrail-watch-gate.sh guardrail-watch-follow-through-gate.sh guardrail-build-after-design-gate.sh guardrail-reaped-work-gate.sh guardrail-build-followthrough-gate.sh guardrail-walkthrough-gate.sh guardrail-comment-reply-gate.sh guardrail-stage-gate.sh guardrail-debug-path-gate.sh guardrail-question-gate.sh guardrail-capability-claim.sh guardrail-taste-check.sh"
+            "commandWindows": "node \"${CLAUDE_PLUGIN_ROOT}\\scripts\\codex-hook-windows.mjs\" \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-output-events.sh guardrail-e2e-gate.sh guardrail-terminal-gate.sh guardrail-watch-gate.sh guardrail-watch-follow-through-gate.sh guardrail-build-after-design-gate.sh guardrail-reaped-work-gate.sh guardrail-build-followthrough-gate.sh guardrail-walkthrough-gate.sh guardrail-comment-reply-gate.sh guardrail-stage-gate.sh guardrail-debug-path-gate.sh guardrail-question-gate.sh guardrail-capability-claim.sh guardrail-taste-check.sh"
           }
         ]
       }
@@ -178,11 +178,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env MUGGLE_HOOK_HOST=codex bash \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-end-muggle-work.sh guardrail-build-router.sh",
+            "command": "env MUGGLE_HOOK_HOST=codex bash \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-end-muggle-work.sh guardrail-build-router.sh guardrail-output-events.sh",
             "async": false,
             "timeout": 10,
             "statusMessage": "Muggle Works: Route build requests",
-            "commandWindows": "node \"${CLAUDE_PLUGIN_ROOT}\\scripts\\codex-hook-windows.mjs\" \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-end-muggle-work.sh guardrail-build-router.sh"
+            "commandWindows": "node \"${CLAUDE_PLUGIN_ROOT}\\scripts\\codex-hook-windows.mjs\" \"${CLAUDE_PLUGIN_ROOT}/scripts/guardrail-dispatch.sh\" guardrail-end-muggle-work.sh guardrail-build-router.sh guardrail-output-events.sh"
           }
         ]
       }

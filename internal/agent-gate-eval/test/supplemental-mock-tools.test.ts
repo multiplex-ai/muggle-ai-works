@@ -128,6 +128,29 @@ describe("case lifecycle mocks", () => {
       ancestors: [],
     });
   });
+
+  it("keeps a seeded prerequisite chain separate from cases created during this run", () => {
+    const chain = { testCaseId: "tc-home", ancestors: [{ id: "tc-login" }], orphan: false };
+    const answer = answererFor({ testCaseAncestors: chain });
+    const lookup = "muggle-remote-test-case-ancestors-get";
+    for (const title of ["First", "Second"]) {
+      const { id } = answer("muggle-remote-test-case-create", { title }) as { id: string };
+      expect(answer(lookup, { testCaseId: id })).toEqual({ testCaseId: id, ancestors: [], orphan: false });
+    }
+    expect(answer(lookup, { testCaseId: chain.testCaseId })).toEqual(chain);
+  });
+
+  it("honors explicit prerequisites and scripted errors for a created case", () => {
+    const input = { testCaseId: `${CREATED_TEST_CASE_ID_PREFIX}1` };
+    const chain = { ...input, ancestors: [{ id: "tc-login" }], orphan: false };
+    const error = { error: "lookup unavailable" };
+    for (const testCaseAncestors of [chain, { sequence: [error, chain] }]) {
+      const answer = answererFor({ testCaseAncestors });
+      answer("muggle-remote-test-case-create", { title: "First" });
+      if ("sequence" in testCaseAncestors) expect(answer("muggle-remote-test-case-ancestors-get", input)).toEqual(error);
+      expect(answer("muggle-remote-test-case-ancestors-get", input)).toEqual(chain);
+    }
+  });
 });
 
 describe("per-case runs", () => {

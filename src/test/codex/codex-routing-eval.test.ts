@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawnSync } from "child_process";
 import { join } from "path";
 import { CODEX_BIN, CodexSession, REPO_ROOT, runToCompletion } from "./support/codexSession.js";
-import { MockResponsesServer, assistantMessage, messageTexts, shellCall } from "./support/mockResponsesServer.js";
+import { MockResponsesServer, assistantMessage, messageTexts, muggleToolCall, shellCall } from "./support/mockResponsesServer.js";
 import type { ModelRequest, ProcessResult, ScriptedTurn } from "./support/types.js";
 
 // The routing eval's Codex harness (internal/skill-routing-eval, `--host codex`)
@@ -49,11 +49,11 @@ describe.skipIf(!CODEX_BIN || !HAS_PYTHON)("the routing eval's Codex harness in 
   const session = new CodexSession(model);
 
   /** One `router_eval.py --probe` against the scripted model; stdout is the bare route. */
-  async function probe(script: ScriptedTurn): Promise<ProcessResult> {
+  async function probe(script: ScriptedTurn, query = PROBE_QUERY): Promise<ProcessResult> {
     model.useScript(script);
     return runToCompletion(
       PYTHON,
-      [join(EVAL_DIR, "router_eval.py"), "--host", "codex", "--probe", PROBE_QUERY, "--repo-root", session.workspace, "--timeout", "120"],
+      [join(EVAL_DIR, "router_eval.py"), "--host", "codex", "--probe", query, "--repo-root", session.workspace, "--timeout", "120"],
       // A runner without user namespaces cannot start Codex's sandbox; the probe's commands only read.
       { cwd: EVAL_DIR, env: { ...session.env(), MUGGLE_CODEX_SANDBOX: "danger-full-access" } },
     );
@@ -62,7 +62,7 @@ describe.skipIf(!CODEX_BIN || !HAS_PYTHON)("the routing eval's Codex harness in 
   beforeAll(async () => {
     await model.start();
     session.prepare(() => {
-      const prepare = spawnSync(PYTHON, [join(EVAL_DIR, "codex_session.py"), "prepare", "--codex-home", session.codexHome], {
+      const prepare = spawnSync(PYTHON, [join(EVAL_DIR, "codex_session.py"), "prepare", "--codex-home", session.codexHome, "--approve-skill-lookup"], {
         cwd: EVAL_DIR,
         env: session.env(),
         encoding: "utf-8",
@@ -81,6 +81,17 @@ describe.skipIf(!CODEX_BIN || !HAS_PYTHON)("the routing eval's Codex harness in 
       if (index === 1) return shellCall("open", readSkillCommand(request, "muggle-test"));
       return assistantMessage("Following the muggle-test skill.");
     });
+    expect(run.stdout.trim(), run.stderr).toBe("muggle-test");
+  }, LIVE_TIMEOUT_MS);
+
+  it("routes a named MCP skill fetch after a listing", async () => {
+    // A plugin mention makes deferred MCP tools available to the scripted
+    // model. The tracer must see the specific fetch, not infer it from the prompt.
+    const run = await probe((_request, index) => {
+      if (index === 0) return muggleToolCall("list", "muggle-local-skill-get", {});
+      if (index === 1) return muggleToolCall("open", "muggle-local-skill-get", { name: "muggle-test" });
+      return assistantMessage("Done.");
+    }, "$muggle:muggle-status list the available skills, then get the test instructions");
     expect(run.stdout.trim(), run.stderr).toBe("muggle-test");
   }, LIVE_TIMEOUT_MS);
 

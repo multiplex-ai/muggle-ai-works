@@ -54,11 +54,22 @@ def prepare_codex_home(codex_home: Path, codex_bin: str, checkout: Path) -> None
     install_tool_call_tracer(codex_home)
 
 
+def allow_skill_lookup(codex_home: Path) -> None:
+    """Allow only skill reads inside a disposable routing home."""
+    config = codex_home / "config.toml"
+    block = Path(__file__).with_name("codex-skill-lookup.toml").read_text(encoding="utf-8")
+    existing = config.read_text(encoding="utf-8") if config.exists() else ""
+    if block not in existing:
+        with config.open("a", encoding="utf-8") as handle:
+            handle.write("\n" + block)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Prepare a CODEX_HOME for the routing eval.")
     sub = ap.add_subparsers(dest="command", required=True)
     prepare = sub.add_parser("prepare", help="install the plugin from this checkout and the tool-call tracer")
     prepare.add_argument("--codex-home", default=os.environ.get("CODEX_HOME"), help="defaults to $CODEX_HOME")
+    prepare.add_argument("--approve-skill-lookup", action="store_true", help="allow read-only MCP skill fetches in a disposable eval home")
     prepare.add_argument("--codex-bin", default=os.environ.get("CODEX_BIN", "codex"))
     prepare.add_argument("--checkout", default=str(CHECKOUT_ROOT))
     args = ap.parse_args()
@@ -66,6 +77,8 @@ def main() -> None:
         ap.error("--codex-home is required when CODEX_HOME is unset")
     codex_home = Path(args.codex_home).resolve()
     prepare_codex_home(codex_home, args.codex_bin, Path(args.checkout).resolve())
+    if args.approve_skill_lookup:
+        allow_skill_lookup(codex_home)
     print(f"prepared {codex_home}: {CODEX_PLUGIN_ID} installed, tool-call tracer at {TOOL_CALL_TRACER_HOOK}")
 
 

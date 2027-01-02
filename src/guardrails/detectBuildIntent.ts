@@ -22,7 +22,7 @@ const SESSION_SLOT_ARGUMENT = /(^|\s)slug=\S/;
 /** Whether a natural-language prompt asks to build, fix, or drive a change through the dev cycle; slash commands and questions never do. */
 export function detectBuildIntent(prompt: string): boolean {
   const p = (prompt ?? "").trim();
-  if (!p || p.startsWith("/")) return false;
+  if (!p || p.startsWith("/") || p.startsWith("$muggle:")) return false;
   if (QUESTION.test(p)) return false;
   return BUILD.test(p) || DEVCYCLE.test(p);
 }

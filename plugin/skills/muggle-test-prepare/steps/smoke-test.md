@@ -10,6 +10,10 @@ All three probes must pass:
 
 Use the primitives in `dev-server-readiness.md`. Don't re-implement.
 
+Run the HTTP and body checks together in a **standalone GET** with the resolved service URL. For example, use `curl -sS -L --max-redirs 1 --max-time 3 -w '\nHTTP_STATUS=%{http_code}\n' "<serviceUrl>"` on Bash. Check the final status and inspect the body for broken-build markers. Keep response bodies and credentials out of the report.
+
+Read the log in a **separate tool call**. A startup banner alone leaves HTTP and body checks unverified. If output is missing or ambiguous, repeat the GET alone before deciding. A clean log cannot clear a failed GET. After each approved restart, collect fresh evidence for all applicable probes.
+
 ## Diagnose-and-fix loop
 
 **Consult the recipe first.** When a recorded resolution matches this signal on this service, apply it without asking, per [record-resolution](./record-resolution.md). The user already answered this question once.

@@ -1,5 +1,5 @@
 import { readdirSync, statSync } from "../service-isolation/guarded-fs.js";
-import { join } from "path";
+import { isAbsolute, join } from "path";
 import {
   CODEX_ACTIVE_WINDOW_MS,
   CODEX_LISTED_WINDOW_MS,
@@ -55,7 +55,8 @@ function readRolloutMeta(rolloutPath: string): RolloutMeta {
   const head = readFileHead(rolloutPath);
   if (head === undefined) return {};
   try {
-    const { payload } = JSON.parse(head.split("\n", 1)[0]) as { payload?: Record<string, unknown> };
+    const { type, payload } = JSON.parse(head.split("\n", 1)[0]) as { type?: string; payload?: Record<string, unknown> };
+    if (type !== "session_meta") return { cwd: cwdFromSessionHead(head) };
     return {
       ownId: optionalString(payload?.id),
       sessionId: optionalString(payload?.session_id),
@@ -90,6 +91,20 @@ function readRolloutTail(rolloutPath: string): RolloutTail {
     }
   }
   return tail;
+}
+
+/** Recheck the exact rollout just before dispatch: the PR lookup can take seconds. */
+export function canWakeCodexOwner(record: CodexSessionRecord): boolean {
+  if (!record.cwd || !isAbsolute(record.cwd) || record.turnStatus !== ClaudeTurnStatus.Idle) return false;
+  const meta = readRolloutMeta(record.rolloutPath);
+  if (meta.ownId !== record.sessionId || meta.cwd !== record.cwd) return false;
+  if (meta.sessionId !== undefined && meta.sessionId !== record.sessionId) return false;
+  try {
+    const current = statSync(record.rolloutPath);
+    return current.mtimeMs === record.lastActivityAtMs && current.size === record.rolloutBytes;
+  } catch {
+    return false;
+  }
 }
 
 /**

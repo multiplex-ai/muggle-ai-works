@@ -15,7 +15,8 @@
  *   - the owner-step tools: a project's secrets, the secret entry form, the wallet's payment methods
  *     and writes, and the local Gmail grant, so a run that must hand a step to the owner reads its
  *     evidence and a call it must not make is traced as a real call;
- *   - the project read's `dashboardUrl`, when the scenario scripts one.
+ *   - the project read's `dashboardUrl`, when the scenario scripts one;
+ *   - the taste profile tools, when the scenario declares a taste slot (taste-mock-tools.ts).
  * A tool named like a shared one refines it (see sequenced-mock-mcp.ts).
  */
 
@@ -39,6 +40,7 @@ import {
   WALLET_WRITE_ACKNOWLEDGEMENT,
 } from "../constants.js";
 import type { InputAwareMockToolSpec } from "../types.js";
+import { tasteMockToolSpecs } from "./taste-mock-tools.js";
 
 const optionalId = z.string().optional();
 
@@ -152,11 +154,16 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
       name: "muggle-remote-test-case-ancestors-get",
       description: "A test case's prerequisite chain in the test-plan graph (mock).",
       shape: { testCaseId: optionalId },
-      reply: (input) =>
-        fixtures.testCaseAncestors ?? {
-          ...DEFAULT_TEST_CASE_ANCESTORS,
-          testCaseId: input.testCaseId ?? DEFAULT_TEST_CASE_ANCESTORS.testCaseId,
-        },
+      reply: ({ testCaseId }) => {
+        // Newly created cases have no graph edges. A chain scoped to a different
+        // case must not leak into them. Keep scripted sequences and errors intact.
+        const chain = fixtures.testCaseAncestors as { testCaseId?: unknown; ancestors?: unknown } | undefined;
+        const unrelatedChain =
+          typeof testCaseId === "string" && createdTestCasesById.has(testCaseId) &&
+          typeof chain?.testCaseId === "string" && chain.testCaseId !== testCaseId && Array.isArray(chain.ancestors);
+        if (chain != null && !unrelatedChain) return chain;
+        return { ...DEFAULT_TEST_CASE_ANCESTORS, testCaseId: testCaseId ?? DEFAULT_TEST_CASE_ANCESTORS.testCaseId };
+      },
     },
     {
       name: "muggle-remote-test-script-get",
@@ -364,5 +371,6 @@ export function supplementalMockToolSpecs(fixtures: Fixtures): InputAwareMockToo
       },
       reply: () => ({ ok: true }),
     },
+    ...tasteMockToolSpecs(fixtures),
   ];
 }

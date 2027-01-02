@@ -1,7 +1,8 @@
 import { mkdirSync, utimesSync, writeFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { activeCodexSessionsOf, listCodexSessions } from "../../watch/codex-sessions.js";
+import { activeCodexSessionsOf, canWakeCodexOwner, listCodexSessions } from "../../watch/codex-sessions.js";
+import { resolveCodexExecutable } from "../../watch/codex-executable.js";
 import { ClaudeTurnStatus } from "../../watch/types.js";
 import { makeTempDir } from "./fixtures.js";
 
@@ -26,6 +27,24 @@ function metaOf(id: string, sessionId: string = id): unknown {
 const turnEvent = (type: string): unknown => ({ type: "event_msg", payload: { type: type } });
 
 describe("listCodexSessions", () => {
+  it("refuses a stale turn snapshot or mismatching owner identity before launching", () => {
+    const dir = makeTempDir("codex-owner");
+    const meta = { type: "session_meta", payload: { id: SESSION_A, cwd: dir } };
+    const path = writeRollout(dir, "2026/12/28", SESSION_A, 60_000, [meta, turnEvent("task_complete")]);
+    const record = listCodexSessions(dir, NOW_MS)[0];
+    expect(canWakeCodexOwner(record)).toBe(true);
+    expect(canWakeCodexOwner({ ...record, sessionId: SESSION_B })).toBe(false);
+    writeFileSync(path, JSON.stringify(turnEvent("task_started")), { flag: "a" });
+    expect(canWakeCodexOwner(record)).toBe(false);
+  });
+
+  it("prefers a native Windows executable and never executes a shim through a shell", () => {
+    const env = { PATH: ".;C:\\Program Files\\Codex", APPDATA: "C:\\User\\AppData" };
+    expect(resolveCodexExecutable("win32", env, "x64", () => true)).toBe("C:\\Program Files\\Codex\\codex.exe");
+    expect(resolveCodexExecutable("win32", env, "x64", (path) => path.includes("vendor"))).toContain("vendor\\x86_64-pc-windows-msvc\\bin\\codex.exe");
+    expect(resolveCodexExecutable("win32", env, "x64", (path) => path.endsWith(".cmd"))).toBeUndefined();
+  });
+
   it("names a session by its own record, not by the file's last id", () => {
     const sessionsDir = makeTempDir("codex");
     const rolloutPath = writeRollout(sessionsDir, "2026/12/28", `${SESSION_A}_${SESSION_B}`, 60_000, [metaOf(SESSION_A)]);

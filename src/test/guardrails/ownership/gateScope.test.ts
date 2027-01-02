@@ -41,13 +41,24 @@ describe("resolveWalkthroughScope", () => {
     expect(resolveWalkthroughScope({ ...state, e2eTestedChanges: undefined }, undefined).isBranchPrInScope).toBe(true);
   });
 
-  it("covers every PR once the user's own file says always", () => {
+  function saveWalkthroughPreference(savedValue: string): void {
     mkdirSync(join(home, ".muggle-ai"), { recursive: true });
     writeFileSync(
       join(home, ".muggle-ai", "preferences.json"),
-      JSON.stringify({ version: 1, preferences: { postPRVisualWalkthrough: "always" } }),
+      JSON.stringify({ version: 1, preferences: { postPRVisualWalkthrough: savedValue } }),
     );
+  }
+
+  it("covers every PR once the user's own file says always", () => {
+    saveWalkthroughPreference("always");
     expect(resolveWalkthroughScope(state, OTHER).isPrInScope(OTHER_PR)).toBe(true);
+  });
+
+  it.each(["ask", "never"])("under %s covers Muggle's PR and the tested change's PR, and no other hand-made PR", (savedValue) => {
+    saveWalkthroughPreference(savedValue);
+    expect(resolveWalkthroughScope(state, OTHER).isPrInScope(OTHER_PR)).toBe(false);
+    expect(resolveWalkthroughScope(state, OTHER).isPrInScope(TESTED_PR)).toBe(true);
+    expect(resolveWalkthroughScope({ ...state, mugglePrs: [OTHER_PR] }, OTHER).isPrInScope(OTHER_PR)).toBe(true);
   });
 });
 

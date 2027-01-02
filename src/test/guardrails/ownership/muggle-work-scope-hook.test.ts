@@ -158,6 +158,88 @@ describe("which work each guardrail hook acts on", () => {
       setUserPreferences({ autoE2ETest: "always", autoWatchPR: "always", postPRVisualWalkthrough: "always" });
       expect(mergePr()).toBe("{}");
     });
+
+    it.each(["ask", "never"])("autoWatchPR=%s leaves the hold on Muggle's own PR", (savedValue) => {
+      setUserPreferences({ autoWatchPR: savedValue });
+      invokeSkill("muggle:muggle-status");
+      openPr();
+      reportPrOpen();
+      expect(endTurn("watch-gate")).toContain('"block"');
+    });
+
+    it("autoWatchPR=always releases ordinary work once a live watch covers the PR", () => {
+      setUserPreferences({ autoWatchPR: "always" });
+      openPr();
+      reportPrOpen();
+      expect(endTurn("watch-gate")).toContain(PR_URL);
+      writeSessionSlotFiles(home, "web-pr7", {
+        "prs.json": JSON.stringify([{ repo: "acme/web", number: 7, url: PR_URL, state: "open" }]),
+        "watch-heartbeat": "",
+      });
+      expect(endTurn("watch-gate")).toBe("{}");
+    });
+
+    it("autoWatchPR=always releases ordinary work on a declared watch skip", () => {
+      setUserPreferences({ autoWatchPR: "always" });
+      openPr();
+      reportPrOpen();
+      expect(endTurn("watch-gate")).toContain('"block"');
+      runHook("record-tests", shellCall('echo "MUGGLE_WATCH_SKIP: I watch this one"', "MUGGLE_WATCH_SKIP: I watch this one"));
+      expect(endTurn("watch-gate")).toBe("{}");
+    });
+
+    it("autoWatchPR is read when the turn ends, so turning it off lifts the hold on ordinary work", () => {
+      setUserPreferences({ autoWatchPR: "always" });
+      openPr();
+      reportPrOpen();
+      expect(endTurn("watch-gate")).toContain('"block"');
+      setUserPreferences({ autoWatchPR: "never" });
+      expect(endTurn("watch-gate")).toBe("{}");
+    });
+
+    it("autoWatchPR=always asks for no watch on a PR another command only mentions", () => {
+      setUserPreferences({ autoWatchPR: "always" });
+      expect(openPr("gh pr view 7")).toBe("{}");
+      reportPrOpen();
+      expect(endTurn("watch-gate")).toBe("{}");
+    });
+
+    it("autoE2ETest=ask leaves the E2E hold on Muggle's own work", () => {
+      setUserPreferences({ autoE2ETest: "ask" });
+      invokeSkill("muggle:muggle-status");
+      passUnitTests();
+      expect(endTurn("e2e-gate")).toContain('"block"');
+    });
+
+    it("autoE2ETest=always holds ordinary work on passing unit tests alone, and a verified skip releases it", () => {
+      setUserPreferences({ autoE2ETest: "always" });
+      writeFileSync(join(ordinaryTree, "package.json"), JSON.stringify({ scripts: { test: "vitest" } }));
+      passUnitTests();
+      expect(endTurn("e2e-gate")).toContain('"block"');
+      const skipCommand = 'echo "MUGGLE_E2E_SKIP: NO_WEB_SURFACE: a command-line tool"';
+      runHook("record-tests", shellCall(skipCommand, "MUGGLE_E2E_SKIP: NO_WEB_SURFACE: a command-line tool"));
+      expect(endTurn("e2e-gate")).toBe("{}");
+    });
+
+    it("autoE2ETest=always refuses a skip that is only a judgment, which ask accepts on Muggle's work", () => {
+      const judgmentSkip = (): string => {
+        passUnitTests();
+        const skipCommand = 'echo "MUGGLE_E2E_SKIP: NOT_APPLICABLE: only the error log wording changed"';
+        runHook("record-tests", shellCall(skipCommand, "MUGGLE_E2E_SKIP: NOT_APPLICABLE: only the error log wording changed"));
+        return endTurn("e2e-gate");
+      };
+      invokeSkill("muggle:muggle-status");
+      setUserPreferences({ autoE2ETest: "always" });
+      expect(judgmentSkip()).toContain('"block"');
+      setUserPreferences({ autoE2ETest: "ask" });
+      expect(judgmentSkip()).toBe("{}");
+    });
+
+    it("postPRVisualWalkthrough=never leaves the walkthrough comment on Muggle's own PR", () => {
+      setUserPreferences({ postPRVisualWalkthrough: "never" });
+      invokeSkill("muggle:muggle-status");
+      expect(openPr()).toContain("walkthrough comment");
+    });
   });
 
   describe("a new user", () => {

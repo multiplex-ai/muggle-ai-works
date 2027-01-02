@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { AGENT_BUILTIN_TOOLS, NO_USER_RESPONSE, SKILL_BUILTIN_TOOLS } from "../src/constants.js";
 import { decideToolUse, toPreToolUseOutput } from "../src/tools/policy.js";
 import { createBashResponder, createToolResponder } from "../src/tools/scripted-replies.js";
-import { scenarioToolName, sessionToolName, toolAttemptsInMessage } from "../src/tools/trace.js";
+import { printedTextsInMessage, scenarioToolName, sessionToolName, toolAttemptsInMessage } from "../src/tools/trace.js";
 import { ScriptedTool, type ToolPolicyContext } from "../src/types.js";
 
 const realHome = path.join(os.tmpdir(), "users", "dev");
@@ -161,6 +161,18 @@ describe("tool attempt trace", () => {
     expect(toolAttemptsInMessage({ type: "assistant", parent_tool_use_id: "toolu_1", message: toolUse })).toEqual([]);
     expect(toolAttemptsInMessage({ type: "user", message: toolUse })).toEqual([]);
     expect(scenarioToolName("mcp__plugin_muggle_muggle__x")).toBe("mcp__plugin_muggle_muggle__x");
+  });
+
+  it("reads the text a main-thread message printed, and none from a subagent or the user", () => {
+    const message = {
+      content: [
+        { type: "text", text: "✓ Continuing as ada@example.com" },
+        { type: "tool_use", name: "Bash", input: {} },
+      ],
+    };
+    expect(printedTextsInMessage({ type: "assistant", message: message })).toEqual(["✓ Continuing as ada@example.com"]);
+    expect(printedTextsInMessage({ type: "assistant", parent_tool_use_id: "toolu_1", message: message })).toEqual([]);
+    expect(printedTextsInMessage({ type: "user", message: message })).toEqual([]);
   });
 
   it("names a tool as the session calls it, the inverse of the scenario name", () => {

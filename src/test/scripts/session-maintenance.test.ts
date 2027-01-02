@@ -236,14 +236,24 @@ describe.skipIf(!hasBash)("session-maintenance.sh version lookup", () => {
     expect(run.upgradeAvailable).toBe("5.32.0|5.33.0");
   });
 
+  function saveCheckForUpdates(home: string, savedValue: string): void {
+    mkdirSync(join(home, ".muggle-ai"), { recursive: true });
+    writeFileSync(
+      join(home, ".muggle-ai", "preferences.json"),
+      JSON.stringify({ preferences: { checkForUpdates: savedValue } }, null, 2),
+    );
+  }
+
+  it.each(["always", "ask"])("looks the lane up under checkForUpdates=%s", (savedValue) => {
+    const run = runLookup("5.32.0", { latest: "5.33.0" }, (_cacheDirectory, home) => saveCheckForUpdates(home, savedValue));
+    expect(run.npmArguments).toContain("dist-tags.latest");
+    expect(run.upgradeAvailable).toBe("5.32.0|5.33.0");
+  });
+
   it("makes no lookup and clears the notice under checkForUpdates=never", () => {
     const run = runLookup("5.32.0", { latest: "5.33.0" }, (cacheDirectory, home) => {
       writeFileSync(join(cacheDirectory, "upgrade-available"), "5.32.0|5.33.0");
-      mkdirSync(join(home, ".muggle-ai"), { recursive: true });
-      writeFileSync(
-        join(home, ".muggle-ai", "preferences.json"),
-        JSON.stringify({ preferences: { checkForUpdates: "never" } }, null, 2),
-      );
+      saveCheckForUpdates(home, "never");
     });
     expect(run.npmArguments).toBe("");
     expect(run.upgradeAvailable).toBeUndefined();

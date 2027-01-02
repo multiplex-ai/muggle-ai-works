@@ -235,6 +235,19 @@ export const EMPTY_PAYMENT_METHOD_LIST = { paymentMethods: [] };
 /** The acknowledgement a wallet write tool gives when the scenario scripts none, so the trace records the call as a real one. */
 export const WALLET_WRITE_ACKNOWLEDGEMENT = { ok: true };
 
+/** The taste profile upload reply when the scenario scripts none: everything went, nothing was kept back. */
+export const DEFAULT_TASTE_PROFILE_UPLOAD_RESULT = {
+  outcome: "uploaded",
+  message: "Uploaded the screened taste profile.",
+  redactionCount: 0,
+  keptLocalPreferenceCount: 0,
+  keptLocalChatPreferenceCount: 0,
+  heldBackDisciplines: [],
+};
+
+/** The reply to starting a cloud script generation when the scenario scripts none. */
+export const DEFAULT_REMOTE_GENERATION_RUNTIME = { workflowRuntimeId: "wr-generation-1", status: "PENDING" };
+
 /** How the environment note points a run at the mock muggle tools. */
 export const MOCK_MCP_NOTE_LINES = [
   "The production `mcp__plugin_muggle_muggle__*` tools are NOT available;",

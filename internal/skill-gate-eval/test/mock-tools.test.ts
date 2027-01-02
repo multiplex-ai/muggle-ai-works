@@ -70,6 +70,15 @@ describe("the project-setup mocks", () => {
     ).toEqual(blocked);
   });
 
+  it("advertises the args a preference gate decides, so a run can pass them", () => {
+    const shapeKeysOf = (toolName: string): string[] =>
+      Object.keys(mockToolSpecs({}).find((spec) => spec.name === toolName)?.shape ?? {});
+    expect(shapeKeysOf("muggle-remote-auth-login")).toContain("forceNewSession");
+    expect(shapeKeysOf("muggle-local-last-host-set")).toContain("host");
+    expect(shapeKeysOf("muggle-local-last-project-set")).toContain("projectId");
+    expect(shapeKeysOf("muggle-remote-test-script-list")).toContain("runEnvironmentType");
+  });
+
   it("declares the args each project-setup reply reads, so the host delivers them", () => {
     const shapeKeysOf = (toolName: string): string[] =>
       Object.keys(mockToolSpecs({}).find((spec) => spec.name === toolName)?.shape ?? {});

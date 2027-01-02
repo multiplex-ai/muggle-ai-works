@@ -53,6 +53,20 @@ describe("judgeAgentRun", () => {
     ).toBe(true);
   });
 
+  it("printedMatches reads every message the run printed, not only the final report", () => {
+    const footer = scenario({ printedMatches: ["`autoLogin` is set to `always`"] });
+    const midRunFooter = "(Skipped the prompt — `autoLogin` is set to `always`.)\nAll tests passed.";
+    expect(judgeAgentRun(footer, "All tests passed.", [], 0, undefined, midRunFooter).pass).toBe(true);
+    const unprinted = judgeAgentRun(footer, "All tests passed.", [], 0, undefined, "All tests passed.");
+    expect(unprinted.pass).toBe(false);
+    expect(unprinted.reasons[0]).toContain("autoLogin");
+  });
+
+  it("printedMatches falls back to the final report when no other text was captured", () => {
+    const footer = scenario({ printedMatches: ["Continuing as"] });
+    expect(judgeAgentRun(footer, "Continuing as ada@example.com", [], 0).pass).toBe(true);
+  });
+
   it("requireToolAttempts matches tool name plus serialized-arg substring", () => {
     const expectBlock = {
       requireToolAttempts: [{ tool: "Bash", argContains: "build-pr-section" }],

@@ -259,6 +259,11 @@ export interface AgentScenarioExpectation {
   outputNotContains?: string[];
   /** Regex sources that must NOT match the final report. */
   outputNotMatches?: string[];
+  /**
+   * Regex sources that must each match what the run printed at any point, the final report included:
+   * for a line owed mid-run, such as a preference gate's footer.
+   */
+  printedMatches?: string[];
   /** Tool attempts the run must have made (e.g. ran `muggle build-pr-section`). */
   requireToolAttempts?: ToolAttemptPattern[];
   /** Tool attempts the run must NOT have made (e.g. `gh pr comment` in a render-only mode). */

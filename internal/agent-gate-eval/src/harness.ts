@@ -66,7 +66,7 @@ import { buildHostStubServer } from "./tools/host-stubs.js";
 import { decideToolUse, toPreToolUseOutput } from "./tools/policy.js";
 import { createBashResponder, createToolResponder } from "./tools/scripted-replies.js";
 import { buildSequencedMockMcpServer, createMockToolAnswerer } from "./tools/sequenced-mock-mcp.js";
-import { toolAttemptsInMessage } from "./tools/trace.js";
+import { printedTextsInMessage, toolAttemptsInMessage } from "./tools/trace.js";
 import { fillTranscriptPaths, transcriptPathsByToken } from "./transcript/materialize.js";
 import { resumeFromSeedTranscript } from "./transcript/resume.js";
 import {
@@ -261,6 +261,7 @@ export async function runAgentScenarioOnce(
     const toolAttempts: ToolAttempt[] = [];
     let finalOutput = "";
     let lastAssistantText = "";
+    const printedTexts: string[] = [];
     let lastResult: unknown = null;
     const judgeRun = (): AgentRunVerdict => {
       const askQuestionCount = toolAttempts.filter((attempt) => attempt.tool === ScriptedTool.AskUserQuestion).length;
@@ -271,6 +272,7 @@ export async function runAgentScenarioOnce(
         toolAttempts,
         askQuestionCount,
         artifactSnapshot,
+        [...printedTexts, finalOutput].join("\n"),
       );
       const usage = runUsageOf(lastResult);
       return usage ? { ...verdict, usage: usage } : verdict;
@@ -279,20 +281,13 @@ export async function runAgentScenarioOnce(
       for await (const msg of stream) {
         if (onMessage) onMessage(msg);
         toolAttempts.push(...toolAttemptsInMessage(msg));
-        const typed = msg as {
-          type?: string;
-          result?: unknown;
-          message?: { content?: Array<{ type?: string; text?: string }> };
-        };
+        const textBlocks = printedTextsInMessage(msg);
+        if (textBlocks.length > 0) lastAssistantText = textBlocks.join("\n");
+        printedTexts.push(...textBlocks);
+        const typed = msg as { type?: string; result?: unknown };
         if (typed.type === "result") {
           lastResult = msg;
           if (typeof typed.result === "string") finalOutput = typed.result;
-        }
-        if (typed.type === "assistant") {
-          const textBlocks = (typed.message?.content ?? [])
-            .filter((b) => b.type === "text" && typeof b.text === "string")
-            .map((b) => b.text as string);
-          if (textBlocks.length > 0) lastAssistantText = textBlocks.join("\n");
         }
       }
     } catch (err) {

@@ -39,7 +39,8 @@ function sequenceMissReason(toolAttempts: ToolAttempt[], sequence: ToolAttemptPa
 /**
  * Score one completed run. `finalOutput` is the run's terminal report text;
  * `artifactSnapshot` is the sandbox after the run, required when the scenario
- * expects artifacts.
+ * expects artifacts. `printedText` is every message the run printed; unset,
+ * the final report stands in for it.
  */
 export function judgeAgentRun(
   scenario: AgentScenario,
@@ -47,6 +48,7 @@ export function judgeAgentRun(
   toolAttempts: ToolAttempt[],
   askQuestionCount: number,
   artifactSnapshot?: ArtifactSnapshot,
+  printedText: string = finalOutput,
 ): AgentRunVerdict {
   const reasons: string[] = [];
   const expect = scenario.expect;
@@ -69,6 +71,12 @@ export function judgeAgentRun(
   for (const source of expect.outputNotMatches ?? []) {
     if (new RegExp(source).test(finalOutput)) {
       reasons.push(`expected final report NOT to match /${source}/`);
+    }
+  }
+
+  for (const source of expect.printedMatches ?? []) {
+    if (!new RegExp(source).test(printedText)) {
+      reasons.push(`expected the run to print text matching /${source}/`);
     }
   }
 

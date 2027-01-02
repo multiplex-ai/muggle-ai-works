@@ -189,9 +189,9 @@ import {
 } from "./commentReply.js";
 import { commitThread, readLedger } from "./ledger/store.js";
 import { claimThread, coverComments, refreshHumanComments, uncoveredComments } from "./ledger/obligations.js";
-import { detectBuildIntent, isEvalRepairRequest, isMuggleDoForwardInvocation } from "./detectBuildIntent.js";
+import { detectBuildIntent, isMuggleDoForwardInvocation } from "./detectBuildIntent.js";
 import { callFailed } from "./callOutcome.js";
-import { flattenToolResponse } from "./toolResponse.js";
+import { catchOutputEvents } from "./outputEvents.js";
 import { evaluateReportPost } from "./reportGate.js";
 import { evaluateReviewThreadResolve } from "./reviewThreadResolve.js";
 import { evaluateDraftPr } from "./draftPr.js";
@@ -488,23 +488,9 @@ function resolveTestedChange(): ChangeIdentity | undefined {
   return isE2ERun(input) ? resolveTreeChange(input.tool_input?.cwd ?? input.cwd) : undefined;
 }
 
-function committedEvalRepair(state: GuardrailState, command: string): boolean {
-  // A score report, a test pass or a failed commit does not create a PR obligation.
-  if (host !== HostId.Codex || !state.evalRepairPending || state.muggleBuildEntered) return false;
-  if (!/(?:^|[;&|\n])\s*git\s+(?:-C\s+(?:"[^"]+"|'[^']+'|\S+)\s+)?commit\b/i.test(command)) return false;
-  return /^\[[^\]\r\n]+ [0-9a-f]{7,64}\] /m.test(flattenToolResponse(input.tool_response))
-    && resolvePreferenceValue(PreferenceKey.AutoRouteBuildToMuggleDo) === PreferenceValue.Always
-    && resolvePreferenceValue(PreferenceKey.AutoCreatePR) === PreferenceValue.Always;
-}
-
 function recordTests(): string {
   const cmd = input.tool_input?.command ?? "";
   const stateBefore = readState(sessionId);
-  if (committedEvalRepair(stateBefore, cmd)) {
-    commitStateMutation(sessionId, {
-      kind: StateMutationKind.Fields, fields: { muggleBuildEntered: true, evalRepairPending: false },
-    });
-  }
   const judgedSkip = judgeE2eSkip(input, stateBefore);
   const acceptedSkip = judgedSkip?.accepted ? judgedSkip.skip : null;
   const skipCheckout = (judgedSkip?.accepted ? judgedSkip.checkout : undefined) ?? input.cwd;
@@ -989,10 +975,6 @@ function reapedWorkGate(): string {
 
 function buildFollowthroughGate(): string {
   const state = readState(sessionId);
-  // A report-only turn must never bind a later, unrelated commit.
-  if (state.evalRepairPending) {
-    commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { evalRepairPending: false } });
-  }
   const decision = buildFollowthroughDecision(state);
   if (decision.action === BuildFollowthroughAction.Release) return releaseGate("buildSkipped");
   if (decision.action === BuildFollowthroughAction.None) return "{}";
@@ -1223,13 +1205,6 @@ function isWalkthroughInstall(prompt: string): boolean {
 function buildRouter(): string {
   const prompt = input.prompt ?? "";
   const isMuggleDoInvoked = isMuggleDoForwardInvocation(prompt);
-  if (host === HostId.Codex && !isMuggleDoInvoked && isEvalRepairRequest(prompt)) {
-    commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { evalRepairPending: true } });
-    return envelope("UserPromptSubmit",
-      "Run the requested evaluations. If repairs are needed, follow autoRouteBuildToMuggleDo before editing. " +
-      "When set to always, enter " + muggleSkill("/muggle-do") + " for the repair and follow autoCreatePR. " +
-      "A score report alone needs no PR.", host);
-  }
   if (!isMuggleDoInvoked && !detectBuildIntent(prompt)) return "{}";
   // The user already chose the pipeline the advice would offer, and choosing it is what makes the build Muggle's.
   if (isMuggleDoInvoked) {
@@ -1264,13 +1239,26 @@ function closingAssistantText(): string {
   if (typeof input.last_assistant_message === "string") return input.last_assistant_message;
   const transcriptPath = input.transcript_path;
   if (!transcriptPath) return "";
-  try {
-    return lastAssistantText(
-      readFileSync(transcriptPath, "utf-8").slice(-CAPABILITY_CLAIM_TRANSCRIPT_TAIL_BYTES),
-    );
-  } catch {
-    return "";
+  return lastAssistantText(readFileTail(transcriptPath, CAPABILITY_CLAIM_TRANSCRIPT_TAIL_BYTES) ?? "");
+}
+
+// Feed a short notice back into the same chat. A Stop continuation has no
+// authority to perform the work itself. The agent decides what is appropriate.
+function outputEvents(): string {
+  if (!input.session_id || input.agent_type) return "{}";
+  const state = readState(sessionId);
+  if (input.hook_event_name === "UserPromptSubmit") {
+    if (state.notifiedOutputEvents?.length) {
+      commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { notifiedOutputEvents: [] } });
+    }
+    return "{}";
   }
+  if (input.hook_event_name !== "Stop") return "{}";
+  const events = catchOutputEvents(closingAssistantText(), state, (key) => resolvePreferenceValue(key));
+  if (!events.length) return "{}";
+  const notifiedOutputEvents = [...(state.notifiedOutputEvents ?? []), ...events.map((event) => event.id)];
+  commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { notifiedOutputEvents: notifiedOutputEvents } });
+  return blockStop(events.map((event) => `[Muggle ${event.id}] ${event.notice}`).join("\n"), host);
 }
 
 function capabilityClaimGate(): string {
@@ -1478,6 +1466,7 @@ function runFiringGates(): string {
 const handlers: Record<string, () => string> = {
   run: runFiringGates,
   "pr-opened": prOpened,
+  "output-events": outputEvents,
   "capability-claim-gate": capabilityClaimGate,
   "pr-terminal": prTerminal,
   "offer-ran": offerRan,

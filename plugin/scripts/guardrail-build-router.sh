@@ -39,7 +39,7 @@ GUARDRAIL_SUBCOMMAND="build-router"
 
 # Matched case-insensitively as substrings, so "muggle-do" and "mdo" cover every
 # /muggle-do, /muggle:mdo and $mdo spelling.
-BUILD_ROUTER_WORDS=(eval implement build add create write fix refactor "wire up" "hook up" make "change the" conflict merged passing green muggle-do mdo)
+BUILD_ROUTER_WORDS=(implement build add create write fix refactor "wire up" "hook up" make "change the" conflict merged passing green muggle-do mdo)
 
 guardrail_wants() {
   local is_already_routed=""
@@ -63,7 +63,7 @@ guardrail_wants() {
   local muggle_do_command_pattern="$leading_space"'[/$]([A-Za-z0-9_-]+:)?(muggle-do|mdo)([[:space:]]|\\|"|$)'
   local is_rejected_by_node=1
   shopt -s nocasematch
-  if [[ -n $is_already_routed && ! $prompt_head =~ $muggle_do_command_pattern && $prompt_onward != *eval* ]]; then
+  if [[ -n $is_already_routed && ! $prompt_head =~ $muggle_do_command_pattern ]]; then
     is_rejected_by_node=0
   elif [[ $prompt_head =~ $question_pattern ]]; then
     is_rejected_by_node=0

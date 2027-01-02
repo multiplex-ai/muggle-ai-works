@@ -12,7 +12,7 @@ set -uo pipefail
 #
 # Mirrors guardrail-watch-gate.sh: synchronous (only a sync Stop hook can block
 # the turn end), fires on EVERY turn end, and pre-filters in shell so Node spawns
-# only for a Muggle build or a pending eval repair with no PR. On the
+# only when a Muggle build was entered and no PR was handled. On the
 # overwhelming majority of turns none was, so the state file
 # is absent or the flag is unset and we return {} in-shell, never paying Node
 # cold-start. Degrades to {}.
@@ -25,7 +25,7 @@ GUARDRAIL_SUBCOMMAND="build-followthrough-gate"
 
 guardrail_wants() {
   guardrail_load_state \
-    && { guardrail_state_has '"muggleBuildEntered": true' || guardrail_state_has '"evalRepairPending": true'; } \
+    && guardrail_state_has '"muggleBuildEntered": true' \
     && guardrail_state_has '"prsHandled": []' \
     && ! guardrail_state_has '"buildSkipped": true'
 }

@@ -19,15 +19,6 @@ const DECISION_ANSWER = /\bdecision\s+\S+\s+choice=/i;
 const CLEANUP_DIRECTIVE = /\bcleanup\b/i;
 const SESSION_SLOT_ARGUMENT = /(^|\s)slug=\S/;
 
-/** Conditional routing for evaluation requests that also ask for a working result. */
-export function isEvalRepairRequest(prompt: string): boolean {
-  const p = prompt.trim();
-  return !/^[/$]/.test(p) && !QUESTION.test(p)
-    && /\beval(?:uation)?s?\b/i.test(p)
-    && /\b(?:ensure|make sure|fix|repair|resolve|clear|pass all|bring to parity)\b/i.test(p)
-    && !/\b(?:read.only|report only|no (?:changes|edits|pr)|(?:do not|don't) (?:edit|change|open|push|commit))\b/i.test(p);
-}
-
 /** Whether a natural-language prompt asks to build, fix, or drive a change through the dev cycle; slash commands and questions never do. */
 export function detectBuildIntent(prompt: string): boolean {
   const p = (prompt ?? "").trim();

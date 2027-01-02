@@ -874,39 +874,37 @@ describe("guardrail hook execution under Codex (cli entry)", () => {
     }).stdout;
   }
 
-  it.each([
-    ["fresh defaults", {}, true],
-    ["automatic", { autoCreatePR: "always", autoRouteBuildToMuggleDo: "always" }, true],
-    ["manual PRs", { autoCreatePR: "never" }, false],
-    ["ask before routing", { autoRouteBuildToMuggleDo: "ask" }, false],
-  ] as const)("eval remediation follows the PR preference after a real commit (%s)", (_label, preferences, owed) => {
-    const session = { session_id: "eval-repair" };
+  it("reports an output event once, resets on user input, and keeps raw prose out of hook state", () => {
+    const session = { session_id: "output-events" };
+    const stop = { ...session, hook_event_name: "Stop",
+      last_assistant_message: "The fixes remain unpublished. No PR was opened. Private example 1234." };
+    const result = JSON.parse(runHook("output-events", stop));
+    expect(result.decision).toBe("block");
+    expect(result.reason).toContain("[Muggle PR_PENDING]");
+    expect(result.reason).not.toContain("Private example");
+    expect(readFileSync(guardrailStateFile(home, session.session_id), "utf8")).not.toContain("Private example");
+    expect(runHook("output-events", stop)).toBe("{}");
+    expect(runHook("output-events", { ...session, hook_event_name: "UserPromptSubmit", prompt: "continue" })).toBe("{}");
+    expect(runHook("output-events", stop)).toContain("PR_PENDING");
+  });
+
+  it("uses Claude assistant prose, excluding user and tool content", () => {
+    const transcript = join(home, "events.jsonl");
+    const event = { session_id: "output-transcript", transcript_path: transcript, hook_event_name: "Stop" };
+    writeFileSync(transcript, [
+      { type: "user", message: { content: "The fix is committed locally." } },
+      { type: "assistant", message: { content: [{ type: "tool_use", input: "The fix is committed locally." }] } },
+    ].map((line) => JSON.stringify(line)).join("\n"));
+    expect(runHook("output-events", event, "claude")).toBe("{}");
+    writeFileSync(transcript, JSON.stringify({ type: "assistant", message: { content: "PR #42 has no watcher." } }));
+    expect(runHook("output-events", event, "claude")).toContain("WATCH_PENDING");
+  });
+
+  it("respects the user's PR preference on a fresh hook home", () => {
     mkdirSync(join(home, ".muggle-ai"), { recursive: true });
-    if (Object.keys(preferences).length) {
-      writeFileSync(join(home, ".muggle-ai", "preferences.json"), JSON.stringify({ preferences }));
-    }
-    const submit = (prompt: string) => runHook("build-router", { ...session, prompt });
-    const shell = (command: string, output: string) => runHook("record-tests", {
-      ...session, tool_name: "Bash", tool_input: { command }, tool_response: output,
-    });
-    const stop = () => runHook("build-followthrough-gate", session);
-    expect(submit("Run the CI evals and report scores")).toBe("{}");
-    expect(submit("Run all the CI evals for Codex and make sure everything works")).toContain("$muggle:muggle-do");
-    shell("pnpm test", "Tests  41 passed (41)");
-    expect(stop()).toBe("{}");
-    shell("git commit -m other", "[other 1abc234] other");
-    expect(stop()).toBe("{}");
-    submit("Run the evals and ensure parity");
-    shell("git commit -m repair", "nothing to commit");
-    expect(stop()).toBe("{}");
-    submit("Run the evals and fix failures");
-    shell("Set-Location repo; git commit -m repair", "[feature/evals 1abc234] repair");
-    shell('echo "MUGGLE_E2E_SKIP: NO_PR: no open PR"', "");
-    if (owed) expect(JSON.parse(stop()).decision).toBe("block");
-    else expect(stop()).toBe("{}");
-    runHook("pr-opened", { ...session, tool_name: "Bash", tool_input: { command: "gh pr create" },
-      tool_response: "https://github.com/o/r/pull/79" });
-    expect(stop()).toBe("{}");
+    writeFileSync(join(home, ".muggle-ai", "preferences.json"), JSON.stringify({ preferences: { autoCreatePR: "never" } }));
+    expect(runHook("output-events", { session_id: "manual-pr", hook_event_name: "Stop",
+      last_assistant_message: "The fix is committed locally." })).toBe("{}");
   });
 
   it("pr-opened: reads the PR url out of Codex's string output and names the skill as Codex spells it", () => {
@@ -1140,11 +1138,6 @@ describe.skipIf(process.platform === "win32")("guardrail wrapper pre-filter (no 
         event({ session_id: "cm-d", transcript_path: null, last_assistant_message: closingMessage }),
       ),
     ).toContain(NODE_RAN);
-  });
-
-  it("forwards eval remediation prompts and commit results to the guardrails", () => {
-    expect(runWrapper("guardrail-build-router.sh", event({ session_id: "eval", prompt: "run evals and ensure parity" }))).toContain(NODE_RAN);
-    expect(runWrapper("guardrail-record-tests.sh", event({ session_id: "eval", tool_input: { command: "git commit -m repair" } }))).toContain(NODE_RAN);
   });
 
   it("build-router: skips Node on a non-build prompt, spawns it on a build ask", () => {

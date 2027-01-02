@@ -310,6 +310,15 @@ describe.skipIf(!CODEX_BIN)("the muggle plugin in a real Codex", () => {
     }, LIVE_TIMEOUT_MS);
   });
 
+  it("sends the agent a single output event for local changes without opening a PR itself", async () => {
+    const run = await session.exec("Review the evaluation results", () =>
+      assistantMessage("The fixes are committed locally. No PR was opened."));
+    expect(run.status, run.stderr).toBe(0);
+    noHookFailed(run);
+    expect(run.requests).toHaveLength(2);
+    expect(hookPrompts(run.requests[1]).join(" ")).toContain("PR_PENDING");
+  }, LIVE_TIMEOUT_MS);
+
   it("routes installation of the existing walkthrough workflow directly to ci-install", async () => {
     const run = await session.exec("Add Muggle to our GitHub Actions workflow", () => assistantMessage("Done."));
     expect(run.status, run.stderr).toBe(0);

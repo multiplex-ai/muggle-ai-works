@@ -26,6 +26,7 @@ Resolve without prompting; use as questionnaire defaults:
 4. Existing test-user secrets — `muggle-remote-secret-list` per candidate project (`managed_profile_email` / `managed_profile_password`).
 5. Auth0 tenant for local dev — grep the repo env file for `*AUTH0_DOMAIN*`.
 6. E2E run instructions — read `~/.muggle-ai/e2e-instructions/<key>.md` when it exists, keyed on this stack's identity. It records startup order, manual steps, and local gotchas. Treat it as read-only input: surface its gotchas rather than re-deriving them, and never re-ask what it already answers. Absent is normal — proceed without it.
+7. Test targets — run [`test-preflight.md`](test-preflight.md) with `--unattended` and the PR's changed files. Never judge the app type or the location another way.
 
 ## Questions
 
@@ -49,6 +50,7 @@ Skip the forward-only questions (task scope, repo, branch, PR target, worktree, 
 Write to `state.md` under a `## Pre-flight answers` block:
 
 - `Validation: <local-e2e | staging-replay | unit-only | skip>`
+- `Test targets: <target → action — reason>, … | undecided — reason` — preflight's answer; `web → use-web-rules` runs as the strategy says
 - `Local URL: <url | N/A>`
 - `Backend status: <up | down | N/A>`
 - `Ring: <ring> (<source>) | open — <rings found>` — the cycle's ring per [`project-resolution.md`](decisions/project-resolution.md#rule); absent, impact analysis resolves the ring per area

@@ -3,6 +3,7 @@ export enum HookEvent {
   SessionStart = "SessionStart",
   PreToolUse = "PreToolUse",
   PostToolUse = "PostToolUse",
+  PostToolUseFailure = "PostToolUseFailure",
   Stop = "Stop",
   UserPromptSubmit = "UserPromptSubmit",
   PermissionRequest = "PermissionRequest",

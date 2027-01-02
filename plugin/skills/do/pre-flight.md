@@ -41,7 +41,7 @@ Gather every fact you can resolve without the user:
 
 1. **Candidate repo(s).** Match keywords in the task description against configured repo names. If one repo is an obvious match, propose it as the default; if two or three are plausible, list them.
 2. **Current branch and default branch** for each candidate repo. Run `git -C <repo> symbolic-ref refs/remotes/origin/HEAD --short` and `git -C <repo> branch --show-current`. If the current branch is the default, the pre-flight must collect a new branch name.
-3. **Local environment readiness.** Invoke [`muggle-test-prepare`](../muggle-test-prepare/SKILL.md), stating that a cycle is calling (it halts rather than asks; a halt reads as no dev server detected) — the owner of dev-server/backend detection and service start (idempotent; it probes via `dev-server-readiness.md` internally). Use what it reports as the dev-server/URL pre-flight signal, then release its lease at once: `muggle stack release --cwd "<checkout>"`. The cycle's first run is far off — after the design and the coding — and E2E acceptance invokes prepare again right before it; a lease held meanwhile blocks every other session's E2E.
+3. **Test targets, then local environment readiness.** Run [`test-preflight.md`](../_shared/test-preflight.md) with `--unattended` and record its answer as `Test targets`; the code is not written yet, so it is provisional. Never judge the app type or the location yourself. Then invoke [`muggle-test-prepare`](../muggle-test-prepare/SKILL.md), stating that a cycle is calling (it halts rather than asks; a halt reads as no dev server detected) — the owner of dev-server/backend detection and service start (idempotent; it probes via `dev-server-readiness.md` internally). Use what it reports as the dev-server/URL pre-flight signal, then release its lease at once: `muggle stack release --cwd "<checkout>"`. The cycle's first run is far off — after the design and the coding — and E2E acceptance invokes prepare again right before it; a lease held meanwhile blocks every other session's E2E.
 4. **Backend health.** Covered by the same `muggle-test-prepare` invocation above (it probes backend health); note up/down.
 5. **Muggle Test MCP auth.** Call `muggle-remote-auth-status`. If expired, start `muggle-remote-auth-login` and carry its verification URL into the handoff (item 10). An API-key `credentialSource` (`api-key-env`, `api-key-file`) is authenticated: start no login for it, and record `Auth status: api-key`; local E2E runs on the key.
 6. **Candidate Muggle Test projects.** Call `muggle-remote-project-list` (page until `hasMore` is false) and take the candidates that the evidence of [`project-resolution.md`](../_shared/decisions/project-resolution.md) names for the task and the candidate repos: the routing note, the repo's dev URL or deploy config compared by the rule's URL match, then existing test cases. This is a provisional pick; the diff does not exist yet.
@@ -108,6 +108,7 @@ Write **`state.md`** with every resolved value, verbatim, in this format:
 - Ticket: <Linear identifier or URL | none>
 - Working tree: <absolute path of the change's worktree>
 - Validation: <strategy>
+- Test targets: <target → action — reason>, … | undecided — <reason>
 - Local URL: <url or N/A>
 - Backend status: <up | down | N/A>
 - Ring: <ring> (<source>) | open — <rings found>

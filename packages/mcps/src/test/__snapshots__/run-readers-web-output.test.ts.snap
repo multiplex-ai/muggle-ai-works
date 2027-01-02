@@ -1,0 +1,305 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`web run output > creates a record with no new field 1`] = `
+[
+  "id",
+  "runType",
+  "status",
+  "cloudTestCaseId",
+  "projectId",
+  "useCaseId",
+  "localUrl",
+  "productionUrl",
+  "localExecutionContext",
+  "createdAt",
+  "updatedAt",
+]
+`;
+
+exports[`web run output > prints the same reports 1`] = `
+"## Local run failed
+**Run ID:** 11111111-1111-4111-8111-111111111111
+**Status:** failed
+**Duration:** 1200ms
+**Error:** The total was wrong."
+`;
+
+exports[`web run output > prints the same reports 2`] = `
+[
+  "**Studio Verdict:** Bug Detected (bug_detected)",
+]
+`;
+
+exports[`web run output > prints the same reports 3`] = `
+"## Local run passed
+**Run ID:** 22222222-2222-4222-8222-222222222222
+**Status:** passed
+**Duration:** 1200ms
+**View URL:** https://example.com/run/1"
+`;
+
+exports[`web run output > prints the same reports 4`] = `
+[
+  "**Studio Verdict:** Passed (success)",
+]
+`;
+
+exports[`web run output > renders the same run view 1`] = `
+"Run 11111111-1111-4111-8111-111111111111 — Check out
+failed · 1 steps · 0 frames
+<data>/sessions/11111111-1111-4111-8111-111111111111
+
+ 0  navigate  → http://localhost:3000/cart
+    Open the cart.
+    (no frame recorded)
+
+Verdict: The total was wrong.
+
+See the frames: re-run with --html (add --open to open it)."
+`;
+
+exports[`web run output > renders the same run view 2`] = `
+"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run 11111111-1111-4111-8111-111111111111 — Check out</title>
+<style>
+  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1a1a1a; --muted:#666; --line:#e2e2e2; --chip:#f1f1f4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16161a; --fg:#ececf0; --muted:#9a9aa5; --line:#2c2c33; --chip:#24242b; }
+  }
+  body { margin:0; padding:24px 16px 64px; background:var(--bg); color:var(--fg);
+         font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 4px; }
+  .path { color:var(--muted); font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px;
+          word-break:break-all; margin:0 0 24px; }
+  .verdict { border:1px solid var(--line); border-left:3px solid #c0392b; border-radius:6px;
+             padding:12px 14px; margin:0 0 24px; background:var(--chip); }
+  .verdict h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; margin:0 0 6px; color:var(--muted); }
+  ol { list-style:none; margin:0; padding:0; }
+  .step { border-top:1px solid var(--line); padding:20px 0; }
+  .meta { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  .index { font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--muted); }
+  .action { font-weight:600; }
+  .url { color:var(--muted); font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; word-break:break-all; }
+  .explanation { margin:6px 0 12px; }
+  .no-frame { color:var(--muted); font-style:italic; margin:0; }
+  img { max-width:100%; height:auto; border:1px solid var(--line); border-radius:6px; display:block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Run 11111111-1111-4111-8111-111111111111 — Check out</h1>
+  <p class="sub">failed · 1 steps · 0 frames</p>
+  <p class="path"><data>/sessions/11111111-1111-4111-8111-111111111111</p>
+  
+  <div class="verdict"><h2>Verdict the run recorded</h2><p>The total was wrong.</p></div>
+  <ol>
+<li class="step">
+  <div class="meta">
+    <span class="index">0</span>
+    <span class="action">navigate</span>
+    <span class="url">http://localhost:3000/cart</span>
+  </div>
+  <p class="explanation">Open the cart.</p>
+  <p class="no-frame">no frame recorded</p>
+</li>
+  </ol>
+  
+</div>
+</body>
+</html>"
+`;
+
+exports[`web run output > returns the same tool results 1`] = `
+{
+  "content": "## Run Result Details
+**ID:** 11111111-1111-4111-8111-111111111111
+**Type:** generation
+**Status:** failed
+**Studio Verdict:** Bug Detected (bug_detected)
+**Failed step:** 2 (failedStepIndex 1)
+**Cloud Test Case:** tc-1
+**Duration:** 1200ms
+**Error:** The total was wrong.
+**Dashboard:** <dashboard>/muggleTestV0/dashboard/projects/project-1/scripts?modal=script-details&testCaseId=tc-1
+### Ending state
+- **Status:** failed
+- **Duration:** 1200ms",
+  "data": {
+    "cloudTestCaseId": "tc-1",
+    "createdAt": "2026-12-23T00:00:00.000Z",
+    "dashboardUrl": "<dashboard>/muggleTestV0/dashboard/projects/project-1/scripts?modal=script-details&testCaseId=tc-1",
+    "errorMessage": "The total was wrong.",
+    "executionTimeMs": 1200,
+    "failedStepIndex": 1,
+    "id": "11111111-1111-4111-8111-111111111111",
+    "localExecutionContext": {
+      "originalUrl": "http://localhost:3000",
+      "productionUrl": "https://example.com",
+      "runByUserId": "user-1",
+    },
+    "localUrl": "http://localhost:3000",
+    "productionUrl": "https://example.com",
+    "projectId": "project-1",
+    "runType": "generation",
+    "status": "failed",
+    "studioReturnedResult": {
+      "status": "bug_detected",
+      "steps": [
+        {},
+        {},
+      ],
+    },
+    "updatedAt": "2026-12-23T00:00:00.000Z",
+    "useCaseId": "uc-1",
+  },
+  "isError": false,
+}
+`;
+
+exports[`web run output > returns the same tool results 2`] = `
+{
+  "content": "## Run Result Details
+**ID:** 22222222-2222-4222-8222-222222222222
+**Type:** generation
+**Status:** passed
+**Studio Verdict:** Passed (success)
+**Cloud Test Case:** tc-1
+**Duration:** 1200ms
+**View URL:** https://example.com/run/1
+### Ending state
+- **Status:** passed
+- **Duration:** 1200ms",
+  "data": {
+    "cloudTestCaseId": "tc-1",
+    "createdAt": "2026-12-22T00:00:00.000Z",
+    "executionTimeMs": 1200,
+    "id": "22222222-2222-4222-8222-222222222222",
+    "localExecutionContext": {
+      "originalUrl": "http://localhost:3000",
+      "productionUrl": "https://example.com",
+      "runByUserId": "user-1",
+    },
+    "localUrl": "http://localhost:3000",
+    "productionUrl": "https://example.com",
+    "projectId": "project-1",
+    "runType": "generation",
+    "status": "passed",
+    "studioReturnedResult": {
+      "status": "success",
+      "steps": [
+        {},
+      ],
+    },
+    "updatedAt": "2026-12-23T00:00:00.000Z",
+    "useCaseId": "uc-1",
+    "viewUrl": "https://example.com/run/1",
+  },
+  "isError": false,
+}
+`;
+
+exports[`web run output > returns the same tool results 3`] = `
+{
+  "content": "## Run Results
+
+- **11111111-1111-4111-8111-111111111111** - generation - failed (1200ms)
+- **22222222-2222-4222-8222-222222222222** - generation - passed (1200ms)",
+  "data": {
+    "results": [
+      {
+        "cloudTestCaseId": "tc-1",
+        "createdAt": "2026-12-23T00:00:00.000Z",
+        "errorMessage": "The total was wrong.",
+        "executionTimeMs": 1200,
+        "id": "11111111-1111-4111-8111-111111111111",
+        "localExecutionContext": {
+          "originalUrl": "http://localhost:3000",
+          "productionUrl": "https://example.com",
+          "runByUserId": "user-1",
+        },
+        "localUrl": "http://localhost:3000",
+        "productionUrl": "https://example.com",
+        "projectId": "project-1",
+        "runType": "generation",
+        "status": "failed",
+        "studioReturnedResult": {
+          "status": "bug_detected",
+          "steps": [
+            {},
+            {},
+          ],
+        },
+        "updatedAt": "2026-12-23T00:00:00.000Z",
+        "useCaseId": "uc-1",
+      },
+      {
+        "cloudTestCaseId": "tc-1",
+        "createdAt": "2026-12-22T00:00:00.000Z",
+        "executionTimeMs": 1200,
+        "id": "22222222-2222-4222-8222-222222222222",
+        "localExecutionContext": {
+          "originalUrl": "http://localhost:3000",
+          "productionUrl": "https://example.com",
+          "runByUserId": "user-1",
+        },
+        "localUrl": "http://localhost:3000",
+        "productionUrl": "https://example.com",
+        "projectId": "project-1",
+        "runType": "generation",
+        "status": "passed",
+        "studioReturnedResult": {
+          "status": "success",
+          "steps": [
+            {},
+          ],
+        },
+        "updatedAt": "2026-12-23T00:00:00.000Z",
+        "useCaseId": "uc-1",
+        "viewUrl": "https://example.com/run/1",
+      },
+    ],
+  },
+  "isError": false,
+}
+`;
+
+exports[`web run output > returns the same tool results 4`] = `
+{
+  "content": "Run 11111111-1111-4111-8111-111111111111 — Check out
+failed · 1 steps · 0 frames
+<data>/sessions/11111111-1111-4111-8111-111111111111
+
+ 0  navigate  → http://localhost:3000/cart
+    Open the cart.
+    (no frame recorded)
+
+Verdict: The total was wrong.",
+  "data": {
+    "run": {
+      "runId": "11111111-1111-4111-8111-111111111111",
+      "screenshotCount": 0,
+      "sessionPath": "<data>/sessions/11111111-1111-4111-8111-111111111111",
+      "status": "failed",
+      "steps": [
+        {
+          "action": "navigate",
+          "explanation": "Open the cart.",
+          "index": 0,
+          "screenshotPath": null,
+          "url": "http://localhost:3000/cart",
+        },
+      ],
+      "title": "Check out",
+      "verdict": "The total was wrong.",
+      "viewUrl": null,
+    },
+  },
+  "isError": false,
+}
+`;

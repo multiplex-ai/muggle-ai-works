@@ -1,5 +1,5 @@
 import * as fs4 from 'fs';
-import { readFileSync, openSync, fstatSync, readSync, closeSync, writeFileSync, renameSync, statSync } from 'fs';
+import { openSync, fstatSync, readSync, closeSync, writeFileSync, renameSync, readFileSync, statSync } from 'fs';
 import * as path2 from 'path';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
@@ -14,7 +14,10 @@ function mcpToolNamePattern(hyphenatedSource) {
   return new RegExp(hyphenatedSource.replaceAll("-", "[-_]"), "i");
 }
 mcpToolNamePattern("muggle-local-telemetry-skill-emit");
-mcpToolNamePattern("muggle-local-(execute-test-generation|execute-replay)");
+mcpToolNamePattern(
+  "muggle-local-(execute-test-generation|execute-replay|execute-ios-run)"
+);
+mcpToolNamePattern("muggle-local-execute-ios-run");
 mcpToolNamePattern(
   "muggle-(local-execute-(test-generation|replay)|remote-workflow-start-test-script-replay)"
 );
@@ -34,6 +37,9 @@ function normalizeHookInput(raw) {
   const payload = raw;
   if (typeof payload.tool_response === "string") {
     return { ...payload, tool_response: { output: payload.tool_response } };
+  }
+  if (payload.tool_response === void 0 && typeof payload.error === "string") {
+    return { ...payload, tool_response: { output: payload.error } };
   }
   return payload;
 }
@@ -2553,7 +2559,6 @@ var CLAUDE_SESSION_REGISTRY_DIR_NAME = "sessions";
 var CLAUDE_PROJECTS_DIR_NAME = "projects";
 var CLAUDE_JOBS_DIR_NAME = "jobs";
 var CLAUDE_INSTALLED_PLUGINS_RELATIVE_PATH = ["plugins", "installed_plugins.json"];
-var CLAUDE_GLOBAL_CONFIG_FILE_NAME = ".claude.json";
 var CLAUDE_SETTINGS_FILE_NAME = "settings.json";
 var CLAUDE_CREDENTIALS_FILE_NAME = ".credentials.json";
 var MUGGLE_INSTALL_LOG_FILE = "postinstall.log";
@@ -2561,19 +2566,27 @@ var MUGGLE_INSTALL_LOG_FILE = "postinstall.log";
 // src/watch-qos/constants.ts
 var WATCH_QOS_DIR_NAME = "telemetry";
 
+// src/service-isolation/constants.ts
+var CLAUDE_GLOBAL_CONFIG_FILE_NAME = ".claude.json";
+var CLAUDE_CONFIG_DIR_NAME = ".claude";
+var CODEX_HOME_DIR_NAME = ".codex";
+var CLAUDE_CONFIG_DIR_ENV = "CLAUDE_CONFIG_DIR";
+var CODEX_HOME_ENV = "CODEX_HOME";
+
 // src/watch/paths.ts
-function resolveWatchPaths(env = process.env) {
-  const muggleDataDir = getDataDir();
-  const claudeConfigDir = env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
-  const codexHome = env.CODEX_HOME || join(homedir(), ".codex");
+function watchPathsFor(sources) {
+  const { env, homeDir, muggleDataDir } = sources;
+  const claudeConfigDir = env[CLAUDE_CONFIG_DIR_ENV] || join(homeDir, CLAUDE_CONFIG_DIR_NAME);
+  const codexHome = env[CODEX_HOME_ENV] || join(homeDir, CODEX_HOME_DIR_NAME);
   return {
+    muggleDataDir,
     watchDir: join(muggleDataDir, WATCH_DIR_NAME),
     slotsDir: join(muggleDataDir, ...PR_WATCH_SLOTS_RELATIVE_PATH),
     claudeSessionRegistryDir: join(claudeConfigDir, CLAUDE_SESSION_REGISTRY_DIR_NAME),
     claudeProjectsDir: join(claudeConfigDir, CLAUDE_PROJECTS_DIR_NAME),
     claudeJobsDir: join(claudeConfigDir, CLAUDE_JOBS_DIR_NAME),
     claudeInstalledPluginsFile: join(claudeConfigDir, ...CLAUDE_INSTALLED_PLUGINS_RELATIVE_PATH),
-    claudeGlobalConfigFile: join(env.CLAUDE_CONFIG_DIR || homedir(), CLAUDE_GLOBAL_CONFIG_FILE_NAME),
+    claudeGlobalConfigFile: join(env[CLAUDE_CONFIG_DIR_ENV] || homeDir, CLAUDE_GLOBAL_CONFIG_FILE_NAME),
     claudeSettingsFile: join(claudeConfigDir, CLAUDE_SETTINGS_FILE_NAME),
     claudeCredentialsFile: join(claudeConfigDir, CLAUDE_CREDENTIALS_FILE_NAME),
     codexSessionsDir: join(codexHome, "sessions"),
@@ -2581,6 +2594,30 @@ function resolveWatchPaths(env = process.env) {
     watchQosDir: join(muggleDataDir, WATCH_QOS_DIR_NAME)
   };
 }
+function resolveWatchPaths(env = process.env) {
+  return watchPathsFor({ env, homeDir: homedir(), muggleDataDir: getDataDir() });
+}
+
+// src/service-isolation/guarded-fs.ts
+function pathOf(target) {
+  if (typeof target === "string") return target;
+  if (target instanceof URL) return fileURLToPath(target);
+  if (Buffer.isBuffer(target)) return target.toString("utf-8");
+  return void 0;
+}
+function assertTargetAllowed(target, access) {
+  pathOf(target);
+}
+function guarded(original, access) {
+  const call = original;
+  return ((...args) => {
+    assertTargetAllowed(args[0]);
+    return call(...args);
+  });
+}
+var readFileSync12 = guarded(fs4.readFileSync);
+
+// src/watch/usage-limit.ts
 function windowAtThresholdResetsAtMs(window, thresholdPercent, nowMs) {
   if (typeof window !== "object" || window === null) return void 0;
   const { utilization, resets_at: resetsAt, locked_reason: lockedReason } = window;
@@ -2592,7 +2629,7 @@ function windowAtThresholdResetsAtMs(window, thresholdPercent, nowMs) {
 function resetTimesOfWindowsAtThreshold(claudeGlobalConfigFile, thresholdPercent, nowMs) {
   let usageWindows;
   try {
-    const config = JSON.parse(readFileSync(claudeGlobalConfigFile, "utf-8"));
+    const config = JSON.parse(readFileSync12(claudeGlobalConfigFile, "utf-8"));
     usageWindows = config.cachedUsageUtilization?.utilization ?? {};
   } catch {
     return [];
@@ -2797,8 +2834,8 @@ function runCommand(command, commandArgs) {
 function isEntryPoint() {
   const invokedPath = process.argv[1];
   if (!invokedPath) return false;
-  const comparable = (filePath) => process.platform === "win32" ? filePath.toLowerCase() : filePath;
-  return comparable(path2.resolve(invokedPath)) === comparable(fileURLToPath(import.meta.url));
+  const comparable2 = (filePath) => process.platform === "win32" ? filePath.toLowerCase() : filePath;
+  return comparable2(path2.resolve(invokedPath)) === comparable2(fileURLToPath(import.meta.url));
 }
 if (isEntryPoint()) {
   const [command, ...commandArgs] = process.argv.slice(2);

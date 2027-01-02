@@ -1,9 +1,11 @@
 import type { HostFormRequester } from "../../../shared/types.js";
 import { getRunResultStorageService } from "../../local/services/index.js";
 import { presentInputRequestAsync } from "../../local/services/input-request/input-request-presentation.js";
+import { isIosRunResult } from "../../local/services/ios-run-wording.js";
 import { ensureMcpTempDirAsync } from "../../local/services/mcp-temp-dir.js";
 import { UserHandoverStateEnum } from "../../local/services/studio-user-handover-types.js";
 import type { IRunResult } from "../../local/types/run-result-storage-types.js";
+import { formatIosRunOutcomeLines } from "./ios-run-outcome-lines.js";
 import { formatInputRequestReport } from "./input-request-report.js";
 import { formatRunUserHandoverLine, formatUserHandoverLine } from "./user-handover-line.js";
 import { RUN_WAITING_NEXT_STEP_SENTENCE } from "./run-report-constants.js";
@@ -25,6 +27,7 @@ export function formatStoredRunReport(runResult: IRunResult): string {
     `**Run ID:** ${runResult.id}`,
     runResult.testScriptId ? `**Test Script ID:** ${runResult.testScriptId}` : "",
     `**Status:** ${runResult.status}`,
+    ...(isIosRunResult(runResult) ? formatIosRunOutcomeLines(runResult) : []),
     runResult.executionTimeMs !== undefined ? `**Duration:** ${runResult.executionTimeMs}ms` : "",
     runResult.viewUrl ? `**View URL:** ${runResult.viewUrl}` : "",
     formatRunUserHandoverLine(runResult),

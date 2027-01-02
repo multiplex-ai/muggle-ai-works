@@ -25,6 +25,8 @@ export {
 } from "./execution-service.js";
 export type { ILocalRunResult as ILocalExecutionRunResult } from "./execution-service.js";
 
+export { buildIosRunOutcomeUpdates, readIosLocalRunResult } from "./ios-local-run-result.js";
+
 export { DEFAULT_WEBSITE_SCAN_TIMEOUT_MS } from "./execution-timeout-constants.js";
 export { WebsiteScanExitEnum } from "./website-scan-types.js";
 export type { IWebsiteScanExecutionResult } from "./website-scan-types.js";

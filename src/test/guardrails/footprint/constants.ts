@@ -22,6 +22,7 @@ export const HOOK_TIMEOUT_CAPS: Record<HookEvent, HookTimeoutCaps> = {
   [HookEvent.SessionStart]: { perHookSeconds: 5, perFiringSeconds: 10 },
   [HookEvent.PreToolUse]: PER_EVENT_TIMEOUT_CAPS,
   [HookEvent.PostToolUse]: PER_EVENT_TIMEOUT_CAPS,
+  [HookEvent.PostToolUseFailure]: PER_EVENT_TIMEOUT_CAPS,
   [HookEvent.Stop]: PER_EVENT_TIMEOUT_CAPS,
   [HookEvent.UserPromptSubmit]: PER_EVENT_TIMEOUT_CAPS,
   [HookEvent.PermissionRequest]: PER_EVENT_TIMEOUT_CAPS,
@@ -50,9 +51,10 @@ export const NOOP_MEASUREMENT_TIMEOUT_MS = 120_000;
  * Stop and UserPromptSubmit `asyncRewake` companions, which hold no turn but deliver what a cancelled synchronous run
  * would have said. One is the PermissionRequest gate, which fires only when the host is about to show a permission
  * prompt and answers in-shell. One is the file tools' artifact recorder, which journals each touch in-shell and starts
- * Node only for a session's first file of an extension.
+ * Node only for a session's first file of an extension. One is the iOS run's PostToolUseFailure recorder, the only way
+ * a failed or refused run is reported, which fires for that one tool.
  */
-export const MAX_TOTAL_HOOK_COMMANDS = 18;
+export const MAX_TOTAL_HOOK_COMMANDS = 19;
 
 /** Programs whose cold start dwarfs a hook's real work; none may run when the event is irrelevant. */
 export const NOOP_FORBIDDEN_PROGRAMS = ["node", "gh", "python", "python3"];
@@ -431,6 +433,19 @@ export const HOOK_RUNTIME_SCENARIOS: HookRuntimeScenario[] = [
       tool_name: `${MUGGLE_TOOL_PREFIX}execute-replay`,
       tool_input: { testScriptId: "ts-1" },
       tool_response: { content: [{ type: "text", text: "Replay PASSED" }] },
+    },
+  },
+  {
+    label: "PostToolUseFailure after a failed iOS run",
+    slot: { event: HookEvent.PostToolUseFailure, toolName: `${MUGGLE_TOOL_PREFIX}execute-ios-run` },
+    homeSeed: HomeSeed.WalkthroughOwed,
+    payload: {
+      ...RUNTIME_PAYLOAD_BASE,
+      hook_event_name: HookEvent.PostToolUseFailure,
+      tool_use_id: "toolu_runtime",
+      tool_name: `${MUGGLE_TOOL_PREFIX}execute-ios-run`,
+      tool_input: { title: "Sign in", task: "Sign in with a valid account" },
+      error: "**Run ID:** run-runtime\n**Status:** failed",
     },
   },
   {

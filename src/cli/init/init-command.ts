@@ -27,6 +27,7 @@ import { applyWatchServiceChoice, createDefaultWatchServiceInstallDeps } from ".
 import { applyCiWorkflowPreference } from "./ci-question.js";
 import { CiOfferOutcome, type AskQuestion } from "./ci-question-types.js";
 import { runLlmSourceStep } from "../llm-source/llm-source-terminal-step.js";
+import { buildIosSetupOffer, runIosStep } from "./ios-step.js";
 import { runTerminalWalkthrough } from "./init-terminal-wizard.js";
 import type { IInitOptions } from "./init-types.js";
 
@@ -136,7 +137,7 @@ async function runInteractiveCiOffer(): Promise<void> {
  */
 export async function initCommand(options: IInitOptions): Promise<void> {
   if (options.json) {
-    console.log(JSON.stringify(buildOnboardingPlan(), null, 2));
+    console.log(JSON.stringify({ ...buildOnboardingPlan(), iosSetup: await buildIosSetupOffer() }, null, 2));
     return;
   }
 
@@ -169,6 +170,7 @@ export async function initCommand(options: IInitOptions): Promise<void> {
   reportOutcome(onboardingOutcome);
   if (!onboardingOutcome.skip) {
     await runLlmSourceStep();
+    await runIosStep();
   }
   await runInteractiveCiOffer();
   runWatchServiceOffer();

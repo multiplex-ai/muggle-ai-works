@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from 'crypto';
-import { mkdirSync, appendFileSync, existsSync, readFileSync, writeFileSync } from 'fs';
+import * as fs from 'fs';
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'fs';
 import * as path from 'path';
 import { dirname, join } from 'path';
 import * as os from 'os';
+import { fileURLToPath } from 'url';
 
 // src/guardrails/constants.ts
 var HOOK_HOST_ENV_VAR = "MUGGLE_HOOK_HOST";
@@ -10,7 +12,10 @@ function mcpToolNamePattern(hyphenatedSource) {
   return new RegExp(hyphenatedSource.replaceAll("-", "[-_]"), "i");
 }
 mcpToolNamePattern("muggle-local-telemetry-skill-emit");
-mcpToolNamePattern("muggle-local-(execute-test-generation|execute-replay)");
+mcpToolNamePattern(
+  "muggle-local-(execute-test-generation|execute-replay|execute-ios-run)"
+);
+mcpToolNamePattern("muggle-local-execute-ios-run");
 mcpToolNamePattern(
   "muggle-(local-execute-(test-generation|replay)|remote-workflow-start-test-script-replay)"
 );
@@ -130,6 +135,27 @@ function hashWatchQosIdentity(identity, salt) {
 function resolveWatchQosSalt() {
   return getInstallId();
 }
+
+// src/service-isolation/guarded-fs.ts
+function pathOf(target) {
+  if (typeof target === "string") return target;
+  if (target instanceof URL) return fileURLToPath(target);
+  if (Buffer.isBuffer(target)) return target.toString("utf-8");
+  return void 0;
+}
+function assertTargetAllowed(target, access) {
+  pathOf(target);
+}
+function guarded(original, access) {
+  const call = original;
+  return ((...args) => {
+    assertTargetAllowed(args[0]);
+    return call(...args);
+  });
+}
+var readFileSync3 = guarded(fs.readFileSync);
+var appendFileSync2 = guarded(fs.appendFileSync);
+var mkdirSync3 = guarded(fs.mkdirSync);
 function resolveWatchQosPaths(watchQosDir = join(getDataDir(), WATCH_QOS_DIR_NAME)) {
   return {
     ledgerFile: join(watchQosDir, WATCH_QOS_LEDGER_FILE_NAME),
@@ -173,7 +199,7 @@ function parseWatchQosLedgerLine(line) {
 }
 function readLedgerLines(filePath) {
   try {
-    return readFileSync(filePath, "utf-8").split("\n");
+    return readFileSync3(filePath, "utf-8").split("\n");
   } catch {
     return [];
   }
@@ -187,8 +213,8 @@ function readWatchQosRecords(paths) {
 function appendWatchQosRecord(paths, record) {
   const dedupKey = watchQosDedupKey(record);
   if (readWatchQosRecords(paths).some((existing) => watchQosDedupKey(existing) === dedupKey)) return false;
-  mkdirSync(dirname(paths.ledgerFile), { recursive: true });
-  appendFileSync(paths.ledgerFile, `${JSON.stringify(record)}
+  mkdirSync3(dirname(paths.ledgerFile), { recursive: true });
+  appendFileSync2(paths.ledgerFile, `${JSON.stringify(record)}
 `);
   return true;
 }

@@ -39,3 +39,9 @@ export const TASTE_DISCIPLINE_DELETE_TOOL_NAME = "muggle-local-taste-discipline-
 
 /** Opens Studio's iOS run view on a run executing on a Mac pool host. */
 export const IOS_RUN_VIEW_OPEN_TOOL_NAME = "muggle-local-ios-run-view-open";
+
+/** Runs an iOS test on this Mac's simulator. */
+export const EXECUTE_IOS_RUN_TOOL_NAME = "muggle-local-execute-ios-run";
+
+/** Says what a change needs tested, and where each test runs. */
+export const TEST_PREFLIGHT_TOOL_NAME = "muggle-local-test-preflight";

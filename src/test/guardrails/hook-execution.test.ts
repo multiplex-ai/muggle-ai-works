@@ -586,6 +586,35 @@ describe("guardrail hook execution (cli entry)", () => {
     expect(runHook("e2e-gate", event({ session_id: session })).out).not.toBe("{}");
   });
 
+  // Claude Code reports an MCP error result as PostToolUseFailure, its text in `error` and no tool_response.
+  it.each([
+    ["a failed run, which judged the app", "**Run ID:** run-1\n**Status:** failed", false],
+    ["a cancelled run", "**Run ID:** run-1\n**Status:** cancelled", true],
+    ["a refused run", "iOS test not started. Run `muggle ios-setup`.", true],
+  ])("skill-stages -> record-tests -> e2e-gate: reads %s from a failed iOS tool call", (_name, error, isStillOwed) => {
+    const sessionId = "ios-failure";
+    const call = { session_id: sessionId, cwd: home };
+    writeGuardrailState(home, sessionId, { sessionId: sessionId, prsHandled: [], unitTestsGreen: true });
+    runHook(
+      "skill-stages",
+      event({ ...call, tool_name: "mcp__plugin_muggle_muggle__muggle-local-telemetry-skill-emit", tool_input: { skillName: "muggle-test" } }),
+    );
+    runHook(
+      "record-tests",
+      event({
+        ...call,
+        hook_event_name: "PostToolUseFailure",
+        tool_name: "mcp__plugin_muggle_muggle__muggle-local-execute-ios-run",
+        tool_input: {},
+        error: error,
+      }),
+    );
+
+    const state = JSON.parse(readFileSync(guardrailStateFile(home, sessionId), "utf-8"));
+    expect(state.e2eRun === true).toBe(!isStillOwed);
+    expect(state.failedRuns).toEqual(isStillOwed ? undefined : ["run-1"]);
+  });
+
   it("record-tests -> skill-stages -> e2e-gate: a muggle-test skill emit (clean SKIP path) releases an armed gate", () => {
     const session = "skill-emit-chain";
     runHook(
@@ -1452,7 +1481,7 @@ describe("hooks.json fan-out (Lazy-core tripwire)", () => {
 
   it("registers the expected guardrail events", () => {
     expect(Object.keys(hooks).sort()).toEqual(
-      ["PermissionRequest", "PostToolUse", "PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"].sort(),
+      ["PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"].sort(),
     );
   });
 

@@ -16,6 +16,14 @@ Some users start their own services (tmux scripts, docker-compose, a terminal pe
 
 The skill runs in two phases because a dispatched agent has no channel back to the user. **Decide (in-session):** resolve every choice that needs a human — plan reuse, scope, exclusions, service selection, start approvals. **Execute (agent):** hand the fully-resolved plan to the `test-prepare-runner` agent (`plugin/agents/test-prepare-runner.md`); it runs the mechanical stages headless and returns the readiness verdict, or a `needs-input:` line for any decision the plan left open.
 
+## Preflight
+
+A caller that already ran [`../_shared/test-preflight.md`](../_shared/test-preflight.md) passes its answer. Invoked directly, run it first. It decides whether the target is a web app or an iOS app; this skill never judges that.
+
+- **Web target, or an outcome with no target** → everything below, unchanged. Starting services needs no target, so ask nothing about it here.
+- **iOS target only** → there is no dev server and no local URL to prepare. Ready only the backend services the user names or the saved recipe lists; with neither, return `READY` with nothing started. Building the app and setting up the Mac belong to the test, not to this skill.
+- **Both** → prepare for the web target.
+
 ## Privacy Boundary
 
 This skill touches the user's local machine — processes, ports, directories outside the current repo. Every action is explicit and confirmed.
@@ -133,7 +141,7 @@ Stopped 3 services:
 
 ## Integration Contract (for other skills)
 
-`muggle-test-feature-local`, `muggle-do`, and local-mode `muggle-test` MUST invoke this skill before their first run. Idempotent — fast exit when healthy. Never bypass on "the user knows their stack is up" — that assumption is why this skill exists.
+`muggle-test-feature-local`, `muggle-do`, and local-mode `muggle-test` MUST invoke this skill before their first web run. Idempotent — fast exit when healthy. Never bypass on "the user knows their stack is up" — that assumption is why this skill exists.
 
 **Ask first, then prepare.** Every question a caller asks before its first run — target, local URL, which script, browser visibility — is answered before it invokes this skill. From the grant to the first run nothing waits on the user or on any other work: a lease whose services are up ends four minutes later with no run, and its services stop ([claim-stack](./steps/claim-stack.md#the-lease)).
 

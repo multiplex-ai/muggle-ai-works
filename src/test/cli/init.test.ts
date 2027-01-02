@@ -42,6 +42,14 @@ const watchServiceMocks = vi.hoisted(() => ({
 // The real service would query, and could re-register, this machine's scheduled task.
 vi.mock("../../watch/install-service.js", () => watchServiceMocks);
 
+const iosStepMocks = vi.hoisted(() => ({
+  buildIosSetupOffer: vi.fn(async () => ({ availability: "unavailable", lines: ["Not on this machine."] })),
+  runIosStep: vi.fn(async () => undefined),
+}));
+
+// The real step reads this machine's Xcode and simulators.
+vi.mock("../../cli/init/ios-step.js", () => iosStepMocks);
+
 vi.mock("node:readline/promises", () => ({
   createInterface: () => ({
     question: readlineMocks.question,
@@ -75,6 +83,7 @@ beforeEach(() => {
   readlineMocks.question.mockImplementation(() =>
     Promise.resolve(readlineMocks.answers.shift() ?? ""),
   );
+  iosStepMocks.runIosStep.mockClear();
   onboardingMocks.applyOnboardingAnswers.mockClear();
   onboardingMocks.applyLlmSourceSelectionWithEndpointCheck.mockClear();
   process.exitCode = undefined;
@@ -95,12 +104,14 @@ describe("muggle init --json", () => {
       primerBullets: string[];
       blanketOptions: unknown[];
       groups: unknown[];
+      iosSetup: { availability: string };
     };
 
     expect(plan.primerHeadline).toContain("real browser");
     expect(plan.primerBullets.length).toBeGreaterThan(0);
     expect(plan.blanketOptions).toHaveLength(4);
     expect(plan.groups.length).toBeGreaterThan(0);
+    expect(plan.iosSetup.availability).toBe("unavailable");
     expect(onboardingMocks.applyOnboardingAnswers).not.toHaveBeenCalled();
   });
 });
@@ -128,6 +139,7 @@ describe("muggle init --apply", () => {
     );
     expect(logLines.join("\n")).toContain("Preferences saved.");
     expect(process.exitCode).toBeUndefined();
+    expect(iosStepMocks.runIosStep).not.toHaveBeenCalled();
   });
 
   it("rejects an unknown disposition", async () => {
@@ -211,6 +223,7 @@ describe("muggle init interactive walkthrough", () => {
     expect(onboardingMocks.applyOnboardingAnswers).toHaveBeenCalledWith({
       blanket: "accept-defaults",
     });
+    expect(iosStepMocks.runIosStep).toHaveBeenCalledTimes(1);
   });
 
   it("records the picked blanket disposition", async () => {
@@ -333,5 +346,6 @@ describe("muggle init interactive walkthrough", () => {
     await initCommand({});
 
     expect(logLines.join("\n")).not.toContain("- LLM source -");
+    expect(iosStepMocks.runIosStep).not.toHaveBeenCalled();
   });
 });

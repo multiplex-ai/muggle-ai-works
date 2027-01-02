@@ -28,6 +28,8 @@ import {
   gmailDisconnectCommand,
   helpCommand,
   initCommand,
+  iosBuildCommand,
+  iosSetupCommand,
   llmSourceCommand,
   localScanCommand,
   localSetupCommand,
@@ -43,6 +45,7 @@ import {
   stackReleaseCommand,
   stackStatusCommand,
   statusCommand,
+  testPreflightCommand,
   upgradeCommand,
   versionsCommand,
   watchAuditCommand,
@@ -240,6 +243,38 @@ function createProgram (): Command {
     .option("--no-fetch", "Check against the last fetched base instead of fetching")
     .option("--json", "Print the full report as JSON")
     .action(checkoutFreshnessCommand);
+
+  program
+    .command("test-preflight")
+    .argument("[changedFiles...]", "Files the change touches (default: judge the whole repository)")
+    .description("Say whether a change is to a web or an iOS app, and where its test runs; starts no test")
+    .option("--cwd <dir>", "Repository root (default: the current directory)")
+    .option("--target <target>", "What to test, if you already know: ios, web, both, a URL or an app bundle")
+    .option("--location <where>", "Where an iOS test should run: here or infrastructure (Muggle AI's)")
+    .option("--unattended", "Nobody can answer a question: stop instead of asking")
+    .option("--json", "Print the full result as JSON")
+    .action(testPreflightCommand);
+
+  program
+    .command("ios-setup")
+    .description("Set up this Mac to run iOS tests. You install Xcode yourself; setup does the rest, or says what is left")
+    .option("--dry-run", "Print the plan and change nothing")
+    .option("--yes", "Skip the one confirmation")
+    .option("--json", "Print the plan or the report as JSON")
+    .option("--refresh", "Update the simulator driver, only where iOS testing is already set up")
+    .action(iosSetupCommand);
+
+  program
+    .command("ios-build")
+    .description(
+      "Build your iOS app for the simulator, on a Mac with Apple silicon. You install Xcode yourself; Muggle only uses it",
+    )
+    .option("--app-dir <dir>", "The app's directory (default: the current directory)")
+    .option("--command <command>", "Build command (default: the one that worked before, or one for your Xcode project)")
+    .option("--app-path <path>", "Where the command leaves the app, relative to --app-dir or under $MUGGLE_IOS_BUILD_DIR")
+    .option("--approve <fingerprint>", "Run a new command, once you have read it; the fingerprint is printed with it")
+    .option("--json", "Print the result as JSON")
+    .action(iosBuildCommand);
 
   const stack = program
     .command("stack")

@@ -581,6 +581,8 @@ export function toolRequiresAuth(toolName: string): boolean {
     "muggle-local-test-script-delete",
     "muggle-local-execute-test-generation",
     "muggle-local-execute-replay",
+    "muggle-local-execute-ios-run",
+    "muggle-local-test-preflight",
     "muggle-local-cancel-execution",
     "muggle-local-check-status",
     "muggle-local-list-sessions",

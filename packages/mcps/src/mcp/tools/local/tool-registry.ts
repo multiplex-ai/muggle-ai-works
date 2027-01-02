@@ -158,6 +158,7 @@ import {
   runUnderStackLease,
 } from "../../local/services/run-stack-gate.js";
 import { resolveElectronBrowserVisibilityFromPreferences } from "../../local/services/electron-browser-visibility.js";
+import { isIosRunResult } from "../../local/services/ios-run-wording.js";
 import { findUnreachableLocalUrlAsync } from "../../local/services/local-url-probe.js";
 import {
   INTERACTIVE_MODE_TOOL_GUIDANCE,
@@ -165,12 +166,14 @@ import {
 } from "../../local/services/studio-user-handover-constants.js";
 import { formatElectronBrowserVisibilityLine } from "./electron-browser-visibility-line.js";
 import { formatLlmTierLine } from "./llm-tier-line.js";
+import { IOS_RUN_TYPE_LABEL } from "./ios-run-outcome-lines-constants.js";
 import { formatRunFailureFactLines, resolveLocalRunFailureFacts } from "./run-failure-facts.js";
 import { formatRunOutcomeLines } from "./run-outcome-lines.js";
 import { createUserHandoverProgressListener, formatRunUserHandoverLine } from "./user-handover-line.js";
 import { formatRunCheckoutRefusal } from "./run-checkout-refusal.js";
 import { formatRunStackRefusal, formatStackChangedDuringRun } from "./run-stack-refusal.js";
 import { secretEntryRequestTool, secretSafeListTool, secretSafeRemoveTool } from "./secret-entry-tools.js";
+import { executeIosRunTool, testPreflightTool } from "./ios-local-run-tools.js";
 import { runHandoverRespondTool, runWaitTool } from "./run-handover-tools.js";
 import { createFirstRunWaitSignal } from "./first-run-wait-signal.js";
 import { reportWaitingRunAsync } from "./run-report.js";
@@ -277,7 +280,7 @@ const runResultListTool: ILocalMcpTool = {
 
     const lines = results.map((r) => {
       const userHandoverLine = formatRunUserHandoverLine(r);
-      const runLine = `- **${r.id}** - ${r.runType} - ${r.status} (${r.executionTimeMs ?? 0}ms)`;
+      const runLine = `- **${r.id}** - ${isIosRunResult(r) ? IOS_RUN_TYPE_LABEL : r.runType} - ${r.status} (${r.executionTimeMs ?? 0}ms)`;
       return userHandoverLine ? `${runLine} - ${userHandoverLine}` : runLine;
     });
 
@@ -333,7 +336,7 @@ const runResultGetTool: ILocalMcpTool = {
     }
 
     // An unpublished run has no page of its own; its test case's script details are the closest one.
-    const fallbackDashboardUrl = storedRunResult.viewUrl
+    const fallbackDashboardUrl = storedRunResult.viewUrl || isIosRunResult(storedRunResult)
       ? undefined
       : buildDashboardUrl({
           page: DashboardPage.ScriptDetails,
@@ -347,16 +350,18 @@ const runResultGetTool: ILocalMcpTool = {
       "## Run Result Details",
       "",
       `**ID:** ${storedRunResult.id}`,
-      `**Type:** ${storedRunResult.runType}`,
+      `**Type:** ${isIosRunResult(storedRunResult) ? IOS_RUN_TYPE_LABEL : storedRunResult.runType}`,
       `**Status:** ${storedRunResult.status}`,
       ...formatRunOutcomeLines(storedRunResult),
       ...formatRunFailureFactLines(failureFacts),
       formatRunUserHandoverLine(storedRunResult),
-      `**Cloud Test Case:** ${storedRunResult.cloudTestCaseId}`,
+      isIosRunResult(storedRunResult) && storedRunResult.cloudTestCaseId === undefined
+        ? ""
+        : `**Cloud Test Case:** ${storedRunResult.cloudTestCaseId}`,
       `**Duration:** ${storedRunResult.executionTimeMs ?? 0}ms`,
       storedRunResult.errorMessage ? `**Error:** ${storedRunResult.errorMessage}` : "",
       // The studio publishes the run during execution; these are its returned cloud refs.
-      formatViewUrlLine(storedRunResult.viewUrl) || `**Dashboard:** ${fallbackDashboardUrl}`,
+      formatViewUrlLine(storedRunResult.viewUrl) || (fallbackDashboardUrl ? `**Dashboard:** ${fallbackDashboardUrl}` : ""),
       storedRunResult.cloudTestScriptId ? `**Cloud Test Script ID:** ${storedRunResult.cloudTestScriptId}` : "",
       storedRunResult.cloudActionScriptId ? `**Cloud Action Script ID:** ${storedRunResult.cloudActionScriptId}` : "",
       storedRunResult.cloudRunSettingsId ? `**Cloud Run Settings ID:** ${storedRunResult.cloudRunSettingsId}` : "",
@@ -1559,6 +1564,8 @@ export const allLocalQaTools: ILocalMcpTool[] = [
   executeTestGenerationTool,
   executeReplayTool,
   cancelExecutionTool,
+  executeIosRunTool,
+  testPreflightTool,
   iosRunViewOpenTool,
   // Preferences tools
   preferencesSetTool,

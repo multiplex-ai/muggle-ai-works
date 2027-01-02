@@ -14,7 +14,7 @@ import { createLocalSetupDependencies } from "./local-setup-dependencies.js";
 import { formatStepReport, hasChangesToMake, prepareLocalSetup, runLocalSetup } from "./local-setup-plan.js";
 import type { ILocalSetupCommandIo, ILocalSetupOptions, IPreparedLocalSetup } from "./local-setup-types.js";
 
-async function askConfirmationInTerminal(question: string): Promise<boolean> {
+export async function askConfirmationInTerminal(question: string): Promise<boolean> {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try {
     return /^y(es)?$/i.test((await terminal.question(question)).trim());

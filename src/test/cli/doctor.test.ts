@@ -57,6 +57,13 @@ vi.mock("../../../packages/mcps/src/index.js", async () => ({
   )),
 }));
 
+const iosStatusMock = vi.hoisted(() => ({
+  describeIosTesting: vi.fn(async () => ({ isReady: false, description: "Not set up on this Mac" })),
+}));
+
+// The real check reads this machine's Xcode and simulators.
+vi.mock("../../cli/ios-setup/ios-status.js", () => iosStatusMock);
+
 import { doctorCommand } from "../../cli/doctor.js";
 
 const VERSION_DIR = "/data/electron-app/1.0.5";
@@ -112,6 +119,7 @@ describe("doctorCommand", () => {
     const out = output(logSpy);
     expect(out).toContain("Installed (v1.0.5)");
     expect(out).toContain("Authenticated as u@e.com");
+    expect(out).toContain("- iOS Testing: Not set up on this Mac");
     expect(out).toContain("All checks passed");
   });
 

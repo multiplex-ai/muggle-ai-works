@@ -1,6 +1,11 @@
+import { flattenToolResponse } from "./toolResponse.js";
 import type { HookInput } from "./types.js";
 import {
   MUGGLE_E2E_RUN_TOOL,
+  MUGGLE_IOS_RUN_TOOL,
+  MUGGLE_RUN_FAILED_STATUS,
+  MUGGLE_RUN_PASSED_STATUS,
+  MUGGLE_RUN_STATUS_LINE,
   MUGGLE_SKILL_EMIT_TOOL,
   MUGGLE_TEST_SKILL_NAME,
   PACKAGE_EXEC_SUBCOMMANDS,
@@ -77,6 +82,11 @@ export function testsPassed(input: HookInput): boolean {
   return !FAIL.test(out);
 }
 
+function isAppJudged(input: HookInput): boolean {
+  const status = MUGGLE_RUN_STATUS_LINE.exec(flattenToolResponse(input.tool_response))?.[1]?.toLowerCase();
+  return status === MUGGLE_RUN_PASSED_STATUS || status === MUGGLE_RUN_FAILED_STATUS;
+}
+
 // An acceptance run registers two ways: a tool that starts a run (see
 // MUGGLE_E2E_RUN_TOOL), or the muggle-test skill's own telemetry emit — the
 // latter is what registers a clean SKIP verdict, where the skill ran but never
@@ -85,8 +95,19 @@ export function testsPassed(input: HookInput): boolean {
 // say "muggle … test" constantly, and a text match flipped e2eRun before any run.
 export function isE2ERun(input: HookInput): boolean {
   if (MUGGLE_E2E_RUN_TOOL.test(input.tool_name ?? "")) return true;
+  if (MUGGLE_IOS_RUN_TOOL.test(input.tool_name ?? "")) return isAppJudged(input);
+  return isMuggleTestStart(input);
+}
+
+/** The muggle-test skill's own first-step emit. */
+export function isMuggleTestStart(input: HookInput): boolean {
   return (
     MUGGLE_SKILL_EMIT_TOOL.test(input.tool_name ?? "") &&
     input.tool_input?.skillName === MUGGLE_TEST_SKILL_NAME
   );
+}
+
+/** An iOS run that was refused, cancelled or inconclusive. */
+export function isIosRunUnjudged(input: HookInput): boolean {
+  return MUGGLE_IOS_RUN_TOOL.test(input.tool_name ?? "") && !isAppJudged(input);
 }

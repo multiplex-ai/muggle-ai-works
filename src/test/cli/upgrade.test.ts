@@ -43,6 +43,8 @@ const npmMock = vi.hoisted(() => ({
   ),
 }));
 
+const iosRefreshMock = vi.hoisted(() => ({ refreshIosSetupAfterUpgrade: vi.fn(async () => undefined) }));
+
 const osMock = vi.hoisted(() => ({ platform: vi.fn(() => "win32") }));
 const procArch = vi.hoisted(() => ({ value: "x64" }));
 
@@ -79,6 +81,7 @@ vi.mock("fs", () => fsImpl);
 vi.mock("child_process", () => childProcessMock);
 vi.mock("stream/promises", () => streamMock);
 vi.mock("../../cli/works-package/npm-command.js", () => npmMock);
+vi.mock("../../cli/ios-setup/ios-upgrade-refresh.js", () => iosRefreshMock);
 vi.mock("../../../packages/mcps/src/index.js", async () => ({
   ...mcpsMocks,
   ...(await vi.importActual<typeof import("../../../packages/mcps/src/shared/electron-app-executable.js")>(
@@ -689,6 +692,22 @@ describe("upgradeCommand", () => {
 
       expect(exitSpy).toHaveBeenCalledWith(1);
       expect(npmMock.runNpmCommand).not.toHaveBeenCalled();
+    });
+
+    it("refreshes iOS testing only once the package is installed", async () => {
+      stubFetchSequence([releasesResponse(["electron-app-v1.0.5"])]);
+      stubNpmBehindItsLane(0);
+      iosRefreshMock.refreshIosSetupAfterUpgrade.mockClear();
+
+      await upgradeCommand({ check: true });
+      await upgradeCommand({ version: "1.0.6" });
+      expect(iosRefreshMock.refreshIosSetupAfterUpgrade).not.toHaveBeenCalled();
+
+      await upgradeCommand({});
+      expect(iosRefreshMock.refreshIosSetupAfterUpgrade).toHaveBeenCalledWith("/data");
+      expect(iosRefreshMock.refreshIosSetupAfterUpgrade.mock.invocationCallOrder[0]).toBeGreaterThan(
+        npmMock.runNpmCommand.mock.invocationCallOrder.at(-1)!,
+      );
     });
 
     it("says so and succeeds when npm has no global install", async () => {

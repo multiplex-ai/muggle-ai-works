@@ -44,6 +44,8 @@ export enum LocalRunStatus {
   FAILED = "failed",
   /** Run was cancelled. */
   CANCELLED = "cancelled",
+  /** Run ended without judging the app, which says nothing about the app; iOS runs only. */
+  INCONCLUSIVE = "inconclusive",
 }
 
 /**

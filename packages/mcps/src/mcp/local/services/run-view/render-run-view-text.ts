@@ -1,3 +1,4 @@
+import { IOS_RUN_LOCAL_ONLY_SENTENCE } from "../ios-run-wording-constants.js";
 import { HTML_VIEW_OFFER_LINE, RUN_VIEW_DASHBOARD_LINK_LABEL } from "./run-view-constants.js";
 import type { IRunView } from "./run-view-types.js";
 
@@ -19,6 +20,9 @@ export function renderRunViewText(
     `Run ${runView.runId}${runView.title ? ` — ${runView.title}` : ""}`,
     `${runView.status ?? "status unrecorded"} · ${runView.steps.length} steps · ${runView.screenshotCount} frames`,
     runView.sessionPath,
+    ...(runView.ios ? [`App: ${runView.ios.appLabel}`] : []),
+    ...(runView.ios?.inconclusiveSentence ? [`Inconclusive: ${runView.ios.inconclusiveSentence}`] : []),
+    ...(runView.ios ? [IOS_RUN_LOCAL_ONLY_SENTENCE] : []),
     ...(runView.viewUrl ? [`${RUN_VIEW_DASHBOARD_LINK_LABEL}: ${runView.viewUrl}`] : []),
     "",
   ];

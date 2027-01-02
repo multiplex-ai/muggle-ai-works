@@ -32,6 +32,7 @@ import {
 } from "../../scripts/release-integrity/index.mjs";
 import { extractZipArchive } from "../../scripts/zip-archive-extract.mjs";
 import { cleanupOldVersions, formatBytes } from "./cleanup.js";
+import { refreshIosSetupAfterUpgrade } from "./ios-setup/ios-upgrade-refresh.js";
 import {
   discardStudioStagingDir,
   getStudioStagingDir,
@@ -480,17 +481,20 @@ async function upgradeInstalledWorksPackage (isCheckOnly: boolean): Promise<void
 }
 
 /**
- * Execute the upgrade command: the Electron app, then the package itself.
+ * Execute the upgrade command: the Electron app, the package itself, then iOS testing where it is set up.
  * @param options - Command options.
  */
 export async function upgradeCommand (options: IUpgradeOptions): Promise<void> {
   try {
     await upgradeElectronApp(options);
 
-    // The package goes last: npm replaces the files this process was started from.
+    // The package goes after the app: npm replaces the files this process was started from.
     // A pinned Electron version is a request about the runner alone.
     if (!options.version) {
       await upgradeInstalledWorksPackage(Boolean(options.check));
+      if (!options.check) {
+        await refreshIosSetupAfterUpgrade(getDataDir());
+      }
     }
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);

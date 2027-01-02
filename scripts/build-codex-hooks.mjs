@@ -103,6 +103,9 @@ export const CODEX_TOOL_EQUIVALENTS = {
     Task: null,
 };
 
+/** Events Codex is not known to fire, left out of its manifest. */
+export const CLAUDE_CODE_ONLY_EVENTS = ["PostToolUseFailure"];
+
 const CODEX_HOOKS_DESCRIPTION =
     "Generated from hooks.json by scripts/build-codex-hooks.mjs for the Codex plugin. Edit hooks.json, then run `pnpm run build:codex-hooks`.";
 
@@ -153,6 +156,7 @@ function deriveCodexMatcher(matcher) {
 export function deriveCodexHooks(claudeHooks) {
     const codexEvents = {};
     for (const [eventName, groups] of Object.entries(claudeHooks.hooks)) {
+        if (CLAUDE_CODE_ONLY_EVENTS.includes(eventName)) continue;
         const codexGroups = [];
         for (const group of groups) {
             const codexMatcher = deriveCodexMatcher(group.matcher);

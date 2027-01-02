@@ -2,8 +2,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { escapeHtml } from "../../../../shared/escape-html.js";
+import { IOS_RUN_LOCAL_ONLY_SENTENCE } from "../ios-run-wording-constants.js";
 import { RUN_VIEW_DASHBOARD_LINK_LABEL } from "./run-view-constants.js";
-import type { IRunView, IRunViewStep } from "./run-view-types.js";
+import type { IRunView, IRunViewIos, IRunViewStep } from "./run-view-types.js";
 
 /**
  * Inline a frame as a data URI.
@@ -39,6 +40,15 @@ const renderStep = (step: IRunViewStep): string => {
   ${frameMarkup}
 </li>`;
 };
+
+const renderIosLines = (ios: IRunViewIos): string =>
+  [
+    `App: ${ios.appLabel}`,
+    ...(ios.inconclusiveSentence ? [`Inconclusive: ${ios.inconclusiveSentence}`] : []),
+    IOS_RUN_LOCAL_ONLY_SENTENCE,
+  ]
+    .map((line) => `\n  <p class="sub">${escapeHtml(line)}</p>`)
+    .join("");
 
 /**
  * Render a run as a self-contained HTML page, frames included.
@@ -85,7 +95,7 @@ export function renderRunViewHtml(runView: IRunView): string {
 <div class="wrap">
   <h1>${escapeHtml(title)}</h1>
   <p class="sub">${escapeHtml(runView.status ?? "status unrecorded")} · ${runView.steps.length} steps · ${runView.screenshotCount} frames</p>
-  <p class="path">${escapeHtml(runView.sessionPath)}</p>
+  <p class="path">${escapeHtml(runView.sessionPath)}</p>${runView.ios ? renderIosLines(runView.ios) : ""}
   ${
     runView.viewUrl
       ? `<p class="sub"><a href="${escapeHtml(runView.viewUrl)}" target="_blank" rel="noopener noreferrer">${RUN_VIEW_DASHBOARD_LINK_LABEL} →</a></p>`

@@ -74,6 +74,14 @@ For a `local-e2e` block, use `Local URL`, the `Muggle Test projects:` lines, and
 
 When other work is in front of the session as this change reaches Stage 6, the main session runs none of the steps below: it records `E2E lane: background`, queues the change, and dispatches a background `acceptance-tester` to execute them per [`background-e2e.md`](background-e2e.md). Executing as that agent, follow its rules — in particular, a `SKIPPED` exit returns its code in the report and runs no `MUGGLE_E2E_SKIP` echo; the main session declares it from the PR's worktree once the report returns.
 
+### Step 0.48: Test targets
+
+Run [`test-preflight.md`](../_shared/test-preflight.md) with `--unattended` from each changed repo's worktree, now that the diff is final, and replace `Test targets` in `state.md` with its answer. Where the user picked the validation strategy and it was `unit-only` or `skip`, run no iOS test either.
+
+- **A web target, or no iOS target** → the steps below, unchanged.
+- **An iOS target** → [Step 4.5](#step-45-test-the-ios-app), whatever the web part does. `Validation`, the dev server, the Muggle Test project and the `e2eScope` decide only the web part, so a `SKIPPED` exit, a readiness halt or an unsettled area below never skips Step 4.5: run it first.
+- **Only an iOS target** → Step 1's sign-in check, then Step 4.5, Step 5 and Step 7. No browser case is owed.
+
 ### Step 0.5: Readiness check
 
 A scope with deliverable checks and no browser case runs none of these and goes to Step 5. Otherwise a `local-e2e` cycle runs these before any `muggle-local-execute-*` call, every cycle — even when pre-flight already reported the app ready, since a server can die while stages 2–5 run and a healthy one fast-exits:
@@ -181,6 +189,25 @@ A re-run inside a repair cycle also posts the cycle's status when it starts and 
 
 Each record's run is its own report entry carrying its `runSettingsId` and `resolutionLabel`. A record skipped because its primary failed is an Inconclusive entry with reason `primary failed`, not a skipped test case.
 
+### Step 4.5: Test the iOS app
+
+Only for an iOS target from Step 0.48. Take the behaviors from the acceptance criteria the change touches, one atomic goal each, and run them per [`ios-run.md`](../_shared/ios-run.md) at the location preflight decided, under its unattended rules. On `run-on-infrastructure` the project is the one `state.md` records for the area; with none, the entry is `not run`. Its [result table](../_shared/ios-run.md#passed-failed-inconclusive) gives the verdict.
+
+| Preflight `action` or run | Entry in the **iOS** block |
+| :------------------------ | :------------------------- |
+| `run-here`, `run-on-infrastructure` | `passed`, `failed` or `inconclusive` per behavior, as the tool recorded it |
+| A cancelled run | `cancelled` |
+| `stop`, `refuse`, `offer-setup`, `ask-user` | `not run`, with preflight's `reason` |
+| A build that failed, or a build command nobody has approved | `not run`, with what the user must do |
+| A run the tool refused to start | `not run`, with what the refusal says to do |
+
+- A Mac that could run the test but is not set up is `not run`. Never set it up from a cycle, and never send the app to Muggle AI's infrastructure instead: only preflight's `run-on-infrastructure` uploads it.
+- Only `passed` is a pass. `inconclusive`, `cancelled` and `not run` are gaps and count as inconclusive toward the overall verdict.
+- iOS entries have no cloud test case: create none for them, and keep them out of the Passed, Failed and Inconclusive blocks, which feed the walkthrough.
+- [`e2e-repair.md`](e2e-repair.md) takes them as it takes Deliverables entries: a `failed` entry is `repair`, and its re-run repeats this step for that behavior; every other gap is `ask`, naming its reason.
+
+**Settling the PR when no browser case ran.** When every iOS entry is `passed`, declare `echo "MUGGLE_E2E_SKIP: NO_WEB_SURFACE: iOS app, tested in the simulator; results are in the PR description"`. When any entry is not, declare no skip code: a skip would turn the PR's walkthrough check green for an app that did not pass. Leave that check red, and run `echo "MUGGLE_WALKTHROUGH_SKIP: iOS results are in the PR description — <PR URL>"`.
+
 ### Step 5: Run the deliverable checks
 
 Run every `deliverableChecks` entry of the scope per [`../_shared/deliverable-categories.md`](../_shared/deliverable-categories.md): obtain the artifact from the working tree recorded in `state.md`, run each planned probe plus the category's review, and record one report entry per check in the **Deliverables** block. Probe output, extracted frames, and transcripts go in a scratch directory outside the worktree, recorded as the entry's `evidenceDir`. A check that could not run is an `INCONCLUSIVE` entry with its reason, never absent.
@@ -237,6 +264,14 @@ For each test case:
 
 **Deliverables:** (count) — one entry per deliverable check from Step 5, in the report-entry shape of [`../_shared/deliverable-categories.md`](../_shared/deliverable-categories.md#report-entry). Omitted when the scope planned none.
 
+**iOS:** (count) — one entry per behavior from Step 4.5. Omitted when there is no iOS target.
+- (behavior):
+  - result: `passed` | `failed` | `inconclusive` | `cancelled` | `not run`
+  - location: `this Mac` | `Muggle AI's infrastructure` | none, when not run
+  - locationReason: preflight's `reason`
+  - runId: `<id>` (omit when no run started; never invent one)
+  - reason: what went wrong and what to do next (omit when passed)
+
 **Browser skip:** `<CODE>: <detail>` — only when Step 1 skipped the browser part of a cycle that still ran deliverable checks.
 
 **Scope:** (from `e2eScope`, after Step 3)
@@ -250,7 +285,7 @@ For each test case:
 - projectId: `<projectId>` — the first entry's; the schema takes one, and each test's `viewUrl` carries its own dashboard link
 - entries: `<projectId>` @ `<url>`, ... — every `(projectId, url)` entry this report covers
 
-**Overall:** PASS | FAIL | PARTIAL | INCONCLUSIVE | BLOCKED | SKIPPED — see [`../_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) section F for the canonical taxonomy. Deliverable entries count toward it like test cases: a `FAIL` entry fails the run, an `INCONCLUSIVE` one is a gap. A browser skip beside deliverable entries is not `SKIPPED` — the run's verdict comes from the entries that ran.
+**Overall:** PASS | FAIL | PARTIAL | INCONCLUSIVE | BLOCKED | SKIPPED — see [`../_shared/failure-mode-handling.md`](../_shared/failure-mode-handling.md) section F for the canonical taxonomy. Deliverable and iOS entries count toward it like test cases: a `FAIL` or `failed` entry fails the run, and an `INCONCLUSIVE`, `inconclusive`, `cancelled` or `not run` one is a gap. A browser skip beside deliverable entries is not `SKIPPED` — the run's verdict comes from the entries that ran.
 
 A non-passing verdict does not end the cycle. [`e2e-repair.md`](e2e-repair.md) consumes this report at Stage 7.5 and root-causes every Failed and Inconclusive entry before a watcher is armed, so write those blocks in full — the bucket, failing step, and `artifactsDir` recorded here are that stage's entire input.
 

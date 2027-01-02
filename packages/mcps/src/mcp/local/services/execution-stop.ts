@@ -33,6 +33,8 @@ export function buildStopRequestFilePath(params: { tempDir: string; runId: strin
  * @param params.runId - The run to stop.
  * @param params.reason - Why it is being stopped; written into the request.
  * @param params.child - The studio process.
+ * @param params.graceMs - How long it may take to end on its own.
+ * @param params.onHardKill - Told when it had to be killed.
  * @returns The hard-kill timer, for the caller to clear once the process exits.
  */
 export async function requestGracefulStopAsync(params: {
@@ -40,16 +42,20 @@ export async function requestGracefulStopAsync(params: {
   runId: string;
   reason: RunStopReasonEnum;
   child: IStoppableProcess;
+  graceMs?: number;
+  onHardKill?: () => void;
 }): Promise<ReturnType<typeof setTimeout>> {
+  const graceMs = params.graceMs ?? STOP_REQUEST_GRACE_MS;
   const hardKillTimer = setTimeout(() => {
     if (params.child.exitCode === null && params.child.signalCode === null) {
       logger.warn("Run did not stop within the grace period; killing it", {
         runId: params.runId,
-        graceMs: STOP_REQUEST_GRACE_MS,
+        graceMs: graceMs,
       });
+      params.onHardKill?.();
       params.child.kill("SIGTERM");
     }
-  }, STOP_REQUEST_GRACE_MS);
+  }, graceMs);
 
   try {
     await fs.writeFile(buildStopRequestFilePath(params), params.reason, "utf-8");

@@ -35,6 +35,15 @@ export function shouldRunE2E(state: GuardrailState, isOrdinaryPrCovered: boolean
   return owed && state.e2eRun !== true && state.e2eSkipped !== true;
 }
 
+// Starting muggle-test counts as a run because it may rightly find nothing to
+// drive. Once an iOS run was tried there was something to drive, so from then on
+// only a run that judges the app counts.
+function applySkillStart(state: GuardrailState): GuardrailState {
+  if (state.isIosRunUnjudged === true) return state;
+  const isAlreadyRun = state.e2eRun === true && state.isE2eRunFromSkillStart !== true;
+  return { ...state, e2eRun: true, e2eBlockCount: 0, isE2eRunFromSkillStart: !isAlreadyRun };
+}
+
 // Fold a recorded test run into the gate state, returning the same reference
 // when nothing was recorded so the caller can skip a redundant write.
 //
@@ -62,11 +71,15 @@ export function shouldRunE2E(state: GuardrailState, isOrdinaryPrCovered: boolean
 export function applyRecordedRun(state: GuardrailState, run: RecordedRun): GuardrailState {
   let next = state;
   if (run.unitTestPassed) {
-    next = { ...next, unitTestsGreen: true, e2eRun: false };
+    next = { ...next, unitTestsGreen: true, e2eRun: false, isIosRunUnjudged: undefined };
     if (next.e2eSkipCycleScoped === true) next = { ...next, e2eSkipped: false, e2eSkipCycleScoped: false };
   }
-  if (run.e2eRan) {
-    next = { ...next, e2eRun: true, e2eBlockCount: 0 };
+  if (run.isSkillStart) {
+    next = applySkillStart(next);
+  } else if (run.e2eRan) {
+    next = { ...next, e2eRun: true, e2eBlockCount: 0, isE2eRunFromSkillStart: undefined, isIosRunUnjudged: undefined };
+  } else if (run.isIosRunUnjudged && (next.e2eRun !== true || next.isE2eRunFromSkillStart === true)) {
+    next = { ...next, e2eRun: false, isE2eRunFromSkillStart: undefined, isIosRunUnjudged: true };
   }
   if (run.e2eSkipped) {
     const isEnvironmentSkipHeld = next.e2eSkipped === true && next.e2eSkipCycleScoped !== true;

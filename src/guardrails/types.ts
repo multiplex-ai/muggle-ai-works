@@ -76,6 +76,10 @@ export interface GuardrailState {
   /** A unit-test pass the E2E gate covers; a pass on work it does not cover is never recorded. */
   unitTestsGreen?: boolean;
   e2eRun?: boolean;
+  /** `e2eRun` rests on the muggle-test skill having started, not on a run. */
+  isE2eRunFromSkillStart?: boolean;
+  /** An iOS run was tried and did not judge the app; no run has judged one since. */
+  isIosRunUnjudged?: boolean;
   e2eSkipped?: boolean;
   e2eSkipCycleScoped?: boolean;
   /**
@@ -236,6 +240,10 @@ export enum GuardrailBackgroundJob {
 export interface RecordedRun {
   unitTestPassed?: boolean;
   e2eRan?: boolean;
+  /** `e2eRan` stands for the muggle-test skill starting, not for a run. */
+  isSkillStart?: boolean;
+  /** An iOS run ended without judging the app, or was refused. */
+  isIosRunUnjudged?: boolean;
   e2eSkipped?: boolean;
   e2eSkipCycleScoped?: boolean;
 }
@@ -603,6 +611,7 @@ export interface ToolInput {
   runId?: string;
   testCase?: { id?: string; title?: string };
   testScript?: { testCaseId?: string; name?: string };
+  title?: string;
   // A local Muggle execution names the working tree it tests, which may not be the session's own.
   cwd?: string;
   subagent_type?: string;

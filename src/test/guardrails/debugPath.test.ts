@@ -47,6 +47,20 @@ describe("detectFailedRunId", () => {
     ).toBeUndefined();
   });
 
+  const iosRun = (status: string) =>
+    detectFailedRunId({
+      tool_name: "mcp__plugin_muggle_muggle__muggle-local-execute-ios-run",
+      tool_response: { content: replayResponse(status, "run-4") },
+    });
+
+  it("records an iOS run whose app failed", () => {
+    expect(iosRun("failed")).toBe("run-4");
+  });
+
+  it.each(["inconclusive", "cancelled"])("owes no debug path for an iOS run that ended %s, judging nothing", (status) => {
+    expect(iosRun(status)).toBeUndefined();
+  });
+
   it("ignores a tool that is not an execution", () => {
     expect(
       detectFailedRunId({

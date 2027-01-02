@@ -79,6 +79,11 @@ describe("plugin/hooks/codex-hooks.json", () => {
     for (const hook of allCommands(codex)) expect(hook, hook.command).not.toHaveProperty("if");
   });
 
+  it("registers no event only Claude Code fires", () => {
+    expect(readManifest(CLAUDE_HOOKS).hooks).toHaveProperty("PostToolUseFailure");
+    expect(codex.hooks).not.toHaveProperty("PostToolUseFailure");
+  });
+
   it("names no Claude Code tool Codex does not have", () => {
     const missingInCodex = Object.entries(CODEX_TOOL_EQUIVALENTS)
       .filter(([, codexName]) => codexName === null)

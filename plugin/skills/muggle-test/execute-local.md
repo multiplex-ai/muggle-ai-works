@@ -1,5 +1,7 @@
 # Muggle Test — Local Execution Path (Mode A)
 
+> Web targets only. An iOS app on this Mac runs per [`ios.md`](ios.md).
+
 > The Local execution process for the `muggle-test` router: run the selected test cases against localhost via the Electron browser and collect results. The studio publishes each run to the cloud during execution, so the run result already carries the cloud refs. Returns a uniform runs list to the router. Per-test-case mechanics are shared with [`../_shared/dev-loop/run.md`](../_shared/dev-loop/run.md).
 
 ## Inputs (the router passes these in)

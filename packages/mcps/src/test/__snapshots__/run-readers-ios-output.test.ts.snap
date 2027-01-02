@@ -1,0 +1,168 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`iOS run reports > reports a run that cancelled 1`] = `
+"## Local run cancelled
+**Run ID:** <run>
+**Status:** cancelled
+**Test:** Sign in
+**App:** Shop.app
+**Where:** This result stays on this Mac; it has no dashboard page."
+`;
+
+exports[`iOS run reports > reports a run that cancelled 2`] = `
+"## Run Result Details
+**ID:** <run>
+**Type:** iOS
+**Status:** cancelled
+**Test:** Sign in
+**App:** Shop.app
+**Where:** This result stays on this Mac; it has no dashboard page.
+**Terminal outcome:** cancelled
+**Duration:** 0ms
+### Ending state
+- **Status:** cancelled
+- **Duration:** 0ms"
+`;
+
+exports[`iOS run reports > reports a run that failed 1`] = `
+"## Local run failed
+**Run ID:** <run>
+**Status:** failed
+**Test:** Sign in
+**App:** Shop.app (com.example.shop) on iPhone 17
+**Verdict:** Failed (failed)
+**Result:** Wrong total
+**Summary:** The discount was not applied.
+**Evidence:** The total still reads $20.00.
+**Where:** This result stays on this Mac; it has no dashboard page.
+**Duration:** 9000ms"
+`;
+
+exports[`iOS run reports > reports a run that failed 2`] = `
+"## Run Result Details
+**ID:** <run>
+**Type:** iOS
+**Status:** failed
+**Test:** Sign in
+**App:** Shop.app (com.example.shop) on iPhone 17
+**Verdict:** Failed (failed)
+**Result:** Wrong total
+**Summary:** The discount was not applied.
+**Evidence:** The total still reads $20.00.
+**Where:** This result stays on this Mac; it has no dashboard page.
+**Failed step:** 1 (failedStepIndex 0)
+**Duration:** 9000ms
+### Ending state
+- **Status:** failed
+- **Duration:** 9000ms"
+`;
+
+exports[`iOS run reports > reports a run that inconclusive on an empty wallet 1`] = `
+"## Local run inconclusive
+**Run ID:** <run>
+**Status:** inconclusive
+**Test:** Sign in
+**App:** Shop.app (com.example.shop) on iPhone 17
+**Inconclusive:** the app was not judged (insufficient_balance). Top up the wallet that pays for this run or switch the model source with \`/muggle:muggle-model-source\`, then run again.
+**Evidence:** The wallet has no balance.
+**Where:** This result stays on this Mac; it has no dashboard page.
+**Duration:** 9000ms"
+`;
+
+exports[`iOS run reports > reports a run that inconclusive on an empty wallet 2`] = `
+"## Run Result Details
+**ID:** <run>
+**Type:** iOS
+**Status:** inconclusive
+**Test:** Sign in
+**App:** Shop.app (com.example.shop) on iPhone 17
+**Inconclusive:** the app was not judged (insufficient_balance). Top up the wallet that pays for this run or switch the model source with \`/muggle:muggle-model-source\`, then run again.
+**Evidence:** The wallet has no balance.
+**Where:** This result stays on this Mac; it has no dashboard page.
+**Duration:** 9000ms
+### Ending state
+- **Status:** inconclusive
+- **Duration:** 9000ms"
+`;
+
+exports[`iOS run reports > reports a run that inconclusive with no result 1`] = `
+"## Local run inconclusive
+**Run ID:** <run>
+**Status:** inconclusive
+**Test:** Sign in
+**App:** Shop.app
+**Inconclusive:** the app was not judged (harness_fault). Run the test again, and if it stops the same way report it with \`/muggle:muggle-bug-report\`.
+**Where:** This result stays on this Mac; it has no dashboard page."
+`;
+
+exports[`iOS run reports > reports a run that inconclusive with no result 2`] = `
+"## Run Result Details
+**ID:** <run>
+**Type:** iOS
+**Status:** inconclusive
+**Test:** Sign in
+**App:** Shop.app
+**Inconclusive:** the app was not judged (harness_fault). Run the test again, and if it stops the same way report it with \`/muggle:muggle-bug-report\`.
+**Where:** This result stays on this Mac; it has no dashboard page.
+**Duration:** 0ms
+### Ending state
+- **Status:** inconclusive
+- **Duration:** 0ms"
+`;
+
+exports[`iOS run reports > reports a run that passed 1`] = `
+"## Local run passed
+**Run ID:** <run>
+**Status:** passed
+**Test:** Sign in
+**App:** Shop.app (com.example.shop) on iPhone 17
+**Verdict:** Passed (passed)
+**Result:** Signed in
+**Summary:** The home screen appeared after signing in.
+**Evidence:** The home screen greets the test account by name.
+**Where:** This result stays on this Mac; it has no dashboard page.
+**Duration:** 9000ms"
+`;
+
+exports[`iOS run reports > reports a run that passed 2`] = `
+"## Run Result Details
+**ID:** <run>
+**Type:** iOS
+**Status:** passed
+**Test:** Sign in
+**App:** Shop.app (com.example.shop) on iPhone 17
+**Verdict:** Passed (passed)
+**Result:** Signed in
+**Summary:** The home screen appeared after signing in.
+**Evidence:** The home screen greets the test account by name.
+**Where:** This result stays on this Mac; it has no dashboard page.
+**Duration:** 9000ms
+### Ending state
+- **Status:** passed
+- **Duration:** 9000ms"
+`;
+
+exports[`iOS run view > shows the app and device of a run that inconclusive 1`] = `
+"Run <run> — Sign in
+inconclusive · 1 steps · 0 frames
+<data>/sessions/<run>
+App: Shop.app (com.example.shop) on iPhone 17
+Inconclusive: the app was not judged (insufficient_balance). Top up the wallet that pays for this run or switch the model source with \`/muggle:muggle-model-source\`, then run again.
+This result stays on this Mac; it has no dashboard page.
+
+ 0  tap
+    Open the sign-in form.
+    (no frame recorded)"
+`;
+
+exports[`iOS run view > shows the app and device of a run that passed 1`] = `
+"Run <run> — Sign in
+passed · 1 steps · 0 frames
+<data>/sessions/<run>
+App: Shop.app (com.example.shop) on iPhone 17
+This result stays on this Mac; it has no dashboard page.
+
+ 0  tap
+    Open the sign-in form.
+    (no frame recorded)"
+`;

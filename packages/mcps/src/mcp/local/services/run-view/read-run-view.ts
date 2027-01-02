@@ -2,6 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { getDataDir } from "../../../../shared/data-dir.js";
+import type { IRunResult } from "../../types/run-result-storage-types.js";
+import { describeInconclusiveIosRun, formatIosAppLabel, isIosRunResult } from "../ios-run-wording.js";
 import { getRunResultStorageService } from "../run-result-storage-service.js";
 import {
   ACTION_SCRIPT_FILE_NAME,
@@ -9,7 +11,7 @@ import {
   SCREENSHOT_DIR_RELATIVE_PATH,
   SCREENSHOT_FILE_EXTENSION,
 } from "./run-view-constants.js";
-import type { IRunView, IRunViewStep } from "./run-view-types.js";
+import type { IRunView, IRunViewIos, IRunViewStep } from "./run-view-types.js";
 
 /** Shape the runner writes; every field is optional because a run can die mid-write. */
 interface IStoredActionScript {
@@ -123,6 +125,35 @@ const resolveScreenshotPath = (
     : null;
 };
 
+const readStoredActionScript = (sessionPath: string): IStoredActionScript => {
+  const actionScriptPath = path.join(sessionPath, ACTION_SCRIPT_FILE_NAME);
+
+  if (!fs.existsSync(actionScriptPath)) {
+    throw new RunViewError(
+      `Run ${path.basename(sessionPath)} has no ${ACTION_SCRIPT_FILE_NAME} — it died before writing one. Looked in ${sessionPath}`,
+    );
+  }
+
+  try {
+    return JSON.parse(fs.readFileSync(actionScriptPath, "utf8")) as IStoredActionScript;
+  } catch (parseError) {
+    throw new RunViewError(
+      `Could not read ${actionScriptPath}: ${parseError instanceof Error ? parseError.message : String(parseError)}`,
+    );
+  }
+};
+
+const buildIosView = (storedRunResult: IRunResult | undefined): IRunViewIos | undefined => {
+  if (storedRunResult === undefined || !isIosRunResult(storedRunResult)) {
+    return undefined;
+  }
+  const inconclusiveSentence = describeInconclusiveIosRun(storedRunResult);
+  return {
+    appLabel: formatIosAppLabel(storedRunResult),
+    ...(inconclusiveSentence !== undefined && { inconclusiveSentence: inconclusiveSentence }),
+  };
+};
+
 /**
  * Read one run as the viewer presents it.
  *
@@ -133,29 +164,18 @@ const resolveScreenshotPath = (
  */
 export function readRunView(runId?: string): IRunView {
   const sessionPath = resolveRunSessionPath(runId);
-  const actionScriptPath = path.join(sessionPath, ACTION_SCRIPT_FILE_NAME);
-
-  if (!fs.existsSync(actionScriptPath)) {
-    throw new RunViewError(
-      `Run ${path.basename(sessionPath)} has no ${ACTION_SCRIPT_FILE_NAME} — it died before writing one. Looked in ${sessionPath}`,
-    );
-  }
-
-  let actionScript: IStoredActionScript;
-  try {
-    actionScript = JSON.parse(fs.readFileSync(actionScriptPath, "utf8")) as IStoredActionScript;
-  } catch (parseError) {
-    throw new RunViewError(
-      `Could not read ${actionScriptPath}: ${parseError instanceof Error ? parseError.message : String(parseError)}`,
-    );
-  }
-
   // The action script's own `status` describes the script, not the run: it reads "active" for a
   // run that failed. The run result is the authoritative outcome, and is absent for a run the
   // storage never recorded — in which case saying nothing beats repeating the script's word.
   const resolvedRunId = path.basename(sessionPath);
   const storedRunResult = getRunResultStorageService().getRunResult(resolvedRunId);
   const recordedOutcome = storedRunResult?.status ?? null;
+  const iosView = buildIosView(storedRunResult);
+  // An inconclusive iOS run can end before its first step, and its stored reason is then all there is to show.
+  const actionScript: IStoredActionScript =
+    iosView?.inconclusiveSentence !== undefined && !fs.existsSync(path.join(sessionPath, ACTION_SCRIPT_FILE_NAME))
+      ? {}
+      : readStoredActionScript(sessionPath);
 
   const screenshotFileNames = listScreenshotFileNames(sessionPath);
   const steps: IRunViewStep[] = (actionScript.steps ?? []).map((step, index) => ({
@@ -175,5 +195,6 @@ export function readRunView(runId?: string): IRunView {
     viewUrl: storedRunResult?.viewUrl ?? null,
     steps: steps,
     screenshotCount: screenshotFileNames.length,
+    ...(iosView !== undefined && { ios: iosView }),
   };
 }

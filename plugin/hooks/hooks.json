@@ -375,6 +375,20 @@
         ]
       }
     ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "mcp__.*muggle.*execute-ios-run",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "set -- guardrail-record-tests.sh; . \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-entry.sh\"",
+            "async": false,
+            "timeout": 1,
+            "statusMessage": "Muggle Works: Record the iOS test"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

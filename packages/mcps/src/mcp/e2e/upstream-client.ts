@@ -6,6 +6,7 @@ import * as fs from "node:fs";
 
 import axios, { AxiosError, AxiosInstance, AxiosRequestConfig } from "axios";
 
+import { buildCallerAuthHeaders } from "../../shared/caller-auth-headers.js";
 import { getConfig } from "../../shared/config.js";
 import { detectMcpHost } from "../../shared/host_detection.js";
 import { getInstallId } from "../../shared/install_id.js";
@@ -125,17 +126,7 @@ export class PromptServiceClient {
       "X-Client-Host": host,
     };
 
-    if (credentials.bearerToken) {
-      headers["Authorization"] = credentials.bearerToken.startsWith("Bearer ")
-        ? credentials.bearerToken
-        : `Bearer ${credentials.bearerToken}`;
-    }
-
-    if (credentials.apiKey) {
-      headers["x-api-key"] = credentials.apiKey;
-    }
-
-    return headers;
+    return { ...headers, ...buildCallerAuthHeaders(credentials) };
   }
 
   /**

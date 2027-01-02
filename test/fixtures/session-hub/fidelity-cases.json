@@ -1,0 +1,208 @@
+{
+  "description": "Fidelity options per source and destination harness; Muggle Works and the iOS app both assert these.",
+  "cases": [
+    {
+      "name": "same harness with native lines",
+      "input": {
+        "harness": "claude-code",
+        "omitted": {
+          "reasoning": 1,
+          "sub-agent-run": 0,
+          "attachment": 0,
+          "image": 0,
+          "abandoned-branch": 0,
+          "harness-context": 0
+        },
+        "toolCallCount": 2,
+        "hasNativeLines": true
+      },
+      "destinationHarness": "claude-code",
+      "expectedOptions": [
+        {
+          "level": "full",
+          "isRecommended": true,
+          "carried": [
+            "turns",
+            "native-tool-calls",
+            "reasoning"
+          ],
+          "lost": [
+            "working-files"
+          ]
+        },
+        {
+          "level": "briefed",
+          "isRecommended": false,
+          "carried": [
+            "transcript-reference",
+            "tool-calls-as-text"
+          ],
+          "lost": [
+            "turns",
+            "native-tool-calls",
+            "reasoning",
+            "working-files"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "other harness, text and tool calls only",
+      "input": {
+        "harness": "claude-code",
+        "omitted": {
+          "reasoning": 1,
+          "sub-agent-run": 0,
+          "attachment": 0,
+          "image": 0,
+          "abandoned-branch": 0,
+          "harness-context": 0
+        },
+        "toolCallCount": 2,
+        "hasNativeLines": true
+      },
+      "destinationHarness": "codex",
+      "expectedOptions": [
+        {
+          "level": "rebuilt",
+          "isRecommended": true,
+          "carried": [
+            "turns",
+            "tool-calls-as-text"
+          ],
+          "lost": [
+            "native-tool-calls",
+            "reasoning",
+            "working-files"
+          ]
+        },
+        {
+          "level": "briefed",
+          "isRecommended": false,
+          "carried": [
+            "transcript-reference",
+            "tool-calls-as-text"
+          ],
+          "lost": [
+            "turns",
+            "native-tool-calls",
+            "reasoning",
+            "working-files"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "other harness with a sub-agent run",
+      "input": {
+        "harness": "claude-code",
+        "omitted": {
+          "reasoning": 0,
+          "sub-agent-run": 1,
+          "attachment": 0,
+          "image": 0,
+          "abandoned-branch": 0,
+          "harness-context": 0
+        },
+        "toolCallCount": 0,
+        "hasNativeLines": true
+      },
+      "destinationHarness": "codex",
+      "expectedOptions": [
+        {
+          "level": "rebuilt",
+          "isRecommended": false,
+          "carried": [
+            "turns"
+          ],
+          "lost": [
+            "sub-agent-runs",
+            "working-files"
+          ]
+        },
+        {
+          "level": "briefed",
+          "isRecommended": true,
+          "carried": [
+            "transcript-reference"
+          ],
+          "lost": [
+            "turns",
+            "sub-agent-runs",
+            "working-files"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "same harness without native lines",
+      "input": {
+        "harness": "codex",
+        "omitted": {
+          "reasoning": 0,
+          "sub-agent-run": 0,
+          "attachment": 0,
+          "image": 0,
+          "abandoned-branch": 0,
+          "harness-context": 0
+        },
+        "toolCallCount": 0,
+        "hasNativeLines": false
+      },
+      "destinationHarness": "codex",
+      "expectedOptions": [
+        {
+          "level": "briefed",
+          "isRecommended": true,
+          "carried": [
+            "transcript-reference"
+          ],
+          "lost": [
+            "turns",
+            "working-files"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "other harness, no tool calls",
+      "input": {
+        "harness": "codex",
+        "omitted": {
+          "reasoning": 0,
+          "sub-agent-run": 0,
+          "attachment": 0,
+          "image": 0,
+          "abandoned-branch": 0,
+          "harness-context": 2
+        },
+        "toolCallCount": 0,
+        "hasNativeLines": true
+      },
+      "destinationHarness": "claude-code",
+      "expectedOptions": [
+        {
+          "level": "rebuilt",
+          "isRecommended": true,
+          "carried": [
+            "turns"
+          ],
+          "lost": [
+            "working-files"
+          ]
+        },
+        {
+          "level": "briefed",
+          "isRecommended": false,
+          "carried": [
+            "transcript-reference"
+          ],
+          "lost": [
+            "turns",
+            "working-files"
+          ]
+        }
+      ]
+    }
+  ]
+}

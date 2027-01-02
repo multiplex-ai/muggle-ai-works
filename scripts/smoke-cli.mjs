@@ -36,6 +36,7 @@ const expectedCommands = [
   "stack",
   "ci-install",
   "watch",
+  "session-hub",
 ];
 
 // https-only report: collectGsUrls() finds nothing, so build-pr-section renders

@@ -37,6 +37,10 @@ import {
   secretSafeListCommand,
   secretSafeRemoveCommand,
   serveCommand,
+  sessionHubDisableCommand,
+  sessionHubEnableCommand,
+  sessionHubStatusCommand,
+  sessionHubSyncCommand,
   setupCommand,
   stackCheckCommand,
   stackClaimCommand,
@@ -508,6 +512,15 @@ function createProgram (): Command {
     .requiredOption("--pr <n>", "The PR number")
     .option("--id <decisionId>", "Read only this decision")
     .action((flags) => decisionReadCommand(flags));
+
+  const sessionHub = program
+    .command("session-hub")
+    .description("Collect this machine's Claude Code and Codex sessions into the encrypted Session Hub archive, and prepare handoffs sent here");
+
+  sessionHub.command("status").description("Whether this machine syncs, its id and the pinned archive key").action(() => sessionHubStatusCommand());
+  sessionHub.command("enable").description("Turn sync on for this machine (off until you run this)").action(() => sessionHubEnableCommand());
+  sessionHub.command("disable").description("Turn sync off; nothing more leaves this machine").action(() => sessionHubDisableCommand());
+  sessionHub.command("sync").description("Upload what changed and prepare waiting handoffs now").action(() => sessionHubSyncCommand());
 
   const gmail = program
     .command("gmail")

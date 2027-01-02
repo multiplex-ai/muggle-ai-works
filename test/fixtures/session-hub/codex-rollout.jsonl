@@ -1,0 +1,12 @@
+{"timestamp":"2027-01-01T11:00:00.000Z","type":"session_meta","payload":{"id":"019b7a10-0000-7000-8000-00000000a001","session_id":"019b7a10-0000-7000-8000-00000000a001","timestamp":"2027-01-01T11:00:00.000Z","cwd":"/home/sample/sample-repo","originator":"codex_cli_rs","cli_version":"0.180.0","git":{"commit_hash":"a1b2c3d4e5f60718293a4b5c6d7e8f9012345678","branch":"main","repository_url":"git@github.com:example-org/sample-repo.git"}}}
+{"timestamp":"2027-01-01T11:00:01.000Z","type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"<permissions instructions>sandbox</permissions instructions>"}]}}
+{"timestamp":"2027-01-01T11:00:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context><cwd>/home/sample/sample-repo</cwd></environment_context>"}]}}
+{"timestamp":"2027-01-01T11:00:02.000Z","type":"turn_context","payload":{"cwd":"/home/sample/sample-repo","model":"gpt-sample-model"}}
+{"timestamp":"2027-01-01T11:00:03.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Remember the code word PELICAN-42 and the number 7. Reply OK."},{"type":"input_image","image_url":"data:image/png;base64,iVBORw0K"}]}}
+{"timestamp":"2027-01-01T11:00:04.000Z","type":"response_item","payload":{"type":"reasoning","summary":[],"encrypted_content":"gAAAAA-opaque"}}
+{"timestamp":"2027-01-01T11:00:05.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]}}
+{"timestamp":"2027-01-01T11:00:06.000Z","type":"event_msg","payload":{"type":"token_count","info":null}}
+{"timestamp":"2027-01-01T11:00:07.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Show the README."}]}}
+{"timestamp":"2027-01-01T11:00:08.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"cat\",\"README.md\"]}","call_id":"call_1"}}
+{"timestamp":"2027-01-01T11:00:09.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_1","output":"# Sample repo"}}
+{"timestamp":"2027-01-01T11:00:10.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"The README says Sample repo."}]}}

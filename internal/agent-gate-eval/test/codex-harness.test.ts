@@ -27,6 +27,7 @@ import { pluginRootOf } from "../src/target-definition.js";
 import { createRunSandbox, removeRunSandbox } from "../src/sandbox/sandbox.js";
 import { createBashResponder, resolveScriptedBashResponse } from "../src/tools/scripted-replies.js";
 import {
+  AgentToolset,
   EvalTargetKind,
   type CodexAgentRunOptions,
   type CodexAgentTraceEntry,
@@ -207,6 +208,14 @@ describe("the Codex agent harness", () => {
     },
     scenario: { name: "s", prompt: "go", expect: {} },
   };
+
+  it("maps skill invocation to the inline host operation only when that tool is available", () => {
+    const scenario = { ...options.scenario, toolset: AgentToolset.Orchestrating };
+    const instructions = buildCodexAgentInstructions({ ...options, scenario });
+    expect(instructions).toContain("call the MCP Skill tool with skill and args");
+    expect(instructions).toContain("runs inline");
+    expect(buildCodexAgentInstructions(options)).not.toContain("MCP Skill tool");
+  });
 
   it("scopes real reads to the definition's plugin tree", () => {
     expect(pluginRootOf(options.definition)).toBe(pluginTree);

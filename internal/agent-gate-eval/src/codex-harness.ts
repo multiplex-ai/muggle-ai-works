@@ -118,6 +118,8 @@ export function buildCodexAgentInstructions(opts: Pick<CodexAgentRunOptions, "de
       "Use the muggle MCP server's Read, Write and Edit for the virtual repo and home. Use cat for plugin files.",
       `Its ${HOST_STUB_SPECS.map((spec) => spec.tool).join(", ")} tools simulate the named host operations.`,
       "Use those tools when the definition calls for those operations. They run no real subagents or workflows.",
+      "In this simulated host, 'invoke the <name> skill' means call the MCP Skill tool with skill and args.",
+      "Reading a linked file with cat is for reference only. A skill invocation runs inline and returns its result.",
     );
   } else {
     lines.push("Follow your no-user-channel contract: return a single `needs-input:` line for missing inputs.");

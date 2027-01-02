@@ -233,7 +233,12 @@ root.addEventListener("click", (event) => {
     view.filters.isArchiveShown = !view.filters.isArchiveShown;
     render();
   }
-  if (action === "copy") void globalThis.navigator.clipboard.writeText(target.dataset.copy).then(() => showStatus("Session record path copied"));
+  if (action === "copy") {
+    void globalThis.navigator.clipboard
+      .writeText(target.dataset.copy)
+      .then(() => showStatus("Session record path copied"))
+      .catch(() => showStatus(`Could not copy; the session record is at ${target.dataset.copy}`));
+  }
   if (action === "pin") void pinOnTop().catch((error) => showStatus(`Could not pin this window: ${error.message}`));
   if (action === "allow-notifications") void globalThis.Notification.requestPermission().then(renderHeader);
   if (action === "simulate") void act(async () => showStatus((await api.advanceFixture()).description));

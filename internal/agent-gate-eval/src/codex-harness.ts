@@ -210,6 +210,21 @@ export async function runAgentScenarioOnceInCodex(
   }
   fs.writeFileSync(profilePath, `${profileLines.join("\n")}\n`);
   const scripted: CodexScriptedBash = { responses: opts.scenario.bashResponses ?? [], unscripted: UNSCRIPTED_BASH_RESPONSE };
+  // A fresh Windows sandbox may reject even an agent's own absolute-path
+  // reads. Give the hook a snapshot of the shipped markdown only. Commands
+  // never select a filesystem path for the hook to read.
+  if (process.platform === "win32") {
+    scripted.markdown = {};
+    const root = pluginRootOf(opts.definition);
+    for (const folder of ["agents", "skills"]) {
+      const directory = path.join(root, folder);
+      for (const entry of fs.readdirSync(directory, { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
+        const filename = path.join(entry.parentPath, entry.name);
+        scripted.markdown[filename] = fs.readFileSync(filename, "utf8");
+      }
+    }
+  }
   fs.writeFileSync(scriptedPath, JSON.stringify(scripted));
   const env: NodeJS.ProcessEnv = {
     ...process.env,

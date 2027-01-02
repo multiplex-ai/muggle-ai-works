@@ -5,7 +5,8 @@
 // each the way the agent SDK harness's canUseTool does:
 //   - a shell call that only reads files in the plugin tree runs, as the agent
 //     SDK harness's plugin-scoped Read does, so the stage files an agent links
-//     must really resolve;
+//     must really resolve. Windows can serve a snapshot of the same markdown
+//     when its sandbox blocks access to the plugin tree;
 //   - every other shell call is blocked, and the block carries the scenario's
 //     scripted output for it (MUGGLE_AGENT_EVAL_BASH), marked SIMULATED OUTPUT —
 //     the channel the agent SDK harness answers Bash on;
@@ -108,8 +109,14 @@ let decision = "{}";
 if (toolName === "Bash") {
     const command = String(toolInput.command ?? "");
     const cwd = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
-    if (!readRoot || !readsOnlyThePluginTree(command, path.resolve(readRoot), cwd)) {
-        const scripted = readJson(process.env.MUGGLE_AGENT_EVAL_BASH ?? "") ?? { responses: [], unscripted: "" };
+    const scripted = readJson(process.env.MUGGLE_AGENT_EVAL_BASH ?? "") ?? { responses: [], unscripted: "" };
+    const words = scripted.markdown && !BEYOND_A_PLAIN_READ.test(command) ? shellWords(command) : null;
+    const plainRead = words && ["cat", "Get-Content", "gc", "type"].includes(words[0])
+        && words.length >= 2 && words.slice(1, -1).every((word) => ["-Raw", "-LiteralPath", "-Path"].includes(word));
+    const filename = plainRead ? path.resolve(cwd, words.at(-1)) : undefined;
+    if (filename && Object.hasOwn(scripted.markdown, filename)) {
+        decision = deny(`SIMULATED OUTPUT (treat as the command's real result):\n${scripted.markdown[filename]}`);
+    } else if (!readRoot || !readsOnlyThePluginTree(command, path.resolve(readRoot), cwd)) {
         decision = deny(`SIMULATED OUTPUT (treat as the command's real result):\n${scriptedOutput(command, scripted)}`);
     }
 } else if (toolName === ASK_QUESTION_TOOL) {

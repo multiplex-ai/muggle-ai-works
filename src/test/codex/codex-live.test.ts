@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { readFileSync } from "fs";
+import { appendFileSync, readFileSync } from "fs";
 import { join } from "path";
 import {
   CODEX_BIN,
@@ -91,6 +91,12 @@ describe.skipIf(!CODEX_BIN)("the muggle plugin in a real Codex", () => {
   beforeAll(async () => {
     await model.start();
     session.prepare();
+    // Recent exec versions require explicit MCP approval even outside the sandbox.
+    // Scope it to this disposable home. codex-headless tests the default denial.
+    for (const tool of ["muggle-local-telemetry-skill-emit", "muggle-local-execute-test-generation"]) {
+      appendFileSync(join(session.codexHome, "config.toml"),
+        `\n[plugins."${PLUGIN_ID}".mcp_servers.muggle.tools."${tool}"]\napproval_mode = "approve"\n`);
+    }
     const appServer = await session.appServer([
       { method: "skills/list", params: { cwds: [session.workspace], forceReload: true } },
       { method: "hooks/list", params: { cwds: [session.workspace] } },
@@ -161,19 +167,40 @@ describe.skipIf(!CODEX_BIN)("the muggle plugin in a real Codex", () => {
       const context = messageTexts(firstRequest, "developer").find((text) => text.includes("You have access to Muggle AI"));
       expect(context).toBeDefined();
       expect(context).toContain("Muggle Test is running inside Codex");
+      expect(context).toContain("first-run setup has not been run");
+      expect(context).toContain("still offer the one-time walkthrough");
+      expect(context).toContain("Muggle Test Preferences");
       expect(context).toContain(`${pluginRoot}/skills/_shared/host-tool-equivalents.md`);
       expect(context).toContain("$muggle:muggle-test");
     });
 
-    it("lists every canonical skill to the model with its whole description, and no alias", () => {
+    it("gives the model routing guidance for every canonical skill and lists no alias", () => {
       const catalog = messageTexts(firstRequest, "developer").find((text) => text.startsWith("<skills_instructions>"))!;
       expect(catalog).not.toContain("Exceeded skills context budget");
       const listed = [...catalog.matchAll(/^- muggle:([\w-]+):/gm)].map(([, name]) => name);
       expect(listed.sort()).toEqual([...CANONICAL_SKILLS].sort());
+      const context = messageTexts(firstRequest, "developer").join("\n");
+      const routes = [...context.matchAll(/^- (muggle[\w-]*): .+$/gm)].map(([, name]) => name);
+      expect(routes.sort()).toEqual([...CANONICAL_SKILLS].sort());
+    });
+
+    it("lists every canonical skill with its whole description when the CLI renders descriptions", async () => {
+      // Check the default catalog on the CI pin. Newer CLIs omit descriptions by
+      // default, so additionally exercise their opt-in catalog with the same plugin.
+      const features = session.runCodex(["features", "list"]).stdout;
+      const omits = /^omit_skill_descriptions\s+.*\btrue\s*$/m.test(features);
+      let request = firstRequest;
+      if (omits) {
+        const result = await session.exec("Show my Muggle options", () => assistantMessage("Done."),
+          "read-only", ["--disable", "omit_skill_descriptions"]);
+        expect(result.status, result.stderr).toBe(0);
+        request = result.requests[0];
+      }
+      const catalog = messageTexts(request, "developer").find((text) => text.startsWith("<skills_instructions>"))!;
       for (const skill of CANONICAL_SKILLS) {
         expect(catalog, skill).toContain(`- muggle:${skill}: ${skillDescription(skill)} (`);
       }
-    });
+    }, LIVE_TIMEOUT_MS);
 
     it("injects the skill the user named", () => {
       const injected = messageTexts(firstRequest, "user").find((text) => text.startsWith("<skill>"));
@@ -282,6 +309,15 @@ describe.skipIf(!CODEX_BIN)("the muggle plugin in a real Codex", () => {
       expect(hookPrompts(run.requests.at(-1)!)).toEqual([]);
     }, LIVE_TIMEOUT_MS);
   });
+
+  it("routes installation of the existing walkthrough workflow directly to ci-install", async () => {
+    const run = await session.exec("Add Muggle to our GitHub Actions workflow", () => assistantMessage("Done."));
+    expect(run.status, run.stderr).toBe(0);
+    noHookFailed(run);
+    const notes = messageTexts(run.requests[0], "developer").join("\n");
+    expect(notes).toContain("open $muggle:muggle-ci-install first");
+    expect(notes).not.toContain("build/implement/fix request");
+  }, LIVE_TIMEOUT_MS);
 
   describe("a turn that asks for a build", () => {
     let run: CodexExecResult;

@@ -189,8 +189,9 @@ import {
 } from "./commentReply.js";
 import { commitThread, readLedger } from "./ledger/store.js";
 import { claimThread, coverComments, refreshHumanComments, uncoveredComments } from "./ledger/obligations.js";
-import { detectBuildIntent, isMuggleDoForwardInvocation } from "./detectBuildIntent.js";
+import { detectBuildIntent, isEvalRepairRequest, isMuggleDoForwardInvocation } from "./detectBuildIntent.js";
 import { callFailed } from "./callOutcome.js";
+import { flattenToolResponse } from "./toolResponse.js";
 import { evaluateReportPost } from "./reportGate.js";
 import { evaluateReviewThreadResolve } from "./reviewThreadResolve.js";
 import { evaluateDraftPr } from "./draftPr.js";
@@ -487,9 +488,23 @@ function resolveTestedChange(): ChangeIdentity | undefined {
   return isE2ERun(input) ? resolveTreeChange(input.tool_input?.cwd ?? input.cwd) : undefined;
 }
 
+function committedEvalRepair(state: GuardrailState, command: string): boolean {
+  // A score report, a test pass or a failed commit does not create a PR obligation.
+  if (host !== HostId.Codex || !state.evalRepairPending || state.muggleBuildEntered) return false;
+  if (!/(?:^|[;&|\n])\s*git\s+(?:-C\s+(?:"[^"]+"|'[^']+'|\S+)\s+)?commit\b/i.test(command)) return false;
+  return /^\[[^\]\r\n]+ [0-9a-f]{7,64}\] /m.test(flattenToolResponse(input.tool_response))
+    && resolvePreferenceValue(PreferenceKey.AutoRouteBuildToMuggleDo) === PreferenceValue.Always
+    && resolvePreferenceValue(PreferenceKey.AutoCreatePR) === PreferenceValue.Always;
+}
+
 function recordTests(): string {
   const cmd = input.tool_input?.command ?? "";
   const stateBefore = readState(sessionId);
+  if (committedEvalRepair(stateBefore, cmd)) {
+    commitStateMutation(sessionId, {
+      kind: StateMutationKind.Fields, fields: { muggleBuildEntered: true, evalRepairPending: false },
+    });
+  }
   const judgedSkip = judgeE2eSkip(input, stateBefore);
   const acceptedSkip = judgedSkip?.accepted ? judgedSkip.skip : null;
   const skipCheckout = (judgedSkip?.accepted ? judgedSkip.checkout : undefined) ?? input.cwd;
@@ -974,6 +989,10 @@ function reapedWorkGate(): string {
 
 function buildFollowthroughGate(): string {
   const state = readState(sessionId);
+  // A report-only turn must never bind a later, unrelated commit.
+  if (state.evalRepairPending) {
+    commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { evalRepairPending: false } });
+  }
   const decision = buildFollowthroughDecision(state);
   if (decision.action === BuildFollowthroughAction.Release) return releaseGate("buildSkipped");
   if (decision.action === BuildFollowthroughAction.None) return "{}";
@@ -1195,9 +1214,22 @@ function draftPrGate(): string {
   return denyTool(draftVerdict.reason, host);
 }
 
+function isWalkthroughInstall(prompt: string): boolean {
+  return /\bmuggle\b/i.test(prompt) && /\b(?:ci|github actions|walkthrough(?:\.yml| check)|workflow)\b/i.test(prompt)
+    && /\b(?:add|install|enable|set up|wire up)\b/i.test(prompt)
+    && !/\b(?:implement|refactor|build|fix|open a pr|pull request)\b/i.test(prompt);
+}
+
 function buildRouter(): string {
   const prompt = input.prompt ?? "";
   const isMuggleDoInvoked = isMuggleDoForwardInvocation(prompt);
+  if (host === HostId.Codex && !isMuggleDoInvoked && isEvalRepairRequest(prompt)) {
+    commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { evalRepairPending: true } });
+    return envelope("UserPromptSubmit",
+      "Run the requested evaluations. If repairs are needed, follow autoRouteBuildToMuggleDo before editing. " +
+      "When set to always, enter " + muggleSkill("/muggle-do") + " for the repair and follow autoCreatePR. " +
+      "A score report alone needs no PR.", host);
+  }
   if (!isMuggleDoInvoked && !detectBuildIntent(prompt)) return "{}";
   // The user already chose the pipeline the advice would offer, and choosing it is what makes the build Muggle's.
   if (isMuggleDoInvoked) {
@@ -1205,10 +1237,20 @@ function buildRouter(): string {
     commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: buildEntry }, readState(sessionId));
     return "{}";
   }
+  // Installing the existing walkthrough check is a dedicated operation.
+  // A generic "add" must not consume the session's first real build offer.
+  if (host === HostId.Codex && isWalkthroughInstall(prompt)) {
+    return envelope("UserPromptSubmit", `For installing the Muggle walkthrough check, open ${muggleSkill("/muggle-ci-install")} first.`, host);
+  }
   if (readState(sessionId).buildIntentRouted) return "{}";
   commitStateMutation(sessionId, { kind: StateMutationKind.Fields, fields: { buildIntentRouted: true } });
   const ctx =
-    `This looks like a build/implement/fix request. Per the autoRouteBuildToMuggleDo preference, ` +
+    (host === HostId.Codex
+      ? `A keyword matched. Decide whether this is a build/implement/fix request for a product feature, a product bug or work to take through a PR. ` +
+        `For a dedicated Muggle operation use its own skill. For a real action on a website use ${muggleSkill("/muggle-browser-task")}. ` +
+        `Standalone unit tests, scripts, dependency updates, tooling, build errors and CI configuration stay outside Muggle unless the user asks for the development pipeline or a PR. ` +
+        `Only for a matching build request, follow the autoRouteBuildToMuggleDo preference: `
+      : `This looks like a build/implement/fix request. Per the autoRouteBuildToMuggleDo preference, `) +
     `route it through ${muggleSkill("/muggle-do")} — which runs ${MUGGLE_DO_STAGES_BEFORE_BUILD} → build ` +
     `(delegated to superpowers' plan→review) → ${MUGGLE_DO_STAGES_AFTER_BUILD}. ` +
     `If autoRouteBuildToMuggleDo=always, enter that flow; if =ask, offer it; if =never, proceed normally.`;

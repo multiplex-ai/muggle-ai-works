@@ -21,6 +21,21 @@ class TestToolCallTracerInstall(unittest.TestCase):
         self.assertEqual(TOOL_CALL_TRACER_HOOK.parts[-5:], ("harness-evals", "src", "drivers", "codex", "tool-call-tracer.mjs"))
 
 
+class TestSkillLookup(unittest.TestCase):
+    def test_lookup_permission_is_scoped_and_idempotent(self):
+        import tomllib
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            config = home / "config.toml"
+            config.write_text('model = "test"\n', encoding="utf-8")
+            for _ in range(2):
+                codex_session.allow_skill_lookup(home)
+            data = tomllib.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual(data["model"], "test")
+            server = data["plugins"][CODEX_PLUGIN_ID]["mcp_servers"]["muggle"]
+            self.assertEqual(server, {"tools": {"muggle-local-skill-get": {"approval_mode": "approve"}}})
+
+
 class TestCodexCommand(unittest.TestCase):
     def test_a_native_binary_runs_as_is(self):
         self.assertEqual(codex_session.codex_command("/usr/bin/codex"), ["/usr/bin/codex"])

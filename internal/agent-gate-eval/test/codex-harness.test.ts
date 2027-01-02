@@ -40,10 +40,10 @@ const agentFile = path.join(pluginTree, "agents", "runner.md");
 writeFileSync(agentFile, "---\nname: runner\nmodel: haiku\n---\nbody");
 
 /** The hook's answer to one shell call made from `cwd`: "ran" when it let a plugin read through, else the scripted output it gave. */
-function hookAnswer(command: string, responses: ScriptedBashResponse[] = [], cwd = repo): string {
+function hookAnswer(command: string, responses: ScriptedBashResponse[] = [], cwd = repo, markdown?: Record<string, string>): string {
   const scratch = mkdtempSync(path.join(tmpdir(), "codex-agent-hook-"));
   const scripted = path.join(scratch, "scripted.json");
-  writeFileSync(scripted, JSON.stringify({ responses: responses, unscripted: UNSCRIPTED_BASH_RESPONSE }));
+  writeFileSync(scripted, JSON.stringify({ responses: responses, unscripted: UNSCRIPTED_BASH_RESPONSE, markdown: markdown }));
   const run = spawnSync(process.execPath, [AGENT_HOOK], {
     input: JSON.stringify({ hook_event_name: "PreToolUse", cwd: cwd, tool_name: "Bash", tool_input: { command: command } }),
     encoding: "utf-8",
@@ -84,6 +84,16 @@ describe("the Codex agent hook", () => {
     ]) {
       expect(hookAnswer(command), command).toBe("ran");
     }
+  });
+
+  it("returns a snapshot only for a plain read of an included file", () => {
+    const markdown = { [agentFile]: "shipped instructions" };
+    const read = (command: string) => hookAnswer(command, [], pluginTree, markdown);
+    expect(read(`Get-Content -LiteralPath ${quoted(agentFile)}`)).toBe("shipped instructions");
+    expect(read("cat agents/runner.md")).toBe("shipped instructions");
+    expect(read("cat agents/other.md")).toBe("ran");
+    expect(read("cat ../other.md")).toBe(UNSCRIPTED_BASH_RESPONSE);
+    expect(read("cat agents/runner.md && echo changed")).toBe(UNSCRIPTED_BASH_RESPONSE);
   });
 
   it("resolves a relative path from the call's own cwd", () => {

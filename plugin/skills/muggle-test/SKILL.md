@@ -160,7 +160,7 @@ The per-repo cache lives in `~/.muggle-ai/last-project.json`, in the entry keyed
 
 Gate `autoSelectProject` (per `preference-gates/README.md`). Cache: `Muggle Test Last Project` session line.
 - `always` + cache → use cached `projectId`, skip to Step 5.
-- `always`, no cache → apply the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md) without a picker. Where the rule asks, an attended run asks through the question tool with the candidates and "Create new project"; an unattended run with no PR to carry the question stops this skill's run with `Open: a Muggle project for <area> at <url> — candidates <name (id)>, …` (no candidates after the dash when none fit). Inside a muggle-do cycle that owns a PR, the rule's default applies.
+- `always`, no cache → apply the rule in [`../_shared/decisions/project-resolution.md`](../_shared/decisions/project-resolution.md) without a picker. If the routing note in session context or `.muggle-ai/routing.json` identifies one `projectId` for the changed area and ring, use it silently and go to Step 5. Where the rule asks, an attended run asks through the question tool with the candidates and "Create new project"; an unattended run with no PR to carry the question stops this skill's run with `Open: a Muggle project for <area> at <url> — candidates <name (id)>, …` (no candidates after the dash when none fit). Inside a muggle-do cycle that owns a PR, the rule's default applies.
 - `never` → full project list; skip Picker 2.
 - `ask` → project list picker with the resolved project first (see gate file for spec + Picker 2 override). Skip Picker 2 if "Create new project".
 

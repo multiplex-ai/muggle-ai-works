@@ -870,9 +870,44 @@ describe("guardrail hook execution under Codex (cli entry)", () => {
       home: home,
       cliArgs: [sub],
       stdin: JSON.stringify(payload),
-      env: { ...process.env, MUGGLE_HOOK_HOST: hookHost },
+      env: { ...process.env, MUGGLE_HOOK_HOST: hookHost, CLAUDE_PLUGIN_ROOT: dirname(SCRIPTS) },
     }).stdout;
   }
+
+  it.each([
+    ["fresh defaults", {}, true],
+    ["automatic", { autoCreatePR: "always", autoRouteBuildToMuggleDo: "always" }, true],
+    ["manual PRs", { autoCreatePR: "never" }, false],
+    ["ask before routing", { autoRouteBuildToMuggleDo: "ask" }, false],
+  ] as const)("eval remediation follows the PR preference after a real commit (%s)", (_label, preferences, owed) => {
+    const session = { session_id: "eval-repair" };
+    mkdirSync(join(home, ".muggle-ai"), { recursive: true });
+    if (Object.keys(preferences).length) {
+      writeFileSync(join(home, ".muggle-ai", "preferences.json"), JSON.stringify({ preferences }));
+    }
+    const submit = (prompt: string) => runHook("build-router", { ...session, prompt });
+    const shell = (command: string, output: string) => runHook("record-tests", {
+      ...session, tool_name: "Bash", tool_input: { command }, tool_response: output,
+    });
+    const stop = () => runHook("build-followthrough-gate", session);
+    expect(submit("Run the CI evals and report scores")).toBe("{}");
+    expect(submit("Run all the CI evals for Codex and make sure everything works")).toContain("$muggle:muggle-do");
+    shell("pnpm test", "Tests  41 passed (41)");
+    expect(stop()).toBe("{}");
+    shell("git commit -m other", "[other 1abc234] other");
+    expect(stop()).toBe("{}");
+    submit("Run the evals and ensure parity");
+    shell("git commit -m repair", "nothing to commit");
+    expect(stop()).toBe("{}");
+    submit("Run the evals and fix failures");
+    shell("Set-Location repo; git commit -m repair", "[feature/evals 1abc234] repair");
+    shell('echo "MUGGLE_E2E_SKIP: NO_PR: no open PR"', "");
+    if (owed) expect(JSON.parse(stop()).decision).toBe("block");
+    else expect(stop()).toBe("{}");
+    runHook("pr-opened", { ...session, tool_name: "Bash", tool_input: { command: "gh pr create" },
+      tool_response: "https://github.com/o/r/pull/79" });
+    expect(stop()).toBe("{}");
+  });
 
   it("pr-opened: reads the PR url out of Codex's string output and names the skill as Codex spells it", () => {
     const parsed = JSON.parse(
@@ -928,14 +963,14 @@ describe("guardrail hook execution under Codex (cli entry)", () => {
     ).toBe("{}");
   });
 
-  it("offer-ran: Codex's request_user_input clears a pending handoff", () => {
+  it.each(["request_user_input", "request_user_input_async"])("offer-ran: Codex's %s clears a pending handoff", (tool) => {
     runHook("pr-terminal", {
       session_id: "cx-ask",
       tool_name: "Bash",
       tool_input: { command: "gh pr close 12" },
       tool_response: "✓ Closed pull request o/r#12 (stale)\n",
     });
-    expect(runHook("offer-ran", { session_id: "cx-ask", tool_name: "request_user_input" })).toBe("{}");
+    expect(runHook("offer-ran", { session_id: "cx-ask", tool_name: tool })).toBe("{}");
     expect(runHook("terminal-gate", { session_id: "cx-ask", last_assistant_message: "Done." })).toBe("{}");
   });
 
@@ -1105,6 +1140,11 @@ describe.skipIf(process.platform === "win32")("guardrail wrapper pre-filter (no 
         event({ session_id: "cm-d", transcript_path: null, last_assistant_message: closingMessage }),
       ),
     ).toContain(NODE_RAN);
+  });
+
+  it("forwards eval remediation prompts and commit results to the guardrails", () => {
+    expect(runWrapper("guardrail-build-router.sh", event({ session_id: "eval", prompt: "run evals and ensure parity" }))).toContain(NODE_RAN);
+    expect(runWrapper("guardrail-record-tests.sh", event({ session_id: "eval", tool_input: { command: "git commit -m repair" } }))).toContain(NODE_RAN);
   });
 
   it("build-router: skips Node on a non-build prompt, spawns it on a build ask", () => {

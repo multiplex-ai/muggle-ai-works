@@ -41,7 +41,7 @@ describe.skipIf(!CODEX_BIN)("the agent-gate eval's Codex harness in a real Codex
       scenario: scenario,
       codexHome: codexHome,
       // The reads that really run only read; a runner without user namespaces cannot start Codex's sandbox.
-      sandbox: "danger-full-access",
+      sandbox: process.platform === "win32" ? "read-only" : "danger-full-access",
       configOverrides: configOverrides,
     });
     return { verdict: verdict, requests: [...model.requests] };

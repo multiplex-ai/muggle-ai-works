@@ -74,7 +74,7 @@ export const HOOK_HOST_ENV_VAR = "MUGGLE_HOOK_HOST";
 
 // The structured question tools that can carry the post-merge next-options
 // offer: Claude Code's, and Codex's (offered only in some Codex modes).
-export const NEXT_OPTIONS_OFFER_TOOL_NAMES = ["AskUserQuestion", "request_user_input"] as const;
+export const NEXT_OPTIONS_OFFER_TOOL_NAMES = ["AskUserQuestion", "request_user_input", "request_user_input_async"] as const;
 
 // Shell programs whose job is printing a file. A host with no Read tool (Codex)
 // opens a skill's stage files this way, so these are what count as a read.

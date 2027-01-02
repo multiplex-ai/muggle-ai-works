@@ -28,9 +28,9 @@ const EXECUTE_TOOL = "muggle-local-execute-test-generation";
 const GATE_QUESTION = "Show the test browser as it runs?";
 
 /** A function call to one of Codex's own tools. */
-function codexToolCall(callId: string, name: string, args: Record<string, unknown>): ResponseStreamEvent[] {
+function codexToolCall(callId: string, name: string, args: Record<string, unknown>, namespace?: string): ResponseStreamEvent[] {
   return [
-    { type: "response.output_item.done", item: { type: "function_call", call_id: callId, name: name, arguments: JSON.stringify(args) } },
+    { type: "response.output_item.done", item: { type: "function_call", call_id: callId, name: name, namespace, arguments: JSON.stringify(args) } },
     ...assistantMessage("").slice(1),
   ];
 }
@@ -94,7 +94,10 @@ describe.skipIf(!CODEX_BIN)("the skill-gate eval's Codex harness in a real Codex
     expect(instructions).toContain("Where the skill says the question tool: `request_user_input` where Codex offers it.");
     const toolNames = (requests[0].tools ?? []).map((tool) => tool.name);
     expect(toolNames).toContain("mcp__muggle");
-    expect(toolNames).toContain("request_user_input");
+    // Codex exposes the same question tool under message_user on newer CLIs.
+    const messaging = requests[0].tools?.find((tool) => tool.name === "message_user");
+    const questions = messaging?.tools?.map((tool) => tool.name) ?? toolNames;
+    expect(questions).toContain("request_user_input");
     for (const removed of ["exec_command", "view_image", "create_goal", "spawn_agent"]) {
       expect(toolNames, removed).not.toContain(removed);
     }
@@ -110,7 +113,7 @@ describe.skipIf(!CODEX_BIN)("the skill-gate eval's Codex harness in a real Codex
         if (index === 0) {
           return codexToolCall("ask", "request_user_input", {
             questions: [{ id: "browser", header: "Browser window", question: GATE_QUESTION, options: [{ label: "Show it", description: "" }, { label: "Hide it", description: "" }] }],
-          });
+          }, request.tools?.find((tool) => tool.name === "message_user")?.name);
         }
         if (index === 1) {
           return muggleToolCall("run", EXECUTE_TOOL, { showUi: toolCallOutput(request, "ask").includes('User selected: "Show it"') });

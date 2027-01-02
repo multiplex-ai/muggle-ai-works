@@ -105,7 +105,7 @@ export class CodexSession {
    * off by default, so a runner without user namespaces still executes the
    * commands.
    */
-  async exec(prompt: string, script: ScriptedTurn, sandbox = "danger-full-access"): Promise<CodexExecResult> {
+  async exec(prompt: string, script: ScriptedTurn, sandbox = "danger-full-access", flags: string[] = []): Promise<CodexExecResult> {
     this.model.useScript(script);
     const { program, argv } = codexCommand([
       "exec",
@@ -116,6 +116,7 @@ export class CodexSession {
       sandbox,
       "--color",
       "never",
+      ...flags,
       prompt,
     ]);
     const run = await runToCompletion(program, argv, { cwd: this.workspace, env: this.env() });

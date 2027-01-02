@@ -418,6 +418,7 @@ describe("state-file pre-filters match the state guardrails.mjs writes", () => {
     e2eSkipSettledOnPrs: true,
     e2eBlockCount: 1,
     buildIntentRouted: true,
+    evalRepairPending: true,
     muggleBuildEntered: true,
     terminalPending: [7],
     terminalHandled: [7],

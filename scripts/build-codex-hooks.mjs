@@ -98,7 +98,7 @@ export const CODEX_TOOL_EQUIVALENTS = {
     Read: null,
     Skill: null,
     Monitor: null,
-    AskUserQuestion: "request_user_input",
+    AskUserQuestion: "request_user_input|request_user_input_async",
     Agent: null,
     Task: null,
 };

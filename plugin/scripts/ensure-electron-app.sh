@@ -77,6 +77,10 @@ taste_check_script="${hook_dir}/taste-check.mjs"
 
 onboarding_directive='Muggle Test first-run setup has not been run on this machine. Before acting on the user request, acknowledge what they asked for, then offer them the one-time setup walkthrough (the `onboard` operation of the muggle-preferences skill) which explains how Muggle Test works and saves their preferences. Accepting the recommended defaults takes one keystroke. If they decline, record the skip and carry on with their request using defaults.'
 
+if [ "${MUGGLE_HOOK_HOST:-}" = "codex" ]; then
+  onboarding_directive="$onboarding_directive If this session cannot read the skill or run muggle init --json, still offer the one-time walkthrough in your reply. Do not invent choices or claim any settings were saved."
+fi
+
 # A missing preferences file is not a special case: the resolver below falls back to
 # the shipped defaults, which is exactly what the code will use until setup seeds them.
 session_notes=""
@@ -183,7 +187,39 @@ if [ "${MUGGLE_HOOK_HOST:-}" = "codex" ] && [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; th
 Muggle Test is running inside Codex, and its skills name tools and commands by host-neutral terms. Before following a Muggle skill, read ${CLAUDE_PLUGIN_ROOT}/skills/_shared/host-tool-equivalents.md, which maps each term to Codex's. In short:
 - A skill name shown for the user to type, such as muggle-test or muggle-do, is the skill \$muggle:muggle-test or \$muggle:muggle-do.
 - CLAUDE_PLUGIN_ROOT is not set in your shell. Where a skill runs \"\${CLAUDE_PLUGIN_ROOT}/scripts/...\", set it at the start of that same command: CLAUDE_PLUGIN_ROOT='${CLAUDE_PLUGIN_ROOT}'; ...
-- Where a skill says the question tool, use request_user_input where it is offered, or ask in your reply with numbered options and wait for the answer."
+- Where a skill says the question tool, follow the user's preferences first. Use request_user_input (also under message_user) or request_user_input_async when available. Otherwise ask in your reply with numbered options and wait for the answer.
+
+Codex can list skills without descriptions. For a matching request, open the relevant SKILL.md before investigating, calling MCP tools or asking for details. Use the current preferences and the skill's defaults. Keep ordinary coding, unit tests and unrelated requests outside Muggle.
+- muggle: menu, capabilities, available commands or where to start.
+- muggle-do: build or fix a feature through a PR with browser proof, including a follow-up approving the proposed work or asking to open the PR.
+- muggle-test: validate changes, commits, a PR, pre-push or release, staging, preview or an iOS build. The skill finds the diff.
+- muggle-test-feature-local: test one user flow or a local web app in a real browser.
+- muggle-test-prepare: check or start local services before testing.
+- muggle-browser-task: carry out a real task on a website.
+- muggle-test-import: turn existing test files or plans into test cases.
+- muggle-prd-import: derive use cases and tests from requirements or a PRD.
+- muggle-test-regenerate-missing: generate scripts for cases missing them.
+- muggle-pr-visual-walkthrough: attach existing results and screenshots to a PR.
+- muggle-pr-followup: monitor reviews, resolve comments, red CI or base drift.
+- muggle-run-view: inspect a recorded local run and its screenshots.
+- muggle-feedback: flag incorrect test steps or manage feedback on a run.
+- muggle-bug-report: file or follow a bug in Muggle itself.
+- muggle-preferences: inspect, change or reset how Muggle behaves.
+- muggle-taste-profile: inspect or refine learned taste, including adding a discipline.
+- muggle-model-source: choose who supplies the model for local runs.
+- muggle-local-setup: set up a local model for Muggle Studio or Claude Code.
+- muggle-gmail-connect: connect or manage Gmail inboxes for Studio tests.
+- muggle-init: first-time walkthrough and onboarding.
+- muggle-project-create: create or reuse a project for a site and scan for flows.
+- muggle-ci-install: install or require the Muggle walkthrough check in GitHub Actions.
+- muggle-register: create a Muggle account.
+- muggle-login: sign in or switch accounts.
+- muggle-logout: sign out.
+- muggle-billing: wallet, balance, tokens and top-ups.
+- muggle-status: check installation health, connectivity or sign-in status.
+- muggle-repair: fix a broken install or runner.
+- muggle-upgrade: update Muggle to the latest version.
+- muggle-cleanup: remove obsolete versions and reclaim disk space."
 fi
 
 # Line breaks are real ones throughout: escape_for_json encodes them, and a

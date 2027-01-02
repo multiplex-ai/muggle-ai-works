@@ -63,6 +63,12 @@ describe("readCodexSession", () => {
 
 describe("codexSkillOpenedBy", () => {
   it.each([
+    ["a named MCP skill fetch", { tool: "mcp__muggle__muggle_local_skill_get", arguments: { name: "muggle" } }, "muggle"],
+    ["an MCP list", { tool: "mcp__muggle__muggle_local_skill_get", arguments: {} }, undefined],
+    ["a support document", { tool: "mcp__muggle__muggle_local_skill_get", arguments: { name: "_shared/host-tool-equivalents.md" } }, undefined],
+    ["an unserved alias", { tool: "mcp__muggle__muggle_local_skill_get", arguments: { name: "mtest" } }, undefined],
+    ["an unknown skill", { tool: "mcp__muggle__muggle_local_skill_get", arguments: { name: "muggle-unknown" } }, undefined],
+    ["another tool with a name", { tool: "mcp__muggle__muggle_local_check_status", arguments: { name: "muggle" } }, undefined],
     ["a shell read", { tool: "Bash", arguments: { command: "sed -n '1,200p' /x/skills/muggle-test/SKILL.md" } }, "muggle-test"],
     ["a file tool's path", { tool: "read_file", arguments: { path: "C:\\x\\skills\\muggle-do\\SKILL.md" } }, "muggle-do"],
     ["a file tool's file_path", { tool: "view", arguments: { file_path: "/x/muggle:muggle-test/SKILL.md" } }, "muggle:muggle-test"],

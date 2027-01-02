@@ -483,6 +483,8 @@ export interface ChainedCommand {
 
 /** What the Codex hook answers a shell call with, unless it only reads the plugin tree. */
 export interface CodexScriptedBash {
+  /** Windows fixture for plain reads of the shipped instructions, keyed by absolute path. */
+  markdown?: Record<string, string>;
   responses: ScriptedBashResponse[];
   /** The output for a command no response matches — `UNSCRIPTED_BASH_RESPONSE`. */
   unscripted: string;

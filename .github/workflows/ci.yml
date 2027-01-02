@@ -205,13 +205,21 @@ jobs:
   # Codex release that changes hook, skill or MCP behavior arrives as a
   # deliberate bump rather than a red master.
   codex-compat:
+    # Preserve the three existing check names. Exercise the Windows CLI that
+    # omits skill descriptions and requires explicit headless MCP approval too.
+    name: codex-compat (${{ matrix.os }}${{ matrix.suffix }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        cli: ["0.163.0"]
+        include:
+          - os: windows-latest
+            cli: "0.180.0"
+            suffix: ", 0.180.0"
     runs-on: ${{ matrix.os }}
     env:
-      CODEX_CLI_VERSION: "0.163.0"
+      CODEX_CLI_VERSION: ${{ matrix.cli }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6

@@ -98,6 +98,8 @@ export interface GuardrailState {
   e2eBlockCount?: number;
   /** The build router has spoken for this session, or the user chose muggle-do before it could. */
   buildIntentRouted?: boolean;
+  /** An eval request may turn into a repair. Only an actual commit activates PR follow-through. */
+  evalRepairPending?: boolean;
   /** Muggle's build cycle was entered and no background run took it over, so its PR is owed. */
   muggleBuildEntered?: boolean;
   terminalPending?: number[];

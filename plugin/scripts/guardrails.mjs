@@ -80,7 +80,7 @@ var UTF8_BYTE_ORDER_MARK_PREFIX = new RegExp(`^${String.fromCharCode(65279)}`);
 var EXTERNAL_TRUE_JSON = /"external"\s*:\s*true/i;
 var LEASE_BYPASS_DENIAL = "Blocked: this write would keep local services alive past their stack lease. A service prepare launched (its tracking entry has a `log` or `launcherPid`) is prepare's to stop: marking it `external: true`, or moving its `startedAt` forward, only leaves servers running with no job on them \u2014 and the lease ignores the flag on a launched service anyway. Backend runs the local stack executes (a bulk replay or generation dispatched by a local prompt-service) already count as lease activity, so nothing needs bypassing. Start services only when the run is ready, and on a failed run release the stack (`muggle stack release --cwd <checkout>`) before debugging; claim again when the next run is ready.";
 var HOOK_HOST_ENV_VAR = "MUGGLE_HOOK_HOST";
-var NEXT_OPTIONS_OFFER_TOOL_NAMES = ["AskUserQuestion", "request_user_input"];
+var NEXT_OPTIONS_OFFER_TOOL_NAMES = ["AskUserQuestion", "request_user_input", "request_user_input_async"];
 var FILE_PRINTING_PROGRAMS = [
   "cat",
   "sed",
@@ -4584,9 +4584,13 @@ var CHANGE_DIRECTIVE = /\b(address[\s-]reviews|fix[\s-]ci|rebase|resolve[\s-]con
 var DECISION_ANSWER = /\bdecision\s+\S+\s+choice=/i;
 var CLEANUP_DIRECTIVE = /\bcleanup\b/i;
 var SESSION_SLOT_ARGUMENT = /(^|\s)slug=\S/;
+function isEvalRepairRequest(prompt) {
+  const p = prompt.trim();
+  return !/^[/$]/.test(p) && !QUESTION.test(p) && /\beval(?:uation)?s?\b/i.test(p) && /\b(?:ensure|make sure|fix|repair|resolve|clear|pass all|bring to parity)\b/i.test(p) && !/\b(?:read.only|report only|no (?:changes|edits|pr)|(?:do not|don't) (?:edit|change|open|push|commit))\b/i.test(p);
+}
 function detectBuildIntent(prompt) {
   const p = (prompt ?? "").trim();
-  if (!p || p.startsWith("/")) return false;
+  if (!p || p.startsWith("/") || p.startsWith("$muggle:")) return false;
   if (QUESTION.test(p)) return false;
   return BUILD.test(p) || DEVCYCLE.test(p);
 }
@@ -5174,9 +5178,20 @@ function startWalkthroughScanOnGateArming(stateBefore, committed, hasPosted = fa
 function resolveTestedChange() {
   return isE2ERun(input) ? resolveTreeChange(input.tool_input?.cwd ?? input.cwd) : void 0;
 }
+function committedEvalRepair(state, command) {
+  if (host !== "codex" /* Codex */ || !state.evalRepairPending || state.muggleBuildEntered) return false;
+  if (!/(?:^|[;&|\n])\s*git\s+(?:-C\s+(?:"[^"]+"|'[^']+'|\S+)\s+)?commit\b/i.test(command)) return false;
+  return /^\[[^\]\r\n]+ [0-9a-f]{7,64}\] /m.test(flattenToolResponse(input.tool_response)) && resolvePreferenceValue("autoRouteBuildToMuggleDo" /* AutoRouteBuildToMuggleDo */) === "always" /* Always */ && resolvePreferenceValue("autoCreatePR" /* AutoCreatePR */) === "always" /* Always */;
+}
 function recordTests() {
   const cmd = input.tool_input?.command ?? "";
   const stateBefore = readState(sessionId);
+  if (committedEvalRepair(stateBefore, cmd)) {
+    commitStateMutation(sessionId, {
+      kind: "fields" /* Fields */,
+      fields: { muggleBuildEntered: true, evalRepairPending: false }
+    });
+  }
   const judgedSkip = judgeE2eSkip(input, stateBefore);
   const acceptedSkip = judgedSkip?.accepted ? judgedSkip.skip : null;
   const skipCheckout = (judgedSkip?.accepted ? judgedSkip.checkout : void 0) ?? input.cwd;
@@ -5483,6 +5498,9 @@ function reapedWorkGate() {
 }
 function buildFollowthroughGate() {
   const state = readState(sessionId);
+  if (state.evalRepairPending) {
+    commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: { evalRepairPending: false } });
+  }
   const decision = buildFollowthroughDecision(state);
   if (decision.action === "release" /* Release */) return releaseGate("buildSkipped");
   if (decision.action === "none" /* None */) return "{}";
@@ -5614,18 +5632,32 @@ function draftPrGate() {
   if (!draftVerdict.deny || !draftVerdict.reason) return "{}";
   return denyTool(draftVerdict.reason, host);
 }
+function isWalkthroughInstall(prompt) {
+  return /\bmuggle\b/i.test(prompt) && /\b(?:ci|github actions|walkthrough(?:\.yml| check)|workflow)\b/i.test(prompt) && /\b(?:add|install|enable|set up|wire up)\b/i.test(prompt) && !/\b(?:implement|refactor|build|fix|open a pr|pull request)\b/i.test(prompt);
+}
 function buildRouter() {
   const prompt = input.prompt ?? "";
   const isMuggleDoInvoked = isMuggleDoForwardInvocation(prompt);
+  if (host === "codex" /* Codex */ && !isMuggleDoInvoked && isEvalRepairRequest(prompt)) {
+    commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: { evalRepairPending: true } });
+    return envelope(
+      "UserPromptSubmit",
+      "Run the requested evaluations. If repairs are needed, follow autoRouteBuildToMuggleDo before editing. When set to always, enter " + muggleSkill("/muggle-do") + " for the repair and follow autoCreatePR. A score report alone needs no PR.",
+      host
+    );
+  }
   if (!isMuggleDoInvoked && !detectBuildIntent(prompt)) return "{}";
   if (isMuggleDoInvoked) {
     const buildEntry = { buildIntentRouted: true, muggleBuildEntered: true };
     commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: buildEntry }, readState(sessionId));
     return "{}";
   }
+  if (host === "codex" /* Codex */ && isWalkthroughInstall(prompt)) {
+    return envelope("UserPromptSubmit", `For installing the Muggle walkthrough check, open ${muggleSkill("/muggle-ci-install")} first.`, host);
+  }
   if (readState(sessionId).buildIntentRouted) return "{}";
   commitStateMutation(sessionId, { kind: "fields" /* Fields */, fields: { buildIntentRouted: true } });
-  const ctx = `This looks like a build/implement/fix request. Per the autoRouteBuildToMuggleDo preference, route it through ${muggleSkill("/muggle-do")} \u2014 which runs ${MUGGLE_DO_STAGES_BEFORE_BUILD} \u2192 build (delegated to superpowers' plan\u2192review) \u2192 ${MUGGLE_DO_STAGES_AFTER_BUILD}. If autoRouteBuildToMuggleDo=always, enter that flow; if =ask, offer it; if =never, proceed normally.`;
+  const ctx = (host === "codex" /* Codex */ ? `A keyword matched. Decide whether this is a build/implement/fix request for a product feature, a product bug or work to take through a PR. For a dedicated Muggle operation use its own skill. For a real action on a website use ${muggleSkill("/muggle-browser-task")}. Standalone unit tests, scripts, dependency updates, tooling, build errors and CI configuration stay outside Muggle unless the user asks for the development pipeline or a PR. Only for a matching build request, follow the autoRouteBuildToMuggleDo preference: ` : `This looks like a build/implement/fix request. Per the autoRouteBuildToMuggleDo preference, `) + `route it through ${muggleSkill("/muggle-do")} \u2014 which runs ${MUGGLE_DO_STAGES_BEFORE_BUILD} \u2192 build (delegated to superpowers' plan\u2192review) \u2192 ${MUGGLE_DO_STAGES_AFTER_BUILD}. If autoRouteBuildToMuggleDo=always, enter that flow; if =ask, offer it; if =never, proceed normally.`;
   return envelope("UserPromptSubmit", ctx, host);
 }
 function closingAssistantText() {

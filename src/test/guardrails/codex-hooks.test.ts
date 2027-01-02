@@ -120,7 +120,7 @@ describe("plugin/hooks/codex-hooks.json", () => {
     const offerGroup = codex.hooks.PostToolUse.find((group) =>
       group.hooks.some((hook) => hook.command.includes("guardrail-offer-ran.sh")),
     );
-    expect(offerGroup?.matcher).toBe("request_user_input");
+    expect(offerGroup?.matcher).toBe("request_user_input|request_user_input_async");
   });
 });
 
@@ -158,7 +158,7 @@ describe("deriveCodexHooks", () => {
     expect(derived.hooks.PostToolUse.map((group) => group.matcher)).toEqual([
       "Bash",
       "mcp__.*muggle.*replay",
-      "request_user_input",
+      "request_user_input|request_user_input_async",
     ]);
     expect(derived.hooks.Stop[0]).not.toHaveProperty("matcher");
   });

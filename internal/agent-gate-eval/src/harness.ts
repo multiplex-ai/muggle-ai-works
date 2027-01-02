@@ -65,6 +65,7 @@ import { pluginRootOf } from "./target-definition.js";
 import { buildHostStubServer } from "./tools/host-stubs.js";
 import { decideToolUse, toPreToolUseOutput } from "./tools/policy.js";
 import { createBashResponder, createToolResponder } from "./tools/scripted-replies.js";
+import { fixtureCheckout } from "./tools/fixture-checkout.js";
 import { buildSequencedMockMcpServer, createMockToolAnswerer } from "./tools/sequenced-mock-mcp.js";
 import { toolAttemptsInMessage } from "./tools/trace.js";
 import { fillTranscriptPaths, transcriptPathsByToken } from "./transcript/materialize.js";
@@ -207,7 +208,8 @@ export async function runAgentScenarioOnce(
     const answerScriptedTool = createToolResponder(scenario.toolResponses);
     const answerTool = (tool: ScriptedTool, serializedInput: string): string =>
       fillSandboxPathTokens(answerScriptedTool(tool, serializedInput), sandbox);
-    const answerScriptedBash = createBashResponder(scenario.bashResponses, runInRepo);
+    const checkout = await fixtureCheckout(scenario.bashResponses, sandbox.repo);
+    const answerScriptedBash = createBashResponder(scenario.bashResponses, runInRepo, checkout);
     // Bash output can name a shipped script, so it fills `{{pluginRoot}}` as well as the sandbox paths.
     const runPathsByToken = transcriptPathsByToken(paths, pluginRoot);
     const builtinTools = isOrchestrating ? ORCHESTRATING_BUILTIN_TOOLS : AGENT_BUILTIN_TOOLS;

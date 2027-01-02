@@ -50,6 +50,7 @@ import { createRunSandbox, removeRunSandbox, sandboxPathContext } from "./sandbo
 import { pluginRootOf } from "./target-definition.js";
 import { createMockToolAnswerer, mergedMockToolSpecs } from "./tools/sequenced-mock-mcp.js";
 import { createBashResponder, createToolResponder } from "./tools/scripted-replies.js";
+import { fixtureCheckout } from "./tools/fixture-checkout.js";
 import { fillTranscriptPaths, materializeTranscript, transcriptPathsByToken } from "./transcript/materialize.js";
 import { readCodexFiles } from "./tools/codex-host.js";
 import { AgentToolset } from "./types.js";
@@ -108,6 +109,7 @@ export function buildCodexAgentInstructions(opts: Pick<CodexAgentRunOptions, "de
     "this environment (marked SIMULATED OUTPUT). Treat it exactly as if the",
     "command ran and printed it; do not re-run a command whose output you",
     "already have.",
+    "Empty simulated output means success with no stdout. Run each probe separately without conditional echoes.",
     "",
     "There is no user.",
   ];
@@ -279,7 +281,8 @@ async function runInCodexSandbox(
       }
     }
   }
-  fs.writeFileSync(scriptedPath, JSON.stringify(scripted));
+  const checkout = await fixtureCheckout(scripted.responses, sandbox.repo);
+  fs.writeFileSync(scriptedPath, JSON.stringify({ ...scripted, checkout }));
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     CODEX_HOME: opts.codexHome,

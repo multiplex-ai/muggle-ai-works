@@ -57,4 +57,6 @@ Write to `state.md` under a `## Pre-flight answers` block:
 - `Auth status: <ok | re-authed | N/A>`
 - `Working tree: <path>` — the verified checkout the cycle runs against
 
+For an older session with a singular `Muggle Test project:` field, first apply the [verified single-project upgrade](../do/e2e-acceptance.md#step-0-consume-the-validation-context-no-user-questions). Keep existing per-area resolutions intact.
+
 Once the strategy is `local-e2e`, missing any of its required fields (`Local URL`, `Muggle Test projects:`) is a seeding bug — escalate with the session path and halt; don't silently downgrade a chosen `local-e2e` to a skip. A `Muggle Test projects:` field whose lines all read `open:` is present: Stage 6 posts each area's decision. But `unit-only` and `skip` are valid first-class strategies for a PR with no testable surface — they need none of those fields, and a session seeded with no block at all is itself a clean skip.

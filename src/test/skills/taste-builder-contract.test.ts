@@ -49,6 +49,19 @@ describe("parser sanity: refuse to pass vacuously", () => {
 });
 
 describe("the taste profile builder", () => {
+  it("waits for the stored draft before listing signals, even when the reads could be batched", () => {
+    const opening = BUILDER.slice(0, BUILDER.indexOf("## Input contract"));
+    expect(opening).toMatch(/first tool call[^.]*`muggle-local-taste-profile-get`/i);
+    expect(opening).toMatch(/wait for[^.]*before[^.]*`muggle-local-taste-signal-list`/i);
+    expect(opening).toMatch(/never[^.]*parallel/i);
+  });
+
+  it("attaches restated evidence to the existing row without counting another preference", () => {
+    const distill = sectionBody(BUILDER, /^## Distill$/m);
+    expect(distill).toMatch(/draft already holds[^\n]*stored `id`[^\n]*`signalRefs`/);
+    expect(BUILDER).toContain("a signal folded into a stored row adds none");
+  });
+
   it("starts from the stored profile and folds only the signals the new-only read returns", () => {
     expect(BUILDER).toContain("## Start from what was learned");
     expect(BUILDER).toContain("muggle-local-taste-profile-get");

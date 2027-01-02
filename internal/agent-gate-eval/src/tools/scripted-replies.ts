@@ -87,8 +87,9 @@ export function resolveScriptedBashResponse(
 export function createBashResponder(
   responses: ScriptedBashResponse[] | undefined,
   runInRepo?: (command: string) => string,
+  checkout?: Parameters<typeof bashResponder>[3],
 ): (command: string) => string {
-  return bashResponder(responses ?? [], UNSCRIPTED_BASH_RESPONSE, runInRepo);
+  return bashResponder(responses ?? [], UNSCRIPTED_BASH_RESPONSE, runInRepo, checkout);
 }
 
 /**

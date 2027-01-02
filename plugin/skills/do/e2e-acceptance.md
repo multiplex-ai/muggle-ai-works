@@ -64,6 +64,10 @@ Read `state.md`.
 
 Otherwise the block was seeded by pre-flight or bootstrap per [`../_shared/resolve-e2e-validation-context.md`](../_shared/resolve-e2e-validation-context.md) — read it the same way regardless of seeder. The persisted `Validation` field (`local-e2e`, `staging-replay`, `unit-only`, `skip`) picks execution vs early-exit below. In a forward run, [`autoE2ETest`](../muggle-preferences/preference-gates/autoE2ETest.md) `ask` was resolved by pre-flight Q13; in a watcher cycle there is no per-tick pre-flight, so `Validation` **is** the standing decision — don't re-resolve `ask`.
 
+**Resume an older single-project session before checking for missing fields.** If `Muggle Test projects:` is absent but the pre-flight block has a singular `Muggle Test project:` with an id, read Stage 4's `e2eScope` in the current iteration. Upgrade only when all entries name that same project, the working tree and `Local URL` are recorded, and no area or ring has conflicting routing. Confirm the exact project id and URL against `muggle-remote-project-list`. Never infer a binding from a name alone.
+
+For a verified match, persist the [project resolution](impact-analysis.md#output-state--projects) under `Muggle Test projects:` in `state.md`. Fill each missing scope URL from the verified `Local URL`, preserve the selected cases and continue with readiness and the stack lease. On missing or conflicting evidence, keep the original state and halt with the specific discrepancy. Never replace existing per-area or `open:` entries.
+
 For a `local-e2e` block, use `Local URL`, the `Muggle Test projects:` lines, and the working-tree path from `state.md`. Missing any → seeding bug; escalate with the session path and halt; do not ask the user. A `Muggle Test projects:` line that reads `open:` is not missing: Step 1.7 handles it.
 
 ### Step 0.4: Wave cycles

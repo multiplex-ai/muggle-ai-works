@@ -27,7 +27,7 @@ Run these stage files from the skill, in order, exactly as written — they are 
 1. [`../skills/muggle-test-prepare/steps/check-running.md`](../skills/muggle-test-prepare/steps/check-running.md) — when a service's port carries `keep` / `start` / `restart` from the stack claim, act only on what that allows. A port the plan gives no claim action is judged by check-running's table alone, exactly as before: a missing claim action is never a reason for `needs-input:`
 2. [`../skills/muggle-test-prepare/steps/env-file.md`](../skills/muggle-test-prepare/steps/env-file.md)
 3. [`../skills/muggle-test-prepare/steps/start-commands.md`](../skills/muggle-test-prepare/steps/start-commands.md)
-4. [`../skills/muggle-test-prepare/steps/fresh-install.md`](../skills/muggle-test-prepare/steps/fresh-install.md)
+4. [`../skills/muggle-test-prepare/steps/fresh-install.md`](../skills/muggle-test-prepare/steps/fresh-install.md) — check both installation and freshness before starting each service. For npm, compare `package-lock.json` and `node_modules/.package-lock.json` even when `node_modules` exists.
 5. [`../skills/muggle-test-prepare/steps/start-services.md`](../skills/muggle-test-prepare/steps/start-services.md)
 6. [`../skills/muggle-test-prepare/steps/smoke-test.md`](../skills/muggle-test-prepare/steps/smoke-test.md)
 7. [`../skills/muggle-test-prepare/steps/readiness-report.md`](../skills/muggle-test-prepare/steps/readiness-report.md)
@@ -48,7 +48,7 @@ Also return every problem you hit and what cleared it — signal, service, resol
 
 ## Guardrails
 
-- Privacy boundary as the skill defines it: file contents only inside directories the plan names; never traverse upward past one level.
+- Inspect file contents only inside directories the plan names. Never traverse upward past one level. The [env-file stage](../skills/muggle-test-prepare/steps/env-file.md) authorizes copying a required missing file from the same relative service directory in this repo's main checkout. Verify the source via Git, copy without displaying secrets or overwriting an existing file, and keep sibling checkout copies subject to approval.
 - Port-listening is never enough — smoke-test (HTTP + body sniff + log tail) is mandatory before the report.
 - Clean Restart is the first fix in the smoke-test loop; fresh-install notifies, doesn't ask.
 - Never leave an orphan process untracked; never kill an `external` one.

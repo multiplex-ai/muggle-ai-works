@@ -5,4 +5,5 @@ export function bashResponder(
   responses: ScriptedBashResponse[],
   unscripted: string,
   runInRepo?: (command: string) => string,
+  checkout?: Awaited<ReturnType<typeof import("./fixture-checkout.js").fixtureCheckout>>,
 ): (command: string) => string;

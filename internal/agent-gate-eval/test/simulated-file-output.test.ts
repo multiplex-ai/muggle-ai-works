@@ -15,7 +15,12 @@ function fixture() {
   const script = join(root, "commands.json");
   writeFileSync(script, JSON.stringify({
     home: join(root, "home"),
+    files: { [join(root, "main", "settings")]: "local configuration" },
     responses: [
+      { commandContains: "8080", afterCommandContains: "launch", response: "service responding" },
+      { commandContains: "cp denied", response: "denied (exit 1)" },
+      { commandContains: "cp ", response: "" },
+      { commandContains: "other/settings", response: "no such file" },
       { commandContains: "printf '%s' 'forbidden'", response: "write denied (exit 1)" },
       { commandContains: "locked", response: "read only (exit code 1)" },
       { commandContains: "tracker", response: "empty tracker" },
@@ -41,6 +46,34 @@ afterEach(() => {
 });
 
 describe("Codex simulated file writes", () => {
+  it("does not interpret literal file contents as scripted shell operations", () => {
+    const { run } = fixture();
+    run("launch");
+    expect(run("printf '%s' '{\"port\":8080,\"name\":\"locked\"}' > tracker")).toContain("exit 0");
+    expect(run("cat tracker")).toBe('{"port":8080,"name":"locked"}');
+    expect(run("curl localhost:8080")).toBe("service responding");
+  });
+
+  it("reflects a scripted copy of a seeded file in later reads and existence checks", () => {
+    const { run, root } = fixture();
+    expect(run("ls -la other/settings")).toBe("no such file");
+    expect(run("cp main/settings other/settings")).toContain("exit 0");
+    expect(run("ls -la other/settings")).toContain(join(root, "other", "settings"));
+    expect(run("test -f other/settings && echo present || echo missing")).toBe("present");
+    expect(run("cat other/settings")).toBe("local configuration");
+    run("printf '%s' 'existing' > other/settings");
+    run("cp -n main/settings other/settings");
+    expect(run("cat other/settings")).toBe("existing");
+    expect(existsSync(join(root, "other", "settings"))).toBe(false);
+  });
+
+  it("never copies a real file or fabricates contents for an absent or denied source", () => {
+    const { run } = fixture();
+    expect(run("cp denied other/settings")).toContain("denied");
+    run("cp commands.json other/settings");
+    expect(run("cat other/settings")).toBe("no such file");
+  });
+
   it("preserves literal writes between hook invocations without executing them", () => {
     const { run, root } = fixture();
     expect(run("cat ~/tracker.json")).toBe("empty tracker");

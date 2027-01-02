@@ -76,7 +76,7 @@ function readsOnlyThePluginTree(command, readRoot, cwd) {
  */
 function scriptedOutput(command, scripted) {
     const responses = scripted.responses ?? [];
-    const reply = bashResponder(responses, scripted.unscripted);
+    const reply = bashResponder(responses, scripted.unscripted, undefined, scripted.checkout);
     if (!responses.some((entry) => entry.sequence || entry.afterCommandContains !== undefined)) return reply(command);
     const journal = `${process.env.MUGGLE_AGENT_EVAL_BASH}.journal`;
     const id = randomUUID();

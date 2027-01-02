@@ -6,6 +6,7 @@ import { getDataDir } from "../../../../shared/data-dir.js";
 import { ensureMcpTempDirAsync } from "../mcp-temp-dir.js";
 import { downloadStoredFileAsync } from "./live-step-trail.js";
 import {
+  CLEAN_FRAME_FILE_SUFFIX,
   FETCHED_FRAME_DEFAULT_EXTENSION,
   FETCHED_FRAME_HASH_LENGTH,
   FRAME_FETCH_FAILED_NOTE,
@@ -93,8 +94,9 @@ export async function readNewestRuntimeFrameAsync(runId: string): Promise<Progre
     return { frameUnavailableReason: NO_RUNTIME_DIR_NOTE };
   }
   const screenshotDir = path.join(runtimeDir, RUNTIME_SCREENSHOT_DIR_NAME);
-  const frameNames = (await fs.readdir(screenshotDir).catch(() => [] as string[])).filter((fileName) =>
-    fileName.endsWith(SCREENSHOT_FILE_EXTENSION),
+  // The marked frames only: they exist for every run, so the answer's note that the frame carries the marker holds.
+  const frameNames = (await fs.readdir(screenshotDir).catch(() => [] as string[])).filter(
+    (fileName) => fileName.endsWith(SCREENSHOT_FILE_EXTENSION) && !fileName.endsWith(CLEAN_FRAME_FILE_SUFFIX),
   );
   const framesWithTimes = await Promise.all(
     frameNames.map(async (frameName) => {

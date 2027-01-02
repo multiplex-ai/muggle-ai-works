@@ -32,6 +32,9 @@ export const RUNTIME_DIR_MARKER_FILE_SUFFIX = "_runtime_dir.txt";
 /** Folder of Studio's runtime folder holding the frames it captured. */
 export const RUNTIME_SCREENSHOT_DIR_NAME = "screenshot";
 
+/** Ending of the clean frame Studio captures beside a marked one when the run has a cloud record. */
+export const CLEAN_FRAME_FILE_SUFFIX = ".clean.jpg";
+
 /** Folder under the Muggle home holding, per run, the clean frames fetched for progress answers. */
 export const RUN_PROGRESS_FRAMES_DIR_NAME = "run-progress-frames";
 

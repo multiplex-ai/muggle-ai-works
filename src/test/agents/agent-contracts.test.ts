@@ -93,6 +93,13 @@ describe("test-prepare-runner contract", () => {
     expect(input).toMatch(/before (?:any )?port probes/i);
   });
 
+  it("ties service startup, PID tracking and the smoke-test log to the same checkout", () => {
+    const tracking = body.split("## PID tracking")[1]?.split("## Output contract")[0];
+    expect(tracking).toContain("prepare/logs/<source-key>/<name>.log");
+    expect(tracking).toContain("prepare/running/<source-key>.json");
+    expect(tracking).toMatch(/before (?:the )?smoke test/i);
+  });
+
   it("runs the execute-phase stage files of muggle-test-prepare", () => {
     for (const stage of [
       "check-running", "env-file", "start-commands", "fresh-install",

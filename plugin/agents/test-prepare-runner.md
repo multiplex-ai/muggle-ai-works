@@ -36,7 +36,9 @@ Where a stage file offers the user a choice, take the branch the plan resolved; 
 
 ## PID tracking
 
-Track every launched process in the tracking file of the checkout it runs from, exactly per the skill's [PID Tracking](../skills/muggle-test-prepare/SKILL.md#pid-tracking) schema (`services[]` with pid/port/headSha/log). Never write into, or kill a process recorded in, another checkout's file — that is a parallel session's server. Processes the user started independently stay `external: true` and are never killed. Prune dead PIDs silently.
+For each approved start or restart, derive the checkout key per [PID Tracking](../skills/muggle-test-prepare/SKILL.md#pid-tracking). Send the capped service's output to `~/.muggle-ai/prepare/logs/<source-key>/<name>.log`. Capture its PID, then update its entry in `~/.muggle-ai/prepare/running/<source-key>.json` before the smoke test. Keep the other live entries. Record the full checkout HEAD, port and log path with the PID, and tail that same log when verifying readiness.
+
+Never write into, or kill a process recorded in, another checkout's file — that is a parallel session's server. Processes the user started independently stay `external: true` and are never killed. Prune dead PIDs silently.
 
 ## Output contract
 

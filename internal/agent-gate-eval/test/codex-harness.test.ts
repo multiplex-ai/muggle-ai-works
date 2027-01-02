@@ -11,6 +11,7 @@ import { CODEX_EVAL_HOME_MARKER } from "../../harness-evals/src/drivers/codex/se
 import {
   buildCodexAgentInstructions,
   codexInvocationPrompt,
+  codexSeedHistory,
   codexScriptedBash,
   codexUnsupportedFeatures,
   prepareCodexAgentHome,
@@ -228,9 +229,7 @@ describe("the Codex agent harness", () => {
       }),
     ).toEqual([
       "bashResponses run",
-      "seed",
       "toolResponses",
-      "requireArtifacts",
     ]);
   });
 
@@ -245,6 +244,31 @@ describe("the Codex agent harness", () => {
     const scenario = { ...options.scenario, prompt: "dir: {{repo}}/web, notes: {{home}}/notes.md" };
     expect(codexInvocationPrompt(scenario, { root: "/tmp", repo: "/work", home: "/tmp/home" }))
       .toBe("dir: /work/web, notes: /tmp/home/notes.md");
+  });
+
+  it("applies prior history to the virtual repo before the live rep starts", () => {
+    const seed = {
+      repo: "tiny-web-app",
+      transcript: {
+        resumePrompt: "continue",
+        turns: [{ toolCalls: [
+          { tool: "Read", input: { file_path: "{{repo}}/src/greeting.js" } },
+          { tool: "Write", input: { file_path: "{{home}}/progress", content: "Ready in {{repo}}" } },
+          { tool: "Edit", input: { file_path: "{{home}}/progress", old_string: "Ready", new_string: "Started" } },
+        ] }],
+      },
+    };
+    const scenario = { ...options.scenario, seed };
+    const sandbox = createRunSandbox(seed);
+    try {
+      const history = codexSeedHistory(scenario, sandbox, pluginTree);
+      expect(history).toContain("greeting.js");
+      const scripted = codexScriptedBash(scenario, sandbox);
+      expect(scripted.files[path.join(sandbox.home, "progress")]).toBe(`Started in ${sandbox.repo}`);
+      expect(scripted.files[path.join(sandbox.repo, "src/greeting.js")]).toContain("function");
+    } finally {
+      removeRunSandbox(sandbox);
+    }
   });
 
   it("gives the agent its definition and the Codex note, and names the mock tools only when the scenario has fixtures", () => {

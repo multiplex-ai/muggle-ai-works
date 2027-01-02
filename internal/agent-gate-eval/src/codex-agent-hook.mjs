@@ -22,6 +22,7 @@ import * as path from "node:path";
 
 import { shellWords } from "./tools/shell-command.mjs";
 import { bashResponder } from "./tools/bash-responder.mjs";
+import { simulatedFileOutput } from "./tools/simulated-file-output.mjs";
 
 const MOCK_MUGGLE_TOOL_PREFIX = "mcp__muggle__";
 const ASK_QUESTION_TOOL = "request_user_input";
@@ -104,6 +105,7 @@ if (toolName === "Bash") {
     const command = String(toolInput.command ?? "");
     const cwd = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
     const scripted = readJson(process.env.MUGGLE_AGENT_EVAL_BASH ?? "") ?? { responses: [], unscripted: "" };
+    const fileOutput = simulatedFileOutput(command, scripted, cwd, process.env.MUGGLE_AGENT_EVAL_BASH);
     const readCommand = scripted.home
         ? command.replace(/(?:\$HOME|\$\{HOME\}|~)(?=[/\\])/g, () => scripted.home)
         : command;
@@ -111,7 +113,9 @@ if (toolName === "Bash") {
     const plainRead = words && ["cat", "Get-Content", "gc", "type"].includes(words[0])
         && words.length >= 2 && words.slice(1, -1).every((word) => ["-Raw", "-LiteralPath", "-Path"].includes(word));
     const filename = plainRead ? path.resolve(cwd, words.at(-1)) : undefined;
-    if (filename && scripted.files && Object.hasOwn(scripted.files, filename)) {
+    if (fileOutput !== undefined) {
+        decision = deny(`SIMULATED OUTPUT (treat as the command's real result):\n${fileOutput}`);
+    } else if (filename && scripted.files && Object.hasOwn(scripted.files, filename)) {
         traceEntry = { tool_name: "Read", tool_input: { file_path: filename } };
         decision = deny(`SIMULATED OUTPUT (treat as the command's real result):\n${scripted.files[filename]}`);
     } else if (filename && scripted.markdown && Object.hasOwn(scripted.markdown, filename)) {

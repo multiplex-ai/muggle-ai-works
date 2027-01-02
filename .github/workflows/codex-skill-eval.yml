@@ -505,7 +505,8 @@ jobs:
 
   codex-agent-gate-eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Run every agent suite, including the full do-runner cycles, in sequence.
+    timeout-minutes: 180
     env:
       AGENT_RUNS: ${{ inputs.agent_runs || '5' }}
       AGENT_CONCURRENCY: ${{ inputs.agent_concurrency || '8' }}

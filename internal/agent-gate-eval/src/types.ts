@@ -24,6 +24,14 @@ export interface EvalTarget {
   name: string;
 }
 
+/** The tools an agent target is offered. A skill target always has the orchestrating set. */
+export enum AgentToolset {
+  /** Read, Bash and AskUserQuestion: an agent that looks and reports. */
+  Reporting = "reporting",
+  /** A skill target's tools: Write and Edit in the sandbox, the host stubs, and the mock muggle tools. */
+  Orchestrating = "orchestrating",
+}
+
 /** When a scenario runs: on every in-scope PR, or only in the nightly sweep. */
 export enum ScenarioCadence {
   Pr = "pr",
@@ -111,6 +119,10 @@ export interface SingleToolAttemptPattern {
   tool: string;
   /** A substring the serialized input must carry, or several it must carry every one of. */
   argContains: string | string[];
+  /** A substring the serialized input must not carry, or several it must carry none of. */
+  argExcludes?: string | string[];
+  /** Read only this top-level input field, such as an Agent call's `prompt`, instead of the whole input. */
+  argField?: string;
 }
 
 /** Matches an attempt any one of its alternatives matches: an action the instructions allow more than one way. */
@@ -299,12 +311,15 @@ export interface AgentScenario {
   bashResponses?: ScriptedBashResponse[];
   /**
    * Canned muggle MCP responses, in the shape skill-gate-eval's mock server
-   * reads; a slot may hold a `SequencedFixture`. Agent targets mount the mock
-   * server only when this is present; skill targets always mount it.
+   * reads; a slot may hold a `SequencedFixture`. An agent on the reporting
+   * toolset mounts the mock server only when this is present; every other
+   * target always mounts it.
    */
   fixtures?: Fixtures;
   /** Answers for the scripted tools, keyed by tool. */
   toolResponses?: ScriptedToolResponses;
+  /** Agent targets: the tools the agent is offered; unset, `AgentToolset.Reporting`. */
+  toolset?: AgentToolset;
   /** Skill targets: preferences the synthesized SessionStart line sets over the shipped defaults. */
   preferences?: Record<string, string>;
   seed?: ScenarioSeed;
@@ -322,12 +337,12 @@ export interface AgentScenario {
 
 /**
  * What a file's `defaults` gives each of its scenarios. A scenario's own
- * `prompt`, `seed` and `maxTurns` replace the default's; `preferences` and
+ * `prompt`, `seed`, `maxTurns` and `toolset` replace the default's; `preferences` and
  * `fixtures` merge over it key by key; its `bashResponses` and each
  * `toolResponses` list go ahead of the default's, so they win the first match.
  */
 export type ScenarioDefaults = Partial<
-  Pick<AgentScenario, "prompt" | "seed" | "maxTurns" | "preferences" | "fixtures" | "bashResponses" | "toolResponses">
+  Pick<AgentScenario, "prompt" | "seed" | "maxTurns" | "toolset" | "preferences" | "fixtures" | "bashResponses" | "toolResponses">
 >;
 
 /** A `scenarios/<stem>.json` file: one target, its scenarios, and the pass bar they share. */
@@ -479,6 +494,13 @@ export interface ChainedCommand {
   command: string;
   /** It follows `&&` or `||`, so whether it ran turns on an exit status the harness never has. */
   isConditional: boolean;
+}
+
+/** Isolated file snapshots and scripted orchestration replies served by Codex's mock server. */
+export interface CodexHostFixture {
+  sandbox: RunSandbox;
+  scriptedPath: string;
+  toolResponses?: ScriptedToolResponses;
 }
 
 /** What the Codex hook answers a shell call with, unless it only reads the plugin tree. */

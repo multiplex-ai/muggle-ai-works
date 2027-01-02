@@ -24,9 +24,9 @@ Four parallel streams cut `do-runner` token burn. Each holds to this split and b
 | 3 | `do-runner-compact-state` | Lazy stage-doc loading and a `muggle` CLI compact-state command |
 | 4 | `do-runner-sonnet-mechanical` | New agent `do-pr-runner` (sonnet; Stage 5.5 open PR, Stage 7 report and walkthrough, audit trail) |
 
-Chain order: `do-design-runner` → (design PR merge) → `do-build-runner` → `do-pr-runner` (5.5) → acceptance-tester lane (6/7.5) → `do-pr-runner` (7) → main session Stage 8. Each agent reads `handoff.md` and writes its section before exiting.
+Chain order: `do-design-runner` → (design PR merge) → `do-build-runner` → `do-pr-runner` (5.5) → acceptance-tester E2E agent (6/7.5) → `do-pr-runner` (7) → main session Stage 8. Each agent reads `handoff.md` and writes its section before exiting.
 
-This stream invokes `do-pr-runner` and the acceptance-tester lane by name and defines only the handoff section each must write and the report each must end with. It builds neither, and its stage agents read only their own stage files, leaving the loading mechanism to stream 3.
+This stream invokes `do-pr-runner` and the acceptance-tester E2E agent by name and defines only the handoff section each must write and the report each must end with. It builds neither, and its stage agents read only their own stage files, leaving the loading mechanism to stream 3.
 
 ## Approach
 
@@ -44,11 +44,22 @@ This stream invokes `do-pr-runner` and the acceptance-tester lane by name and de
 | 2 | `do-build-runner` (opus) | 3, 4, 5 | a resume finds Stage 3 not done, or step 1 reports `Design: finalized` (spec supplied, trivial change) |
 | 3 | `do-pr-runner` `Phase: open` (sonnet, stream 4) | 5.5 | step 2 reports done |
 | — | main session | — | arms the new PR's watch, held |
-| 4 | acceptance-tester lane (stream 2) | 6, 7.5 | step 3 reports its PRs |
-| 5 | `do-pr-runner` `Phase: report` (sonnet, stream 4) | 7, audit trail | the lane reports `Next: do-pr-runner` |
+| 4 | acceptance-tester E2E agent (stream 2) | 6, 7.5 | step 3 reports its PRs |
+| 5 | `do-pr-runner` `Phase: report` (sonnet, stream 4) | 7, audit trail | the E2E agent reports `E2E status: cleared`, `decision-owed` or `waiting` |
 | 6 | main session | 8 | step 5 reports; it prints the audit-trail blocks from `## Report` verbatim |
 
-The order is fixed; the main session routes by it, not by reading the handoff. A resume enters at the agent that owns the slot's first stage with no `done` marker in `iterations/<NNN>.md`. The one fork is after E2E: the acceptance-tester's `Next:` line, set from its `E2E status` field (stream 2), is `do-pr-runner` or `do-build-runner stage=repair`, so a Stage 7.5 repair goes back through the build agent and then E2E again. The acceptance-tester's final report repeats that `Next:` line, so the session still routes from the report alone.
+The order is fixed; the main session routes by it, not by reading the handoff. A resume enters at the agent that owns the slot's first stage with no `done` marker in `iterations/<NNN>.md`. After E2E, the acceptance-tester E2E agent's one `E2E status` field (#897) sends the chain on to the report or back to `do-build-runner stage=repair`:
+
+| `E2E status` | Next step |
+| :----------- | :-------- |
+| `cleared` | `do-pr-runner` `Phase: report` |
+| `decision-owed` | `do-pr-runner` `Phase: report`, which posts the walkthrough and the `Decision owed` payload |
+| `waiting` | `do-pr-runner` `Phase: report`; the watcher's `ci_wait` retries |
+| `code-repair-owed` | `do-build-runner stage=repair` applies `Code repairs owed` and pushes, then the acceptance-tester E2E agent again over the affected cases |
+| `halted` | stop; relay the readiness halt, as the blocked report below |
+| `blocked` | stop; handled as a blocked report below |
+
+The E2E agent's final message repeats its `## E2E` section, so the session still routes from the report alone.
 
 Wave and stream grouping is unchanged: `do-design-runner` runs pre-flight for the request, and a request it splits into several changes gets one slot, one `handoff.md` and one chain per change. Its report lists each slug; the main session runs each chain independently. The stack-lease rules of `background-e2e.md` still serialize local runs across them.
 
@@ -93,17 +104,13 @@ Wave and stream grouping is unchanged: `do-design-runner` runs pre-flight for th
 <written by do-pr-runner Phase: open; stream 4 owns its lines: repo, number, URL, head SHA, slot directory, one line per PR>
 
 ## E2E
-- Status: done | blocked — <stage> — <blocker>
-- E2E report: <absolute path of the acceptance report> | none
-- Skip code: <CODE: detail> | none
-- Stage 7.5: green | waived — <reason> | decision-pending
-- Next: do-pr-runner | do-build-runner stage=repair
+<written by the acceptance-tester E2E agent; stream 2 (#897) owns its lines, led by `E2E status: cleared | code-repair-owed | decision-owed | waiting | halted | blocked — <reason>`, then `Verdict`, `Runs`, `Tested`, `Repair iterations`, `Repairs`, `Code repairs owed`, `Decision owed`, `Skip code`, `Evidence`>
 
 ## Report
 <written by do-pr-runner Phase: report; stream 4 owns it: audit-trail blocks and the open-prs/forward.md Output lines>
 ```
 
-The section headings and the field names above are the contract: `do-pr-runner` reads `Goal`, `Acceptance criteria`, `Validation`, `Worktrees` and `Change summary` in `Phase: open`, and `E2E report`, `Skip code`, `Unit` and `Stage 7.5` in `Phase: report`, and returns `needs-input: <field>` when one is missing. Stream 2 owns how the lane fills `## E2E`; stream 4 owns `## PR` and `## Report`.
+The section headings and the field names above are the contract: `do-pr-runner` reads `Goal`, `Acceptance criteria`, `Validation`, `Worktrees` and `Change summary` in `Phase: open`, and `E2E status`, `Verdict`, `Runs`, `Skip code`, `Decision owed` and `Unit` in `Phase: report`, and returns `needs-input: <field>` when one is missing. The acceptance-tester E2E agent reads the brief fields `background-e2e.md` lists from `## Chain`, `## Build` and `## PR`, and ends with `E2E status: blocked — handoff missing <field>` when one is missing. Stream 2 owns `## E2E`; stream 4 owns `## PR` and `## Report`.
 
 ### Agent contract
 
@@ -157,7 +164,7 @@ Everything else is in `handoff.md`. The first dispatch writes the `## Chain` sec
 | `plugin/skills/_shared/background-run.md` | Adds a `Chained agents` section: a skill may split its background work into agents that hand off through a file, the session dispatching each from the last report. |
 | `plugin/skills/muggle-do/SKILL.md` | `autoRunInBackground` row and the "Every PR is watched" paragraph name the chain instead of `do-runner`. |
 | `plugin/skills/muggle-do/SKILL.md`, `do/pre-flight.md` `mandatoryStages` | Unchanged. A chain agent opens only its own stage files; the Stop gate's per-route set is stream 3's concern. |
-| `src/guardrails/constants.ts` | `DO_RUNNER_SUBAGENT_TYPE` matches `do-design-runner`, `do-build-runner` and `do-pr-runner`, bare or namespaced (today it matches only `do-runner`, so the Stop gates would not recognize the chain's PRs by `Branch:` prefix and would block the turn on them). The report-marker check accepts `DO-RUNNER REPORT` and `DO-PR-RUNNER REPORT`. |
+| `src/guardrails/constants.ts` | `DO_RUNNER_SUBAGENT_TYPE` matches `do-design-runner`, `do-build-runner` and `do-pr-runner`, bare or namespaced (today it matches only `do-runner`, so the Stop gates would not skip the chain's PRs by `Branch:` prefix until the report naming them lands). The report-marker check accepts `DO-RUNNER REPORT` and `DO-PR-RUNNER REPORT`. |
 | `plugin/scripts/guardrail-record-delegation.sh` | Field match covers the chain agents. |
 | `src/guardrails/buildFollowthrough.ts`, `src/guardrails/ownership/constants.ts` | Chain agents take the build over and count as Muggle agents, as `do-runner` does. |
 | `plugin/hooks/README.md`, `plugin/skills/CLAUDE.md`, `plugin/skills/_shared/run-handover.md` | References to `do-runner` name the chain agents. |
@@ -173,7 +180,7 @@ Everything else is in `handoff.md`. The first dispatch writes the `## Chain` sec
 - **The session arms each PR's watch when the report that names it lands.** The PR is watched from Stage 5.5, as an in-session cycle does, instead of after Stage 7.5 as `do-runner` leaves it. Rejected: arming all at the end.
 - **`do-runner` is deleted.** Keeping it as a fallback keeps the expensive path alive and two procedures to maintain; the missing-report fallback already runs stages in the session. Rejected: `do-runner` as an alternate single-agent mode.
 - **Guardrail matches every chain agent by subagent type and `Branch:` prefix.** Each dispatch is recorded as a build delegation, as `do-runner`'s is, so the walkthrough and watch Stop gates skip the chain's PRs until the report naming them lands. Rejected: recording only the first dispatch, which leaves later PRs unrecognized once its window closes.
-- **Fixed order, one fork.** The main session routes by the chain order and the agent's phase; only the acceptance-tester's `Next:` line chooses between report and repair. Rejected: every section naming its successor, which makes routing depend on each stream's output.
+- **Fixed order, one routing field.** The main session routes by the chain order and the agent's phase; after E2E, only `E2E status` (#897) sends the chain on to the report or back to `do-build-runner stage=repair`. Rejected: a separate `Next:` field from the E2E agent, which would duplicate #897's status table and could disagree with it.
 - **Watcher-dispatched modes stay in the session.** Address-reviews, fix-ci, rebase and cleanup are short and need the session's watch; only forward and resume chain. Rejected: chaining watcher cycles.
 
 ## Verification

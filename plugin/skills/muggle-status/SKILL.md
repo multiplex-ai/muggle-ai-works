@@ -1,7 +1,7 @@
 ---
 name: muggle-status
 model: haiku
-description: "Check the health of the user's Muggle AI installation and diagnose why it's misbehaving — MCP server connectivity, tool loading, login/auth validity, overall setup. Engage on muggle status and on any diagnostic question about Muggle itself: is muggle working or healthy, why does muggle keep failing or timing out, are the muggle MCP tools loading, is my muggle login still valid. Prefer this over answering from memory whenever the user is unsure Muggle itself is functioning. Boundary: diagnosing is muggle-status; fixing a broken install is muggle-repair. Not for the health of the user's own app, CI, or infra."
+description: "Run a live Muggle health check and report what works. Invoke muggle-status first for a quick connectivity or setup check, even if the MCP tools appear in the session. Their presence cannot confirm that the server is reachable, tools load, the backend responds, or the existing login is valid. Use for 'is Muggle working?', timeouts, silent failures and questions about Muggle itself. If the user also asks to fix anything found, start with muggle-repair instead. App testing and CI health are separate."
 ---
 
 # Muggle Test Status

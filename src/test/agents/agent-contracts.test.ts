@@ -100,6 +100,15 @@ describe("test-prepare-runner contract", () => {
     expect(tracking).toMatch(/before (?:the )?smoke test/i);
   });
 
+  it("requires HTTP evidence independent of a clean startup log after each restart", () => {
+    const smoke = fs.readFileSync(path.join(agentsDir, "../skills/muggle-test-prepare/steps/smoke-test.md"), "utf8");
+    for (const instructions of [body, smoke]) {
+      expect(instructions).toMatch(/standalone GET/i);
+      expect(instructions).toMatch(/log in a (?:\*\*)?separate tool call/i);
+    }
+    expect(body).toMatch(/persistent HTTP failure requires .*DEGRADED/i);
+  });
+
   it("runs the execute-phase stage files of muggle-test-prepare", () => {
     for (const stage of [
       "check-running", "env-file", "start-commands", "fresh-install",
@@ -131,6 +140,18 @@ describe("visual-walkthrough-builder contract", () => {
     const preflight = body.split("## Render")[0];
     expect(preflight).toContain("tests[].steps[].screenshotUrl");
     expect(preflight).toMatch(/needs-input: tests\[\d+\]\.steps\[\d+\]\.screenshotUrl/);
+  });
+
+  it("retrieves published evidence even for inconclusive runs without a test script", () => {
+    const assembly = fs.readFileSync(path.join(skillsDir, "muggle-pr-visual-walkthrough", "e2e-report-assembly.md"), "utf8");
+    const instructions = body.split("## Render")[0];
+    expect(instructions).toContain("muggle-local-run-result-get");
+    for (const guide of [instructions, assembly]) {
+      expect(guide).toMatch(/cloudTestScriptId[^\n]*cloudActionScriptId[^\n]*muggle-remote-action-script-get[^\n]*inconclusive/i);
+      expect(guide).toContain("operation.screenshotUrl");
+    }
+    expect(instructions).toMatch(/inconclusive[^\n]*`reason`/i);
+    expect(instructions).toMatch(/empty step list[^\n]*no steps/i);
   });
 
   it("treats an empty status lookup as a completed no-op", () => {
@@ -185,6 +206,12 @@ describe("do-runner contract", () => {
 describe("acceptance-tester contract", () => {
   const agentPath = path.join(agentsDir, "acceptance-tester.md");
   const body = fs.readFileSync(agentPath, "utf8");
+
+  it("stops before the test summary when another local run owns the browser", () => {
+    const preflight = body.split("Before counting outcomes")[0];
+    expect(preflight).toMatch(/muggle-local-run-result-list[^\n]*BLOCKED — another local run in flight/);
+    expect(preflight).toMatch(/no test summary or verdict/i);
+  });
 
   it("classifies a disputed verdict from the recorded steps before counting outcomes", () => {
     const policy = body.split("**Section 2")[0];

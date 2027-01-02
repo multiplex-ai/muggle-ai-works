@@ -16,14 +16,14 @@ If a test should be inconclusive but you don't have a real `runId` / `viewUrl` (
 
 A record skipped because its test case's primary failed never ran either: an `inconclusive` entry with `reason: "primary failed"`, the `runSettingsId` and `resolutionLabel` the caller carried for it, `steps: []`, and that same synthesized `runId` and project-level `viewUrl`.
 
-## Published run (passed or failed; the common path)
+## Published run (passed, failed or inconclusive)
 
 The studio publishes every completed local run — pass or fail, with or without action steps — to the cloud during execution. `muggle-local-run-result-get` carries `viewUrl` and `cloudActionScriptId`; `cloudTestScriptId` is **only present for passing runs and replays** (failed generations skip the test script wrapper to avoid clobbering the canonical replay target).
 
 Fetch step screenshots in parallel — pick the right tool per run result:
 
 - **`cloudTestScriptId` present** → `muggle-remote-test-script-get` with that id.
-- **`cloudTestScriptId` missing** (failed generation) → `muggle-remote-action-script-get` with `cloudActionScriptId`. Same `steps[]` + `summaryStep` shape; just one less hop.
+- **`cloudTestScriptId` missing, `cloudActionScriptId` present** → call `muggle-remote-action-script-get` with that action script ID for every status, including `inconclusive`. A run that stopped early can still have published steps and a summary frame.
 
 For each result:
 

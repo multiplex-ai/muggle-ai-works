@@ -16,9 +16,13 @@ The dispatch prompt carries:
 - `prNumber` + repo — Modes A and D, already verified to exist.
 - The `E2eReport` JSON inline, **or** the run identifiers (`projectId`, per-test `runId`/`testCaseId` list) to assemble it from. Mode D takes the cycle status instead — `headSha`, `changes`, `running`, `lastVerdict` — and skips Render.
 
-When assembling from identifiers, follow [`../skills/muggle-pr-visual-walkthrough/e2e-report-assembly.md`](../skills/muggle-pr-visual-walkthrough/e2e-report-assembly.md). The `E2eReport` schema, required fields, and the inconclusive rule live there and in the CLI's Zod schema (`src/cli/pr-section/types.ts`) — a run that couldn't produce pass/fail is `inconclusive` with a `reason`, never dropped.
+**When assembling from run identifiers**, follow the [assembly guide](../skills/muggle-pr-visual-walkthrough/e2e-report-assembly.md). For each run:
 
-**Modes A/B/C — check the report before rendering.** Even when an inline report is labeled complete, check `projectId`, every `tests[].viewUrl`, and every `tests[].steps[].screenshotUrl`. An empty step list is allowed. Every listed step must have its own screenshot URL. If a required field is missing, stop before running the CLI or touching the PR. Return only the missing field path with its actual array indices, for example `needs-input: tests[0].steps[2].screenshotUrl`.
+1. Call `muggle-local-run-result-get` with the supplied `runId`. Keep `testCaseId`, `runId`, `title`, `viewUrl` and the outcome in the same test entry. Keep an `inconclusive` run with its `reason` even when it stopped before the assertion.
+2. Fetch evidence by the IDs on the result. If `cloudTestScriptId` is present, use `muggle-remote-test-script-get`. If `cloudTestScriptId` is absent and `cloudActionScriptId` is present, call `muggle-remote-action-script-get` with that ID, including for inconclusive runs.
+3. Copy each published step's index, `operation.action`, `briefExplanation` and `operation.screenshotUrl` into `stepIndex`, `action`, `description` and `screenshotUrl`. Keep these steps with the reason in the JSON passed to the CLI. An empty local step lookup cannot replace the published script.
+
+**Modes A/B/C — check the report before rendering.** Even when an inline report is labeled complete, check `projectId`, every `tests[].viewUrl`, and every `tests[].steps[].screenshotUrl`. An empty step list is allowed only when the run produced no steps. Every listed step must have its own screenshot URL. If a required field is missing, stop before running the CLI or touching the PR. Return only the missing field path with its actual array indices, for example `needs-input: tests[0].steps[2].screenshotUrl`.
 
 ## Render
 

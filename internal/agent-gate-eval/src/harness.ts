@@ -145,6 +145,7 @@ export function buildAgentSystemPrompt(
     "# ENVIRONMENT NOTE (behavioral test harness)",
     `Your definition file lives at ${definition.filePath}; resolve its`,
     "relative markdown links from that location using the Read tool.",
+    `The plugin tree is ${pluginRootOf(definition)}. Resolve ../skills/ from the agents directory to this tree's skills directory.`,
     "",
     ...SCRIPTED_BASH_NOTE_LINES,
     "",

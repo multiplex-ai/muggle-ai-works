@@ -48,7 +48,7 @@ This stream invokes `do-pr-runner` and the acceptance-tester lane by name and de
 | 5 | `do-pr-runner` `Phase: report` (sonnet, stream 4) | 7, audit trail | the lane reports `Next: do-pr-runner` |
 | 6 | main session | 8 | step 5 reports; it prints the audit-trail blocks from `## Report` verbatim |
 
-The order is fixed; the main session routes by it, not by reading the handoff. A resume enters at the agent that owns the slot's first stage with no `done` marker in `iterations/<NNN>.md`. The one branch is the lane's: its `Next:` line is `do-pr-runner` or `do-build-runner stage=repair`, so a Stage 7.5 repair goes back through the build agent and then the lane again. The lane's final report repeats that `Next:` line, so the session still routes from the report alone.
+The order is fixed; the main session routes by it, not by reading the handoff. A resume enters at the agent that owns the slot's first stage with no `done` marker in `iterations/<NNN>.md`. The one fork is after E2E: the acceptance-tester's `Next:` line, set from its `E2E status` field (stream 2), is `do-pr-runner` or `do-build-runner stage=repair`, so a Stage 7.5 repair goes back through the build agent and then E2E again. The acceptance-tester's final report repeats that `Next:` line, so the session still routes from the report alone.
 
 Wave and stream grouping is unchanged: `do-design-runner` runs pre-flight for the request, and a request it splits into several changes gets one slot, one `handoff.md` and one chain per change. Its report lists each slug; the main session runs each chain independently. The stack-lease rules of `background-e2e.md` still serialize local runs across them.
 
@@ -157,7 +157,7 @@ Everything else is in `handoff.md`. The first dispatch writes the `## Chain` sec
 | `plugin/skills/_shared/background-run.md` | Adds a `Chained agents` section: a skill may split its background work into agents that hand off through a file, the session dispatching each from the last report. |
 | `plugin/skills/muggle-do/SKILL.md` | `autoRunInBackground` row and the "Every PR is watched" paragraph name the chain instead of `do-runner`. |
 | `plugin/skills/muggle-do/SKILL.md`, `do/pre-flight.md` `mandatoryStages` | Unchanged. A chain agent opens only its own stage files; the Stop gate's per-route set is stream 3's concern. |
-| `src/guardrails/constants.ts` | `DO_RUNNER_SUBAGENT_TYPE` matches `do-design-runner`, `do-build-runner` and `do-pr-runner`, bare or namespaced (today it matches only `do-runner`, so the Stop gates would not set the chain's PRs aside by `Branch:` prefix). The report-marker check accepts `DO-RUNNER REPORT` and `DO-PR-RUNNER REPORT`. |
+| `src/guardrails/constants.ts` | `DO_RUNNER_SUBAGENT_TYPE` matches `do-design-runner`, `do-build-runner` and `do-pr-runner`, bare or namespaced (today it matches only `do-runner`, so the Stop gates would not recognize the chain's PRs by `Branch:` prefix and would block the turn on them). The report-marker check accepts `DO-RUNNER REPORT` and `DO-PR-RUNNER REPORT`. |
 | `plugin/scripts/guardrail-record-delegation.sh` | Field match covers the chain agents. |
 | `src/guardrails/buildFollowthrough.ts`, `src/guardrails/ownership/constants.ts` | Chain agents take the build over and count as Muggle agents, as `do-runner` does. |
 | `plugin/hooks/README.md`, `plugin/skills/CLAUDE.md`, `plugin/skills/_shared/run-handover.md` | References to `do-runner` name the chain agents. |
@@ -172,8 +172,8 @@ Everything else is in `handoff.md`. The first dispatch writes the `## Chain` sec
 - **The main session reads only the report.** Reading `handoff.md` or transcripts in the session would move the cost there. Rejected: the session summarizing each section.
 - **The session arms each PR's watch when the report that names it lands.** The PR is watched from Stage 5.5, as an in-session cycle does, instead of after Stage 7.5 as `do-runner` leaves it. Rejected: arming all at the end.
 - **`do-runner` is deleted.** Keeping it as a fallback keeps the expensive path alive and two procedures to maintain; the missing-report fallback already runs stages in the session. Rejected: `do-runner` as an alternate single-agent mode.
-- **Guardrail matches every chain agent by subagent type and `Branch:` prefix.** Each dispatch is recorded as a build delegation, as `do-runner`'s is, so the walkthrough and watch Stop gates set the chain's PRs aside until the report naming them lands. Rejected: recording only the first dispatch, which leaves later PRs unrecognized once its window closes.
-- **Fixed order, one branch.** The main session routes by the chain order and the agent's phase; only the lane's `Next:` chooses between report and repair. Rejected: every section naming its successor, which makes routing depend on each stream's output.
+- **Guardrail matches every chain agent by subagent type and `Branch:` prefix.** Each dispatch is recorded as a build delegation, as `do-runner`'s is, so the walkthrough and watch Stop gates skip the chain's PRs until the report naming them lands. Rejected: recording only the first dispatch, which leaves later PRs unrecognized once its window closes.
+- **Fixed order, one fork.** The main session routes by the chain order and the agent's phase; only the acceptance-tester's `Next:` line chooses between report and repair. Rejected: every section naming its successor, which makes routing depend on each stream's output.
 - **Watcher-dispatched modes stay in the session.** Address-reviews, fix-ci, rebase and cleanup are short and need the session's watch; only forward and resume chain. Rejected: chaining watcher cycles.
 
 ## Verification

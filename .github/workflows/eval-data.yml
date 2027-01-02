@@ -1,0 +1,66 @@
+name: Eval data
+
+# Holds muggle-ai-brain's eval data to the harnesses in this checkout, with no
+# model call. muggle-ai-brain runs the same command on its own pull requests.
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: eval-data-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  eval-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MUGGLE_BRAIN_DIR: ${{ github.workspace }}/muggle-ai-brain
+    steps:
+      - name: Checkout works
+        uses: actions/checkout@v6
+
+      # A pull request from a fork gets no secrets, so it cannot read the data.
+      - name: Resolve data access
+        id: access
+        env:
+          BRAIN_DEPLOY_KEY: ${{ secrets.BRAIN_DEPLOY_KEY }}
+          IS_FORK: ${{ github.event.pull_request.head.repo.fork || false }}
+        run: |
+          if [ "$IS_FORK" = "true" ]; then
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Eval data not checked::A pull request from a fork cannot read muggle-ai-brain."
+            exit 0
+          fi
+          : "${BRAIN_DEPLOY_KEY:?set the BRAIN_DEPLOY_KEY repo secret (private half of a read-only deploy key on multiplex-ai/muggle-ai-brain)}"
+          echo "has_key=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout eval data (muggle-ai-brain)
+        if: steps.access.outputs.has_key == 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: multiplex-ai/muggle-ai-brain
+          ssh-key: ${{ secrets.BRAIN_DEPLOY_KEY }}
+          path: muggle-ai-brain
+
+      - name: Setup Node.js
+        if: steps.access.outputs.has_key == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Setup pnpm
+        if: steps.access.outputs.has_key == 'true'
+        uses: pnpm/action-setup@v6
+
+      - name: Install dependencies
+        if: steps.access.outputs.has_key == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate eval data
+        if: steps.access.outputs.has_key == 'true'
+        run: pnpm run validate:eval-data

@@ -65,6 +65,7 @@
     "test:hook-runtime": "vitest run --config vitest.hook-runtime.config.ts",
     "test:gates:behavioral": "tsx internal/skill-gate-eval/src/run.ts",
     "test:agents:behavioral": "tsx internal/agent-gate-eval/src/run.ts",
+    "validate:eval-data": "tsc --noEmit -p internal/eval-data-check && tsx internal/eval-data-check/src/run.ts && vitest run internal/eval-data-check internal/agent-gate-eval/test src/test/agents/agent-contracts.test.ts && tsx internal/never-block-eval/src/run.ts",
     "eval:studio-gen": "tsx internal/studio-gen-eval/src/run.ts",
     "eval:taste-check": "tsx internal/taste-check-eval/src/run.ts",
     "typecheck:taste-check-eval": "tsc --noEmit -p internal/taste-check-eval/tsconfig.json",

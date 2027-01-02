@@ -42,7 +42,7 @@ pnpm run test:agents:behavioral -- --suite muggle-do.handoff --cadence pr --mode
 
 ## Under Codex
 
-`--host codex` runs every rep in the Codex CLI (`src/codex-harness.ts`) on the same scenarios, judged by the same `verdict.ts`. Agent targets only, and no scenario using `sequence`, `seed`, `toolResponses`, or `requireArtifacts`: the Codex harness keeps no sandbox and its hook answers each call alone. A `seed` of repo files alone is the exception, since the hook answers every read of them from `bashResponses`; `{{repo}}` in the prompt is the Codex workspace and `{{home}}` the real home.
+`--host codex` runs agent scenarios in the Codex CLI (`src/codex-harness.ts`) and judges them with the same `verdict.ts`. Every rep gets a disposable repo and home for `seed.files`. A plain `cat` or `Get-Content` of a seeded file returns its contents and records a `Read`. Mock MCP sequences count calls per fixture slot. Shell hooks replay the rep's command history through the shared responder for `sequence` and `afterCommandContains`. The planner rejects `seed.repo`, `seed.transcript`, Bash `run` entries, `toolResponses` and `requireArtifacts`.
 
 ```bash
 CODEX_API_KEY=... pnpm run test:agents:behavioral -- --agent test-prepare-runner --runs 5 --host codex

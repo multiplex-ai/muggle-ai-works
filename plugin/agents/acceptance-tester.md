@@ -44,6 +44,8 @@ The orchestrator provides a dispatch prompt with:
 
 Always return two sections. **This is the agent's text report back to the orchestrator — it is NOT the PR comment.** The PR comment is rendered separately by `muggle build-pr-section` via the `muggle-pr-visual-walkthrough` skill, and it has its own formatting (don't paste this template into a PR comment, don't add a "Verdict" line to a hand-written PR comment, don't add a "Project:" footer or `Tested on:` line — the CLI emits none of those).
 
+Before counting outcomes, apply the definitive Studio verdict rule below. For other disputed runs, compare the closing verdict with the run's own step evidence from the [debug path](../skills/_shared/debug-failed-run.md) (`muggle-local-run-steps-get` for a local run). If the recorded steps contradict the verdict on the same assertion, classify the run as **INCONCLUSIVE** and explain both observations under **Reason:**. A conflict alone proves neither success nor a product defect. Never reverse a failure into a pass on the strength of a step narration.
+
 **Section 1 — Test Summary**
 
 ```

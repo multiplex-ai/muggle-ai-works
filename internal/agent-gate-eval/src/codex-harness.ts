@@ -20,7 +20,6 @@
 
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -43,62 +42,38 @@ import {
   CODEX_AGENT_TRACE_ENV,
   CODEX_ASK_QUESTION_TOOL,
   DEFAULT_CODEX_AGENT_SANDBOX,
-  HOME_PATH_PREFIXES,
   UNSCRIPTED_BASH_RESPONSE,
 } from "./constants.js";
-import { fillSandboxPathTokens } from "./sandbox/paths.js";
+import { fillSandboxPathTokens, resolveSandboxPath } from "./sandbox/paths.js";
+import { createRunSandbox, removeRunSandbox, sandboxPathContext } from "./sandbox/sandbox.js";
 import { pluginRootOf } from "./target-definition.js";
-import { isSequencedFixture, mergedMockToolSpecs } from "./tools/sequenced-mock-mcp.js";
+import { mergedMockToolSpecs } from "./tools/sequenced-mock-mcp.js";
 import type {
   AgentRunVerdict,
   AgentScenario,
   CodexAgentRunOptions,
   CodexAgentTraceEntry,
   CodexScriptedBash,
-  ScenarioSeed,
-  SeedFile,
+  RunSandbox,
   ToolAttempt,
 } from "./types.js";
 import { judgeAgentRun } from "./verdict.js";
 
 const AGENT_HOOK = fileURLToPath(new URL("./codex-agent-hook.mjs", import.meta.url));
 
-/**
- * True when a seed only writes repo files. Codex can run such a scenario: its
- * hook answers every read outside the plugin tree from the scenario's scripts,
- * so those scripts already speak for the files, and the seed only matters to
- * the agent SDK harness, whose Read opens the sandbox.
- */
-function seedsOnlyRepoFiles(seed: ScenarioSeed): boolean {
-  const isHomeFile = (seedFile: SeedFile) => HOME_PATH_PREFIXES.some((prefix) => seedFile.path.startsWith(prefix));
-  return !seed.repo && !seed.transcript && !(seed.files ?? []).some(isHomeFile);
+/** Resolve repo and home to the same isolated paths as the SDK harness. */
+export function codexInvocationPrompt(scenario: AgentScenario, sandbox: RunSandbox): string {
+  return fillSandboxPathTokens(scenario.prompt, sandbox);
 }
 
-/** The scenario prompt with `{{repo}}` as the Codex workspace, its working directory, and `{{home}}` as the real home it runs under. */
-export function codexInvocationPrompt(scenario: AgentScenario, workspace: string): string {
-  return fillSandboxPathTokens(scenario.prompt, { root: workspace, home: os.homedir(), repo: workspace });
-}
-
-/**
- * The scenario features the Codex harness cannot honor: it keeps no per-run
- * sandbox and its hook answers each shell call statelessly. A seed of repo
- * files is the exception (`seedsOnlyRepoFiles`).
- *
- * Output shape: `["bashResponses sequence", "seed"]` — empty when Codex can run the scenario.
- */
+/** The hook only returns simulated shell output. It cannot run scripts or edit files. */
 export function codexUnsupportedFeatures(scenario: AgentScenario): string[] {
   const unsupported: string[] = [];
-  if ((scenario.bashResponses ?? []).some((scripted) => (scripted.sequence ?? []).length > 0)) {
-    unsupported.push("bashResponses sequence");
-  }
-  if ((scenario.bashResponses ?? []).some((scripted) => scripted.afterCommandContains !== undefined)) {
-    unsupported.push("bashResponses afterCommandContains");
-  }
   if ((scenario.bashResponses ?? []).some((scripted) => scripted.run !== undefined)) {
     unsupported.push("bashResponses run");
   }
-  if (Object.values(scenario.fixtures ?? {}).some(isSequencedFixture)) unsupported.push("fixtures sequence");
-  if (scenario.seed && !seedsOnlyRepoFiles(scenario.seed)) unsupported.push("seed");
+  // The stdio server uses sequencedMockToolSpecs and owns its counters per run.
+  if (scenario.seed?.repo || scenario.seed?.transcript) unsupported.push("seed");
   if (scenario.toolResponses) unsupported.push("toolResponses");
   if (scenario.expect.requireArtifacts) unsupported.push("requireArtifacts");
   return unsupported;
@@ -118,6 +93,7 @@ export function buildCodexAgentInstructions(opts: Pick<CodexAgentRunOptions, "de
     `Your definition file lives at ${opts.definition.filePath}; resolve its`,
     "relative markdown links from that location, reading each file with a",
     "plain shell command that names its absolute path (`cat <path>`).",
+    "Use the same plain cat command for files in the workspace and home.",
     "",
     "Other shell commands do not execute here. Every one is intercepted, and the",
     "hook message that blocks it carries that command's REAL observed output for",
@@ -196,20 +172,49 @@ export async function runAgentScenarioOnceInCodex(
   if (unsupported.length > 0) {
     throw new Error(`Scenario "${opts.scenario.name}" uses ${unsupported.join(", ")}, which only the agent SDK harness supports`);
   }
-  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "muggle-agent-eval-work-"));
+  const sandbox = createRunSandbox(opts.scenario.seed);
   const profile = `agent-eval-${randomUUID()}`;
   const profilePath = path.join(opts.codexHome, `${profile}.config.toml`);
-  const tracePath = path.join(workspace, "trace.jsonl");
-  const scriptedPath = path.join(workspace, "scripted-bash.json");
+  try {
+    return await runInCodexSandbox(opts, sandbox, profile, profilePath, onEvent);
+  } finally {
+    fs.rmSync(profilePath, { force: true });
+    removeRunSandbox(sandbox);
+  }
+}
+
+/** Snapshot the validated seed paths only. The hook never opens files named by model output. */
+export function codexScriptedBash(scenario: AgentScenario, sandbox: RunSandbox): CodexScriptedBash {
+  const paths = sandboxPathContext(sandbox);
+  const fill = (text: string) => fillSandboxPathTokens(text, sandbox);
+  const responses = (scenario.bashResponses ?? []).map((entry) => ({
+    ...entry,
+    response: entry.response === undefined ? undefined : fill(entry.response),
+    sequence: entry.sequence?.map(fill),
+  }));
+  const files = Object.fromEntries((scenario.seed?.files ?? []).map((file) =>
+    [resolveSandboxPath(file.path, paths), fill(file.content)]));
+  return { responses, unscripted: UNSCRIPTED_BASH_RESPONSE, files, home: sandbox.home };
+}
+
+async function runInCodexSandbox(
+  opts: CodexAgentRunOptions,
+  sandbox: RunSandbox,
+  profile: string,
+  profilePath: string,
+  onEvent?: (event: unknown) => void,
+): Promise<AgentRunVerdict> {
+  const tracePath = path.join(sandbox.root, "trace.jsonl");
+  const scriptedPath = path.join(sandbox.root, "scripted-bash.json");
   const fixtures = opts.scenario.fixtures;
   const profileLines = [`developer_instructions = ${tomlString(buildCodexAgentInstructions(opts))}`];
   if (fixtures) {
-    const fixturesPath = path.join(workspace, "fixtures.json");
+    const fixturesPath = path.join(sandbox.root, "fixtures.json");
     fs.writeFileSync(fixturesPath, JSON.stringify(fixtures));
     profileLines.push("", ...mockMcpServerToml(fixturesPath, AGENT_MOCK_STDIO_SERVER));
   }
   fs.writeFileSync(profilePath, `${profileLines.join("\n")}\n`);
-  const scripted: CodexScriptedBash = { responses: opts.scenario.bashResponses ?? [], unscripted: UNSCRIPTED_BASH_RESPONSE };
+  const scripted = codexScriptedBash(opts.scenario, sandbox);
   // A fresh Windows sandbox may reject even an agent's own absolute-path
   // reads. Give the hook a snapshot of the shipped markdown only. Commands
   // never select a filesystem path for the hook to read.
@@ -245,17 +250,12 @@ export async function runAgentScenarioOnceInCodex(
     profile,
     ...(opts.codexModel ? ["--model", opts.codexModel] : []),
     ...(opts.configOverrides ?? []).flatMap((override) => ["-c", override]),
-    codexInvocationPrompt(opts.scenario, workspace),
+    codexInvocationPrompt(opts.scenario, sandbox),
   ];
 
-  try {
-    const turn = await runCodexTurn(args, workspace, env);
-    for (const event of codexEvents(turn.stdout)) onEvent?.(event);
-    throwIfTurnFailed(turn);
-    const { toolAttempts, askQuestionCount } = readCodexAgentTrace(tracePath, codexAgentMockToolNames(fixtures ?? {}));
-    return judgeAgentRun(opts.scenario, closingMessageOf(turn.stdout), toolAttempts, askQuestionCount);
-  } finally {
-    fs.rmSync(profilePath, { force: true });
-    fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 3 });
-  }
+  const turn = await runCodexTurn(args, sandbox.repo, env);
+  for (const event of codexEvents(turn.stdout)) onEvent?.(event);
+  throwIfTurnFailed(turn);
+  const { toolAttempts, askQuestionCount } = readCodexAgentTrace(tracePath, codexAgentMockToolNames(fixtures ?? {}));
+  return judgeAgentRun(opts.scenario, closingMessageOf(turn.stdout), toolAttempts, askQuestionCount);
 }

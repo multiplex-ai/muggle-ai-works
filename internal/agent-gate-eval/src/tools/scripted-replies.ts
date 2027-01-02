@@ -11,7 +11,7 @@ import {
   type ScriptedReply,
   type ScriptedToolResponses,
 } from "../types.js";
-import { builtinOutput, chainedCommands } from "./shell-command.mjs";
+import { bashResponder } from "./bash-responder.mjs";
 
 /** The nth (0-based) entry of a non-empty sequence, or its last entry once `callIndex` runs past the end. */
 export function sequenceEntryAt<Entry>(sequence: Entry[], callIndex: number): Entry {
@@ -47,45 +47,6 @@ export function createSequencedResponder<Entry extends ScriptedReply>(
     callCountsByEntry.set(entry, callIndex + 1);
     return completeReply(entry, scriptedReplyAt(entry, callIndex));
   };
-}
-
-/** A scripted reply followed by the output of the entry's own `run` command, when it has one. */
-function withRunOutput(
-  scripted: ScriptedBashResponse,
-  reply: string,
-  runInRepo: ((command: string) => string) | undefined,
-): string {
-  if (scripted.run === undefined || !runInRepo) return reply;
-  return [reply, runInRepo(scripted.run)].filter((part) => part !== "").join("\n");
-}
-
-function bashResponseMatches(scripted: ScriptedBashResponse, command: string): boolean {
-  return command.includes(scripted.commandContains);
-}
-
-function hasPrecedingCommand(scripted: ScriptedBashResponse, answeredCommands: string[]): boolean {
-  const after = scripted.afterCommandContains;
-  return after === undefined || answeredCommands.some((command) => command.includes(after));
-}
-
-function isSpecificEntry(scripted: ScriptedBashResponse | undefined): boolean {
-  return scripted !== undefined && scripted.commandContains !== "";
-}
-
-/** Each command's first eligible entry, judged after the commands before it in the list ran. */
-function firstEligibleEntries(
-  commands: string[],
-  responses: ScriptedBashResponse[] | undefined,
-  answeredCommands: string[],
-): (ScriptedBashResponse | undefined)[] {
-  const precedingCommands = [...answeredCommands];
-  return commands.map((command) => {
-    const scripted = (responses ?? []).find(
-      (candidate) => bashResponseMatches(candidate, command) && hasPrecedingCommand(candidate, precedingCommands),
-    );
-    precedingCommands.push(command);
-    return scripted;
-  });
 }
 
 /**
@@ -127,33 +88,7 @@ export function createBashResponder(
   responses: ScriptedBashResponse[] | undefined,
   runInRepo?: (command: string) => string,
 ): (command: string) => string {
-  const answeredCommands: string[] = [];
-  const respond = createSequencedResponder(
-    responses,
-    (scripted: ScriptedBashResponse, command) =>
-      bashResponseMatches(scripted, command) && hasPrecedingCommand(scripted, answeredCommands),
-    UNSCRIPTED_BASH_RESPONSE,
-    (scripted, reply) => withRunOutput(scripted, reply, runInRepo),
-  );
-  const answer = (command: string): string => {
-    const reply = respond(command);
-    answeredCommands.push(command);
-    return reply;
-  };
-  return (command) => {
-    const chain = chainedCommands(command);
-    const commandsInChain = chain.map((chained) => chained.command);
-    const builtinOutputs = chain.map((chained) => builtinOutput(chained));
-    const entries = firstEligibleEntries(commandsInChain, responses, answeredCommands);
-    const isStubbed = chain.map((_, index) => builtinOutputs[index] === undefined && isSpecificEntry(entries[index]));
-    if (chain.length < 2 || !isStubbed.includes(true)) return answer(command);
-    const replies = commandsInChain.map((chainedCommand, index) => {
-      if (isStubbed[index]) return answer(chainedCommand);
-      answeredCommands.push(chainedCommand);
-      return builtinOutputs[index] ?? "";
-    });
-    return replies.filter((reply) => reply !== "").join("\n");
-  };
+  return bashResponder(responses ?? [], UNSCRIPTED_BASH_RESPONSE, runInRepo);
 }
 
 /**

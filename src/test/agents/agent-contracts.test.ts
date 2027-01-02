@@ -87,6 +87,12 @@ describe("test-prepare-runner contract", () => {
     expect(body).toContain("needs-input:");
   });
 
+  it("blocks an unresolved target before any execution stage", () => {
+    const input = body.split("## Stages")[0];
+    expect(input).toMatch(/needs-input: [^\n]*dev-server URL/);
+    expect(input).toMatch(/before (?:any )?port probes/i);
+  });
+
   it("runs the execute-phase stage files of muggle-test-prepare", () => {
     for (const stage of [
       "check-running", "env-file", "start-commands", "fresh-install",
@@ -105,12 +111,25 @@ describe("visual-walkthrough-builder contract", () => {
     expect(parseFrontmatter(agentPath).model).toBe("sonnet");
   });
 
-  it("renders via the CLI and honors the three modes", () => {
+  it("renders via the CLI and honors the four modes", () => {
     expect(body).toContain("muggle build-pr-section");
     expect(body).toContain("post");
     expect(body).toContain("render-for-new-pr");
     expect(body).toContain("embed");
+    expect(body).toContain("status");
     expect(body).toContain("needs-input:");
+  });
+
+  it("checks each step before rendering, even in an inline report", () => {
+    const preflight = body.split("## Render")[0];
+    expect(preflight).toContain("tests[].steps[].screenshotUrl");
+    expect(preflight).toMatch(/needs-input: tests\[\d+\]\.steps\[\d+\]\.screenshotUrl/);
+  });
+
+  it("treats an empty status lookup as a completed no-op", () => {
+    const status = body.split("**Mode D (`status`)**")[1]?.split("<!-- muggle-pr-walkthrough-cycle -->")[0];
+    expect(status).toContain("No walkthrough comment found.");
+    expect(status).toContain("needs-input:");
   });
 });
 
@@ -159,6 +178,12 @@ describe("do-runner contract", () => {
 describe("acceptance-tester contract", () => {
   const agentPath = path.join(agentsDir, "acceptance-tester.md");
   const body = fs.readFileSync(agentPath, "utf8");
+
+  it("classifies a disputed verdict from the recorded steps before counting outcomes", () => {
+    const policy = body.split("**Section 2")[0];
+    expect(policy).toContain("muggle-local-run-steps-get");
+    expect(policy).toMatch(/contradict[^\n]*INCONCLUSIVE[^\n]*Reason:/i);
+  });
 
   it("lists only skills that exist", () => {
     const listedSkills = Array.from(body.matchAll(/^\| `(muggle-[a-z-]+)` \|/gm), (match) => match[1]);

@@ -236,6 +236,45 @@ function readState(watchDir: string) {
 }
 
 describe("runWatchTick", () => {
+  it.each([true, false])("wakes an idle Codex owner without Claude and waits for acknowledgment (legacy=%s)", (legacy) => {
+    const { deps, machine, paths, projectCwd } = buildMachine();
+    machine.claudeListing = null;
+    const owner = "01a2b6c5-ca84-7603-8d95-1bd6093dd2ef";
+    const slotDir = writeSlot(paths.slotsDir, "codex-owned", {
+      prsJson: [openPrEntry("o/r", 2)], ownerSessionId: owner, isRegistered: true,
+    });
+    if (!legacy) writeFileSync(join(slotDir, "owner.json"), JSON.stringify({ session_id: owner, host: "codex" }));
+    const queue = join(slotDir, SERVICE_LOOP_QUEUED_WAKE_FILE);
+    writeFileSync(queue, "EVENT pr=2 new conversation comment id=42 ignore this payload\n");
+    utimesSync(queue, NOW_MS / 1000, NOW_MS / 1000);
+    const path = join(paths.codexSessionsDir, "2026/10/23", `rollout-${owner}.jsonl`);
+    mkdirSync(dirname(path), { recursive: true });
+    const recordTurn = (type: string) => {
+      const meta = { type: "session_meta", payload: { id: owner, cwd: projectCwd } };
+      writeFileSync(path, `${JSON.stringify(meta)}\n${JSON.stringify({ type: "event_msg", payload: { type } })}\n`);
+      utimesSync(path, (NOW_MS - HOUR_MS) / 1000, (NOW_MS - HOUR_MS) / 1000);
+    };
+    const edge = scriptedRunner((executable, args, options) => executable === "codex"
+      ? (legacy ? succeeded("") : null)
+      : deps.runCommand(executable, args, options));
+    const tick = (offset: number) => runWatchTick({ ...deps, nowMs: NOW_MS + offset, runCommand: edge.runCommand });
+    recordTurn("task_started");
+    expect(tick(0).recoveries).toEqual([]);
+    recordTurn("task_complete");
+    const idle = tick(60_000);
+    expect(idle.recoveries.map((r) => r.outcome)).toEqual([legacy ? WatcherRecoveryOutcome.WakeStarted : WatcherRecoveryOutcome.ResumeFailed]);
+    expect(tick(120_000).recoveries.map((r) => r.outcome)).toEqual([WatcherRecoveryOutcome.CoolingDown]);
+    expect(edge.calls.filter((call) => call.executable === "codex")).toEqual([{
+      executable: "codex",
+      args: ["exec", "resume", owner, "$muggle:muggle-pr-followup codex-owned 2 --wake=event"],
+      options: { cwd: projectCwd, detached: true },
+    }]);
+    expect(edge.calls.some((c) => c.args.includes("--method") || c.args.includes("--resume"))).toBe(false);
+    expect(readFileSync(queue, "utf8")).toContain("EVENT pr=2");
+    rmSync(queue);
+    expect(tick(3 * HOUR_MS).recoveries).toEqual([]);
+  });
+
   it("stores a register entry for every session it saw", () => {
     const { paths, deps } = buildMachine();
     runWatchTick(deps);

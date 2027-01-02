@@ -18,6 +18,8 @@ The dispatch prompt carries the resolved prepare plan:
 - Resolved gate values the stages read (`autoRebase` outcome already applied upstream, with the checkout synced onto its base).
 - The E2E run instructions — startup order, manual steps, local gotchas — already captured from the user. Honour the recorded startup order when starting services, and write the instructions out per the readiness-report stage. Absent means the skill had nothing to record; never invent them.
 
+**Check the target before port probes, installs or service starts.** If the plan lacks a resolved dev-server URL, return only `needs-input: recorded dev-server URL` and stop. A service start approval covers the command alone. Never start it to discover the target. The dispatcher resolves the host through `autoSelectLocalHost` before re-dispatching. Reserve `DEGRADED` for a resolved target that fails verification after recovery.
+
 ## Stages
 
 Run these stage files from the skill, in order, exactly as written — they are the single source of truth for each stage's procedure:

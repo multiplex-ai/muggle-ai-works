@@ -1,6 +1,8 @@
 import { isSessionWorkingFolderPresent } from "../service-isolation/child-process-policy.js";
 import { ProviderPrState } from "../guardrails/types.js";
 import { findClaudeSessionCwd } from "./claude-transcripts.js";
+import { canWakeCodexOwner } from "./codex-sessions.js";
+import { resolveCodexExecutable } from "./codex-executable.js";
 import {
   MAX_RESUMES_PER_TICK,
   OWNER_WAKE_ALSO_FLAG,
@@ -16,6 +18,8 @@ import { isIdleBackgroundSession } from "./session-liveness.js";
 import { resumeSession } from "./session-restart.js";
 import {
   SessionResumeOutcome,
+  ClaudeTurnStatus,
+  WorkSessionAgent,
   WatcherLiveness,
   WatcherRecoveryOutcome,
   WatchEventKind,
@@ -41,9 +45,10 @@ import {
  */
 export function isOwnerWakeDue(assessment: WatchSlotAssessment, ownerSession?: WorkSession): boolean {
   const isOwnerEnded = ownerSession === undefined && assessment.isOwnerSessionActive === false;
-  const isOwnerReachable = isOwnerEnded
-    ? assessment.live?.state === ProviderPrState.Open
-    : ownerSession !== undefined && isIdleBackgroundSession(ownerSession);
+  const isCodex = (assessment.ownerAgent ?? ownerSession?.agent) === WorkSessionAgent.Codex;
+  const isOwnerReachable = isCodex
+    ? ownerSession?.agent === WorkSessionAgent.Codex && ownerSession.sessionId === assessment.ownerSessionId && ownerSession.turnStatus === ClaudeTurnStatus.Idle
+    : (isOwnerEnded ? assessment.live?.state === ProviderPrState.Open : ownerSession !== undefined && isIdleBackgroundSession(ownerSession));
   return (
     assessment.isRegistered &&
     undeliveredWakeOf(assessment) !== undefined &&
@@ -86,8 +91,10 @@ export function composeOwnerWakePrompt(
   prNumber: number,
   reportKind: ServiceLoopReportKind,
   otherPendingWakes: PendingWakeRef[] = [],
+  agent: WorkSessionAgent = WorkSessionAgent.Claude,
 ): string {
-  const command = `${PR_FOLLOWUP_COMMAND} ${slotSlug} ${prNumber} --wake=${reportKind}`;
+  const skill = agent === WorkSessionAgent.Codex ? "$muggle:muggle-pr-followup" : PR_FOLLOWUP_COMMAND;
+  const command = `${skill} ${slotSlug} ${prNumber} --wake=${reportKind}`;
   if (otherPendingWakes.length === 0) return command;
   const also = otherPendingWakes.map((pending) => `${pending.slotSlug}:${pending.prNumber}:${pending.reportKind}`).join(",");
   return `${command} ${OWNER_WAKE_ALSO_FLAG}${also}`;
@@ -108,9 +115,8 @@ function otherPendingWakesOf(assessments: WatchSlotAssessment[], chosen: WatchSl
 /**
  * At most one wake per owner session per tick, for the first of its slots with
  * a report waiting; the rest wait for later ticks, after that wake's turn. Only
- * failed wakes count toward the cooldown and cap, since a delivered report is
- * set aside and never wakes anyone twice. While the account sits at a usage
- * limit nothing is woken or counted.
+ * failed or unacknowledged wakes count toward the cooldown and cap. Each
+ * agent's usage limit holds only its own wakes.
  *
  * Output shape: `[{ ownerSessionId: "349a…", slotSlug: "csv-export", slotDir: "…", prNumber: 7, reportKind: "event", outcome: "resume-due", ownerShortId: "349a8d3f" }]`
  *
@@ -124,6 +130,7 @@ export function planWatcherRecoveries(
   isPollingDisabled: boolean,
   sessionsById: Map<string, WorkSession> = new Map(),
   isUsageLimitInForce = false,
+  limitedCodexOwners: ReadonlySet<string> = new Set(),
 ): WatcherRecovery[] {
   if (isPollingDisabled) return [];
   const dueByOwner = new Map<string, WatchSlotAssessment>();
@@ -138,13 +145,18 @@ export function planWatcherRecoveries(
   const recoveries: WatcherRecovery[] = [];
   for (const ownerSessionId of [...dueByOwner.keys()].sort()) {
     const assessment = dueByOwner.get(ownerSessionId) as WatchSlotAssessment;
+    const runningOwner = findRunningOwner(sessionsById, ownerSessionId);
+    const isCodex = runningOwner?.agent === WorkSessionAgent.Codex;
+    // Codex acknowledges a wake by draining its queue. A newer report gets a
+    // fresh budget even when the preceding one was handled this same hour.
+    const reportTime = isCodex ? undeliveredWakeOf(assessment)?.report.writtenAtMs : undefined;
     const recentAttemptsMs = (attemptsByOwner[ownerSessionId] ?? [])
       .map((attemptedAt) => Date.parse(attemptedAt))
+      .filter((attemptedAtMs) => reportTime === undefined || attemptedAtMs >= reportTime)
       .filter((attemptedAtMs) => !Number.isNaN(attemptedAtMs) && nowMs - attemptedAtMs < RECOVERY_ATTEMPT_WINDOW_MS);
     const lastAttemptMs = Math.max(-Infinity, ...recentAttemptsMs);
-    const runningOwner = findRunningOwner(sessionsById, ownerSessionId);
     let outcome = WatcherRecoveryOutcome.ResumeDue;
-    if (isUsageLimitInForce) outcome = WatcherRecoveryOutcome.AwaitingUsageLimitReset;
+    if (isCodex ? limitedCodexOwners.has(ownerSessionId) : isUsageLimitInForce) outcome = WatcherRecoveryOutcome.AwaitingUsageLimitReset;
     else if (recentAttemptsMs.length >= RECOVERY_MAX_ATTEMPTS) outcome = WatcherRecoveryOutcome.AttemptsExhausted;
     else if (nowMs - lastAttemptMs < RECOVERY_COOLDOWN_MS) outcome = WatcherRecoveryOutcome.CoolingDown;
     else if (resumesPlanned >= MAX_RESUMES_PER_TICK) outcome = WatcherRecoveryOutcome.DeferredByTickCap;
@@ -152,6 +164,7 @@ export function planWatcherRecoveries(
     const otherPendingWakes = otherPendingWakesOf(sortedAssessments, assessment);
     recoveries.push({
       ownerSessionId: ownerSessionId,
+      ...(isCodex ? { ownerAgent: WorkSessionAgent.Codex } : {}),
       slotSlug: assessment.slug,
       slotDir: assessment.slotDir,
       prNumber: assessment.pr.number,
@@ -189,6 +202,31 @@ export function executeWatcherRecoveries(
   const events: WatchEvent[] = [];
   const recoveries = planned.map((recovery): WatcherRecovery => {
     if (recovery.outcome !== WatcherRecoveryOutcome.ResumeDue) return recovery;
+    if (recovery.ownerAgent === WorkSessionAgent.Codex) {
+      const record = deps.codexOwners?.get(recovery.ownerSessionId);
+      if (!record?.cwd || !isSessionWorkingFolderPresent(record.cwd)) return { ...recovery, outcome: WatcherRecoveryOutcome.TranscriptMissing };
+      const targets = [recovery, ...(recovery.otherPendingWakes ?? [])];
+      if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(recovery.ownerSessionId)
+        || !targets.every(({ slotSlug, prNumber }) => /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(slotSlug) && Number.isSafeInteger(prNumber) && prNumber > 0)
+        || record.sessionId !== recovery.ownerSessionId || !canWakeCodexOwner(record)) {
+        return { ...recovery, outcome: WatcherRecoveryOutcome.RestartRefused };
+      }
+      const prompt = composeOwnerWakePrompt(recovery.slotSlug, recovery.prNumber, recovery.reportKind, recovery.otherPendingWakes, WorkSessionAgent.Codex);
+      // A launch isn't delivery. The queue stays in place until the owner
+      // drains it. Failed launches and missing acknowledgments both back off.
+      countAttempt(recovery.ownerSessionId);
+      const executable = resolveCodexExecutable(deps.platform);
+      const started = executable !== undefined && deps.runCommand(executable, ["exec", "resume", recovery.ownerSessionId, prompt], {
+        cwd: record.cwd, detached: true,
+      })?.exitCode === 0;
+      events.push({
+        at: nowIso,
+        kind: started ? WatchEventKind.WakeStarted : WatchEventKind.ResumeFailed,
+        subject: `session ${shortSessionId(recovery.ownerSessionId)}`,
+        message: started ? `sent ${prompt}, awaiting owner drain` : `Codex could not start for PR #${recovery.prNumber}`,
+      });
+      return { ...recovery, cwd: record.cwd, outcome: started ? WatcherRecoveryOutcome.WakeStarted : WatcherRecoveryOutcome.ResumeFailed };
+    }
     const cwd = findClaudeSessionCwd(deps.claudeProjectsDir, recovery.ownerSessionId);
     if (!cwd || !isSessionWorkingFolderPresent(cwd)) return { ...recovery, outcome: WatcherRecoveryOutcome.TranscriptMissing };
     const subject = `session ${shortSessionId(recovery.ownerSessionId)}`;

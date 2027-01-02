@@ -14,6 +14,7 @@ import {
 import {
   OwnerOfflineReason,
   WatcherRecoveryOutcome,
+  WorkSessionAgent,
   WatchEventKind,
   type CommandRunner,
   type OwnerOfflineNotice,
@@ -55,6 +56,8 @@ export function planOwnerOfflineNotices(
 ): OwnerOfflineNotice[] {
   const notices: OwnerOfflineNotice[] = [];
   for (const recovery of recoveries) {
+    // An idle or unavailable rollout says nothing about a Claude session ending.
+    if (recovery.ownerAgent === WorkSessionAgent.Codex) continue;
     const reason = offlineReasonOf(recovery, isOwnerRunning(recovery.ownerSessionId));
     if (reason === undefined) continue;
     const untilMs = reason === OwnerOfflineReason.UsageLimited ? usageLimitResetsAtMs : undefined;

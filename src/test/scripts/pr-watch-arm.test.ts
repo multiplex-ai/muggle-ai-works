@@ -169,12 +169,13 @@ function stubGhDir(
 //
 // PATH is joined with the platform delimiter and native paths: a POSIX-joined
 // PATH breaks locating `bash` itself on Windows, long before the stub matters.
-function armSlot(session?: string, ownerFlagSession?: string): string {
-  const slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"));
+function armSlot(session?: string, ownerFlagSession?: string, codex?: string, slot = mkdtempSync(join(tmpdir(), "pr-watch-slot-"))): string {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: `${stubGhDir()}${delimiter}${process.env.PATH ?? ""}`,
   };
+  delete env.CODEX_SESSION_ID;
+  if (codex) env.CODEX_SESSION_ID = codex;
   delete env.CLAUDE_CODE_SESSION_ID;
   if (session !== undefined) env.CLAUDE_CODE_SESSION_ID = session;
   execFileSync(
@@ -219,6 +220,23 @@ function leaseIsForeign(slot: string, currentSession: string): boolean {
 }
 
 describe.skipIf(!hasBash)("pr-watch-arm.sh slot ownership", () => {
+  it("preserves a Codex owner on service rearm and acknowledges the queued wake only on owner drain", () => {
+    const slot = armSlot(undefined, undefined, "codex-owner");
+    const owner = () => JSON.parse(readFileSync(join(slot, "owner.json"), "utf8"));
+    expect(owner()).toMatchObject({ session_id: "codex-owner", host: "codex" });
+    const queued = join(slot, "watch-service.queued.out");
+    const event = "EVENT pr=1 checks settled red head=abc\n";
+    writeFileSync(queued, event);
+    armSlot(undefined, "codex-owner", undefined, slot);
+    expect(owner().host).toBe("codex");
+    expect(readFileSync(queued, "utf8")).toBe(event);
+    armSlot(undefined, "codex-owner", "codex-owner", slot);
+    expect(existsSync(queued)).toBe(false);
+    expect(readFileSync(join(slot, "watch-service.delivered.out"), "utf8")).toBe(event);
+    armSlot("another-owner", undefined, undefined, slot);
+    expect(owner().host).toBeUndefined();
+  });
+
   it("claims the slot for the arming session", () => {
     const owner = JSON.parse(readFileSync(join(armSlot("session-abc"), "owner.json"), "utf8"));
     expect(owner.session_id).toBe("session-abc");

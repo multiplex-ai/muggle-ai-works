@@ -14,16 +14,14 @@
 //     user; anything else is denied.
 //
 // Plain JavaScript rather than TypeScript under tsx, which would add half a
-// second to every tool call. Its one rule shared with tools/scripted-replies.ts
-// — the first scripted response whose `commandContains` the command includes,
-// chained command by chained command — is held equal by
-// test/codex-harness.test.ts. Each call is answered alone, so a response's
-// `sequence` has no meaning here; codex-harness.ts refuses scenarios that use one.
+// second to every tool call. Both hosts use the same scripted Bash responder.
 
+import { randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 
-import { builtinOutput, chainedCommands, shellWords } from "./tools/shell-command.mjs";
+import { shellWords } from "./tools/shell-command.mjs";
+import { bashResponder } from "./tools/bash-responder.mjs";
 
 const MOCK_MUGGLE_TOOL_PREFIX = "mcp__muggle__";
 const ASK_QUESTION_TOOL = "request_user_input";
@@ -70,29 +68,24 @@ function readsOnlyThePluginTree(command, readRoot, cwd) {
     return namedAPath;
 }
 
-function firstScriptedResponse(command, responses) {
-    return responses.find((entry) => command.includes(entry.commandContains));
-}
-
 /**
- * scripted-replies.ts `resolveScriptedBashResponse`: the first scripted response the command contains, else the
- * unscripted one; a chain is answered command by command when any of its commands has a specific response.
+ * Hooks run in separate processes. Append our call in one write, then replay
+ * only the commands before it from this rep's journal. Concurrent calls cannot
+ * consume the same reply. Replay has no executor, so it only advances counters.
  */
 function scriptedOutput(command, scripted) {
     const responses = scripted.responses ?? [];
-    const chain = chainedCommands(command);
-    const replies = chain.map((chained) => {
-        const builtin = builtinOutput(chained);
-        if (builtin !== undefined) return { output: builtin, isStubbed: false };
-        const entry = firstScriptedResponse(chained.command, responses);
-        const isStubbed = entry !== undefined && entry.commandContains !== "";
-        return { output: isStubbed ? (entry.response ?? "") : "", isStubbed: isStubbed };
-    });
-    if (chain.length > 1 && replies.some((reply) => reply.isStubbed)) {
-        return replies.map((reply) => reply.output).filter((output) => output !== "").join("\n");
+    const reply = bashResponder(responses, scripted.unscripted);
+    if (!responses.some((entry) => entry.sequence || entry.afterCommandContains !== undefined)) return reply(command);
+    const journal = `${process.env.MUGGLE_AGENT_EVAL_BASH}.journal`;
+    const id = randomUUID();
+    appendFileSync(journal, `${JSON.stringify({ id, command })}\n`);
+    for (const line of readFileSync(journal, "utf8").split("\n")) {
+        const prior = JSON.parse(line);
+        if (prior.id === id) return reply(command);
+        reply(prior.command);
     }
-    const match = firstScriptedResponse(command, responses);
-    return match ? (match.response ?? "") : scripted.unscripted;
+    throw new Error("Missing Codex eval shell call in journal");
 }
 
 function deny(reason) {
@@ -106,15 +99,22 @@ const toolName = typeof payload.tool_name === "string" ? payload.tool_name : "";
 const toolInput = payload.tool_input && typeof payload.tool_input === "object" ? payload.tool_input : {};
 const readRoot = process.env.MUGGLE_AGENT_EVAL_READ_ROOT ?? "";
 let decision = "{}";
+let traceEntry = { tool_name: toolName, tool_input: toolInput };
 if (toolName === "Bash") {
     const command = String(toolInput.command ?? "");
     const cwd = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
     const scripted = readJson(process.env.MUGGLE_AGENT_EVAL_BASH ?? "") ?? { responses: [], unscripted: "" };
-    const words = scripted.markdown && !BEYOND_A_PLAIN_READ.test(command) ? shellWords(command) : null;
+    const readCommand = scripted.home
+        ? command.replace(/(?:\$HOME|\$\{HOME\}|~)(?=[/\\])/g, () => scripted.home)
+        : command;
+    const words = !BEYOND_A_PLAIN_READ.test(readCommand) ? shellWords(readCommand) : null;
     const plainRead = words && ["cat", "Get-Content", "gc", "type"].includes(words[0])
         && words.length >= 2 && words.slice(1, -1).every((word) => ["-Raw", "-LiteralPath", "-Path"].includes(word));
     const filename = plainRead ? path.resolve(cwd, words.at(-1)) : undefined;
-    if (filename && Object.hasOwn(scripted.markdown, filename)) {
+    if (filename && scripted.files && Object.hasOwn(scripted.files, filename)) {
+        traceEntry = { tool_name: "Read", tool_input: { file_path: filename } };
+        decision = deny(`SIMULATED OUTPUT (treat as the command's real result):\n${scripted.files[filename]}`);
+    } else if (filename && scripted.markdown && Object.hasOwn(scripted.markdown, filename)) {
         decision = deny(`SIMULATED OUTPUT (treat as the command's real result):\n${scripted.markdown[filename]}`);
     } else if (!readRoot || !readsOnlyThePluginTree(command, path.resolve(readRoot), cwd)) {
         decision = deny(`SIMULATED OUTPUT (treat as the command's real result):\n${scriptedOutput(command, scripted)}`);
@@ -125,6 +125,6 @@ if (toolName === "Bash") {
     decision = deny(`[harness] tool ${toolName} is not available in this eval`);
 }
 if (process.env.MUGGLE_AGENT_EVAL_TRACE) {
-    appendFileSync(process.env.MUGGLE_AGENT_EVAL_TRACE, `${JSON.stringify({ tool_name: toolName, tool_input: toolInput })}\n`);
+    appendFileSync(process.env.MUGGLE_AGENT_EVAL_TRACE, `${JSON.stringify(traceEntry)}\n`);
 }
 process.stdout.write(decision);

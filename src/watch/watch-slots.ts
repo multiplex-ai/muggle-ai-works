@@ -13,9 +13,9 @@ import {
   WATCH_LISTENER_FILE,
   WATCH_REGISTRATION_FILE,
 } from "./constants.js";
-import { optionalString } from "./field-parsers.js";
+import { enumValueOf, optionalString } from "./field-parsers.js";
 import { readQueuedWakeReport, readServiceLoopReport } from "./service-loop.js";
-import type { SlotPr, WatchSlotRecord, WatchSlotRegistration } from "./types.js";
+import { WorkSessionAgent, type SlotPr, type WatchSlotRecord, type WatchSlotRegistration } from "./types.js";
 
 interface PrsJsonEntry {
   url?: unknown;
@@ -89,11 +89,12 @@ export function readOpenWatchSlots(slotsDir: string): WatchSlotRecord[] {
     if (isSlotFinalized(slotDir)) continue;
     const openPrs = openGithubPrsOf(readJsonFile(join(slotDir, "prs.json")));
     if (openPrs.length === 0) continue;
-    const owner = readJsonFile(join(slotDir, "owner.json")) as { session_id?: unknown } | undefined;
+    const owner = readJsonFile(join(slotDir, "owner.json")) as { session_id?: unknown; host?: unknown } | undefined;
     slots.push({
       slug: slug,
       slotDir: slotDir,
       ownerSessionId: optionalString(owner?.session_id),
+      ownerAgent: enumValueOf(WorkSessionAgent, owner?.host),
       heartbeatMtimeMs: heartbeatMtimeMsOf(slotDir),
       isRegistered: existsSync(join(slotDir, WATCH_REGISTRATION_FILE)),
       openPrs: openPrs,

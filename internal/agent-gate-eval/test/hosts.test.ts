@@ -35,9 +35,11 @@ describe("agentGateHostRunnerFor", () => {
   });
 
   it("finds nothing Claude Code cannot run, and defers to the Codex harness for Codex", () => {
-    const sequencedBashScenario = { name: "s", bashResponses: [{ sequence: [{ stdout: "x" }] }], expect: {} } as unknown as AgentScenario;
-    expect(agentGateHostRunnerFor(HostId.ClaudeCode).unsupportedScenarioFeatures(sequencedBashScenario)).toEqual([]);
-    expect(agentGateHostRunnerFor(HostId.Codex).unsupportedScenarioFeatures(sequencedBashScenario)).not.toEqual([]);
+    const runScenario: AgentScenario = {
+      name: "s", prompt: "Inspect changes", bashResponses: [{ commandContains: "git diff", run: "git diff" }], expect: {},
+    };
+    expect(agentGateHostRunnerFor(HostId.ClaudeCode).unsupportedScenarioFeatures(runScenario)).toEqual([]);
+    expect(agentGateHostRunnerFor(HostId.Codex).unsupportedScenarioFeatures(runScenario)).toEqual(["bashResponses run"]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { spawnSync } from "child_process";
+import { spawn, spawnSync } from "child_process";
 import { WATCH_COMMAND_MAX_BUFFER_BYTES, WATCH_COMMAND_TIMEOUT_MS } from "./constants.js";
 import type { CommandRunner } from "./types.js";
 
@@ -13,6 +13,18 @@ export function blockFor(durationMs: number): void {
 }
 
 export const defaultCommandRunner: CommandRunner = (executable, args, options) => {
+  if (options?.detached) {
+    try {
+      const child = spawn(executable, args, {
+        cwd: options.cwd, env: options.env, windowsHide: true, detached: true, stdio: "ignore", shell: false,
+      });
+      child.on("error", () => undefined);
+      child.unref();
+      return child.pid === undefined ? null : { exitCode: 0, stdout: "" };
+    } catch {
+      return null;
+    }
+  }
   const spawned = spawnSync(executable, args, {
     cwd: options?.cwd,
     env: options?.env,

@@ -13,6 +13,8 @@ import {
   TrackedProcessKind,
   WatcherLiveness,
   WatchFindingCode,
+  WorkSessionAgent,
+  type CodexSessionRecord,
   type FindingTransitions,
   type OwnerEscalation,
   type PrLiveStatus,
@@ -78,13 +80,15 @@ export function assessWatchSlots(
   liveStatusesByUrl: Map<string, PrLiveStatus>,
   nowMs: number,
   idleSinceBySessionId: Map<string, number> = new Map(),
+  codexOwners: ReadonlyMap<string, CodexSessionRecord> = new Map(),
 ): WatchSlotAssessment[] {
   const assessments: WatchSlotAssessment[] = [];
   for (const slot of slots) {
     const loop = processes ? oldestLoopFor(slot.slug, processes) : undefined;
     const heartbeatAgeMs = slot.heartbeatMtimeMs === undefined ? undefined : Math.max(0, nowMs - slot.heartbeatMtimeMs);
-    const isOwnerSessionActive =
-      slot.ownerSessionId === undefined || activeSessionIds === null ? undefined : activeSessionIds.has(slot.ownerSessionId);
+    const isOwnerSessionActive = slot.ownerAgent === WorkSessionAgent.Codex
+      ? (slot.ownerSessionId && codexOwners.has(slot.ownerSessionId) ? true : undefined)
+      : (slot.ownerSessionId === undefined || activeSessionIds === null ? undefined : activeSessionIds.has(slot.ownerSessionId));
     // Idle since before the loop started, not merely idle now: a session that has
     // just armed a loop may not have recorded its new status yet.
     const ownerIdleSinceMs = slot.ownerSessionId === undefined ? undefined : idleSinceBySessionId.get(slot.ownerSessionId);
@@ -105,6 +109,7 @@ export function assessWatchSlots(
         loopAgeMs: loop?.ageMs,
         heartbeatAgeMs: heartbeatAgeMs,
         ownerSessionId: slot.ownerSessionId,
+        ownerAgent: slot.ownerAgent,
         isOwnerSessionActive: isOwnerSessionActive,
         isLoopDroppedByOwner: isLoopDroppedByOwner,
         live: live,
@@ -170,7 +175,7 @@ function ownerWakeFinding(assessment: WatchSlotAssessment, subject: string): Wat
   if (!undelivered) return undefined;
   if ((undelivered.ageMs ?? 0) <= WATCHER_REARM_GRACE_MS || assessment.ownerSessionId === undefined) return undefined;
   const report = undelivered.report;
-  const command = composeOwnerWakePrompt(assessment.slug, assessment.pr.number, report.kind);
+  const command = composeOwnerWakePrompt(assessment.slug, assessment.pr.number, report.kind, [], assessment.ownerAgent);
   return finding(WatchFindingCode.OwnerWakePending, [assessment.pr.url, report.writtenAtMs], subject,
     `${report.reportLines[0] ?? report.kind} — waiting for owner session ${shortSessionId(assessment.ownerSessionId)}; run ${command} there`);
 }

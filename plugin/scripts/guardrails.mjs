@@ -1,6 +1,6 @@
 import { spawnSync, spawn, execFileSync } from 'child_process';
 import * as fs from 'fs';
-import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, statSync, writeSync, unlinkSync, renameSync, appendFileSync } from 'fs';
+import { readFileSync, rmSync, existsSync, readdirSync, openSync, fstatSync, readSync, closeSync, mkdirSync, writeFileSync, statSync, writeSync, unlinkSync, renameSync } from 'fs';
 import * as os from 'os';
 import { freemem, homedir, hostname, tmpdir } from 'os';
 import * as path2 from 'path';
@@ -3101,6 +3101,27 @@ function hashWatchQosIdentity(identity, salt) {
 function resolveWatchQosSalt() {
   return getInstallId();
 }
+
+// src/service-isolation/guarded-fs.ts
+function pathOf(target) {
+  if (typeof target === "string") return target;
+  if (target instanceof URL) return fileURLToPath(target);
+  if (Buffer.isBuffer(target)) return target.toString("utf-8");
+  return void 0;
+}
+function assertTargetAllowed(target, access) {
+  pathOf(target);
+}
+function guarded(original, access) {
+  const call = original;
+  return ((...args) => {
+    assertTargetAllowed(args[0]);
+    return call(...args);
+  });
+}
+var readFileSync10 = guarded(fs.readFileSync);
+var appendFileSync2 = guarded(fs.appendFileSync);
+var mkdirSync4 = guarded(fs.mkdirSync);
 function resolveWatchQosPaths(watchQosDir = join(getDataDir(), WATCH_QOS_DIR_NAME)) {
   return {
     ledgerFile: join(watchQosDir, WATCH_QOS_LEDGER_FILE_NAME),
@@ -3144,7 +3165,7 @@ function parseWatchQosLedgerLine(line) {
 }
 function readLedgerLines(filePath) {
   try {
-    return readFileSync(filePath, "utf-8").split("\n");
+    return readFileSync10(filePath, "utf-8").split("\n");
   } catch {
     return [];
   }
@@ -3163,8 +3184,8 @@ function findWatchQosRecord(paths, signal, subjectId, headId) {
 function appendWatchQosRecord(paths, record) {
   const dedupKey = watchQosDedupKey(record);
   if (readWatchQosRecords(paths).some((existing) => watchQosDedupKey(existing) === dedupKey)) return false;
-  mkdirSync(dirname(paths.ledgerFile), { recursive: true });
-  appendFileSync(paths.ledgerFile, `${JSON.stringify(record)}
+  mkdirSync4(dirname(paths.ledgerFile), { recursive: true });
+  appendFileSync2(paths.ledgerFile, `${JSON.stringify(record)}
 `);
   return true;
 }
@@ -3323,6 +3344,13 @@ var DEFAULT_PREFERENCES = {
   ["tasteReviewCollection" /* TasteReviewCollection */]: "ask" /* Ask */,
   ["autoRunInBackground" /* AutoRunInBackground */]: "ask" /* Ask */,
   ["autoBuildAfterDesign" /* AutoBuildAfterDesign */]: "always" /* Always */,
+  ["watchRestoreSessions" /* WatchRestoreSessions */]: "ask" /* Ask */,
+  ["watchRelinkRemoteControl" /* WatchRelinkRemoteControl */]: "always" /* Always */,
+  ["watchAlignTitles" /* WatchAlignTitles */]: "ask" /* Ask */,
+  ["watchArmPullRequests" /* WatchArmPullRequests */]: "ask" /* Ask */,
+  ["watchRestartReapedWork" /* WatchRestartReapedWork */]: "ask" /* Ask */,
+  ["watchNudgeSessions" /* WatchNudgeSessions */]: "ask" /* Ask */,
+  ["watchMonitorLocalE2e" /* WatchMonitorLocalE2e */]: "ask" /* Ask */,
   ["watcherLifetime" /* WatcherLifetime */]: "7d" /* SevenDays */,
   ["maxCatchUpRebases" /* MaxCatchUpRebases */]: "20" /* TwentyRebases */
 };
@@ -3404,6 +3432,13 @@ var PREFERENCE_ALLOWED_VALUES = {
   ["tasteReviewCollection" /* TasteReviewCollection */]: ALWAYS_ASK_NEVER,
   ["autoRunInBackground" /* AutoRunInBackground */]: ALWAYS_ASK_NEVER,
   ["autoBuildAfterDesign" /* AutoBuildAfterDesign */]: ALWAYS_ASK_NEVER,
+  ["watchRestoreSessions" /* WatchRestoreSessions */]: ALWAYS_ASK_NEVER,
+  ["watchRelinkRemoteControl" /* WatchRelinkRemoteControl */]: ALWAYS_ASK_NEVER,
+  ["watchAlignTitles" /* WatchAlignTitles */]: ALWAYS_ASK_NEVER,
+  ["watchArmPullRequests" /* WatchArmPullRequests */]: ALWAYS_ASK_NEVER,
+  ["watchRestartReapedWork" /* WatchRestartReapedWork */]: ALWAYS_ASK_NEVER,
+  ["watchNudgeSessions" /* WatchNudgeSessions */]: ALWAYS_ASK_NEVER,
+  ["watchMonitorLocalE2e" /* WatchMonitorLocalE2e */]: ALWAYS_ASK_NEVER,
   ["watcherLifetime" /* WatcherLifetime */]: WATCHER_LIFETIMES,
   ["maxCatchUpRebases" /* MaxCatchUpRebases */]: CATCH_UP_REBASE_BUDGETS
 };

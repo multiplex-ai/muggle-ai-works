@@ -32,7 +32,7 @@ import { readMugglePluginUpdatedAtMs } from "./plugins-updated.js";
 import { fetchPrLiveStatuses, isTerminalPrState } from "./pr-status.js";
 import { readProcessTable } from "./process-table.js";
 import { executeWatcherRecoveries, findRunningOwner, isSlotCloseOutDue, planWatcherRecoveries } from "./recovery.js";
-import { limitResetsAtMs, readAccountUsage } from "./register/account-usage.js";
+import { isAtLimit, limitResetsAtMs, readAccountUsage } from "./register/account-usage.js";
 import { CLAUDE_USAGE_FILE } from "./register/constants.js";
 import type { AccountUsage } from "./register/types.js";
 import { observeRegister } from "./register/observe-register.js";
@@ -283,6 +283,7 @@ function pinSessionNameVia(deps: WatchTickDeps, claudeSessions: WorkSession[] | 
 function resumeDepsOf(deps: WatchTickDeps, claudeSessions: WorkSession[] | null): RecoveryExecutionDeps {
   return {
     runCommand: deps.runCommand,
+    platform: deps.platform,
     claudeProjectsDir: deps.paths.claudeProjectsDir,
     nowMs: deps.nowMs,
     canRestartIn: canRestartVia(deps),
@@ -423,6 +424,12 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   const runningSessions = sessions.filter(hasLiveProcess);
   const activeSessionIds = claudeSessions === null ? null : new Set(runningSessions.map((session) => session.sessionId));
   const slots = readOpenWatchSlots(deps.paths.slotsDir);
+  // A quiet Codex owner can be older than the active-session window. Match
+  // legacy owner.json files by full rollout id, even on a Codex-only machine.
+  const codexOwners = new Map(codexRecords.map((record) => [record.sessionId, record]));
+  for (const slot of slots) {
+    if (slot.ownerSessionId && codexOwners.has(slot.ownerSessionId)) slot.ownerAgent ??= WorkSessionAgent.Codex;
+  }
   const isPollingDisabled = isPrPollingDisabled(deps.paths.slotsDir);
   const state = readWatchLedgerState(deps.paths.watchDir);
 
@@ -437,7 +444,7 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   );
   for (const cachedStatus of cachedStatuses) liveStatusesByUrl.set(cachedStatus.url, cachedStatus);
 
-  const allAssessments = assessWatchSlots(slots, processes, activeSessionIds, liveStatusesByUrl, deps.nowMs, idleSinceBySessionId(runningSessions));
+  const allAssessments = assessWatchSlots(slots, processes, activeSessionIds, liveStatusesByUrl, deps.nowMs, idleSinceBySessionId(runningSessions), codexOwners);
   const closeOut = closeOutTerminalSlots(allAssessments, deps, at);
   const assessments = allAssessments.filter((assessment) => !closeOut.closedOutSlugs.includes(assessment.slug));
   const findings = deriveWatchFindings(assessments, processes ?? [], isPollingDisabled);
@@ -508,6 +515,10 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
   let recoveryAttemptsByOwner = state.recoveryAttemptsByOwner;
   if (deps.isRecoveryEnabled) {
     const sessionsById = new Map(runningSessions.map((session) => [session.sessionId, session]));
+    for (const [id, record] of codexOwners) sessionsById.set(id, record);
+    const limitedCodexAccounts = new Set(accountUsage
+      .filter((usage) => usage.agent === WorkSessionAgent.Codex && isAtLimit(usage))
+      .map((usage) => usage.accountId));
     const planned = planWatcherRecoveries(
       assessments,
       recoveryAttemptsByOwner,
@@ -515,8 +526,9 @@ function runTickUnlocked(deps: WatchTickDeps): WatchSnapshot {
       isPollingDisabled,
       sessionsById,
       usageLimitResetsAtMs !== undefined,
+      new Set(codexRecords.filter((record) => limitedCodexAccounts.has(record.accountId)).map((record) => record.sessionId)),
     );
-    const executed = executeWatcherRecoveries(planned, recoveryAttemptsByOwner, resumeDepsOf(deps, claudeSessions));
+    const executed = executeWatcherRecoveries(planned, recoveryAttemptsByOwner, { ...resumeDepsOf(deps, claudeSessions), codexOwners });
     recoveries = executed.recoveries;
     recoveryAttemptsByOwner = executed.attemptsByOwner;
     events.push(...executed.events);

@@ -184,8 +184,19 @@ describe("the steps read on a run in progress", () => {
     expect(answer.runProgress.userHandoverLine).toBe("step 2: Solve the CAPTCHA");
   });
 
-  it("reports a run the server concluded while it still reads as running as ended without a result", async () => {
+  it("reports a run the server concluded while its launcher still lives as finishing, not as a dead launcher", async () => {
     harness.storedRuns = [buildRun({})];
+    setTrail("wr-1", [buildStep(2, 4, "PASSED")], true);
+
+    const answer = await readRunStepsAnswerAsync("run-aaaa");
+
+    if (answer.kind !== RunStepsAnswerKindEnum.InProgress) throw new Error(`answered ${answer.kind}`);
+    expect(answer.runProgress.status).toBe(RunProgressStatusEnum.Finishing);
+    expect(renderRunProgressText(answer.runProgress)).not.toContain("launching process died");
+  });
+
+  it("reports a run whose launcher died as ended without a result, with its latest step", async () => {
+    harness.storedRuns = [buildRun({ launcherPid: DEAD_PID })];
     setTrail("wr-1", [buildStep(3, 4, "NOT_FINISHED")], true);
 
     const answer = await readRunStepsAnswerAsync("run-aaaa");

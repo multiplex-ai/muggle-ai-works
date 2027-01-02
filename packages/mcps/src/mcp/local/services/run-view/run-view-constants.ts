@@ -91,5 +91,6 @@ export const FALLBACK_FRAME_NOTE = "Newest frame from Studio's runtime folder; i
 export const RUN_PROGRESS_STATUS_LABELS: Readonly<Record<RunProgressStatusEnum, string>> = {
   [RunProgressStatusEnum.Running]: "running",
   [RunProgressStatusEnum.WaitingForPerson]: "waiting for the person",
+  [RunProgressStatusEnum.Finishing]: "ended — its result is being recorded; ask again for the post-run view",
   [RunProgressStatusEnum.EndedWithoutResult]: "ended without a result — its launching process died",
 };

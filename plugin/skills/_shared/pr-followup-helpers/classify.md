@@ -19,9 +19,11 @@ Only reviews that survive the self-loop check proceed to classify below.
 | Class | Signal | Action |
 | :---- | :----- | :----- |
 | **actionable** | Review names at least one concrete change or asks an answerable question. Soft phrasing counts when there's a concrete referent. | Treat as amended requirements; run **one** implementation cycle for the whole review; reply **threaded per line comment** referencing the new SHA (top-level only when the review is body-only). |
-| **ambiguous** | No actionable signal — pure vibes, contradictory, or depends on knowledge the loop can't access. | Escalate once with two interpretations; pause the PR. |
+| **ambiguous** | No actionable signal — pure vibes, contradictory, or depends on knowledge the loop can't access. | Escalate once: a decision on the PR whose options are the competing interpretations plus **leave as is**; pause that review. |
 
 Default to **actionable**. CI catches wrong attempts; reviewers correct on the next round. Escalation is a round-trip with an absent user — reserve it.
+
+A thread reply's target includes the loop's newest reply in that thread. A reply that rejects the proposal the loop just posted there ("not the right fix", "this creates a new problem", "no, don't do that") is **actionable**, its target that proposal: withdraw it, find a fix that avoids the problem the reviewer named, and say in the reply which problem the withdrawn proposal introduced.
 
 Classification decides only whether to act. How much of the cycle runs is decided later, by the caller, from the diff the work produced — never from how the review was worded or how many comments it carried.
 
@@ -29,7 +31,7 @@ Reply shape (all replies for one review reference the same SHA):
 
 - **threaded** (default): `Done in <sha> — <attribution>. (Review #<review_id>, cycle <status>.)`
 - **top-level** (fallback, body-only reviews): `Re: review #<review_id> — addressed in <sha>, cycle <status>.`
-- **ambiguous**: no bot reply.
+- **ambiguous**: no reply of its own. The decision's copy, which `muggle decision post --thread` posts in each of the review's threads, is what the reviewer sees there.
 
 ## Worked examples — Actionable
 
@@ -41,19 +43,20 @@ Reply shape (all replies for one review reference the same SHA):
 | 4 comments: "why this approach?", "is this called from X?", "does this need to handle empty array?", "what's the perf here?" | All questions, each answerable |
 | 1 comment: "rewrite this module — the architecture doesn't match the spec" | Substantive rebuild, but direction is clear |
 | 1 comment: "I'd lean toward the bar.ts pattern" | Concrete referent (bar.ts) — apply that pattern |
+| Thread reply under the loop's proposed fix: "Not feeling like the right fix. Fixing one problem while creating new." | The target is the loop's proposal in that thread, the direction is to drop it for a fix that adds no new problem — withdraw it and reply naming the problem it introduced |
 
 ## Worked examples — Ambiguous
 
 | Review (summarized) | Why ambiguous |
 | :------------------ | :------------ |
 | 1 comment: "👀" / "hmm" / ":thinking:" | No signal at all |
-| 1 comment: "this is wrong" with no target or direction | Asserts a problem but doesn't propose a fix |
+| 1 comment: "this is wrong" with no target or direction — nothing in its thread either, not even a loop reply it could be rejecting | Asserts a problem but doesn't propose a fix |
 | 2 comments: "use X" + "but actually don't use X" | Self-contradicting |
 | 1 comment: "we discussed this offline — please address" | References context the loop doesn't have |
 | 1 comment: "won't this break the prod migration we did last week?" | Implicit change request gated on knowledge the loop can't access |
 | Mixed: 2 concrete directives + 1 "rethink the whole approach" | The "rethink" subverts the others; escalate to confirm scope |
 
-Escalate per the caller's procedure (add the review id to `escalated_review_ids`, emit one terminal message, pause the PR).
+Escalate per the caller's procedure: add the review id to `escalated_review_ids` and post one decision on the PR for it. Only that review pauses; the rest of the PR's feedback keeps being addressed.
 
 ## Conversation comments
 
@@ -63,7 +66,7 @@ A top-level PR comment (Conversation tab) is classified on its own, as a body-on
 | :---- | :----- | :----- |
 | **actionable** | Same as a review: a concrete change or an answerable question about the PR. | Address in the round; reply with one top-level comment that quotes and links it. |
 | **informational** | Asks nothing: thanks, LGTM, a status or merge-timing note, an exchange between other people. | No reply, no escalation; folded into `lastConversationCommentId`. |
-| **ambiguous** | Addresses the PR but carries no actionable signal (the ambiguous table above). | Escalate: add the id to `escalated_conversation_comment_ids`. |
+| **ambiguous** | Addresses the PR but carries no actionable signal (the ambiguous table above). | Escalate: add the id to `escalated_conversation_comment_ids` and post one decision on the PR for it. |
 
 The self-loop pre-check does not apply: the watcher already drops every comment muggle posted, so none reaches classification.
 

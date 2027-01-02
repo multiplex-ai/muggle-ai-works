@@ -429,7 +429,7 @@ describe("a project answer resumes the cycle", () => {
     expect(hold).toContain("any other due decision, or an `e2e-project` one before Stage 6 writes that marker, waits undispatched for the handoff tick");
     expect(hold).not.toContain("dispatches a due decision of any `blocks` value");
     expect(decisions).toContain("Under the hold, item 3 dispatches only an `e2e-project` decision whose Stage 6 is waiting on it (Step 3.5)");
-    expect(decisions).toContain("(`e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`)");
+    expect(decisions).toContain("(`e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`, `reviews`)");
   });
 
   it("writes the waiting marker the watcher checks when every area is unsettled", () => {

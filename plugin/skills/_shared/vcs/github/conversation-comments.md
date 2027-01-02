@@ -18,7 +18,7 @@ A comment is **actionable** when all hold:
 - not a bot: `authorType` is not `Bot`, the login does not end in `[bot]`, and it is not `github-actions`
 - `author` is in the resolved reviewer allow-list
 
-The watch loop applies the same exclusions in `scripts/pr-watch-state.jq` (`muggle_posted`, `bot_authored`, `has_own_text`, `is_muggle_command`); that file is the definition, this list mirrors it.
+The watch loop applies the same exclusions in `scripts/pr-watch-state.jq` (`muggle_posted`, `bot_authored`, `has_own_text`, `is_muggle_command`); that file is the definition, this list mirrors it. It applies `is_muggle_command` to a review thread's newest comment too, which answers a decision copied into the thread ([`unresolved-threads.md`](unresolved-threads.md)).
 
 Issue comments have no threading: GitHub offers no reply endpoint, and the loop never edits a human's comment. Each one is answered with its own loop-signed top-level PR comment that quotes and links it.
 

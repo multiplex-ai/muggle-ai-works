@@ -142,7 +142,8 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
         "ticketCommentId": "<Linear comment uuid-or-null>",
         "ticketUrl": "<comment url-or-null>",
         "fallbackFrom": "chat" | "pr" | "spec" | "ticket" | null,
-        "fallbackReason": "<text-or-null>"
+        "fallbackReason": "<text-or-null>",
+        "threadCommentIds": [<int>, ...]
       }
     },
     "build_decision_watch": { "decisions": ["<decisionId>", ...], "expires_at": "<ISO-8601-or-null>" },
@@ -167,8 +168,8 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
 - `last_pushed_sha`: most recent SHA `muggle-do` pushed in this PR's life; `null` until the first push.
 - `idle_tick_count`: incremented each tick whose actionable set is empty. Reset to 0 on any tick that dispatches `muggle-do`. Diagnostic only — does not gate behavior.
 - `cycles_completed`: incremented each time `muggle-do` completes an address-reviews invocation (regardless of actionable/ambiguous/mixed).
-- `escalated_review_ids`: review ids classified as ambiguous by `muggle-do`. The watcher excludes these from the actionable set (both body-only reviews and the threads they own) so the same ambiguous review is never re-dispatched.
-- `escalated_conversation_comment_ids`: conversation comment ids `muggle-do` classified ambiguous. Excluded from the actionable set like `escalated_review_ids`, and either list non-empty blocks the watch with reason `reviews_escalated`.
+- `escalated_review_ids`: review ids classified as ambiguous by `muggle-do`. The watcher excludes these from the actionable set (both body-only reviews and the threads they own) so the same ambiguous review is never re-dispatched. On GitHub each carries an open `review-<id>` decision; an id leaves the list when that decision's answer is handled, or when a later round answers a thread the review owns.
+- `escalated_conversation_comment_ids`: conversation comment ids `muggle-do` classified ambiguous, each carrying an open `conversation-<id>` decision. Excluded from the actionable set like `escalated_review_ids`, and either list non-empty blocks the watch with reason `reviews_escalated`. An id leaves the list when its decision's answer is handled.
 - `pushed_shas`: every SHA `muggle-do` has pushed for this PR. Append-only. Used by the resolve-reminder stage to recognize threads addressed by the loop.
 - `ci_fix_attempts`: per-SHA count of fix-ci cycles `muggle-do` has run, incremented when a cycle starts — so a cycle that only re-runs a noisy check, or escalates without a push, still counts. The watcher stops dispatching fix-ci for a SHA once its count reaches 3. Keyed by head SHA. A count of 1 or more is the only evidence that floors a red head at arm time or releases the turn-end gate.
 - `ci_escalated_shas`: head SHAs whose CI the fix-ci stage gave up on (attempts exhausted, only out-of-scope checks, or a noisy check red again after its re-run). Suppresses CI dispatch **only while `ci_fix_attempts[sha] >= 1`**; an entry with no attempt behind it is ignored and fix-ci dispatches anyway.
@@ -178,11 +179,12 @@ Keyed by `"<owner>/<repo>#<n>"`. One key per PR in the slot.
 - `catch_up_rebases`: how many rebases this PR has been dispatched for across its whole life. A plain counter, deliberately unkeyed: the two fields above key on `rebase_key`, which changes on every base advance and so hands an active base an unlimited supply of fresh budgets. Nothing resets this one, which makes it the only cap that binds. Capped by [`../muggle-preferences/preference-gates/maxCatchUpRebases.md`](../muggle-preferences/preference-gates/maxCatchUpRebases.md) — 20 by default, `never` for unbounded. Incremented by the rebase cycle on every push, whatever the outcome.
 - `rebase_budget_exhausted`: set by the tick once `catch_up_rebases` reaches the cap, recording why the watch blocks with reason `rebase_budget_exhausted`. The verdict judges exhaustion from the counter and the cap, never from this flag, so raising the preference resumes rebases at once.
 - `e2e_decision`: the walkthrough cases a fix-ci cycle could not repair on `head_sha`, each with its failure bucket and failing step — written alongside the `ci_escalated_shas` entry when `muggle-walkthrough` is among the escalated checks. `waived: true` marks a case the user already waived. The blocked reminder reads it for a `ci_escalated` block whose `head_sha` matches ([`output-templates/blocked-reminder.md`](output-templates/blocked-reminder.md)); one naming another head is stale and ignored. The verdict script never reads it.
-- `decisions`: the decision comments posted on this PR ([`../_shared/never-block.md`](../_shared/never-block.md)), keyed by id. Written only by `muggle decision post` (state `open`) and `muggle decision read` (`answered`, or `defaulted` once `defaultAfterEpochSeconds` passes); never by hand. `blocks` names the work the answer resumes — `e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`, `bootstrap-context` or `preflight` — and [`contract.md`](contract.md) Step 3.6 dispatches it once, logging `decision-dispatched id=<id>` in `followup.log`. Absent means none.
+- `decisions`: the decision comments posted on this PR ([`../_shared/never-block.md`](../_shared/never-block.md)), keyed by id. Written only by `muggle decision post` (state `open`) and `muggle decision read` (`answered`, or `defaulted` once `defaultAfterEpochSeconds` passes); never by hand. `blocks` names the work the answer resumes — `e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`, `reviews`, `bootstrap-context` or `preflight` — and [`contract.md`](contract.md) Step 3.6 dispatches it once, logging `decision-dispatched id=<id>` in `followup.log`. Absent means none.
   - `channel`: where the decision was asked — `pr` (a decision comment), `spec` (a block in the spec document) or `ticket` (a comment on a Linear issue). A decision asked in chat writes no record. A record without it was asked on the PR.
   - `documentPath`: the spec document's repo-relative path for a `spec` decision, `null` otherwise. Its `commentId` is `0`: no comment carries it.
   - `ticketIssueId` / `ticketIdentifier` / `ticketCommentId` / `ticketUrl`: a `ticket` decision's Linear issue (uuid and identifier such as `ENG-123`), its comment (uuid) and the comment's url; `null` for any other channel. Its `commentId` is `0`: no PR comment carries it. The watcher reads `TICKET_DECISIONS` below to find its answers.
   - `fallbackFrom` / `fallbackReason`: the channel the owner's preferences picked and why the decision was asked elsewhere, `null` when it was asked where they picked.
+  - `threadCommentIds`: the review comments whose threads carry a loop-signed copy of a `pr` decision (`muggle decision post --thread`), where a `/muggle <n>` reply answers it too; `[]` when none. A record without it has none.
 - `build_decision_watch`: the one state in which a **merged** PR stays watched. Written by `muggle-do`'s post-merge cleanup under `autoBuildAfterDesign=ask` after it posts the build decisions, and only on a merged PR whose slot carries a design spec. `decisions` lists the build decisions cleanup has not settled yet; `expires_at` is cleanup's time plus the [`watcherLifetime`](../muggle-preferences/preference-gates/watcherLifetime.md) preference, `null` under `never`. While it is present the slot keeps its PR's `prs.json` state `merged` and its finalized `result.md`, but:
   - `pr-watch-verdict.mjs post-merge-watch` answers `polling` (a listed decision open, `expires_at` ahead), `settle` (a listed decision `answered` or `defaulted`, with its id and choice), `expired` (`expires_at` passed, none settled) or `none` (nothing listed). It is the one place the state is decided; an absent or unreadable `expires_at` reads as passed.
   - On `polling` the arm seeds only `DECISIONS`, records nothing due, claims the slot without registering it with the muggle watch service, and starts the loop; the loop polls the merged PR and wakes only on a decision answer. Any other state ends the arm and the loop with `TERMINAL pr=<n> state=MERGED build-decision-watch=<state>`, and `none` with the plain `TERMINAL` line, as for every merged PR.
@@ -272,7 +274,7 @@ Seeded when the PR opens, then written in full when the PR's watcher exits termi
 
 - <ISO-8601> bootstrap (lastBodyReviewId <id>; line-comment threads state-derived)
 - <ISO-8601> review <id> from <login> — actionable, pushed <sha>
-- <ISO-8601> review <id> from <login> — ambiguous, escalated
+- <ISO-8601> review <id> from <login> — ambiguous, decision review-<id> posted
 - ...
 - <ISO-8601> PR <merged|closed> — watcher terminal
 ```

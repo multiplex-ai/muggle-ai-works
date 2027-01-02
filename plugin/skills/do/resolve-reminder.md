@@ -40,7 +40,7 @@ Consider only the threads' own comments. Do not cross-reference timeline events 
 
 ### Step 3 — Build the resolve-reminder list
 
-Collect the thread `databaseId` of every thread classified **addressed, awaiting resolve** in Step 2 — every still-unresolved thread whose newest comment is loop-marked, regardless of which push addressed it. A thread stays on the list across rounds until the reviewer resolves it or replies; a human reply moves it to **unaddressed human comment** (into the round's work set, Step 1), so it drops off the reminder automatically.
+Collect the thread `databaseId` of every thread classified **addressed, awaiting resolve** in Step 2 — every still-unresolved thread whose newest comment is loop-marked, regardless of which push addressed it — except a thread whose newest comment is a decision's copy (it ends `Reply \`/muggle <n>\` here, or answer on the decision: <url>.`): that thread waits on the owner's answer, not the reviewer's resolve. A thread stays on the list across rounds until the reviewer resolves it or replies; a human reply moves it to **unaddressed human comment** (into the round's work set, Step 1), so it drops off the reminder automatically.
 
 ### Step 4 — Post the top-level reminder comment
 

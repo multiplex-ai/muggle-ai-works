@@ -36,6 +36,7 @@ const openRecord: DecisionRecord = {
   ticketIdentifier: null,
   ticketCommentId: null,
   ticketUrl: null,
+  threadCommentIds: [],
 };
 
 function decisionComment(tickedOption: number | null, updatedAt: string = POSTED_AT): GithubIssueComment {

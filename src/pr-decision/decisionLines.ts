@@ -1,4 +1,4 @@
-import { CHAT_DECISION_INSTRUCTION, NO_AUTOMATIC_DEFAULT_TEXT } from "./constants.js";
+import { CHAT_DECISION_INSTRUCTION, NO_AUTOMATIC_DEFAULT_TEXT, THREAD_COPY_ANSWER_HINT } from "./constants.js";
 import type { DecisionCommentSpec } from "./types.js";
 
 /**
@@ -79,4 +79,20 @@ export function renderDecisionBodyLines(
  */
 export function renderChatDecisionLines(spec: Omit<DecisionBodySpec, "defaultAfterEpochSeconds">): string[] {
   return [CHAT_DECISION_INSTRUCTION, ...renderDecisionBodyLines({ ...spec, defaultAfterEpochSeconds: null })];
+}
+
+/**
+ * A decision's copy in a review thread, before its signature: the bold question, the options numbered without
+ * checkboxes (nobody can tick another person's reply), and how to answer, linking the decision comment.
+ *
+ * Output shape: `"**Which did you mean?**\n\n1. Drop it\n2. leave as is\n\nReply `/muggle <n>` here, or answer on the decision: <url>."`
+ */
+export function renderThreadCopyBody(spec: Pick<DecisionCommentSpec, "question" | "options">, decisionUrl: string): string {
+  return [
+    `**${asSingleLine(spec.question)}**`,
+    "",
+    ...renderNumberedOptionLines(spec.options),
+    "",
+    `${THREAD_COPY_ANSWER_HINT}${decisionUrl}.`,
+  ].join("\n");
 }

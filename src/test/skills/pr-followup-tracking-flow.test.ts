@@ -264,7 +264,7 @@ describe("Step 4 — after addressing, reply per comment", () => {
     expect(decisionStep).toMatch(/\*\*due\*\* when its state is `answered` or `defaulted` and `followup\.log` has no `decision-dispatched id=<id>` line/);
     expect(decisionStep).toMatch(/`preflight` — nothing to dispatch/);
     expect(decisionStep).toMatch(/`bootstrap-context` — the watcher's own/);
-    expect(decisionStep).toMatch(/\(`e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`\) — the first one dispatches, and the tick ends there/);
+    expect(decisionStep).toMatch(/\(`e2e-decision`, `e2e-project`, `owner-request`, `fix-ci`, `rebase`, `replies`, `reviews`\) — the first one dispatches, and the tick ends there/);
     expect(decisionStep).toMatch(/muggle-do decision <id> choice=<choice> blocks=<directive> on <pr-url> slug=<slug>/);
     expect(decisionStep).toMatch(/cancel its cron exactly as in Step 4/);
   });
@@ -548,5 +548,69 @@ describe("Edge case — comment kinds (file/line comments vs PR/body-only review
       addressReviews.indexOf("### Step 2"),
     );
     expect(assemble).toMatch(/combined into one batch|one combined batch/i);
+  });
+});
+
+describe("Ambiguous feedback — a decision on the PR the owner's answer resumes", () => {
+  const addressReviews = read(DO_DIR, "address-reviews.md").replace(/\r\n/g, "\n");
+  const inputRouting = read(DO_DIR, "input-routing.md").replace(/\r\n/g, "\n");
+  const classify = read(HELPERS_DIR, "classify.md").replace(/\r\n/g, "\n");
+  const unresolvedThreads = read(GITHUB_VCS_DIR, "unresolved-threads.md").replace(/\r\n/g, "\n");
+  const stateSchemas = read(SKILL_DIR, "state-schemas.md").replace(/\r\n/g, "\n");
+  const decisionChannels = read(REPO_ROOT, "plugin", "skills", "_shared", "decision-channels.md").replace(/\r\n/g, "\n");
+  const blockedReminder = read(SKILL_DIR, "output-templates", "blocked-reminder.md").replace(/\r\n/g, "\n");
+  const escalation = read(SKILL_DIR, "output-templates", "escalation.md").replace(/\r\n/g, "\n");
+  const ambiguousStep = addressReviews.slice(
+    addressReviews.indexOf("### Step 3 — Handle ambiguous"),
+    addressReviews.indexOf("### Step 4 — Handle actionables"),
+  );
+  const resumeSection = addressReviews.slice(
+    addressReviews.indexOf("## Resuming on an answer"),
+    addressReviews.indexOf("## Design-adjustment escalation"),
+  );
+
+  it("posts one pinned PR decision per ambiguous review, copied into its threads, with leave as is and no default", () => {
+    expect(ambiguousStep).toContain("--id review-<review id> --channel pr");
+    expect(ambiguousStep).toContain("--thread <line comment id>");
+    expect(ambiguousStep).toContain("--blocks reviews");
+    expect(ambiguousStep).toContain('--option "leave as is');
+    const postCommand = ambiguousStep.slice(ambiguousStep.indexOf("```sh"), ambiguousStep.indexOf("```", ambiguousStep.indexOf("```sh") + 5));
+    expect(postCommand).not.toContain("--default");
+    expect(ambiguousStep).toContain("It has no `--default`");
+    expect(ambiguousStep).toContain("--id conversation-<comment id>");
+    expect(ambiguousStep).toContain("MUGGLE_REPLY_SKIP: <comment-id> decision review-<review id> posted");
+  });
+
+  it("keeps GitLab on the session-only path, the decision CLI being GitHub-only", () => {
+    expect(ambiguousStep).toMatch(/\*\*`gitlab`\*\* — the decision CLI is GitHub-only/);
+    expect(escalation).toContain("- review-<id> — review #<id> from <login>: <decision-url>");
+  });
+
+  it("routes a reviews answer to the resume section, which no-ops a stale answer and always respawns", () => {
+    expect(inputRouting).toContain("`reviews` → [`address-reviews.md`](address-reviews.md#resuming-on-an-answer)");
+    expect(resumeSection).toMatch(/no longer in `last_seen\.escalated_review_ids`.*stale.*do no work: go to Step 6/s);
+    expect(resumeSection).toMatch(/\*\*Leave as is\*\*/);
+    expect(resumeSection).toMatch(/Each reply names the interpretation it acted on/);
+    expect(resumeSection).toMatch(/every path above ends there/);
+  });
+
+  it("clears an escalated review once a later round answers one of its threads", () => {
+    expect(addressReviews).toMatch(/`last_seen\.escalated_review_ids` loses every id whose thread this round answered/);
+    expect(stateSchemas).toMatch(/an id leaves the list when that decision's answer is handled, or when a later round answers a thread the review owns/);
+  });
+
+  it("treats a thread reply rejecting the loop's own proposal as actionable, and narrows the ambiguous example", () => {
+    expect(classify).toMatch(/A thread reply's target includes the loop's newest reply in that thread/);
+    expect(classify).toContain("Not feeling like the right fix. Fixing one problem while creating new.");
+    expect(classify).toMatch(/"this is wrong" with no target or direction — nothing in its thread either/);
+  });
+
+  it("reads a thread answer command as a decision answer, never as thread feedback", () => {
+    expect(unresolvedThreads).toMatch(/\*\*Awaiting a decision's answer\*\*/);
+    expect(addressReviews).toMatch(/a thread whose newest comment is a decision-answer command/);
+    expect(decisionChannels).toMatch(/A decision posted with `--thread` also takes `\/muggle <n>`/);
+    expect(stateSchemas).toContain('"threadCommentIds": [<int>, ...]');
+    expect(stateSchemas).toMatch(/`reviews`, `bootstrap-context` or `preflight`/);
+    expect(blockedReminder).toContain("answer the decision on the PR or in its thread. → <decision-url>");
   });
 });

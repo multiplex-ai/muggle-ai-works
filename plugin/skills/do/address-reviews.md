@@ -50,7 +50,7 @@ Resolve the provider per [`../_shared/vcs/detect-vcs.md`](../_shared/vcs/detect-
 - Fetch reviews per [`../_shared/vcs/github/submitted-reviews.md`](../_shared/vcs/github/submitted-reviews.md) (no watermark; filter to the specific id).
 - Fetch its line comments per [`../_shared/vcs/github/line-comments-for-review.md`](../_shared/vcs/github/line-comments-for-review.md).
 
-**(b) Unaddressed comments on every unresolved thread.** Fetch unresolved threads per [`../_shared/vcs/github/unresolved-threads.md`](../_shared/vcs/github/unresolved-threads.md). For each thread classified **unaddressed human comment** — newest comment lacks the loop marker `<!-- muggle-do:bot -->` ([`loop-signature.md`](../_shared/pr-followup-helpers/loop-signature.md)) and post-dates the loop's last marked reply — add it to the batch — unresolved thread state, not any review-id watermark, is the authority here. This is how a human thread follow-up (a marker-less reply) gets addressed. **Exclude** comments whose review id is in `last_seen.escalated_review_ids` — paused awaiting the user, not re-work.
+**(b) Unaddressed comments on every unresolved thread.** Fetch unresolved threads per [`../_shared/vcs/github/unresolved-threads.md`](../_shared/vcs/github/unresolved-threads.md). For each thread classified **unaddressed human comment** — newest comment lacks the loop marker `<!-- muggle-do:bot -->` ([`loop-signature.md`](../_shared/pr-followup-helpers/loop-signature.md)) and post-dates the loop's last marked reply — add it to the batch — unresolved thread state, not any review-id watermark, is the authority here. This is how a human thread follow-up (a marker-less reply) gets addressed. **Exclude** comments whose review id is in `last_seen.escalated_review_ids` — paused awaiting the user, not re-work — and a thread whose newest comment is a decision-answer command (`/muggle <n>`, `/muggle other: <text>` or the id-qualified form): it answers the decision copied into that thread, and Step 3.6 of the tick settles it.
 
 **(c) Conversation comments.** Fetch top-level PR comments per [`../_shared/vcs/github/conversation-comments.md`](../_shared/vcs/github/conversation-comments.md) and add every actionable one — past `last_seen.lastConversationCommentId`, not escalated, not muggle's own or a bot's, author in the allow-list. The dispatched conversation ids are a subset; a comment landing after the watcher's read is swept in the same way. Record the highest id this read returned as `conversation_snapshot_id` — the wave's snapshot for Step 5 and the watermark advance, captured before any reply is posted.
 
@@ -75,16 +75,33 @@ Classify each **conversation comment** on its own, as a body-only review, with o
 
 ### Step 3 — Handle ambiguous (if any)
 
+**`github`** — each ambiguous review and conversation comment becomes one decision on the PR, posted with `--channel pr` whatever the owner's `decisionChannel`: the reviewer spoke on the PR, and the question stays where they can see it. It has no `--default`: the interpretation is the one thing the round could not guess, so nothing applies one on a timer.
+
 For each id in `ambiguous_review_ids`:
 
 1. Append it to `last_seen.escalated_review_ids` so the watcher won't re-dispatch it.
-2. Run `echo "MUGGLE_REPLY_SKIP: <comment-id> deferred to the user"` naming its comment ids (`gitlab`: discussion ids). An escalated thread is deferred, not answered, so the reply gate in [`per-comment-replies.md`](per-comment-replies.md) would otherwise hold the turn open waiting on a reply that is not coming. The deferral is recorded against those comments durably, so it still holds after this session ends; a marker naming no tracked comment falls back to a session-wide skip.
+2. Post its decision, one `--thread` per line comment the review left (none for a body-only review):
+   ```sh
+   muggle decision post --slot <abs slot> --repo <owner/repo> --pr <n> --id review-<review id> --channel pr \
+     --thread <line comment id> [--thread <line comment id> ...] \
+     --question "Review <review id> from <login> reads two ways: \"<quoted comment>\". Which did you mean?" \
+     --option "<interpretation 1> — muggle-do <what it changes>" \
+     --option "<interpretation 2> — muggle-do <what it changes>" \
+     --option "leave as is — muggle-do replies that nothing changes" \
+     --blocks reviews
+   ```
+   The options are the competing interpretations, each saying what the round will change, then **leave as is**, always last. `--thread` copies the question into each thread, loop-signed, so the reviewer sees it where they commented and the owner can answer there.
+3. Run `echo "MUGGLE_REPLY_SKIP: <comment-id> decision review-<review id> posted"` naming its comment ids. The copy is posted by the CLI, which the reply gate does not see, so it would otherwise hold the turn open waiting on a reply. The deferral is recorded against those comments durably, so it still holds after this session ends; a marker naming no tracked comment falls back to a session-wide skip.
 
-For each id in `ambiguous_conversation_ids`, append it to `last_seen.escalated_conversation_comment_ids`. No reply-skip marker is needed: the reply gate tracks review threads, not conversation comments.
+For each id in `ambiguous_conversation_ids`, append it to `last_seen.escalated_conversation_comment_ids` and post its decision the same way, `--id conversation-<comment id>`, the question quoting and linking the comment, with no `--thread`. No reply-skip marker is needed: the reply gate tracks review threads, not conversation comments.
 
-Emit **one** terminal escalation message (not one per ambiguous review or comment) per [`../muggle-pr-followup/output-templates/escalation.md`](../muggle-pr-followup/output-templates/escalation.md) (ambiguous template). The message lists every ambiguous review and its comments inline. Emit an event with `kind: "ambiguous-review"` per [`../_shared/telemetry-events/muggle-do-escalation.md`](../_shared/telemetry-events/muggle-do-escalation.md).
+Act on each `post` line per [`../_shared/decision-channels.md`](../_shared/decision-channels.md). A post that fails leaves its id escalated; name the failure in the session message.
 
-The user clarifies on GitHub by submitting a new review or a new conversation comment. The next watcher tick picks it up.
+**`gitlab`** — the decision CLI is GitHub-only. Append each ambiguous discussion id to `last_seen.escalated_review_ids` and run the reply-skip marker naming its discussion ids, as above, with reason `deferred to the user`.
+
+Emit **one** terminal escalation message (not one per ambiguous review or comment) per [`../muggle-pr-followup/output-templates/escalation.md`](../muggle-pr-followup/output-templates/escalation.md) (ambiguous template): one line per posted decision on GitHub, the full listing on GitLab. Emit an event with `kind: "ambiguous-review"` per [`../_shared/telemetry-events/muggle-do-escalation.md`](../_shared/telemetry-events/muggle-do-escalation.md).
+
+The user clarifies on GitHub: by answering the decision, which resumes here at [Resuming on an answer](#resuming-on-an-answer), or by submitting a new review or conversation comment, which the next watcher tick picks up. An unanswered decision blocks only its own review or comment; the rest of the batch goes on to Step 4.
 
 ### Step 4 — Handle actionables (if any)
 
@@ -131,6 +148,7 @@ Apply each field write below as a whole-file rewrite (Read → change field → 
 - `last_seen.cycles_completed` += 1
 - `last_seen.last_pushed_sha` = the new head SHA (update.md already wrote this; verify)
 - `last_seen.lastBodyReviewId` = max(body-only input review ids ∪ last_seen.lastBodyReviewId) — line-comment threads need no watermark; they fall out of the actionable set once the per-comment reply carries the loop marker.
+- `last_seen.escalated_review_ids` loses every id whose thread this round answered with a loop-marked reply: a reviewer who follows up in the thread instead of answering the decision is giving new feedback under a new review id, and once the round answers it the escalation is done. The decision left open goes stale; [Resuming on an answer](#resuming-on-an-answer) makes a later answer to it a no-op.
 - `last_seen.lastConversationCommentId` = max(`conversation_snapshot_id`, last_seen.lastConversationCommentId) — but never past an actionable conversation comment whose reply failed: stop just below the lowest such id, so the next tick re-dispatches it. Replied, informational and escalated comments are all handled. The slot's `CONV` floor in `watch-watermark.env` advances to the same value ([`../muggle-pr-followup/arm-watcher.md`](../muggle-pr-followup/arm-watcher.md)).
 
 ### Step 5.5 — Resolve-reminder (runs every round)
@@ -139,7 +157,7 @@ Invoke [`resolve-reminder.md`](resolve-reminder.md) once, regardless of whether 
 
 ### Step 6 — Respawn the watcher
 
-Respawn per [`respawn-watcher.md`](respawn-watcher.md): refresh PR state, finalize (write `result.md`, no respawn) if the PR is now merged or closed, otherwise restart the single live watcher as the turn's last action. **Every** exit path in this procedure lands here — the actionable-and-pushed happy path, the ambiguous-only branch (Step 3), the design-adjustment escalation, and the Step 0 rebase-escalation — so an open PR is never left un-watched.
+Respawn per [`respawn-watcher.md`](respawn-watcher.md): refresh PR state, finalize (write `result.md`, no respawn) if the PR is now merged or closed, otherwise restart the single live watcher as the turn's last action. **Every** exit path in this procedure lands here — the actionable-and-pushed happy path, the ambiguous-only branch (Step 3), the design-adjustment escalation, the Step 0 rebase-escalation, and every path of [Resuming on an answer](#resuming-on-an-answer) — so an open PR is never left un-watched.
 
 ### Step 7 — Telemetry
 
@@ -148,9 +166,21 @@ Emit one event per [`../_shared/telemetry-events/muggle-do-cycle.md`](../_shared
 - `"pushed"` — actionables ran and at least one push succeeded.
 - `"escalated"` — only ambiguous; no push.
 - `"mixed"` — both branches ran.
-- `"no-op"` — every input id was already in `escalated_review_ids` (the watcher shouldn't have dispatched, but defensive coverage).
+- `"no-op"` — every input id was already in `escalated_review_ids` (the watcher shouldn't have dispatched, but defensive coverage), or a `reviews` answer was stale.
 
 Emit additional events as Steps fired them (escalation event in Step 3; resolve-reminder event in Step 5.5).
+
+## Resuming on an answer
+
+Entered from a *decision* directive with `blocks=reviews` ([`input-routing.md`](input-routing.md) mode 0), dispatched when the owner answers a Step 3 decision: `decision <id> choice=<n|other: text> blocks=reviews on <pr-url> slug=<slug>`.
+
+1. **Parse the id.** `review-<review id>` names a review, `conversation-<comment id>` a conversation comment. When that id is no longer in `last_seen.escalated_review_ids` / `escalated_conversation_comment_ids`, the decision is stale — a later round already addressed it — so do no work: go to Step 6.
+2. **Clear the escalation.** Remove the id from its list (whole-file rewrite per [`../_shared/session-state-writes.md`](../_shared/session-state-writes.md)).
+3. **Leave as is** (the last option) → one loop-marked reply per thread of the review saying nothing changes and why, per [`per-comment-replies.md`](per-comment-replies.md) with no SHA to cite; top-level for a body-only review or a conversation comment. Fold a body-only review id into `lastBodyReviewId`. Step 5.5, then Step 6.
+4. **An interpretation, or `other: <text>`** → run Step 0, Step 1 for that review or comment alone, then Steps 4–7 with it as the whole work set, classified actionable, the chosen interpretation (or the free text) as its requirement. Each reply names the interpretation it acted on.
+5. **Respawn** per Step 6 — every path above ends there.
+
+A reviewer who replies in the thread with free text instead is giving feedback, not answering: the thread turns actionable under the new review id, and the round addresses it with the thread's history (Step 5 then clears the original id). A decision-answer command in the thread (`/muggle <n>` and its forms) is the answer: `muggle decision read` settles the decision from it.
 
 ## Design-adjustment escalation (Step 4b early exit)
 
@@ -166,6 +196,6 @@ Do **not** push, do **not** post replies, do **not** run resolve-reminder. The c
 ## Invariants
 
 - One `muggle-do` invocation = at most one push and one resolve-reminder, regardless of how many reviews are in the batch.
-- Every input review id ends up either handled (its thread answered with a loop-marked reply, or — for a body-only review — folded into `lastBodyReviewId`) or in `escalated_review_ids` (skipped) — never both, never neither.
+- Every input review id ends up either handled (its thread answered with a loop-marked reply, or — for a body-only review — folded into `lastBodyReviewId`) or in `escalated_review_ids` with its decision posted on the PR (GitHub) — never both, never neither.
 - Every conversation comment in the batch ends up answered by exactly one loop-marked top-level comment, informational, or in `escalated_conversation_comment_ids` — and below `lastConversationCommentId` only once one of those holds.
 - The watcher is respawned exactly when the PR is still open at the end of the cycle.

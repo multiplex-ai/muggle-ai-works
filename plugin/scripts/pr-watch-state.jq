@@ -35,7 +35,8 @@
 #   conversation-comment-ids — the ids latest-conversation-comment ranges over.
 #   unanswered-thread-comments — `<newest-comment-id>:<owning-review-id>` for
 #     each unresolved thread, outdated or not, whose newest comment muggle did
-#     not post: the threads the tick finds actionable.
+#     not post and is not a `/muggle` command: the threads the tick finds
+#     actionable. A command there answers the decision copied into the thread.
 # Appended after every earlier field, so each earlier reader keeps its index.
 #
 # The last three carry decisions' answers, so the loop can wake on one
@@ -81,8 +82,9 @@ def bot_authored:
     or ((.author.login // "") | endswith("[bot]"))
     or (.author.login // "") == "github-actions";
 
-# A `/muggle ...` command answers a decision comment. It wakes the loop as a
-# decision answer only, never as conversation feedback to address.
+# A `/muggle ...` command answers a decision, on the Conversation tab or in a
+# review thread carrying a decision's copy. It wakes the loop as a decision
+# answer only, never as feedback to address.
 def is_muggle_command: unquoted_body | test("^\\s*/muggle\\s");
 
 .data.repository.pullRequest as $pr
@@ -165,6 +167,7 @@ def is_muggle_command: unquoted_body | test("^\\s*/muggle\\s");
   ($humanConversationIds | sort | map(tostring) | join(",")),
   ([$pr.reviewThreads.nodes[] | select(.isResolved == false) | .comments.nodes[-1] // empty
     | select((.pullRequestReview.state // "SUBMITTED") != "PENDING") | select(muggle_posted | not)
+    | select(is_muggle_command | not)
     | "\(.databaseId):\(.pullRequestReview.databaseId // "")"] | join(",")),
   $decisionTicks,
   $decisionReplies,

@@ -5,7 +5,7 @@ import { describeGatePolicy, gatePolicyFor } from "./gate-policy.js";
 import { agentGateHostRunnerFor } from "./hosts/registry.js";
 import { loadScenarioSuites, scenariosForCadence } from "./scenario.js";
 import { loadTargetDefinition } from "./target-definition.js";
-import { EvalTargetKind, type AgentScenarioReport, type EvalCliArgs, type PlannedSuite } from "./types.js";
+import { EvalTargetKind, ScenarioCadence, type AgentScenarioReport, type EvalCliArgs, type PlannedSuite } from "./types.js";
 
 /**
  * The suites `args` selects, each with the scenarios still to run. A scenario
@@ -13,7 +13,8 @@ import { EvalTargetKind, type AgentScenarioReport, type EvalCliArgs, type Planne
  *
  * Output shape: `[{ suite, definition, scenarios: [...], gatePolicy: { kind, passThreshold }, carriedReports: [...] }]`
  *
- * @throws when no scenario matches, or a suite cannot run on the chosen host.
+ * A validated selection containing only nightly cases has no work at PR cadence.
+ * @throws when a filter matches nothing, no suites exist, or a suite cannot run on the chosen host.
  */
 export function planSuites(args: EvalCliArgs): PlannedSuite[] {
   const hostRunner = agentGateHostRunnerFor(args.host);
@@ -73,7 +74,8 @@ export function planSuites(args: EvalCliArgs): PlannedSuite[] {
   if (droppedByCadence > 0) {
     console.error(`[agent-gate-eval] --cadence ${args.cadence} dropped ${droppedByCadence} nightly-only scenario(s)`);
   }
-  if (planned.length === 0) {
+  const onlyNightly = args.cadence === ScenarioCadence.Pr && droppedByCadence > 0 && args.scenarioFilter === undefined;
+  if (planned.length === 0 && !onlyNightly) {
     throw new Error(
       `Nothing to run: no scenario matches${args.suite ? ` in suite ${args.suite}` : ""}${args.scenarioFilter ? ` --scenario "${args.scenarioFilter}"` : ""}${args.cadence ? ` at --cadence ${args.cadence}` : ""}`,
     );

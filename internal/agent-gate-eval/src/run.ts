@@ -78,6 +78,10 @@ function modelLabelOf(definition: TargetDefinition, args: EvalCliArgs): string {
 async function main(): Promise<void> {
   const args = parseEvalCliArgs(process.argv.slice(2));
   const planned = planSuites(args);
+  if (planned.length === 0) {
+    console.error(`[agent-gate-eval] ${args.suite ?? "selected suites"}: nightly-only, no PR scenarios scheduled`);
+    return;
+  }
   for (const { suite, definition, scenarios, gatePolicy } of planned) {
     console.error(
       `[agent-gate-eval] ${suite.stem} (${definition.kind} ${definition.name}) — host=${args.host} model=${modelLabelOf(definition, args)} (pin: ${definition.modelAlias ?? "none"}) scenarios=${scenarios.length} runs=${args.runs} gate=${describeGatePolicy(gatePolicy)} concurrency=${args.concurrency}`,

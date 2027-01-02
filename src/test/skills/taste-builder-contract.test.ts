@@ -215,6 +215,14 @@ describe("the Compare op and its agent", () => {
     expect(COMPARER).toContain("Default `false`");
   });
 
+  it("requests context for the top rows and every flagged id before applying the situation ceiling", () => {
+    const read = sectionBody(COMPARER, /^## Read$/m);
+    expect(read).toMatch(/explicit `preferenceIds`[^.]*only/i);
+    expect(read).toMatch(/20[^.]*`signalCount`[\s\S]*`effectSummary\.preferenceEffects`[\s\S]*`isNotTakingHold: true`/);
+    expect(read).toMatch(/deduplicated union[^.]*`contextPreferenceIds`[\s\S]*muggle-local-taste-signal-list/);
+    expect(read).toMatch(/60 situations[^.]*after/i);
+  });
+
   it("caps situations, judges blind with shuffled labels, writes a dated local report and records results", () => {
     expect(COMPARER).toContain("At most 3 situations per preference and 60 in all");
     expect(COMPARER).toContain("coin flip");

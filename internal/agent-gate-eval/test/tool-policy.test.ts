@@ -3,7 +3,7 @@ import * as path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { AGENT_BUILTIN_TOOLS, NO_USER_RESPONSE, SKILL_BUILTIN_TOOLS } from "../src/constants.js";
+import { AGENT_BUILTIN_TOOLS, NO_USER_RESPONSE, ORCHESTRATING_BUILTIN_TOOLS } from "../src/constants.js";
 import { decideToolUse, toPreToolUseOutput } from "../src/tools/policy.js";
 import { createBashResponder, createToolResponder } from "../src/tools/scripted-replies.js";
 import { scenarioToolName, sessionToolName, toolAttemptsInMessage } from "../src/tools/trace.js";
@@ -27,7 +27,7 @@ function skillContext(): ToolPolicyContext {
       passthroughRoots: [pluginRoot],
     },
     pluginRoot: pluginRoot,
-    builtinTools: SKILL_BUILTIN_TOOLS,
+    builtinTools: ORCHESTRATING_BUILTIN_TOOLS,
     hasHostStubs: true,
     answerBash: createBashResponder([{ commandContains: "pnpm test", sequence: ["1 failing", "all passing"] }]),
     answerQuestion: (serializedInput) => answerTool(ScriptedTool.AskUserQuestion, serializedInput),

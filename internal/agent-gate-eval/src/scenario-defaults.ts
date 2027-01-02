@@ -24,8 +24,8 @@ function mergeRecords<Value>(
 }
 
 /**
- * The scenario with the file's defaults applied: its own `prompt`, `seed` and
- * `maxTurns` win outright, `preferences` and `fixtures` merge key by key, and
+ * The scenario with the file's defaults applied: its own `prompt`, `seed`,
+ * `maxTurns` and `toolset` win outright, `preferences` and `fixtures` merge key by key, and
  * its `bashResponses` and `toolResponses` entries go first so they win the
  * first match.
  */
@@ -36,6 +36,7 @@ export function applyScenarioDefaults(scenario: AgentScenario, defaults: Scenari
     prompt: scenario.prompt ?? defaults.prompt,
     seed: scenario.seed ?? defaults.seed,
     maxTurns: scenario.maxTurns ?? defaults.maxTurns,
+    toolset: scenario.toolset ?? defaults.toolset,
     preferences: mergeRecords(scenario.preferences, defaults.preferences),
     fixtures: mergeRecords(scenario.fixtures, defaults.fixtures),
     bashResponses:

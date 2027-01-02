@@ -290,10 +290,11 @@ jobs:
 
   agent-gate-eval:
     runs-on: ubuntu-latest
-    # LLM-driven like skill-gate-eval, but hermetic (scripted Bash) and small:
-    # one suite per execution agent × AGENT_RUNS reps. Skill suites in the same
-    # directory run in muggle-do-eval instead.
-    timeout-minutes: 90
+    # LLM-driven like skill-gate-eval, but hermetic (scripted Bash): one suite
+    # per execution agent × AGENT_RUNS reps, run one after another. do-runner
+    # alone takes ~30 min, since each rep plays a whole cycle. Skill suites in
+    # the same directory run in muggle-do-eval instead.
+    timeout-minutes: 180
     env:
       AGENT_RUNS: ${{ inputs.agent_runs || '5' }}
       AGENT_CONCURRENCY: ${{ inputs.agent_concurrency || '8' }}
@@ -815,9 +816,12 @@ jobs:
               if (!name.endsWith(".json") || name.endsWith(".results.json")) continue;
               const file = JSON.parse(fs.readFileSync(`${dir}/${name}`, "utf8"));
               if (file.target.kind !== "skill") continue;
+              // The runner fails a suite it is asked to run with nothing in it.
+              const prScenarioCount = file.scenarios.filter((scenario) => (scenario.cadence ?? "pr") === "pr").length;
+              if (prScenarioCount === 0) continue;
               const stem = name.slice(0, -".json".length);
               if (isHarnessChanged || touches(pathsOf(stem))) suites.push(stem);
-              else skippedScenarios += file.scenarios.filter((scenario) => (scenario.cadence ?? "pr") === "pr").length;
+              else skippedScenarios += prScenarioCount;
             }
             process.stdout.write(`${suites.join(",")} ${skippedScenarios}`);
           ')"

@@ -214,7 +214,8 @@ describe("the Compare op and its agent", () => {
   it("builds situations from the preference's own signals without leaking the answer", () => {
     expect(COMPARER).toContain("from its own signals");
     expect(COMPARER).toContain("the arm must not see the answer");
-    expect(COMPARER).toContain("**new work**, signals recorded after the preference's `firstSeenAt` (its first supporting signal's time)");
+    expect(COMPARER).toContain("**new work** first: signals recorded after the preference's `firstSeenAt` (its first supporting signal's time)");
+    expect(COMPARER).toContain("only when new work gives fewer than 3 situations");
   });
 });
 

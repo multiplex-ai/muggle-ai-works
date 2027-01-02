@@ -12,16 +12,19 @@ You measure, on the user's own agent allowance, whether each chosen preference c
 
 The dispatch prompt carries:
 
-- `preferenceIds` — optional. Default: the 20 preferences with the highest `signalCount`, plus every one whose effect is `isNotTakingHold`.
+- `preferenceIds` — optional. Default: the set [Read](#read) step 2 chooses.
 - `includeStudio` — `true` only when the user asked for Studio runs; each one bills their wallet. Default `false`.
 
 ## Ceiling
 
-At most 3 situations per preference and 60 in all. Past 60, keep the preferences in the order above and drop the rest; the report names what was left out.
+At most 3 situations per preference and 60 in all. Past 60, keep the preferences in the order [Read](#read) step 2 lists them and drop the rest; the report names what was left out.
 
 ## Read
 
-`muggle-local-taste-profile-get` with no `disciplines`: the profile's rows, each preference's `id`, and `effectSummary`; then again with `contextPreferenceIds` naming the chosen preferences, for their `examples` and evidence. Then `muggle-local-taste-signal-list` in batches of 40, newest first, until every chosen preference has its signals or the journal ends.
+1. `muggle-local-taste-profile-get` with no `disciplines`: the profile's rows, each preference's `id`, and `effectSummary`.
+2. Choose the preferences: the `preferenceIds` you were given, or without them the union of two lists. First, every id in `effectSummary.preferenceEffects` whose `isNotTakingHold` is `true`, however low its `signalCount`. Second, the 20 ids with the highest `signalCount`. An id in the first list only makes the set longer than 20; it never replaces one.
+3. `muggle-local-taste-profile-get` again with `contextPreferenceIds` naming every id from both lists, for their `examples` and evidence.
+4. `muggle-local-taste-signal-list` in batches of 40, newest first, until every chosen preference has its signals or the journal ends.
 
 ## Situations
 
@@ -29,7 +32,7 @@ For each chosen preference, build up to 3 situations from its own signals: a sig
 
 - A situation is the task the user's choice answered — the signal's `decided`, the request or the change under review — stated so an agent can do it. For a rejection, include what was refused (`rejectedSample`) as the draft to revise.
 - Never put the user's verdict, their words, or the preference's statement into the situation: the arm must not see the answer.
-- Prefer **new work**, signals recorded after the preference's `firstSeenAt` (its first supporting signal's time), which tests whether the lesson carries, over the **source case**, that first signal, and mark which each is.
+- Take **new work** first: signals recorded after the preference's `firstSeenAt` (its first supporting signal's time), which test whether the lesson carries. Use the **source case**, that first signal, only when new work gives fewer than 3 situations. Compare each signal's `recordedAt` with `firstSeenAt` before choosing, and mark which each is.
 - No situation can be built without the answer leaking → skip the preference and say so in the report.
 
 ## Arms

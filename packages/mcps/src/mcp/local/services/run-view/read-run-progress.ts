@@ -72,8 +72,10 @@ const toProgressStep = (step: ILiveStep): IRunProgressStep => ({
 });
 
 const resolveProgressStatus = (params: { runResult: IRunResult; trailRead: TrailRead }): RunProgressStatusEnum => {
+  if (!isRunInProgress(params.runResult)) return RunProgressStatusEnum.EndedWithoutResult;
+  // Studio concludes the record a moment before its launcher records the local result.
   const isServerConcluded = "trail" in params.trailRead && params.trailRead.trail.isRunConcluded;
-  if (isServerConcluded || !isRunInProgress(params.runResult)) return RunProgressStatusEnum.EndedWithoutResult;
+  if (isServerConcluded) return RunProgressStatusEnum.Finishing;
   if (params.runResult.userHandover?.state === UserHandoverStateEnum.Waiting) return RunProgressStatusEnum.WaitingForPerson;
   return RunProgressStatusEnum.Running;
 };
@@ -145,7 +147,8 @@ const findStoredRunsById = (runId: string): IRunResult[] => {
  * Answer the steps read for a run id, or for none: mid-run progress for a run that has not ended, one line per run
  * when several are running and none was named, and the post-run view otherwise.
  *
- * A run stored as in progress whose launcher died is answered, when named, as ended without a result.
+ * A run stored as in progress whose launcher died is answered, when named, as ended without a result; one the server
+ * concluded while its launcher lives is answered as finishing.
  * @param runId - Full or partial run id; omitted takes the run in progress, else the newest run.
  * @returns The answer.
  * @throws RunViewError when the run cannot be resolved or read.

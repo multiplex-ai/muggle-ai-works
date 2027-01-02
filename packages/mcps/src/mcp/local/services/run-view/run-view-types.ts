@@ -85,7 +85,9 @@ export enum RunProgressStatusEnum {
   Running = "running",
   /** Studio handed the browser to the person and waits for them. */
   WaitingForPerson = "waiting_for_person",
-  /** The server concluded the run while the local run still reads as running: its launching process died. */
+  /** The server concluded the run and its launcher still lives: the local result is being recorded. */
+  Finishing = "finishing",
+  /** The local run still reads as running but its launching process died: it will never record a result. */
   EndedWithoutResult = "ended_without_result",
 }
 
